@@ -5,6 +5,8 @@ package io.github.junminlee2004.gr2port;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -76,6 +78,7 @@ public class LauncherActivity extends Activity {
     private static native byte[] nativeDefaults();
     private static native boolean nativeSave();
     private static native byte[] nativeBuild();
+    private static native boolean nativeHoldsGame();
 
     // White on black.
     private static final int BACKGROUND = Color.BLACK;
@@ -84,6 +87,8 @@ public class LauncherActivity extends Activity {
     private static final int LINE = 0x40FFFFFF;
     private static final int RIPPLE = 0x33FFFFFF;
     private static final int PICK_FOLDER = 1;
+    private static final int PICK_USER_FOLDER = 2;
+    private static final String STORAGE_DOCUMENTS = "com.android.externalstorage.documents";
 
     private boolean loaded;
     private FrameLayout home;
@@ -111,34 +116,298 @@ public class LauncherActivity extends Activity {
     // The view of each row that takes a pad's focus: the row itself, or its slider, button or
     // text field; null for headings and notes.
     private final ArrayList<View> targets = new ArrayList<>();
-    // The row a picked folder goes to, while the folder picker or All files access is open.
+    // The row a picked folder goes to, while the folder picker or All files access is open, and
+    // its page when the start asked for the game's folder.
     private int folderRow = -1;
+    private int folderPage;
     private boolean askedAccess;
+    // Whether prepare waits for the player or for the user folder's move.
+    private boolean asking;
+    // Whether the start's question for the game's folder, or its picker, is open: the update's
+    // offer waits for it.
+    private boolean askingGame;
     // The release the updater found, until the launcher has offered it, and whether its
     // download waits for the launcher to be on the screen again.
     private Updater.Release update;
     private boolean updateDownloaded;
     private boolean resumed;
 
+    // libmain.so loads once the user folder is there (prepare).
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        GR2portActivity.nameFolders(this);
-        try {
-            System.loadLibrary("main");
-            loaded = true;
-        } catch (UnsatisfiedLinkError e) {
-            Log.e(TAG, "libmain.so could not be loaded", e);
-        }
         getWindow().getAttributes().layoutInDisplayCutoutMode =
             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         getWindow().setDecorFitsSystemWindows(false);
         home = buildHome();
         setContentView(home);
         hideSystemBars();
-        if (loaded) {
-            checkForUpdate();
+    }
+
+    // What libmain.so needs before it loads, then the library and the game's folder: All files
+    // access, by which the app reads the folders the player chose, and the user folder, where the
+    // library makes its folders as it loads. The files move to a user folder the player picked
+    // first. Each step that waits for the player comes back here.
+    private void prepare() {
+        if (loaded || asking) {
+            return;
         }
+        if (!Environment.isExternalStorageManager()) {
+            askAccess();
+            return;
+        }
+        String moveTo = UserFolder.moveTo(this);
+        if (moveTo != null) {
+            String chosen = UserFolder.chosen(this);
+            moveUserFolder(chosen != null ? new File(chosen) : UserFolder.old(this),
+                new File(moveTo));
+            return;
+        }
+        String chosen = UserFolder.chosen(this);
+        if (chosen == null || !new File(chosen).isDirectory()) {
+            askUserFolder();
+            return;
+        }
+        GR2portActivity.nameFolders(this);
+        try {
+            System.loadLibrary("main");
+            loaded = true;
+        } catch (UnsatisfiedLinkError e) {
+            Log.e(TAG, "libmain.so could not be loaded", e);
+            return;
+        }
+        homeSettings.setEnabled(true);
+        checkForUpdate();
+        askGameFolder(null);
+    }
+
+    private void askAccess() {
+        asking = true;
+        show(new AlertDialog.Builder(this)
+            .setTitle("All Files Access")
+            .setMessage("Gravity Rush 2 keeps its userdata and reads the game in folders of your "
+                + "choice, which needs All files access. Turn it on in the page that opens, then "
+                + "come back.")
+            .setPositiveButton("Open", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    askedAccess = true;
+                    startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+                }
+            })
+            .setNegativeButton("Quit", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    finish();
+                }
+            })
+            .setCancelable(false)
+            .create());
+    }
+
+    private void askUserFolder() {
+        asking = true;
+        boolean old = UserFolder.old(this).isDirectory();
+        show(new AlertDialog.Builder(this)
+            .setTitle("Userdata Folder")
+            .setMessage(old ? "Choose where Gravity Rush 2 keeps its settings, saves and logs. "
+                    + "They move there from the app's folder."
+                            : "Choose where Gravity Rush 2 keeps its settings, saves and logs.")
+            .setPositiveButton("Choose Folder", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    pickUserFolder();
+                }
+            })
+            .setNegativeButton("Quit", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    finish();
+                }
+            })
+            .setCancelable(false)
+            .create());
+    }
+
+    private void pickUserFolder() {
+        asking = true;
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_USER_FOLDER);
+    }
+
+    // A folder the player picked for the user folder. Before libmain.so loads the files move at
+    // once (prepare), and after it the app starts again to move them: the library keeps its
+    // folders for as long as the app runs.
+    private void pickedUserFolder(String path) {
+        String chosen = UserFolder.chosen(this);
+        File current = chosen != null ? new File(chosen) : UserFolder.old(this);
+        File folder = UserFolder.of(new File(path));
+        boolean same = UserFolder.inside(folder, current) && UserFolder.inside(current, folder);
+        if (UserFolder.inside(folder, current) && !same) {
+            Toast.makeText(this, "Choose a folder outside the userdata folder.",
+                Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (loaded && same) {
+            return;
+        }
+        if (loaded) {
+            save();
+        }
+        UserFolder.setMoveTo(this, folder);
+        if (loaded) {
+            startActivity(Intent.makeRestartActivityTask(
+                new ComponentName(this, LauncherActivity.class)));
+            Runtime.getRuntime().exit(0);
+        }
+    }
+
+    // Moves the files behind a progress window, then tells the player what became of them unless
+    // they moved.
+    private void moveUserFolder(final File from, final File to) {
+        asking = true;
+        final boolean same = UserFolder.inside(from, to) && UserFolder.inside(to, from);
+        final boolean was = from.isDirectory();
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setIndeterminate(true);
+        bar.setIndeterminateTintList(ColorStateList.valueOf(Color.WHITE));
+        FrameLayout holder = new FrameLayout(this);
+        holder.setPadding(dp(24), dp(8), dp(24), 0);
+        holder.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT));
+        final AlertDialog progress = new AlertDialog.Builder(this)
+            .setTitle("Userdata Folder")
+            .setMessage("Moving the userdata...")
+            .setView(holder)
+            .setCancelable(false)
+            .create();
+        show(progress);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final UserFolder.Moved moved =
+                    same ? UserFolder.Moved.MOVED : UserFolder.move(from, to);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        progress.dismiss();
+                        UserFolder.moved(LauncherActivity.this, to, moved);
+                        String message = null;
+                        if (moved == UserFolder.Moved.FAILED) {
+                            message = "The userdata could not be moved to\n" + to.getPath()
+                                + (was ? "\nIt stays at\n" + from.getPath() : "");
+                        } else if (moved == UserFolder.Moved.KEPT && was) {
+                            message = "A userdata folder was already at\n" + to.getPath()
+                                + "\nThe game uses it now. The folder at\n" + from.getPath()
+                                + "\nstays where it is.";
+                        }
+                        if (message == null) {
+                            asking = false;
+                            prepare();
+                            return;
+                        }
+                        AlertDialog told = new AlertDialog.Builder(LauncherActivity.this)
+                            .setTitle("Userdata Folder")
+                            .setMessage(message)
+                            .setPositiveButton("OK", null)
+                            .setCancelable(false)
+                            .create();
+                        told.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                            @Override
+                            public void onDismiss(DialogInterface dialog) {
+                                asking = false;
+                                prepare();
+                            }
+                        });
+                        show(told);
+                    }
+                });
+            }
+        }, "GR2port:UserFolder").start();
+    }
+
+    // The game's folder, when it does not hold the game: the folder picked last when the game was
+    // not found in it either.
+    private void askGameFolder(String refused) {
+        askingGame = false;
+        final int[] row = nativeHoldsGame() ? null : gameFolderRow(parse(nativePages()));
+        if (row == null) {
+            askUpdate();
+            return;
+        }
+        askingGame = true;
+        String choose = "Choose the folder that holds Gravity Rush 2 and its 1.11 update.";
+        AlertDialog question = new AlertDialog.Builder(this)
+            .setTitle("Game Folder")
+            .setMessage(refused != null ? "No game or update was found in\n" + refused + "\n\n"
+                    + choose : choose)
+            .setPositiveButton("Choose Folder", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    folderPage = row[0];
+                    chooseFolder(row[1]);
+                }
+            })
+            .setNegativeButton("Not Now", null)
+            .create();
+        // Unless the folder picker opened.
+        question.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(DialogInterface dialog) {
+                if (folderRow < 0) {
+                    askingGame = false;
+                    askUpdate();
+                }
+            }
+        });
+        show(question);
+    }
+
+    // The page and row of the game folder's Choose Folder, or null.
+    private static int[] gameFolderRow(JSONArray shown) {
+        for (int p = 0; shown != null && p < shown.length(); p++) {
+            JSONArray list = shown.optJSONObject(p).optJSONArray("rows");
+            for (int r = 0; list != null && r < list.length(); r++) {
+                if ("folder".equals(list.optJSONObject(r).optString("action"))) {
+                    return new int[] {p, r};
+                }
+            }
+        }
+        return null;
+    }
+
+    // Shows a folder in the phone's file app: the one Android opens folders with.
+    private void openFolder(String path) {
+        String id = documentId(path);
+        if (id != null) {
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(DocumentsContract.buildDocumentUri(STORAGE_DOCUMENTS, id),
+                DocumentsContract.Document.MIME_TYPE_DIR);
+            try {
+                startActivity(intent);
+                return;
+            } catch (ActivityNotFoundException e) {
+                Log.e(TAG, "No app opens " + path, e);
+            }
+        }
+        Toast.makeText(this, "No file app opened\n" + path, Toast.LENGTH_LONG).show();
+    }
+
+    // The document of a file on the phone's storage or an SD card, the other way from folderPath.
+    private String documentId(String path) {
+        StorageManager storage = getSystemService(StorageManager.class);
+        for (StorageVolume volume : storage.getStorageVolumes()) {
+            File root = volume.getDirectory();
+            if (root == null) {
+                continue;
+            }
+            String top = root.getPath();
+            if (path.equals(top) || path.startsWith(top + "/")) {
+                return (volume.isPrimary() ? "primary" : volume.getUuid()) + ":"
+                    + path.substring(Math.min(path.length(), top.length() + 1));
+            }
+        }
+        return null;
     }
 
     @Override
@@ -158,7 +427,7 @@ public class LauncherActivity extends Activity {
 
     // Back in the app: the settings shown again as they now are, since files may have moved
     // meanwhile; and back from Android's All files access page, on to the folder picker once it
-    // is on.
+    // is on, or on with the start.
     @Override
     protected void onResume() {
         super.onResume();
@@ -171,7 +440,9 @@ public class LauncherActivity extends Activity {
         }
         if (askedAccess) {
             askedAccess = false;
-            if (Environment.isExternalStorageManager()) {
+            if (folderRow < 0) {
+                asking = false;
+            } else if (Environment.isExternalStorageManager()) {
                 pickFolder();
             } else {
                 folderRow = -1;
@@ -180,6 +451,7 @@ public class LauncherActivity extends Activity {
             }
         }
         resumed = true;
+        prepare();
         askUpdate();
         if (updateDownloaded) {
             updateDownloaded = false;
@@ -212,7 +484,7 @@ public class LauncherActivity extends Activity {
     // and installs the release when the player wants it. The offer waits for the launcher's
     // first screen, as the desktop launcher's waits for its dialogs to close.
     private void askUpdate() {
-        if (update == null || !resumed || settings != null) {
+        if (update == null || !resumed || settings != null || askingGame) {
             return;
         }
         final Updater.Release release = update;
@@ -354,30 +626,44 @@ public class LauncherActivity extends Activity {
         startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_FOLDER);
     }
 
+    // A picked folder: the user folder's; or the game's, from the settings or from the start's
+    // question, which asks again when the game is not in it either.
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != PICK_FOLDER) {
+        if (request != PICK_FOLDER && request != PICK_USER_FOLDER) {
             return;
         }
         int row = folderRow;
         folderRow = -1;
-        if (result != RESULT_OK || data == null || data.getData() == null || row < 0) {
-            return;
-        }
-        String path = folderPath(data.getData());
-        if (path == null) {
+        String path = result == RESULT_OK && data != null && data.getData() != null
+            ? folderPath(data.getData()) : null;
+        if (path == null && result == RESULT_OK) {
             Toast.makeText(this, "Choose a folder on the phone's storage or an SD card.",
                 Toast.LENGTH_LONG).show();
-            return;
         }
-        change(row, path, true);
+        if (request == PICK_USER_FOLDER) {
+            asking = false;
+            if (path != null) {
+                pickedUserFolder(path);
+            }
+        } else if (path == null || row < 0) {
+            if (askingGame) {
+                askingGame = false;
+                askUpdate();
+            }
+        } else if (settings != null) {
+            change(row, path, true);
+        } else {
+            pages = parse(nativeChange(folderPage, row, path.getBytes(StandardCharsets.UTF_8)));
+            askGameFolder(path);
+        }
     }
 
     // The path of a folder the picker gave, on the phone's storage or an SD card; null for any
     // other place, such as a cloud drive.
     private String folderPath(Uri tree) {
-        if (!"com.android.externalstorage.documents".equals(tree.getAuthority())) {
+        if (!STORAGE_DOCUMENTS.equals(tree.getAuthority())) {
             return null;
         }
         String id = DocumentsContract.getTreeDocumentId(tree);
@@ -1173,13 +1459,19 @@ public class LauncherActivity extends Activity {
             button.setAllCaps(false);
             outlined(button, dp(22));
             button.setPadding(dp(24), 0, dp(24), 0);
-            final boolean picks = "folder".equals(row.optString("action"));
-            final JSONObject layout = "layout".equals(row.optString("action")) ? row : null;
+            final String action = row.optString("action");
+            final boolean picks = "folder".equals(action);
+            final JSONObject layout = "layout".equals(action) ? row : null;
+            final String opens = "open_folder".equals(action) ? row.optString("path") : null;
             button.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     if (picks) {
                         chooseFolder(index);
+                    } else if ("user_folder".equals(action)) {
+                        pickUserFolder();
+                    } else if (opens != null) {
+                        openFolder(opens);
                     } else if (layout != null) {
                         editLayout(index, layout);
                     } else {

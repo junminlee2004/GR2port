@@ -59,12 +59,17 @@ public class GR2portActivity extends SDLActivity {
         }
     }
 
-    // Names GR2port's folders, which it reads as libmain.so loads: the app's external files folder
-    // holds the game and userdata, code loads only from the internal one, the internal cache
-    // holds what a build of the recompiled libraries works on, and the native libraries' folder
+    // Names GR2port's folders, which it reads as libmain.so loads: the user folder the player
+    // chose; the app's external files folder, which holds the game unless the player picked
+    // another; the internal one, the only one code loads from; the internal cache, which holds
+    // what a build of the recompiled libraries works on; and the native libraries' folder, which
     // holds Turnip and libadrenotools' hooks.
     static void nameFolders(Activity activity) {
         try {
+            String user = UserFolder.chosen(activity);
+            if (user != null) {
+                Os.setenv("GR2PORT_USER_DIR", user, true);
+            }
             Os.setenv("GR2PORT_APP_DIR", activity.getExternalFilesDir(null).getAbsolutePath(),
                 true);
             Os.setenv("GR2PORT_CODE_DIR", activity.getFilesDir().getAbsolutePath(), true);
@@ -77,7 +82,7 @@ public class GR2portActivity extends SDLActivity {
 
     // The folders, the generator's hash when the APK holds one, by which GR2port tells whether
     // the recompiled libraries are this generator's, and the joystick handler, before SDL starts.
-    // The launcher named the folders already when it ran first.
+    // The launcher named the folders already when it loaded the library.
     @Override
     public void loadLibraries() {
         nameFolders(this);

@@ -581,14 +581,20 @@ Page ExtrasPage() {
     return page;
 }
 
-// The game's folder: the app's own unless the player picked another, as the desktop's Paths tab
-// sets it. The screen sends a picked folder's path after the player let the app read it.
-Page FilesPage() {
-    Model& m = g_model;
-    Page page{"Game Files", {}};
+// The game's folder: the app's own unless the player picked another.
+std::filesystem::path GameFolder() {
     const std::filesystem::path chosen = EmulatorSettings.GetGameDirectory();
-    const std::filesystem::path folder =
-        chosen.empty() ? Common::FS::GetExecutableDirectory() : chosen;
+    return chosen.empty() ? Common::FS::GetExecutableDirectory() : chosen;
+}
+
+// The game's folder, as the desktop's Paths tab sets it, and the user folder. The screen sends a
+// picked game folder's path after the player let the app read it, and keeps the user folder
+// itself (UserFolder.java): it moves the files to a picked one as the app starts again.
+Page PathsPage() {
+    Model& m = g_model;
+    Page page{"Paths", {}};
+    const std::filesystem::path chosen = EmulatorSettings.GetGameDirectory();
+    const std::filesystem::path folder = GameFolder();
     page.rows.push_back({Heading("Game Folder"), nullptr});
     page.rows.push_back({Note(Common::FS::PathToUTF8String(folder)), nullptr});
     page.rows.push_back({Note(GameCheck::HoldsGame(folder)
@@ -617,7 +623,16 @@ Page FilesPage() {
                                  EmulatorSettings.SetGameDirectory(std::filesystem::path{});
                              }});
     }
-    page.rows.push_back({Note("Needs All files access."), nullptr});
+    page.rows.push_back({Heading("Userdata Folder"), nullptr});
+    page.rows.push_back(
+        {Note(Common::FS::PathToUTF8String(Common::FS::GetUserPath(Common::FS::PathType::UserDir))),
+         nullptr});
+    page.rows.push_back({Button("Choose Folder...", "user_folder"), nullptr});
+    // The screen shows the folder in the phone's file app.
+    json logs = Button("Open Log Folder", "open_folder");
+    logs["path"] =
+        Common::FS::PathToUTF8String(Common::FS::GetUserPath(Common::FS::PathType::LogDir));
+    page.rows.push_back({std::move(logs), nullptr});
     const std::string& library = Core::Recompiled::Library();
     if (!library.empty()) {
         page.rows.push_back({Heading("Recompiled Libraries"), nullptr});
@@ -633,7 +648,7 @@ Page FilesPage() {
 
 std::vector<Page> Pages() {
     return {DisplayPage(), GraphicsPage(), ControllerPage(), BindingsPage(), OnScreenPage(),
-            GeneralPage(), OnlinePage(),   ExtrasPage(),     FilesPage()};
+            GeneralPage(), OnlinePage(),   ExtrasPage(),     PathsPage()};
 }
 
 json Shown(const std::vector<Page>& pages) {
@@ -789,6 +804,21 @@ Java_io_github_junminlee2004_gr2port_LauncherActivity_nativeChange(JNIEnv* env, 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_io_github_junminlee2004_gr2port_LauncherActivity_nativeDefaults(JNIEnv* env, jclass) {
     return Answer(env, [] { SetDefaults(); });
+}
+
+// Whether the game's folder holds the game, which the screen asks for as it starts when it does
+// not.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_io_github_junminlee2004_gr2port_LauncherActivity_nativeHoldsGame(JNIEnv*, jclass) {
+    try {
+        if (!g_model.open) {
+            Open();
+        }
+        return Gr2Port::GameCheck::HoldsGame(GameFolder()) ? JNI_TRUE : JNI_FALSE;
+    } catch (const std::exception& e) {
+        LOG_ERROR(Frontend, "GR2port launcher: {}", e.what());
+        return JNI_FALSE;
+    }
 }
 
 // This build's commit, by which the updater tells whether a release is ahead of it.

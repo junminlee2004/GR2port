@@ -300,10 +300,18 @@ static auto UserPaths = [] {
 #endif
     // GR2port keeps every file of its own in one user folder, made if missing: userdata beside
     // the executable or, in the global mode, GR2port in the account's application data.
+#ifdef __ANDROID__
+    // On Android, the folder the player chose outside the app's own, which the app's activity
+    // names before the library loads (UserFolder.java).
+    const char* const chosen = std::getenv("GR2PORT_USER_DIR");
+    const fs::path user_dir =
+        chosen != nullptr ? fs::path{chosen} : GetExecutableDirectory() / PORTABLE_DIR;
+#else
     const fs::path portable = GetExecutableDirectory() / PORTABLE_DIR;
     const fs::path global = GetGlobalUserFolder();
     g_global_user_folder = UseGlobalFolder(portable, global);
     const auto user_dir = g_global_user_folder ? global : portable;
+#endif
 
     std::unordered_map<PathType, fs::path> paths;
 
