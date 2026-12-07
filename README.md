@@ -21,7 +21,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 <b>
 
-GR2port executes the x86-64 instructions in the Gravity Rush 2 game executable natively on PC (for CPUs that don't suppport SSE4a, AVX2, BMI1, F16C, MOVBE, those instructions are patched AOT with equivalent instructions compatible for that CPU by using trampolines - this is NOT CPU emulation since the executable is still x86-64 and is executed natively on your x86-64 CPU on PC, and the overhead is lower than a JIT patcher, or completely emulating the PS4 CPU, or recompiling the game executable - the exceptions are android and macOS, which require statically recompiling the game's x86-64 executable and modules to arm64 libraries and a separate runtime for natively running them without relying on an interpreter: 0 instructions interpreted in gameplay. Additionally, only 5 functions out of 37,271 are translated via a JIT). 
+GR2port executes the x86-64 instructions in the Gravity Rush 2 game executable natively on PC (for CPUs that don't suppport SSE4a, AVX2, BMI1, F16C, MOVBE, those instructions are patched AOT with equivalent instructions compatible for that CPU by using trampolines - this is NOT CPU emulation since the executable is still x86-64 and is executed natively on your x86-64 CPU on PC, and the overhead is lower than a JIT patcher, or completely emulating the PS4 CPU, or recompiling the game executable - the exceptions are Android and macOS, which require statically recompiling the game's x86-64 executable and modules to arm64 libraries and a separate runtime for natively running them without relying on an interpreter: 0 instructions interpreted in gameplay. Additionally, only 5 functions out of 37,271 are translated via a JIT). 
 
 <b>
 
@@ -38,7 +38,7 @@ Each frame, GR2port takes the game's scene at the start of its frame graph and d
 
 <b>
   
-**All shader pipelines are precompiled** at boot and stored on disk so there is no shader stutter during gameplay. There is no AOT/JIT GCN -> SPV shader translation. This project utilizes its own original, human readable, handwritten GLSL shaders. As such, shader translation is unnecessary and is unused by this project. A runtime translates the firmware libraries the game calls on the PS4's operating system into native PC, macOS, and android operating system solutions (little to no performance overhead like WINE).
+**All shader pipelines are precompiled** at boot and stored on disk so there is no shader stutter during gameplay. There is no AOT/JIT GCN -> SPV shader translation. This project utilizes its own original, human readable, handwritten GLSL shaders. As such, shader translation is unnecessary and is unused by this project. A runtime translates the firmware libraries the game calls on the PS4's operating system into native PC, macOS, and Android operating system solutions (little to no performance overhead like WINE).
 
 <img width="1904" height="1200" alt="ep03_5_12" src="https://github.com/user-attachments/assets/39858c3f-7500-4adb-ab9b-ecb0614aa6f8" /></b>
 Screenshot © Sony Interactive Entertainment LLC. Not covered by this project's GPL 2.0 license.
