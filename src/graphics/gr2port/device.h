@@ -3,6 +3,10 @@
 
 #pragma once
 
+#include <string>
+#include <string_view>
+#include <vector>
+
 #include "common/types.h"
 #include "graphics/renderer_vulkan/vk_common.h"
 
@@ -14,6 +18,32 @@ namespace Gr2Port {
 /// Whether Mesa's Turnip is the driver of a GPU the renderer's loader lists, for the launcher,
 /// which shows Max GPU Clock before a device is made: found once, on an instance of its own.
 bool TurnipLoads();
+
+/// A Vulkan driver the player installed from a driver package, a ZIP of meta.json and the driver's
+/// library as libadrenotools' drivers come (the launcher's Install Driver): its folder in the
+/// app's drivers folder, its name and its library's.
+struct InstalledDriver {
+    std::string folder;
+    std::string name;
+    std::string library;
+};
+
+/// The chosen driver that names the system's own.
+inline constexpr std::string_view SystemDriver = "system";
+
+/// The drivers the player installed, in the order they were installed.
+std::vector<InstalledDriver> InstalledDrivers();
+
+/// The name of GR2port's own driver for the device's GPU.
+std::string_view BundledDriver();
+
+/// The driver the renderer opens: empty for GR2port's own, SystemDriver, or an installed driver's
+/// folder. The renderer's loader opens once, so a change takes effect when the app starts again.
+std::string ChosenDriver();
+bool ChooseDriver(std::string_view driver);
+
+/// Deletes an installed driver; GR2port's own is chosen again in its place.
+void DeleteDriver(std::string_view folder);
 #endif
 
 /// The renderer's Vulkan instance and device. Every call goes through dispatch.

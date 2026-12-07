@@ -59,6 +59,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -88,7 +89,10 @@ public class LauncherActivity extends Activity {
     private static final int RIPPLE = 0x33FFFFFF;
     private static final int PICK_FOLDER = 1;
     private static final int PICK_USER_FOLDER = 2;
+    private static final int PICK_DRIVER = 3;
     private static final String STORAGE_DOCUMENTS = "com.android.externalstorage.documents";
+    // The settings' page the app opens when it starts again from it (restart).
+    private static final String SETTINGS_PAGE = "settings_page";
 
     private boolean loaded;
     private FrameLayout home;
@@ -120,6 +124,8 @@ public class LauncherActivity extends Activity {
     // its page when the start asked for the game's folder.
     private int folderRow = -1;
     private int folderPage;
+    // Install Driver's row, while the driver package's picker is open.
+    private int driverRow = -1;
     private boolean askedAccess;
     // Whether prepare waits for the player or for the user folder's move.
     private boolean asking;
@@ -178,7 +184,29 @@ public class LauncherActivity extends Activity {
         }
         homeSettings.setEnabled(true);
         checkForUpdate();
+        int reopen = getIntent().getIntExtra(SETTINGS_PAGE, -1);
+        if (reopen >= 0) {
+            getIntent().removeExtra(SETTINGS_PAGE);
+            openSettings();
+            if (settings != null && reopen < pages.length()) {
+                showPage(reopen, true);
+            }
+            return;
+        }
         askGameFolder(null);
+    }
+
+    // Starts the app again, on the settings' page when page is not below 0: libmain.so keeps its
+    // folders and its Vulkan driver for as long as the app runs.
+    private void restart(int page) {
+        save();
+        Intent intent =
+            Intent.makeRestartActivityTask(new ComponentName(this, LauncherActivity.class));
+        if (page >= 0) {
+            intent.putExtra(SETTINGS_PAGE, page);
+        }
+        startActivity(intent);
+        Runtime.getRuntime().exit(0);
     }
 
     private void askAccess() {
@@ -251,14 +279,9 @@ public class LauncherActivity extends Activity {
         if (loaded && same) {
             return;
         }
-        if (loaded) {
-            save();
-        }
         UserFolder.setMoveTo(this, folder);
         if (loaded) {
-            startActivity(Intent.makeRestartActivityTask(
-                new ComponentName(this, LauncherActivity.class)));
-            Runtime.getRuntime().exit(0);
+            restart(-1);
         }
     }
 
@@ -268,20 +291,7 @@ public class LauncherActivity extends Activity {
         asking = true;
         final boolean same = UserFolder.inside(from, to) && UserFolder.inside(to, from);
         final boolean was = from.isDirectory();
-        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setIndeterminate(true);
-        bar.setIndeterminateTintList(ColorStateList.valueOf(Color.WHITE));
-        FrameLayout holder = new FrameLayout(this);
-        holder.setPadding(dp(24), dp(8), dp(24), 0);
-        holder.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT));
-        final AlertDialog progress = new AlertDialog.Builder(this)
-            .setTitle("Userdata Folder")
-            .setMessage("Moving the userdata...")
-            .setView(holder)
-            .setCancelable(false)
-            .create();
-        show(progress);
+        final AlertDialog progress = progress("Userdata Folder", "Moving the userdata...");
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -324,6 +334,66 @@ public class LauncherActivity extends Activity {
                 });
             }
         }, "GR2port:UserFolder").start();
+    }
+
+    // A window with a moving bar, shown until it is dismissed.
+    private AlertDialog progress(String title, String message) {
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setIndeterminate(true);
+        bar.setIndeterminateTintList(ColorStateList.valueOf(Color.WHITE));
+        FrameLayout holder = new FrameLayout(this);
+        holder.setPadding(dp(24), dp(8), dp(24), 0);
+        holder.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT));
+        AlertDialog progress = new AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setView(holder)
+            .setCancelable(false)
+            .create();
+        show(progress);
+        return progress;
+    }
+
+    private void pickDriver(int row) {
+        driverRow = row;
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        startActivityForResult(intent, PICK_DRIVER);
+    }
+
+    // Installs the driver package the player picked behind a progress window, then sends its
+    // folder as Install Driver's value, which starts the app again with it.
+    private void installDriver(final int row, final Uri zip) {
+        final AlertDialog progress = progress("Install Driver", "Installing the driver...");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String folder = null;
+                String failure = null;
+                try {
+                    folder = DriverPackage.install(LauncherActivity.this, zip);
+                } catch (IOException e) {
+                    Log.e(TAG, "The driver could not be installed", e);
+                    failure = e.getMessage();
+                }
+                final String installed = folder;
+                final String message = failure;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        progress.dismiss();
+                        if (installed != null && settings != null) {
+                            change(row, installed, true);
+                        } else if (message != null) {
+                            Toast.makeText(LauncherActivity.this, message, Toast.LENGTH_LONG)
+                                .show();
+                        }
+                    }
+                });
+            }
+        }, "GR2port:Driver").start();
     }
 
     // The game's folder, when it does not hold the game: the folder picked last when the game was
@@ -631,6 +701,14 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == PICK_DRIVER) {
+            int row = driverRow;
+            driverRow = -1;
+            if (result == RESULT_OK && data != null && data.getData() != null && row >= 0) {
+                installDriver(row, data.getData());
+            }
+            return;
+        }
         if (request != PICK_FOLDER && request != PICK_USER_FOLDER) {
             return;
         }
@@ -1227,7 +1305,7 @@ public class LauncherActivity extends Activity {
 
     // Sends a row's new value; refresh shows the page again, for the rows it changes too. The page
     // also shows again when the change moved another of its rows, as a trigger's minimum pushes
-    // its maximum.
+    // its maximum. A row marked restart starts the app again on the page.
     private void change(int row, String value, boolean refresh) {
         int focused = focusedRow();
         JSONArray changed = parse(nativeChange(page, row, value.getBytes(StandardCharsets.UTF_8)));
@@ -1236,7 +1314,12 @@ public class LauncherActivity extends Activity {
             return;
         }
         JSONArray before = pages.optJSONObject(page).optJSONArray("rows");
+        JSONObject shown = before != null ? before.optJSONObject(row) : null;
         pages = changed;
+        if (shown != null && shown.optBoolean("restart")) {
+            restart(page);
+            return;
+        }
         if (refresh || othersChanged(before, row)) {
             fillRows(focused);
         }
@@ -1470,6 +1553,8 @@ public class LauncherActivity extends Activity {
                         chooseFolder(index);
                     } else if ("user_folder".equals(action)) {
                         pickUserFolder();
+                    } else if ("install_driver".equals(action)) {
+                        pickDriver(index);
                     } else if (opens != null) {
                         openFolder(opens);
                     } else if (layout != null) {

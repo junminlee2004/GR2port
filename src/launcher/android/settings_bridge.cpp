@@ -266,6 +266,50 @@ Page DisplayPage() {
     return page;
 }
 
+// The renderer's Vulkan driver: GR2port's own for the GPU, the system's, or one the player
+// installed. The renderer's loader opens once, so the screen starts the app again after each of
+// these rows changes (restart).
+void DriverRows(Page& page) {
+    const std::vector<InstalledDriver> installed = InstalledDrivers();
+    const std::string chosen = ChosenDriver();
+    std::vector<std::string> names{"Bundled " + std::string{BundledDriver()}, "System"};
+    int choice = chosen == SystemDriver ? 1 : 0;
+    for (const InstalledDriver& driver : installed) {
+        if (driver.folder == chosen) {
+            choice = static_cast<int>(names.size());
+        }
+        names.push_back(driver.name);
+    }
+    page.rows.push_back({Heading("GPU Driver"), nullptr});
+    json driver = Choice("Driver", names, choice, static_cast<int>(names.size()));
+    driver["restart"] = true;
+    page.rows.push_back({std::move(driver), [installed](const std::string& value) {
+                             const int picked = Number(value);
+                             if (picked == 0) {
+                                 ChooseDriver({});
+                             } else if (picked == 1) {
+                                 ChooseDriver(SystemDriver);
+                             } else if (picked >= 2 &&
+                                        static_cast<size_t>(picked - 2) < installed.size()) {
+                                 ChooseDriver(installed[picked - 2].folder);
+                             }
+                         }});
+    // The screen installs the package the player picks and sends its folder.
+    json install = Button("Install Driver...", "install_driver");
+    install["restart"] = true;
+    page.rows.push_back({std::move(install), [](const std::string& value) {
+                             if (!value.empty()) {
+                                 ChooseDriver(value);
+                             }
+                         }});
+    if (choice >= 2) {
+        json remove = Button("Delete Driver", "");
+        remove["restart"] = true;
+        page.rows.push_back(
+            {std::move(remove), [chosen](const std::string&) { DeleteDriver(chosen); }});
+    }
+}
+
 Page GraphicsPage() {
     Page page{"Graphics", {}};
     for (size_t i = 0; i < GraphicsMenu::SettingCount(); i++) {
@@ -283,6 +327,7 @@ Page GraphicsPage() {
               "and Swap Gyro Yaw/Roll and Invert Gyro Yaw on the Controller page. Changing a "
               "choice makes the preset Custom."),
          nullptr});
+    DriverRows(page);
     return page;
 }
 

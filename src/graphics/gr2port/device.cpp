@@ -17,6 +17,8 @@
 #include <SDL3/SDL_init.h>
 #endif
 #ifdef __ANDROID__
+#include <filesystem>
+#include <fstream>
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_video.h>
 #include <adrenotools/driver.h>
@@ -24,6 +26,7 @@
 #include <dlfcn.h>
 #include <drm/drm.h>
 #include <fcntl.h>
+#include <nlohmann/json.hpp>
 #include <sys/ioctl.h>
 #include <unistd.h>
 #endif
@@ -207,17 +210,27 @@ MesaDriver DriverOfGpu() {
     return driver;
 }
 
+// In MesaDriver's order.
+constexpr std::array MesaLibraries{"libvulkan_freedreno.so", "libvulkan_panfrost.so",
+                                   "libvulkan_radeon.so"};
+constexpr std::array MesaNames{"Turnip", "PanVK", "RADV"};
+
+// The drivers the player installed, each in a folder of its own, and the file that names the
+// chosen one: in the app's internal files folder, the only place it may load code from.
+std::filesystem::path DriversFolder() {
+    const char* const code = std::getenv("GR2PORT_CODE_DIR");
+    return code != nullptr ? std::filesystem::path{code} / "drivers" : std::filesystem::path{};
+}
+
+// Which drivers the loader tried and which draws, for the renderer's log: the launcher opens the
+// loader before the log's file.
+std::string g_opened_driver;
+
 // Android's Vulkan loader for the renderer: a copy of the system's that libadrenotools makes load
-// Mesa's driver for the GPU, from the app's native libraries, in place of the system driver, else
-// the system's own.
+// the driver the player chose in place of the system driver: an installed one, else Mesa's driver
+// for the GPU from the app's native libraries, else the system's own.
 PFN_vkGetInstanceProcAddr OpenAndroidLoader() {
-    // In MesaDriver's order.
-    static constexpr std::array Libraries{"libvulkan_freedreno.so", "libvulkan_panfrost.so",
-                                          "libvulkan_radeon.so"};
-    static constexpr std::array Names{"Turnip", "PanVK", "RADV"};
     const auto mesa = static_cast<size_t>(DriverOfGpu());
-    const char* const driver = Libraries[mesa];
-    const char* const name = Names[mesa];
     // PanVK keeps a decoded copy of each BC texture, by default in a lossy compression; exact
     // copies show the textures as they are.
     setenv("PANVK_BC_AFRC", "0", 0);
@@ -234,16 +247,30 @@ PFN_vkGetInstanceProcAddr OpenAndroidLoader() {
     // Concurrent binning bins the next tiled pass while the GPU draws this one: on the Adreno 740
     // the world's surfaces took 2.8 ms less and the shadow maps 1.1 ms more.
     setenv("tu_allow_concurrent_binning", "true", 0);
+    const char* const native = std::getenv("GR2PORT_NATIVE_DIR");
+    const auto open = [native](const std::string& name, const std::string& folder,
+                               const std::string& library) -> void* {
+        void* const opened =
+            adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, nullptr, native,
+                                       (folder + "/").c_str(), library.c_str(), nullptr, nullptr);
+        g_opened_driver += name + (opened != nullptr ? " draws" : " did not load; ");
+        return opened;
+    };
+    const std::string chosen = ChosenDriver();
     void* loader = nullptr;
-    if (const char* const native = std::getenv("GR2PORT_NATIVE_DIR")) {
-        const std::string folder = std::string{native} + "/";
-        loader = adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, nullptr, native,
-                                            folder.c_str(), driver, nullptr, nullptr);
+    if (native != nullptr && chosen != SystemDriver) {
+        for (const InstalledDriver& installed : InstalledDrivers()) {
+            if (installed.folder == chosen) {
+                loader = open(installed.name, (DriversFolder() / installed.folder).string(),
+                              installed.library);
+            }
+        }
+        if (loader == nullptr) {
+            loader = open(MesaNames[mesa], native, MesaLibraries[mesa]);
+        }
     }
-    if (loader != nullptr) {
-        LOG_INFO(Render_Vulkan, "GR2port: {} draws", name);
-    } else {
-        LOG_WARNING(Render_Vulkan, "GR2port: {} did not load; the system driver draws", name);
+    if (loader == nullptr) {
+        g_opened_driver += "the system driver draws";
         loader = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
     }
     return loader != nullptr
@@ -273,6 +300,9 @@ bool CreateInstance(Device& d) {
 #else
     const auto get_proc =
         reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
+#endif
+#ifdef __ANDROID__
+    LOG_INFO(Render_Vulkan, "GR2port: {}", g_opened_driver);
 #endif
     if (get_proc == nullptr) {
         LOG_ERROR(Render_Vulkan, "GR2port: no Vulkan loader: {}", SDL_GetError());
@@ -433,6 +463,76 @@ bool TurnipLoads() {
         return turnip;
     }();
     return loads;
+}
+
+std::vector<InstalledDriver> InstalledDrivers() {
+    std::vector<InstalledDriver> drivers;
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator{DriversFolder(), error}) {
+        // The launcher unpacks a package into a folder whose name starts with a dot first.
+        const std::string folder = entry.path().filename().string();
+        std::ifstream file{entry.path() / "meta.json"};
+        if (folder.starts_with('.') || !file) {
+            continue;
+        }
+        const auto meta = nlohmann::json::parse(file, nullptr, false);
+        const auto text = [&meta](const char* key) {
+            return meta.is_object() && meta.contains(key) && meta[key].is_string()
+                       ? meta[key].get<std::string>()
+                       : std::string{};
+        };
+        InstalledDriver driver{folder, text("name"), text("libraryName")};
+        if (!driver.library.empty()) {
+            if (driver.name.empty()) {
+                driver.name = driver.library;
+            }
+            drivers.push_back(std::move(driver));
+        }
+    }
+    // The launcher numbers the folders as it installs.
+    std::ranges::sort(drivers, [](const InstalledDriver& a, const InstalledDriver& b) {
+        return std::pair{a.folder.size(), a.folder} < std::pair{b.folder.size(), b.folder};
+    });
+    return drivers;
+}
+
+std::string_view BundledDriver() {
+    return MesaNames[static_cast<size_t>(DriverOfGpu())];
+}
+
+std::string ChosenDriver() {
+    std::ifstream file{DriversFolder() / "chosen"};
+    std::string chosen;
+    std::getline(file, chosen);
+    if (chosen == SystemDriver) {
+        return chosen;
+    }
+    const auto drivers = InstalledDrivers();
+    return std::ranges::any_of(
+               drivers, [&](const InstalledDriver& driver) { return driver.folder == chosen; })
+               ? chosen
+               : std::string{};
+}
+
+bool ChooseDriver(std::string_view driver) {
+    std::error_code error;
+    std::filesystem::create_directories(DriversFolder(), error);
+    std::ofstream file{DriversFolder() / "chosen"};
+    file << driver << '\n';
+    return file.good();
+}
+
+void DeleteDriver(std::string_view folder) {
+    const auto drivers = InstalledDrivers();
+    if (std::ranges::none_of(
+            drivers, [&](const InstalledDriver& driver) { return driver.folder == folder; })) {
+        return;
+    }
+    if (ChosenDriver() == folder) {
+        ChooseDriver({});
+    }
+    std::error_code error;
+    std::filesystem::remove_all(DriversFolder() / folder, error);
 }
 #endif
 
