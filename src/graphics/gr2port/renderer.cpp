@@ -536,8 +536,8 @@ bool Thread::Make(bool first) {
         Splash::Show(d, *memory, *swapchain, slots[0].pool, slots[0].commands, slots[0].done,
                      slots[0].acquired);
     }
-    // The slots start with the room of the game's frame at its own level of detail and grow
-    // when a frame wants more (GrowSlots).
+    // The slots start as zeros with the room of the game's frame at its own level of detail and
+    // grow when a frame wants more (GrowSlots).
     constexpr Scene::Room room = Scene::StartRoom;
     LOG_INFO(Render_Vulkan,
              "GR2port scene ring: {} slots of {} MB, each with room for {} draws, {} casters, {} "
@@ -551,6 +551,7 @@ bool Thread::Make(bool first) {
         if (slot.mapped == nullptr) {
             return false;
         }
+        std::memset(slot.mapped, 0, slot.size);
     }
     const GamePatches::Picture picture = GamePatches::ChosenPicture();
     first_extent = vk::Extent2D{picture.width, picture.height};
@@ -1105,11 +1106,11 @@ void Thread::SaveSnapshot() {
     }).detach();
 }
 
-// Gives each free slot with less room than the frames want a buffer with that room. The buffer is
-// made before the slot is touched, and the slot takes it only while it is still free, so a kept
-// frame always finds the free slot other frames leave it. A free slot's frames are done on the
-// GPU, so its old buffer goes at once. When no memory is left for a buffer, every frame takes the
-// least room of the slots, so that all of them leave out the same items, until a try a report
+// Gives each free slot with less room than the frames want a zeroed buffer with that room. The
+// buffer is made before the slot is touched, and the slot takes it only while it is still free, so
+// a kept frame always finds the free slot other frames leave it. A free slot's frames are done on
+// the GPU, so its old buffer goes at once. When no memory is left for a buffer, every frame takes
+// the least room of the slots, so that all of them leave out the same items, until a try a report
 // later finds memory for every slot.
 void Thread::GrowSlots() {
     if (frame < growth_retry) {
@@ -1140,6 +1141,7 @@ void Thread::GrowSlots() {
             no_memory(fmt::format("a slot of {} MB", SceneRing::SlotBytes(room) >> 20), room);
             return;
         }
+        std::memset(grown.mapped, 0, grown.size);
         if (!SceneRing::Replace(slot, {grown.mapped, grown.address, room})) {
             // The draw thread took the slot first; a later take grows it.
             memory->Destroy(grown);
