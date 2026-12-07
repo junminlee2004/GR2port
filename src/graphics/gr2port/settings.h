@@ -375,7 +375,7 @@ constexpr bool MoreItems(const Graphics& graphics) {
 /// RAM beyond what the game's process (a working set of about 4.2 GB) and the system keep, and
 /// at least LeastRamShare.
 inline constexpr u64 RamReserve = 6_GB;
-inline constexpr u64 LeastRamShare = 2_GB;
+inline constexpr u64 LeastRamShare = 2458_MB; // 2.4 GB
 constexpr u64 RamShare(u64 installed) {
     return installed > RamReserve + LeastRamShare ? installed - RamReserve : LeastRamShare;
 }
