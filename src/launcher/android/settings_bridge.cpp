@@ -312,6 +312,8 @@ void DriverRows(Page& page) {
 
 Page GraphicsPage() {
     Page page{"Graphics", {}};
+    DriverRows(page);
+    page.rows.push_back({Heading("Graphics"), nullptr});
     for (size_t i = 0; i < GraphicsMenu::SettingCount(); i++) {
         const std::string_view label = GraphicsMenu::SettingLabel(i);
         if (std::ranges::find(DisplayRows, label) == DisplayRows.end() &&
@@ -327,7 +329,6 @@ Page GraphicsPage() {
               "and Swap Gyro Yaw/Roll and Invert Gyro Yaw on the Controller page. Changing a "
               "choice makes the preset Custom."),
          nullptr});
-    DriverRows(page);
     return page;
 }
 
