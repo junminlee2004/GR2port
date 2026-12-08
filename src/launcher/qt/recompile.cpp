@@ -50,9 +50,15 @@ QString Shown(const std::filesystem::path& path) {
     return QString::fromStdString(Common::FS::PathToUTF8String(path));
 }
 
-// Whether a program exits with 0, within ten seconds.
+// Whether a program exits with 0, within ten seconds. On Linux it runs as the build does, with
+// LD_LIBRARY_PATH cleared of what the AppImage's AppRun puts there.
 bool Runs(const QString& program, const QStringList& arguments, QString* output = nullptr) {
     QProcess process;
+#ifdef __linux__
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("LD_LIBRARY_PATH"), QString{});
+    process.setProcessEnvironment(environment);
+#endif
     process.start(program, arguments);
     if (!process.waitForFinished(10000) || process.exitStatus() != QProcess::NormalExit ||
         process.exitCode() != 0) {
