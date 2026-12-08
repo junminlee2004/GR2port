@@ -17,6 +17,7 @@
 #define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
 #include <miniz.h>
 
+#include "common/arch.h"
 #include "common/logging/log.h"
 #include "common/path_util.h"
 #include "common/scm_rev.h"
@@ -33,6 +34,9 @@ constexpr std::string_view Repository = "/repos/junminlee2004/GR2port";
 #ifdef _WIN32
 constexpr std::string_view ZipEnding = "Windows.zip";
 constexpr std::string_view ExecutableEnding = ".exe";
+#elif defined(__linux__) && defined(ARCH_ARM64)
+constexpr std::string_view ZipEnding = "Linux.ARM64.zip";
+constexpr std::string_view ExecutableEnding = ".AppImage";
 #else
 constexpr std::string_view ZipEnding = "Linux.zip";
 constexpr std::string_view ExecutableEnding = ".AppImage";
