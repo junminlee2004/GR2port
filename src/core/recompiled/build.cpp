@@ -41,6 +41,8 @@ constexpr std::array Libraries{
 };
 #ifdef __ANDROID__
 constexpr std::string_view Target = "aarch64-linux-android";
+#elif defined(__linux__)
+constexpr std::string_view Target = "aarch64-linux";
 #else
 constexpr std::string_view Target = "arm64-apple-macos";
 #endif
@@ -52,11 +54,15 @@ constexpr const char* RestartVariable = "GR2PORT_HOOK_CODE";
 // The generator's tree: in a Mac's app, Contents/Resources/recompiler, with digest.txt, a hash of
 // all of it, which the app's packaging writes. An Android app holds the tree packed, with the
 // compiler and the Python that a device lacks, and its activity unpacks it into the app's
-// storage for a build.
+// storage for a build. A Linux AppImage holds it in usr/share/gr2port, beside usr/bin.
 fs::path Generator() {
 #ifdef __ANDROID__
     const char* const code = std::getenv("GR2PORT_CODE_DIR");
     return fs::path{code != nullptr ? code : ""} / "recompiler";
+#elif defined(__linux__)
+    // The executable inside the AppImage's mount: GetExecutableFile names the AppImage itself.
+    const fs::path executable = fs::read_symlink("/proc/self/exe");
+    return executable.parent_path().parent_path() / "share" / "gr2port" / "recompiler";
 #else
     return Common::FS::GetExecutableFile().parent_path().parent_path() / "Resources" / "recompiler";
 #endif
@@ -142,10 +148,15 @@ bool Move(const fs::path& from, const fs::path& to) {
 
 // Apple's compiler and Python, of the Command Line Tools, whatever a terminal's PATH names
 // first, and no compiled Python files written into the app. On Android, the Python of the
-// generator's tree, which finds its library from its home.
+// generator's tree, which finds its library from its home. On Linux, the system's clang and
+// Python, without the AppImage's libraries, which its AppRun puts in LD_LIBRARY_PATH.
 std::vector<std::pair<std::string, std::string>> Environment() {
 #ifdef __ANDROID__
     return {{"PYTHONHOME", Shown(Generator() / "toolchain" / "python")},
+            {"PYTHONDONTWRITEBYTECODE", "1"}};
+#elif defined(__linux__)
+    return {{"PATH", "/usr/bin:/bin:/usr/sbin:/sbin"},
+            {"LD_LIBRARY_PATH", ""},
             {"PYTHONDONTWRITEBYTECODE", "1"}};
 #else
     return {{"PATH", "/usr/bin:/bin:/usr/sbin:/sbin"}, {"PYTHONDONTWRITEBYTECODE", "1"}};
