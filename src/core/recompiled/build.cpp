@@ -8,6 +8,7 @@
 #include <string_view>
 #include <fmt/format.h>
 
+#include "common/arch.h"
 #include "common/logging/log.h"
 #include "common/path_util.h"
 #include "core/address_space.h"
@@ -41,8 +42,10 @@ constexpr std::array Libraries{
 };
 #ifdef __ANDROID__
 constexpr std::string_view Target = "aarch64-linux-android";
-#elif defined(__linux__)
+#elif defined(__linux__) && defined(ARCH_ARM64)
 constexpr std::string_view Target = "aarch64-linux";
+#elif defined(__linux__)
+constexpr std::string_view Target = "x86_64-linux";
 #else
 constexpr std::string_view Target = "arm64-apple-macos";
 #endif
