@@ -127,6 +127,7 @@ jobs:
   # from the player's game on the first start, as macOS and Android do.
   linux-sdl:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - runner: ubuntu-24.04
