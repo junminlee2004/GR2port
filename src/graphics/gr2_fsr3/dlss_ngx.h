@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "common/arch.h"
 #include "common/types.h"
 #include "graphics/gr2_fsr3/fsr4_context.h"
 #include "graphics/renderer_vulkan/vk_common.h"
@@ -48,7 +49,7 @@ struct DlssEvaluateInfo {
     bool reset{};
 };
 
-#if defined(ENABLE_GR2_FSR3) && !defined(__APPLE__) && !defined(__ANDROID__)
+#if defined(ENABLE_GR2_FSR3) && defined(ARCH_X86_64) && !defined(__APPLE__) && !defined(__ANDROID__)
 
 /// Main thread, before the guest address space is reserved: for a Gravity Rush game with DLSS on,
 /// starts CUDA, which NGX needs, with the free space below 512 GiB held, so the space CUDA reserves
