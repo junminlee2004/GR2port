@@ -17,6 +17,7 @@ namespace {
 /// By gravity style: Normal, Lunar, Jupiter.
 constexpr std::array<Colour, 3> StyleColours{{{255, 200, 90}, {90, 170, 255}, {255, 72, 0}}};
 constexpr Colour Red{255, 0, 0};
+constexpr Colour Blue{0, 0, 255};
 constexpr Colour Dark{0, 0, 0};
 
 constexpr Uint32 TickMs = 100;
@@ -27,6 +28,7 @@ constexpr u64 FrameGapMs = 250;
 
 std::atomic<u32> g_style{0};
 std::atomic<bool> g_low_health{false};
+std::atomic<Transformation> g_transformation{Transformation::None};
 /// SDL's time of the player's last frame, 0 before the first.
 std::atomic<u64> g_frame_ms{0};
 std::atomic<bool> g_stopped{false};
@@ -42,7 +44,13 @@ Uint32 SDLCALL Tick(void* controller, SDL_TimerID, Uint32 interval) {
         return interval;
     }
     Colour colour = StyleColours[g_style.load(std::memory_order_relaxed)];
-    if (g_low_health.load(std::memory_order_relaxed) && SDL_GetTicks() < frame_ms + FrameGapMs) {
+    const Transformation transformation = g_transformation.load(std::memory_order_relaxed);
+    // A transformation's colour stays solid, low health or not.
+    if (transformation != Transformation::None) {
+        colour = transformation == Transformation::Panther ? Red : Blue;
+        g_flash_tick = 0;
+    } else if (g_low_health.load(std::memory_order_relaxed) &&
+               SDL_GetTicks() < frame_ms + FrameGapMs) {
         colour = g_flash_tick++ / FlashTicks % 2 == 0 ? Red : Dark;
     } else {
         g_flash_tick = 0;
@@ -55,9 +63,10 @@ Uint32 SDLCALL Tick(void* controller, SDL_TimerID, Uint32 interval) {
 
 } // namespace
 
-void SetPlayer(GameFunctions::Style style, bool low_health) {
+void SetPlayer(GameFunctions::Style style, bool low_health, Transformation transformation) {
     g_style.store(static_cast<u32>(style), std::memory_order_relaxed);
     g_low_health.store(low_health, std::memory_order_relaxed);
+    g_transformation.store(transformation, std::memory_order_relaxed);
     g_frame_ms.store(SDL_GetTicks(), std::memory_order_relaxed);
 }
 

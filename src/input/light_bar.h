@@ -11,11 +11,16 @@ class GameController;
 
 // The light bar of player 1's pad shows the player's gravity style: light yellow in Normal, light
 // blue in Lunar and orange in Jupiter. It flashes red while the health is as low as the game's low
-// health alarm takes it. Until the player's first frame, the pad keeps the system's colour.
+// health alarm takes it. It is solid red in Kat's Panther Mode and solid blue in Raven's Phoenix
+// Mode. Until the player's first frame, the pad keeps the system's colour.
 namespace Input::LightBar {
 
-/// Each frame of the player's controls: the gravity style and whether the health is low.
-void SetPlayer(GameFunctions::Style style, bool low_health);
+/// The player's transformation.
+enum class Transformation : u32 { None, Panther, Phoenix };
+
+/// Each frame of the player's controls: the gravity style, whether the health is low and the
+/// transformation.
+void SetPlayer(GameFunctions::Style style, bool low_health, Transformation transformation);
 
 /// Starts showing the player's state on the controller's pad.
 void Start(GameController* controller);

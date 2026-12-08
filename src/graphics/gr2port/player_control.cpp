@@ -28,6 +28,16 @@ constexpr VAddr ControlType = 0x1f2cab8;
 // write a change to + 0x5548 and move it here in the same frame, setting + 0x5548 to 3.
 constexpr u64 StyleOffset = 0x5540;
 
+// The player's transformation, a u32 that is 0 while the player has none. Holding the touch pad
+// with the gauge full starts the transformation's state (FUN_0087bb30 sets 1), which sets 2 as it
+// ends (FUN_0087c020). The transformation ends when FUN_008dcdf0 ("pc1_trans_cancel") sets 0.
+constexpr u64 TransformationOffset = 0x5e44;
+
+// The player's character, a u32: Kat is 0 ("kit") and Raven 2 ("cro"). As the game picks the
+// transformation's values, Raven's is Phoenix Mode and every other character's Panther Mode.
+constexpr u64 CharacterOffset = 0x5550;
+constexpr u32 Raven = 2;
+
 // The health bar's values, which the player's frame (FUN_008ffab0) writes: the most health and the
 // health, ints, and the share of the most below which the bar sounds its alarm (FUN_016fa770).
 constexpr VAddr MostHealth = 0x1ec24dc;
@@ -66,6 +76,15 @@ bool LowHealth() {
            static_cast<float>(health) / static_cast<float>(most) < GameValue(AlarmShare);
 }
 
+Input::LightBar::Transformation PlayerTransformation(u64 player) {
+    if (*reinterpret_cast<const u32*>(player + TransformationOffset) == 0) {
+        return Input::LightBar::Transformation::None;
+    }
+    return *reinterpret_cast<const u32*>(player + CharacterOffset) == Raven
+               ? Input::LightBar::Transformation::Phoenix
+               : Input::LightBar::Transformation::Panther;
+}
+
 void PS4_SYSV_ABI OnControls(u32, const Hooks::Registers* registers, u64) {
     EpisodeMenu::OnPlayerControls();
     // A save's options and the game's defaults replace the sensitivities as they load: the
@@ -78,7 +97,8 @@ void PS4_SYSV_ABI OnControls(u32, const Hooks::Registers* registers, u64) {
         return;
     }
     Input::GameFunctions::SetGameState(type, static_cast<Input::GameFunctions::Style>(style));
-    Input::LightBar::SetPlayer(static_cast<Input::GameFunctions::Style>(style), LowHealth());
+    Input::LightBar::SetPlayer(static_cast<Input::GameFunctions::Style>(style), LowHealth(),
+                               PlayerTransformation(registers->rdi));
     if (g_kept_type.exchange(type) != type) {
         Settings::Values values = Settings::Get();
         values.mouse.control_type = type;
