@@ -430,7 +430,7 @@
     "Lets the sun's shadows fall into the fog, forming shafts of light.": "太陽の影を霧の中にも落とし、光の筋を作ります。",
     "Soft shadows where surfaces meet, such as in corners and under objects. Half Resolution computes them at half size.": "隅や物の下など、面が接する所の柔らかな影です。「半分の解像度」では半分のサイズで計算します。",
     "Blurs the picture as the camera and objects move. Low takes fewer samples. With an upscaler on, PS4 Original blurs as Low.": "カメラや物が動くときに画面をぼかします。「低」ではサンプル数が減ります。アップスケーラー使用時は、「PS4版相当」も「低」と同じぼかしになります。",
-    "Smooths jagged edges with the game's own anti-aliasing. An upscaler replaces it while one is on.": "ゲーム本来のアンチエイリアスで、ギザギザした輪郭をなめらかにします。アップスケーラー使用中は、アップスケーラーがその役割を代わります。",
+    "Smooths jagged edges with the game's own anti-aliasing. An upscaler replaces it while one is on, except FSR 1, which scales up the smoothed picture.": "ゲーム本来のアンチエイリアスで、ギザギザした輪郭をなめらかにします。アップスケーラー使用中は、アップスケーラーがその役割を代わります。ただしFSR 1は、なめらかにした画面を拡大します。",
     "Glow around bright lights and the sky.": "明るい光や空のまわりに輝きを加えます。",
     "The ink lines around characters and the city that give the game its comic look. Comic outlines every building against what lies behind it, as in the game's early builds, with stronger lines that keep their strength at any distance.": "キャラクターや街を縁取る、ゲームにコミック風の見た目を与える線です。「コミック」では、ゲームの初期ビルドのように、すべての建物を背後のものに対して縁取り、線を強くして、どれだけ離れても薄れないようにします。",
     "Dirt, markings and posters on the city's surfaces.": "街の表面に描かれた汚れ、標示、ポスターです。",

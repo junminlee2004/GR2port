@@ -430,7 +430,7 @@
     "Lets the sun's shadows fall into the fog, forming shafts of light.": "讓太陽的陰影落入霧中，形成光束。",
     "Soft shadows where surfaces meet, such as in corners and under objects. Half Resolution computes them at half size.": "物體表面相接處的柔和陰影，例如角落與物件下方。「半解析度」會以一半大小計算。",
     "Blurs the picture as the camera and objects move. Low takes fewer samples. With an upscaler on, PS4 Original blurs as Low.": "鏡頭與物體移動時讓畫面模糊。「低」會使用較少的取樣。開啟升頻技術時，「PS4 原版」的模糊與「低」相同。",
-    "Smooths jagged edges with the game's own anti-aliasing. An upscaler replaces it while one is on.": "以遊戲本身的反鋸齒讓鋸齒狀邊緣變平滑。開啟升頻技術時，由升頻技術取代。",
+    "Smooths jagged edges with the game's own anti-aliasing. An upscaler replaces it while one is on, except FSR 1, which scales up the smoothed picture.": "以遊戲本身的反鋸齒讓鋸齒狀邊緣變平滑。開啟升頻技術時，由升頻技術取代；但 FSR 1 會放大平滑後的畫面。",
     "Glow around bright lights and the sky.": "明亮光源與天空周圍的光暈。",
     "The ink lines around characters and the city that give the game its comic look. Comic outlines every building against what lies behind it, as in the game's early builds, with stronger lines that keep their strength at any distance.": "角色與城市周圍的墨線，賦予遊戲漫畫般的風格。「漫畫」會像遊戲的早期版本一樣，為每棟建築描出與後方景物分隔的輪廓，線條更強，且在任何距離都保持清晰。",
     "Dirt, markings and posters on the city's surfaces.": "城市表面上的髒污、標記與海報。",

@@ -601,7 +601,7 @@ const auto Table = std::to_array<Setting>({
      [](const Values& values) { return values.graphics.antialiasing ? 0 : 1; },
      [](Values& values, int choice) { values.graphics.antialiasing = choice == 0; },
      "Smooths jagged edges with the game's own anti-aliasing. An upscaler replaces it while one is "
-     "on.",
+     "on, except FSR 1, which scales up the smoothed picture.",
      {Effect::Moderate, Effect::NoEffect, Effect::Minor},
      false,
      [](const Values& values) {

@@ -430,7 +430,7 @@
     "Lets the sun's shadows fall into the fog, forming shafts of light.": "태양 그림자가 안개 속에도 드리워져 빛줄기를 만듭니다.",
     "Soft shadows where surfaces meet, such as in corners and under objects. Half Resolution computes them at half size.": "모서리나 물체 아래처럼 표면이 만나는 곳의 부드러운 그림자입니다. '절반 해상도'는 절반 크기로 계산합니다.",
     "Blurs the picture as the camera and objects move. Low takes fewer samples. With an upscaler on, PS4 Original blurs as Low.": "카메라와 물체가 움직일 때 화면을 흐리게 합니다. '낮음'은 샘플을 적게 씁니다. 업스케일러를 켜면 'PS4 원본'도 '낮음'처럼 흐려집니다.",
-    "Smooths jagged edges with the game's own anti-aliasing. An upscaler replaces it while one is on.": "게임 자체 안티앨리어싱으로 계단 현상을 부드럽게 합니다. 업스케일러를 켜면 업스케일러가 대신합니다.",
+    "Smooths jagged edges with the game's own anti-aliasing. An upscaler replaces it while one is on, except FSR 1, which scales up the smoothed picture.": "게임 자체 안티앨리어싱으로 계단 현상을 부드럽게 합니다. 업스케일러를 켜면 업스케일러가 대신합니다. 단, FSR 1은 부드럽게 한 화면을 확대합니다.",
     "Glow around bright lights and the sky.": "밝은 빛과 하늘 주위의 빛 번짐입니다.",
     "The ink lines around characters and the city that give the game its comic look. Comic outlines every building against what lies behind it, as in the game's early builds, with stronger lines that keep their strength at any distance.": "캐릭터와 도시를 감싸 게임에 만화 같은 느낌을 주는 잉크 선입니다. 만화는 게임의 초기 빌드처럼 모든 건물을 뒤에 있는 것과 구분해 외곽선을 그리며, 더 강한 선이 거리와 상관없이 선명하게 유지됩니다.",
     "Dirt, markings and posters on the city's surfaces.": "도시 표면의 얼룩, 표시, 포스터입니다.",
