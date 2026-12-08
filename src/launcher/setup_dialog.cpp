@@ -249,25 +249,19 @@ enum Control : int {
     IdShadows,
     IdFogLabel,
     IdFog,
-    IdFogShadowsLabel,
     IdFogShadows,
     IdOcclusionLabel,
     IdOcclusion,
     IdMotionBlurLabel,
     IdMotionBlur,
-    IdAntialiasLabel,
     IdAntialias,
-    IdBloomLabel,
     IdBloom,
     IdOutlinesLabel,
     IdOutlines,
-    IdDecalsLabel,
     IdDecals,
-    IdGlassLabel,
     IdGlass,
     IdParticlesLabel,
     IdParticles,
-    IdSmokeLabel,
     IdSmoke,
     IdAnisotropyLabel,
     IdAnisotropy,
@@ -279,7 +273,6 @@ enum Control : int {
     IdNearDetail,
     IdCharacterDetailLabel,
     IdCharacterDetail,
-    IdDistortionLabel,
     IdDistortion,
     IdScreenShakeLabel,
     IdScreenShake,
@@ -287,12 +280,10 @@ enum Control : int {
     IdShadowDistance,
     IdObjectDistanceLabel,
     IdObjectDistance,
-    IdHudGravityMeterLabel,
     IdHudGravityMeter,
-    IdHudHealthBarLabel,
     IdHudHealthBar,
-    IdHudCrosshairLabel,
     IdHudCrosshair,
+    IdHudBox,
     IdGraphicsNote,
     IdGameFolderGroup,
     IdGameFolder,
@@ -621,8 +612,8 @@ constexpr int DisplayPageBottom = 806;
 // In the order of Settings::VSync.
 constexpr std::array VSyncNames{L"Off", L"Double Buffered", L"Triple Buffered"};
 // Indexed by Settings::Upscaler and Settings::UpscaleQuality.
-constexpr std::array<const wchar_t*, 6> UpscalerChoices{L"Off",  L"FSR 3.1", L"FSR 4",
-                                                        L"DLSS", L"XeSS",    L"SGSR 2"};
+constexpr std::array<const wchar_t*, 7> UpscalerChoices{L"Off",  L"FSR 3.1", L"FSR 4", L"DLSS",
+                                                        L"XeSS", L"SGSR 2",  L"FSR 1"};
 constexpr std::array<const wchar_t*, 5> UpscaleQualityChoices{L"Native AA", L"Quality", L"Balanced",
                                                               L"Performance", L"Ultra Performance"};
 // In the order of Settings::LowLatency.
@@ -633,15 +624,22 @@ constexpr std::array<const wchar_t*, 4> LowLatencyChoices{L"Off", L"NVIDIA Refle
 // Off, then the FSR 3.1 versions in the order of Settings::FrameGenerationVersion.
 constexpr std::array<const wchar_t*, 3> FrameGenerationChoices{L"Off", L"FSR 3.1.4", L"FSR 3.1.6"};
 
-// The Graphics tab: the preset across the top, each pass's choice in two columns of rows 26
-// pixels apart, then the note. The page scrolls to the note's end, down to GraphicsPageBottom.
-// The shadows' choices are in the order of ShadowQualities, the fog's in the order of
-// Settings::Quality; switches put On first.
+// The Graphics tab, after Rise of the Tomb Raider's launcher: the preset at the top, then each
+// pass's choice in one column of rows 26 pixels apart, the switches as check boxes on the right
+// with the HUD's in a grey box, then the note. The page scrolls to the note's end, down to
+// GraphicsPageBottom. The shadows' choices are in the order of ShadowQualities, the fog's in the
+// order of Settings::Quality.
 constexpr int PresetTop = 88;
 constexpr int PassTop = 118;
 constexpr int PassStep = 26;
-constexpr int GraphicsNoteTop = 430;
-constexpr int GraphicsPageBottom = 514;
+constexpr int SwitchLeft = 372;
+constexpr int SwitchWidth = 197;
+constexpr int SwitchStep = 20;
+// The HUD's box, and its check boxes' inset in it.
+constexpr RECT HudBox{364, 280, 577, 352};
+constexpr int HudInset = 8;
+constexpr int GraphicsNoteTop = 524;
+constexpr int GraphicsPageBottom = 608;
 // The Texture Streaming list is wider than its combo box, to show the GPU's name.
 constexpr int TextureStreamingListWidth = 280;
 // The Texture Streaming choices after Auto, in MB. One at least the GPU's memory keeps within the
@@ -695,64 +693,54 @@ constexpr int OwnShadowDistance = 2;
 // The outlines' choices, in the order of Settings::Outlines.
 constexpr std::array<const wchar_t*, 3> OutlineChoices{L"Off", L"PS4 Original", L"Comic"};
 
-struct GraphicsColumn {
-    int label_left;
-    int label_width;
-    int combo_left;
-    int combo_width;
-};
-
-// Each column's labels fit their longest translation, 130 and 170 pixels.
-constexpr GraphicsColumn LeftColumn{LabelLeft, 130, 152, 122};
-constexpr GraphicsColumn RightColumn{280, 170, 454, 123};
+// Labels fit their longest translation.
+constexpr int ChoiceLabelWidth = 170;
+constexpr int ChoiceLeft = 194;
+constexpr int ChoiceWidth = 150;
 
 struct GraphicsRow {
     int label;
     int combo;
     const wchar_t* text;
-    GraphicsColumn column;
-    int row;
     std::span<const wchar_t* const> choices;
 };
 
-// The left column, then the right; Texture Streaming's choices come from the GPU.
+// Top to bottom; Texture Streaming's choices come from the GPU.
 constexpr std::array GraphicsRows{
-    GraphicsRow{IdShadowsLabel, IdShadows, L"Shadows", LeftColumn, 0, ShadowChoices},
-    GraphicsRow{IdFogLabel, IdFog, L"Volumetric Fog", LeftColumn, 1, FogChoices},
-    GraphicsRow{IdFogShadowsLabel, IdFogShadows, L"Fog Shadows", LeftColumn, 2, SwitchChoices},
-    GraphicsRow{IdOcclusionLabel, IdOcclusion, L"Ambient Occlusion", LeftColumn, 3,
-                OcclusionChoices},
-    GraphicsRow{IdMotionBlurLabel, IdMotionBlur, L"Motion Blur", LeftColumn, 4, MotionBlurChoices},
-    GraphicsRow{IdAntialiasLabel, IdAntialias, L"Anti-Aliasing", LeftColumn, 5, SwitchChoices},
-    GraphicsRow{IdBloomLabel, IdBloom, L"Bloom", LeftColumn, 6, SwitchChoices},
-    GraphicsRow{IdCharacterDetailLabel, IdCharacterDetail, L"Character Detail", LeftColumn, 7,
-                DetailChoices},
-    GraphicsRow{IdDistortionLabel, IdDistortion, L"Distortion", LeftColumn, 8, SwitchChoices},
-    GraphicsRow{IdScreenShakeLabel, IdScreenShake, L"Screen Shake", LeftColumn, 9,
-                ScreenShakeChoices},
-    GraphicsRow{IdShadowDistanceLabel, IdShadowDistance, L"Shadow Draw Distance", LeftColumn, 10,
+    GraphicsRow{IdShadowsLabel, IdShadows, L"Shadows", ShadowChoices},
+    GraphicsRow{IdShadowDistanceLabel, IdShadowDistance, L"Shadow Draw Distance",
                 ShadowDistanceChoices},
-    GraphicsRow{IdObjectDistanceLabel, IdObjectDistance, L"Object Draw Distance", LeftColumn, 11,
-                DetailChoices},
-    GraphicsRow{IdOutlinesLabel, IdOutlines, L"Outlines", RightColumn, 0, OutlineChoices},
-    GraphicsRow{IdDecalsLabel, IdDecals, L"Decals", RightColumn, 1, SwitchChoices},
-    GraphicsRow{IdGlassLabel, IdGlass, L"Glass Refraction", RightColumn, 2, SwitchChoices},
-    GraphicsRow{IdParticlesLabel, IdParticles, L"Particles", RightColumn, 3, ParticleChoices},
-    GraphicsRow{IdSmokeLabel, IdSmoke, L"Smoke and Dust", RightColumn, 4, SwitchChoices},
-    GraphicsRow{IdAnisotropyLabel, IdAnisotropy, L"Anisotropic Filtering", RightColumn, 5,
-                AnisotropyChoices},
-    GraphicsRow{
-        IdTextureStreamingLabel, IdTextureStreaming, L"Texture Streaming", RightColumn, 6, {}},
-    GraphicsRow{IdFarDetailLabel, IdFarDetail, L"Far Environment LOD Quality", RightColumn, 7,
-                FarDetailChoices},
-    GraphicsRow{IdNearDetailLabel, IdNearDetail, L"Near Environment LOD Quality", RightColumn, 8,
-                DetailChoices},
-    GraphicsRow{IdHudGravityMeterLabel, IdHudGravityMeter, L"HUD Gravity Meter", RightColumn, 9,
-                SwitchChoices},
-    GraphicsRow{IdHudHealthBarLabel, IdHudHealthBar, L"HUD Health Bar", RightColumn, 10,
-                SwitchChoices},
-    GraphicsRow{IdHudCrosshairLabel, IdHudCrosshair, L"HUD Crosshair", RightColumn, 11,
-                SwitchChoices},
+    GraphicsRow{IdFogLabel, IdFog, L"Volumetric Fog", FogChoices},
+    GraphicsRow{IdOcclusionLabel, IdOcclusion, L"Ambient Occlusion", OcclusionChoices},
+    GraphicsRow{IdMotionBlurLabel, IdMotionBlur, L"Motion Blur", MotionBlurChoices},
+    GraphicsRow{IdOutlinesLabel, IdOutlines, L"Outlines", OutlineChoices},
+    GraphicsRow{IdParticlesLabel, IdParticles, L"Particles", ParticleChoices},
+    GraphicsRow{IdAnisotropyLabel, IdAnisotropy, L"Anisotropic Filtering", AnisotropyChoices},
+    GraphicsRow{IdTextureStreamingLabel, IdTextureStreaming, L"Texture Streaming", {}},
+    GraphicsRow{IdCharacterDetailLabel, IdCharacterDetail, L"Character Detail", DetailChoices},
+    GraphicsRow{IdFarDetailLabel, IdFarDetail, L"Far Environment LOD Quality", FarDetailChoices},
+    GraphicsRow{IdNearDetailLabel, IdNearDetail, L"Near Environment LOD Quality", DetailChoices},
+    GraphicsRow{IdObjectDistanceLabel, IdObjectDistance, L"Object Draw Distance", DetailChoices},
+    GraphicsRow{IdFieldOfViewLabel, IdFieldOfView, L"Field of View", FieldOfViewChoices},
+    GraphicsRow{IdScreenShakeLabel, IdScreenShake, L"Screen Shake", ScreenShakeChoices},
+};
+
+struct GraphicsSwitch {
+    int id;
+    const wchar_t* text;
+};
+
+// The check boxes from PassTop down, then the HUD's in its box.
+constexpr std::array GraphicsSwitches{
+    GraphicsSwitch{IdAntialias, L"Anti-Aliasing"}, GraphicsSwitch{IdBloom, L"Bloom"},
+    GraphicsSwitch{IdFogShadows, L"Fog Shadows"},  GraphicsSwitch{IdDecals, L"Decals"},
+    GraphicsSwitch{IdGlass, L"Glass Refraction"},  GraphicsSwitch{IdSmoke, L"Smoke and Dust"},
+    GraphicsSwitch{IdDistortion, L"Distortion"},
+};
+constexpr std::array HudSwitches{
+    GraphicsSwitch{IdHudGravityMeter, L"HUD Gravity Meter"},
+    GraphicsSwitch{IdHudHealthBar, L"HUD Health Bar"},
+    GraphicsSwitch{IdHudCrosshair, L"HUD Crosshair"},
 };
 
 struct Monitor {
@@ -788,6 +776,11 @@ struct Dialog {
     HBITMAP banner = nullptr;
     HWND tab = nullptr;
     std::array<HWND, PageCount> pages{};
+    // The window's size as built, its tallest height, which shows the longest page whole, and the
+    // pages' height as built. The window stretches down from the built size up to the tallest.
+    SIZE built{};
+    int tallest = 0;
+    int page_height = 0;
     std::vector<GamePatches::Extra> extras;
     // The user on controller port 1, who signs in to shadNet; null when there is none.
     User* player = nullptr;
@@ -913,11 +906,14 @@ struct Phrase {
 
     Phrase(const wchar_t* text) : english{text} {}
     Phrase(std::wstring text) : english{std::move(text)} {}
+    /// Text shown after the translation as it is.
+    std::wstring after;
+
     Phrase(std::wstring text, std::vector<std::wstring> named)
         : english{std::move(text)}, values{std::move(named)} {}
 
     std::wstring Shown() const {
-        return Language::Text(english, values);
+        return Language::Text(english, values) + after;
     }
 };
 
@@ -1701,6 +1697,27 @@ Settings::Game ReadGame(const Dialog& dialog) {
     return game;
 }
 
+// Lists each upscaler quality with the size the scene draws at for the aspect, render size and
+// upscaler shown.
+void ShowUpscaleSizes(const Dialog& dialog) {
+    const Settings::Game game = ReadGame(dialog);
+    const GamePatches::Picture picture = GamePatches::PictureOf(game.aspect, game.render_size);
+    const bool round_up =
+        Selected(Item(dialog, IdUpscaler)) == static_cast<int>(Settings::Upscaler::Xess);
+    const HWND combo = Item(dialog, IdUpscaleQuality);
+    const int selected = Selected(combo);
+    ClearItems(combo);
+    for (size_t i = 0; i < UpscaleQualityChoices.size(); ++i) {
+        const float ratio = Settings::UpscaleRatio(static_cast<Settings::UpscaleQuality>(i));
+        Phrase item{UpscaleQualityChoices[i]};
+        item.after = L" (" + std::to_wstring(Settings::SceneSize(picture.width, ratio, round_up)) +
+                     L" x " +
+                     std::to_wstring(Settings::SceneSize(picture.height, ratio, round_up)) + L")";
+        AddText(combo, std::move(item));
+    }
+    Select(combo, selected);
+}
+
 // The index of value in values, or fallback when it is none of them.
 template <typename Value, size_t Count>
 int IndexOf(const std::array<Value, Count>& values, Value value, int fallback) {
@@ -1722,16 +1739,16 @@ void ShowGraphics(const Dialog& dialog, const Settings::Graphics& graphics) {
     Select(Item(dialog, IdShadows), IndexOf(ShadowQualities, graphics.shadows, 2));
     Select(Item(dialog, IdFog),
            std::min(static_cast<int>(graphics.fog), static_cast<int>(FogChoices.size()) - 1));
-    Select(Item(dialog, IdFogShadows), graphics.fog_shadows ? 0 : 1);
+    Check(dialog, IdFogShadows, graphics.fog_shadows);
     Select(Item(dialog, IdOcclusion), IndexOf(OcclusionQualities, graphics.ambient_occlusion, 1));
     Select(Item(dialog, IdMotionBlur), IndexOf(MotionBlurQualities, graphics.motion_blur, 0));
-    Select(Item(dialog, IdAntialias), graphics.antialiasing ? 0 : 1);
-    Select(Item(dialog, IdBloom), graphics.bloom ? 0 : 1);
+    Check(dialog, IdAntialias, graphics.antialiasing);
+    Check(dialog, IdBloom, graphics.bloom);
     Select(Item(dialog, IdOutlines), static_cast<int>(graphics.outlines));
-    Select(Item(dialog, IdDecals), graphics.decals ? 0 : 1);
-    Select(Item(dialog, IdGlass), graphics.glass_refraction ? 0 : 1);
+    Check(dialog, IdDecals, graphics.decals);
+    Check(dialog, IdGlass, graphics.glass_refraction);
     Select(Item(dialog, IdParticles), graphics.half_resolution_particles ? 1 : 0);
-    Select(Item(dialog, IdSmoke), graphics.smoke_and_dust ? 0 : 1);
+    Check(dialog, IdSmoke, graphics.smoke_and_dust);
     Select(Item(dialog, IdAnisotropy),
            IndexOf(AnisotropyLevels, graphics.anisotropic_filtering, 1));
     Select(Item(dialog, IdFarDetail),
@@ -1740,7 +1757,7 @@ void ShowGraphics(const Dialog& dialog, const Settings::Graphics& graphics) {
            IndexOf(Settings::DetailLevels, graphics.near_environment_detail, OwnDetail));
     Select(Item(dialog, IdCharacterDetail),
            IndexOf(Settings::DetailLevels, graphics.character_detail, OwnDetail));
-    Select(Item(dialog, IdDistortion), graphics.distortion ? 0 : 1);
+    Check(dialog, IdDistortion, graphics.distortion);
 }
 
 // The field of view, the screen shake, the shadow and object draw distances, the HUD's parts, the
@@ -1754,9 +1771,9 @@ void ShowUpscaler(const Dialog& dialog, const Settings::Graphics& graphics) {
            IndexOf(Settings::ShadowDistanceLevels, graphics.shadow_distance, OwnShadowDistance));
     Select(Item(dialog, IdObjectDistance),
            IndexOf(Settings::DetailLevels, graphics.object_distance, OwnDetail));
-    Select(Item(dialog, IdHudGravityMeter), graphics.hud_gravity_meter ? 0 : 1);
-    Select(Item(dialog, IdHudHealthBar), graphics.hud_health_bar ? 0 : 1);
-    Select(Item(dialog, IdHudCrosshair), graphics.hud_crosshair ? 0 : 1);
+    Check(dialog, IdHudGravityMeter, graphics.hud_gravity_meter);
+    Check(dialog, IdHudHealthBar, graphics.hud_health_bar);
+    Check(dialog, IdHudCrosshair, graphics.hud_crosshair);
     Select(Item(dialog, IdUpscaler), static_cast<int>(graphics.upscaler));
     Select(Item(dialog, IdUpscaleQuality), static_cast<int>(graphics.upscale_quality));
     SendMessageW(Item(dialog, IdUpscaleSharpening), TBM_SETPOS, TRUE,
@@ -1766,6 +1783,7 @@ void ShowUpscaler(const Dialog& dialog, const Settings::Graphics& graphics) {
     Select(Item(dialog, IdFrameGeneration),
            graphics.frame_generation ? 1 + static_cast<int>(graphics.frame_generation_version) : 0);
     Select(Item(dialog, IdLowLatency), static_cast<int>(graphics.low_latency));
+    ShowUpscaleSizes(dialog);
 }
 
 // The passes as shown, with the preset they and the Display tab's sizes match.
@@ -1776,34 +1794,34 @@ Settings::Graphics ReadGraphics(const Dialog& dialog) {
     if (fog >= 0 && fog < static_cast<int>(FogChoices.size())) {
         graphics.fog = static_cast<Settings::Quality>(fog);
     }
-    graphics.fog_shadows = Selected(Item(dialog, IdFogShadows)) != 1;
+    graphics.fog_shadows = Checked(dialog, IdFogShadows);
     ReadChoice(Item(dialog, IdOcclusion), OcclusionQualities, graphics.ambient_occlusion);
     ReadChoice(Item(dialog, IdMotionBlur), MotionBlurQualities, graphics.motion_blur);
-    graphics.antialiasing = Selected(Item(dialog, IdAntialias)) != 1;
-    graphics.bloom = Selected(Item(dialog, IdBloom)) != 1;
+    graphics.antialiasing = Checked(dialog, IdAntialias);
+    graphics.bloom = Checked(dialog, IdBloom);
     if (const int outlines = Selected(Item(dialog, IdOutlines));
         outlines >= 0 && outlines < static_cast<int>(OutlineChoices.size())) {
         graphics.outlines = static_cast<Settings::Outlines>(outlines);
     }
-    graphics.decals = Selected(Item(dialog, IdDecals)) != 1;
-    graphics.glass_refraction = Selected(Item(dialog, IdGlass)) != 1;
+    graphics.decals = Checked(dialog, IdDecals);
+    graphics.glass_refraction = Checked(dialog, IdGlass);
     graphics.half_resolution_particles = Selected(Item(dialog, IdParticles)) == 1;
-    graphics.smoke_and_dust = Selected(Item(dialog, IdSmoke)) != 1;
+    graphics.smoke_and_dust = Checked(dialog, IdSmoke);
     ReadChoice(Item(dialog, IdAnisotropy), AnisotropyLevels, graphics.anisotropic_filtering);
     ReadChoice(Item(dialog, IdFarDetail), Settings::FarDetailLevels,
                graphics.far_environment_detail);
     ReadChoice(Item(dialog, IdNearDetail), Settings::DetailLevels,
                graphics.near_environment_detail);
     ReadChoice(Item(dialog, IdCharacterDetail), Settings::DetailLevels, graphics.character_detail);
-    graphics.distortion = Selected(Item(dialog, IdDistortion)) != 1;
+    graphics.distortion = Checked(dialog, IdDistortion);
     ReadChoice(Item(dialog, IdFieldOfView), Settings::FieldOfViewLevels, graphics.field_of_view);
     ReadChoice(Item(dialog, IdScreenShake), Settings::ScreenShakeLevels, graphics.screen_shake);
     ReadChoice(Item(dialog, IdShadowDistance), Settings::ShadowDistanceLevels,
                graphics.shadow_distance);
     ReadChoice(Item(dialog, IdObjectDistance), Settings::DetailLevels, graphics.object_distance);
-    graphics.hud_gravity_meter = Selected(Item(dialog, IdHudGravityMeter)) != 1;
-    graphics.hud_health_bar = Selected(Item(dialog, IdHudHealthBar)) != 1;
-    graphics.hud_crosshair = Selected(Item(dialog, IdHudCrosshair)) != 1;
+    graphics.hud_gravity_meter = Checked(dialog, IdHudGravityMeter);
+    graphics.hud_health_bar = Checked(dialog, IdHudHealthBar);
+    graphics.hud_crosshair = Checked(dialog, IdHudCrosshair);
     const int upscaler = Selected(Item(dialog, IdUpscaler));
     if (upscaler >= 0 && upscaler < static_cast<int>(UpscalerChoices.size())) {
         graphics.upscaler = static_cast<Settings::Upscaler>(upscaler);
@@ -1875,6 +1893,7 @@ void ApplyPreset(const Dialog& dialog, int index) {
            IndexOf(Settings::ShadowDistanceLevels, preset.shadow_distance, OwnShadowDistance));
     Select(Item(dialog, IdObjectDistance),
            IndexOf(Settings::DetailLevels, preset.object_distance, OwnDetail));
+    ShowUpscaleSizes(dialog);
 }
 
 struct VideoCard {
@@ -2150,6 +2169,8 @@ void Build(HWND window, Dialog& dialog) {
     SetWindowPos(window, nullptr, (owner.left + owner.right - width) / 2,
                  (owner.top + owner.bottom - height) / 2, width, height,
                  SWP_NOZORDER | SWP_NOACTIVATE);
+    dialog.built = {width, height};
+    dialog.tallest = height;
     dialog.banner =
         ComposeBanner(*dialog.art, Scaled(dialog, ClientWidth), Scaled(dialog, BannerHeight),
                       static_cast<float>(dialog.dpi) / USER_DEFAULT_SCREEN_DPI);
@@ -2183,6 +2204,7 @@ void Build(HWND window, Dialog& dialog) {
             page_area.left, page_area.top, page_area.right - page_area.left,
             page_area.bottom - page_area.top, tab, nullptr, instance, nullptr);
     }
+    dialog.page_height = page_area.bottom - page_area.top;
     const POINT page_origin{Scaled(dialog, TabArea.left) + page_area.left,
                             Scaled(dialog, TabArea.top) + page_area.top};
 
@@ -2249,41 +2271,44 @@ void Build(HWND window, Dialog& dialog) {
         scroll.nMax = Scaled(dialog, bottom) - page_origin.y - 1;
         scroll.nPage = static_cast<UINT>(area.bottom);
         SetScrollInfo(page, SB_VERT, &scroll, FALSE);
+        dialog.tallest = std::max(dialog.tallest, height + scroll.nMax + 1 - area.bottom);
     };
     set_scroll(display_page, DisplayPageBottom);
 
     const HWND graphics_page = dialog.pages[GraphicsPage];
     std::vector<HWND> graphics_order;
-    graphics_order.push_back(MakeControl(
-        dialog, graphics_page, page_origin, WC_STATICW, L"Preset", SS_LEFT | SS_CENTERIMAGE,
-        IdPresetLabel, LeftColumn.label_left, PresetTop, LeftColumn.label_width, ComboHeight));
+    graphics_order.push_back(MakeControl(dialog, graphics_page, page_origin, WC_STATICW, L"Preset",
+                                         SS_LEFT | SS_CENTERIMAGE, IdPresetLabel, LabelLeft,
+                                         PresetTop, ChoiceLabelWidth, ComboHeight));
     graphics_order.push_back(MakeControl(dialog, graphics_page, page_origin, WC_COMBOBOXW, L"",
                                          CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, IdPreset,
-                                         LeftColumn.combo_left, PresetTop, LeftColumn.combo_width,
-                                         ComboListHeight));
-    graphics_order.push_back(MakeControl(dialog, graphics_page, page_origin, WC_STATICW,
-                                         L"Field of View", SS_LEFT | SS_CENTERIMAGE,
-                                         IdFieldOfViewLabel, RightColumn.label_left, PresetTop,
-                                         RightColumn.label_width, ComboHeight));
-    graphics_order.push_back(MakeControl(dialog, graphics_page, page_origin, WC_COMBOBOXW, L"",
-                                         CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, IdFieldOfView,
-                                         RightColumn.combo_left, PresetTop, RightColumn.combo_width,
-                                         ComboListHeight));
-    for (const wchar_t* choice : FieldOfViewChoices) {
-        AddText(Item(dialog, IdFieldOfView), choice);
-    }
-    for (const GraphicsRow& row : GraphicsRows) {
-        const int top = PassTop + row.row * PassStep;
-        graphics_order.push_back(MakeControl(
-            dialog, graphics_page, page_origin, WC_STATICW, row.text, SS_LEFT | SS_CENTERIMAGE,
-            row.label, row.column.label_left, top, row.column.label_width, ComboHeight));
+                                         ChoiceLeft, PresetTop, ChoiceWidth, ComboListHeight));
+    for (size_t i = 0; i < GraphicsRows.size(); ++i) {
+        const GraphicsRow& row = GraphicsRows[i];
+        const int top = PassTop + static_cast<int>(i) * PassStep;
+        graphics_order.push_back(MakeControl(dialog, graphics_page, page_origin, WC_STATICW,
+                                             row.text, SS_LEFT | SS_CENTERIMAGE, row.label,
+                                             LabelLeft, top, ChoiceLabelWidth, ComboHeight));
         graphics_order.push_back(MakeControl(dialog, graphics_page, page_origin, WC_COMBOBOXW, L"",
                                              CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, row.combo,
-                                             row.column.combo_left, top, row.column.combo_width,
-                                             ComboListHeight));
+                                             ChoiceLeft, top, ChoiceWidth, ComboListHeight));
         for (const wchar_t* choice : row.choices) {
             AddText(Item(dialog, row.combo), choice);
         }
+    }
+    for (size_t i = 0; i < GraphicsSwitches.size(); ++i) {
+        graphics_order.push_back(
+            MakeControl(dialog, graphics_page, page_origin, WC_BUTTONW, GraphicsSwitches[i].text,
+                        BS_AUTOCHECKBOX | WS_TABSTOP, GraphicsSwitches[i].id, SwitchLeft,
+                        PassTop + static_cast<int>(i) * SwitchStep, SwitchWidth, CheckHeight));
+    }
+    MakeControl(dialog, graphics_page, page_origin, WC_STATICW, L"", SS_GRAYFRAME, IdHudBox,
+                HudBox.left, HudBox.top, HudBox.right - HudBox.left, HudBox.bottom - HudBox.top);
+    for (size_t i = 0; i < HudSwitches.size(); ++i) {
+        graphics_order.push_back(MakeControl(
+            dialog, graphics_page, page_origin, WC_BUTTONW, HudSwitches[i].text,
+            BS_AUTOCHECKBOX | WS_TABSTOP, HudSwitches[i].id, SwitchLeft,
+            HudBox.top + HudInset + static_cast<int>(i) * SwitchStep, SwitchWidth, CheckHeight));
     }
     FillTextureStreaming(dialog, dialog.values.graphics.texture_streaming_mb);
     SendMessageW(Item(dialog, IdTextureStreaming), CB_SETDROPPEDWIDTH,
@@ -2785,23 +2810,27 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
             ShowPreset(dialog);
         }
         break;
-    case IdShadows:
-    case IdFog:
     case IdFogShadows:
-    case IdOcclusion:
-    case IdMotionBlur:
     case IdAntialias:
     case IdBloom:
-    case IdOutlines:
     case IdDecals:
     case IdGlass:
-    case IdParticles:
     case IdSmoke:
+    case IdDistortion:
+        if (code == BN_CLICKED) {
+            ShowPreset(dialog);
+        }
+        break;
+    case IdShadows:
+    case IdFog:
+    case IdOcclusion:
+    case IdMotionBlur:
+    case IdOutlines:
+    case IdParticles:
     case IdAnisotropy:
     case IdFarDetail:
     case IdNearDetail:
     case IdCharacterDetail:
-    case IdDistortion:
     case IdShadowDistance:
     case IdObjectDistance:
     case IdAspect:
@@ -2809,6 +2838,12 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
     case IdTextureStreaming:
         if (code == CBN_SELCHANGE) {
             ShowPreset(dialog);
+            ShowUpscaleSizes(dialog);
+        }
+        break;
+    case IdUpscaler:
+        if (code == CBN_SELCHANGE) {
+            ShowUpscaleSizes(dialog);
         }
         break;
     case IdDefaults:
@@ -3026,6 +3061,40 @@ void PaintBanner(HWND window, const Dialog& dialog) {
 }
 
 // The dialog and its page are white, as in the original.
+void ScrollPage(HWND page, int distance);
+
+// Stretches the tab control and its pages down to the window's bottom, with the buttons below
+// them; a page with a scroll bar shows more of itself, scrolled back up as far as it needs.
+void Fit(HWND window, const Dialog& dialog) {
+    RECT client{};
+    GetClientRect(window, &client);
+    const int extra = std::max(0, static_cast<int>(client.bottom) - Scaled(dialog, ClientHeight));
+    constexpr UINT Keep = SWP_NOZORDER | SWP_NOACTIVATE;
+    SetWindowPos(dialog.tab, nullptr, 0, 0, Scaled(dialog, TabArea.right - TabArea.left),
+                 Scaled(dialog, TabArea.bottom - TabArea.top) + extra, SWP_NOMOVE | Keep);
+    const int page_height = dialog.page_height + extra;
+    for (const HWND page : dialog.pages) {
+        SCROLLINFO scroll{sizeof(scroll), SIF_ALL};
+        if (GetScrollInfo(page, SB_VERT, &scroll)) {
+            const int last = std::max(0, scroll.nMax + 1 - page_height);
+            ScrollPage(page, std::min(scroll.nPos, last) - scroll.nPos);
+            scroll.fMask = SIF_PAGE;
+            scroll.nPage = static_cast<UINT>(page_height);
+            SetScrollInfo(page, SB_VERT, &scroll, TRUE);
+        }
+        RECT area{};
+        GetWindowRect(page, &area);
+        SetWindowPos(page, nullptr, 0, 0, area.right - area.left, page_height, SWP_NOMOVE | Keep);
+    }
+    const std::array<std::pair<int, RECT>, 3> buttons{
+        {{IdDefaults, DefaultsButton}, {IDOK, OkButton}, {IDCANCEL, CancelButton}}};
+    for (const auto& [id, area] : buttons) {
+        SetWindowPos(GetDlgItem(window, id), nullptr, Scaled(dialog, area.left),
+                     Scaled(dialog, area.top) + extra, 0, 0, SWP_NOSIZE | Keep);
+    }
+    InvalidateRect(window, nullptr, TRUE);
+}
+
 INT_PTR CALLBACK DialogProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
     if (message == WM_INITDIALOG) {
         SetWindowLongPtrW(window, DWLP_USER, lparam);
@@ -3043,6 +3112,19 @@ INT_PTR CALLBACK DialogProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         return reinterpret_cast<INT_PTR>(GetStockObject(WHITE_BRUSH));
     case WM_PAINT:
         PaintBanner(window, *dialog);
+        return TRUE;
+    case WM_GETMINMAXINFO:
+        if (dialog->built.cx != 0) {
+            auto* const limits = reinterpret_cast<MINMAXINFO*>(lparam);
+            limits->ptMinTrackSize = {dialog->built.cx, dialog->built.cy};
+            limits->ptMaxTrackSize = {dialog->built.cx, dialog->tallest};
+        }
+        return TRUE;
+    case WM_SIZE:
+        // Build sizes the window before it makes the pages.
+        if (dialog->page_height != 0) {
+            Fit(window, *dialog);
+        }
         return TRUE;
     case WM_COMMAND:
         Command(window, *dialog, LOWORD(wparam), HIWORD(wparam));
@@ -3172,7 +3254,8 @@ bool ShowSetup(HWND owner, const Art& art) {
         wchar_t title[24];
     };
     Template dialog_template{};
-    dialog_template.header.style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME;
+    dialog_template.header.style =
+        WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | DS_MODALFRAME;
     wcscpy_s(dialog_template.title, L"Gravity Rush 2 - Setup");
 
     Dialog dialog;

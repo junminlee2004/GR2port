@@ -26,6 +26,7 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPalette>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScrollArea>
@@ -75,11 +76,13 @@ struct Area {
 };
 
 // Pixels at 96 DPI in the dialog's client area, as in the Windows launcher, which measured them
-// from Rise of the Tomb Raider's Setup dialog.
+// from Rise of the Tomb Raider's Setup dialog. Each page's controls sit PageDrop lower than the
+// Windows launcher's, about 2 mm further from the tabs, and the window is as much taller.
+constexpr int PageDrop = 8;
 constexpr int ClientWidth = 602;
-constexpr int ClientHeight = 461;
+constexpr int ClientHeight = 461 + PageDrop;
 constexpr int BannerHeight = 50;
-constexpr Area TabArea{9, 59, 595, 434};
+constexpr Area TabArea{9, 59, 595, 434 + PageDrop};
 constexpr int CheckLeft = 198;
 constexpr int CheckWidth = 220;
 constexpr int CheckHeight = 17;
@@ -92,6 +95,7 @@ constexpr int ComboWidth = 225;
 constexpr int ComboHeight = 22;
 // The rows a combo box's list shows, as the Windows launcher's 240 pixel lists do.
 constexpr int ComboListRows = 14;
+// Below the pages; Place drops them by PageDrop with the pages' bottom.
 constexpr Area DefaultsButton{10, 437, 143, 459};
 constexpr Area OkButton{433, 437, 506, 459};
 constexpr Area CancelButton{514, 437, 587, 459};
@@ -354,8 +358,8 @@ constexpr int DisplayPageBottom = 806;
 // In the order of Settings::VSync.
 constexpr std::array<std::string_view, 3> VSyncNames{"Off", "Double Buffered", "Triple Buffered"};
 // Indexed by Settings::Upscaler and Settings::UpscaleQuality.
-constexpr std::array<std::string_view, 6> UpscalerChoices{"Off",  "FSR 3.1", "FSR 4",
-                                                          "DLSS", "XeSS",    "SGSR 2"};
+constexpr std::array<std::string_view, 7> UpscalerChoices{"Off",  "FSR 3.1", "FSR 4", "DLSS",
+                                                          "XeSS", "SGSR 2",  "FSR 1"};
 constexpr std::array<std::string_view, 5> UpscaleQualityChoices{"Native AA", "Quality", "Balanced",
                                                                 "Performance", "Ultra Performance"};
 // In the order of Settings::LowLatency.
@@ -379,15 +383,22 @@ std::vector<Settings::Upscaler> ListedUpscalers() {
     return listed;
 }
 
-// The Graphics tab: the preset across the top, each pass's choice in two columns of rows 26
-// pixels apart, then the note. The page scrolls to the note's end, down to GraphicsPageBottom.
-// The shadows' choices are in the order of ShadowQualities, the fog's in the order of
-// Settings::Quality; switches put On first.
+// The Graphics tab, after Rise of the Tomb Raider's launcher: the preset at the top, then each
+// pass's choice in one column of rows 26 pixels apart, the switches as check boxes on the right
+// with the HUD's in a grey box, then the note. The page scrolls to the note's end, down to
+// GraphicsPageBottom. The shadows' choices are in the order of ShadowQualities, the fog's in the
+// order of Settings::Quality.
 constexpr int PresetTop = 88;
 constexpr int PassTop = 118;
 constexpr int PassStep = 26;
-constexpr int GraphicsNoteTop = 430;
-constexpr int GraphicsPageBottom = 514;
+constexpr int SwitchLeft = 372;
+constexpr int SwitchWidth = 197;
+constexpr int SwitchStep = 20;
+// The HUD's box, and its check boxes' inset in it.
+constexpr QRect HudBox{QPoint{364, 280}, QPoint{576, 351}};
+constexpr int HudInset = 8;
+constexpr int GraphicsNoteTop = 524;
+constexpr int GraphicsPageBottom = 608;
 // The Texture Streaming choices after Auto, in MB. One at least the GPU's memory keeps within the
 // driver's budget, as Auto does.
 constexpr std::array<u32, 13> TextureStreamingSizes{1024,  1536,  2048,  3072,  4096,  6144, 8192,
@@ -436,16 +447,10 @@ constexpr int OwnShadowDistance = 2;
 // The outlines' choices, in the order of Settings::Outlines.
 constexpr std::array<std::string_view, 3> OutlineChoices{"Off", "PS4 Original", "Comic"};
 
-struct GraphicsColumn {
-    int label_left;
-    int label_width;
-    int combo_left;
-    int combo_width;
-};
-
-// Each column's labels fit their longest translation, 130 and 170 pixels.
-constexpr GraphicsColumn LeftColumn{LabelLeft, 130, 152, 122};
-constexpr GraphicsColumn RightColumn{280, 170, 454, 123};
+// Labels fit their longest translation.
+constexpr int ChoiceLabelWidth = 170;
+constexpr int ChoiceLeft = 194;
+constexpr int ChoiceWidth = 150;
 
 // English text and the values its {N} markers name, shown in the language in use.
 struct Phrase {
@@ -455,12 +460,32 @@ struct Phrase {
     Phrase(const char* text) : english{text} {}
     Phrase(std::string_view text) : english{text} {}
     Phrase(std::string text) : english{std::move(text)} {}
+    /// Text shown after the translation as it is.
+    std::string after;
+
     Phrase(std::string text, std::vector<std::string> named)
         : english{std::move(text)}, values{std::move(named)} {}
 
     QString Shown() const {
-        return Tr(english, values);
+        return Tr(english, values) + QString::fromStdString(after);
     }
+};
+
+// Runs resized each time the watched widget changes size.
+class ResizeWatch : public QObject {
+public:
+    ResizeWatch(QObject* parent, std::function<void()> resized_)
+        : QObject{parent}, resized{std::move(resized_)} {}
+
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (event->type() == QEvent::Resize) {
+            resized();
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    std::function<void()> resized;
 };
 
 // A label that reports a click, as the profile picture does.
@@ -557,28 +582,28 @@ struct Dialog {
     QComboBox* field_of_view = nullptr;
     QComboBox* shadows = nullptr;
     QComboBox* fog = nullptr;
-    QComboBox* fog_shadows = nullptr;
+    QCheckBox* fog_shadows = nullptr;
     QComboBox* occlusion = nullptr;
     QComboBox* motion_blur = nullptr;
-    QComboBox* antialias = nullptr;
-    QComboBox* bloom = nullptr;
+    QCheckBox* antialias = nullptr;
+    QCheckBox* bloom = nullptr;
     QComboBox* outlines = nullptr;
-    QComboBox* decals = nullptr;
-    QComboBox* glass_refraction = nullptr;
+    QCheckBox* decals = nullptr;
+    QCheckBox* glass_refraction = nullptr;
     QComboBox* particles = nullptr;
-    QComboBox* smoke = nullptr;
+    QCheckBox* smoke = nullptr;
     QComboBox* anisotropy = nullptr;
     QComboBox* texture_streaming_list = nullptr;
     QComboBox* far_detail = nullptr;
     QComboBox* near_detail = nullptr;
     QComboBox* character_detail = nullptr;
-    QComboBox* distortion = nullptr;
+    QCheckBox* distortion = nullptr;
     QComboBox* screen_shake = nullptr;
     QComboBox* shadow_distance = nullptr;
     QComboBox* object_distance = nullptr;
-    QComboBox* hud_gravity_meter = nullptr;
-    QComboBox* hud_health_bar = nullptr;
-    QComboBox* hud_crosshair = nullptr;
+    QCheckBox* hud_gravity_meter = nullptr;
+    QCheckBox* hud_health_bar = nullptr;
+    QCheckBox* hud_crosshair = nullptr;
     std::array<QCheckBox*, Toggles.size()> toggles{};
     QSlider* gyro_deadzone = nullptr;
     QComboBox* active_pad = nullptr;
@@ -1069,6 +1094,28 @@ Settings::Game ReadGame(const Dialog& dialog) {
     return game;
 }
 
+// Lists each upscaler quality with the size the scene draws at for the aspect, render size and
+// upscaler shown.
+void ShowUpscaleSizes(Dialog& dialog) {
+    const Settings::Game game = ReadGame(dialog);
+    const GamePatches::Picture picture = GamePatches::PictureOf(game.aspect, game.render_size);
+    const std::vector<Settings::Upscaler> upscalers = ListedUpscalers();
+    const int upscaler = dialog.upscaler->currentIndex();
+    const bool round_up = upscaler >= 0 && upscaler < static_cast<int>(upscalers.size()) &&
+                          upscalers[static_cast<std::size_t>(upscaler)] == Settings::Upscaler::Xess;
+    const int selected = dialog.upscale_quality->currentIndex();
+    ClearItems(dialog, dialog.upscale_quality);
+    for (std::size_t i = 0; i < UpscaleQualityChoices.size(); ++i) {
+        const float ratio = Settings::UpscaleRatio(static_cast<Settings::UpscaleQuality>(i));
+        Phrase item{UpscaleQualityChoices[i]};
+        item.after = " (" + std::to_string(Settings::SceneSize(picture.width, ratio, round_up)) +
+                     " x " + std::to_string(Settings::SceneSize(picture.height, ratio, round_up)) +
+                     ")";
+        AddText(dialog, dialog.upscale_quality, std::move(item));
+    }
+    dialog.upscale_quality->setCurrentIndex(selected);
+}
+
 // The index of value in values, or fallback when it is none of them.
 template <typename Value, size_t Count>
 int IndexOf(const std::array<Value, Count>& values, Value value, int fallback) {
@@ -1090,16 +1137,16 @@ void ShowGraphics(const Dialog& dialog, const Settings::Graphics& graphics) {
     dialog.shadows->setCurrentIndex(IndexOf(ShadowQualities, graphics.shadows, 2));
     dialog.fog->setCurrentIndex(
         std::min(static_cast<int>(graphics.fog), static_cast<int>(FogChoices.size()) - 1));
-    dialog.fog_shadows->setCurrentIndex(graphics.fog_shadows ? 0 : 1);
+    dialog.fog_shadows->setChecked(graphics.fog_shadows);
     dialog.occlusion->setCurrentIndex(IndexOf(OcclusionQualities, graphics.ambient_occlusion, 1));
     dialog.motion_blur->setCurrentIndex(IndexOf(MotionBlurQualities, graphics.motion_blur, 0));
-    dialog.antialias->setCurrentIndex(graphics.antialiasing ? 0 : 1);
-    dialog.bloom->setCurrentIndex(graphics.bloom ? 0 : 1);
+    dialog.antialias->setChecked(graphics.antialiasing);
+    dialog.bloom->setChecked(graphics.bloom);
     dialog.outlines->setCurrentIndex(static_cast<int>(graphics.outlines));
-    dialog.decals->setCurrentIndex(graphics.decals ? 0 : 1);
-    dialog.glass_refraction->setCurrentIndex(graphics.glass_refraction ? 0 : 1);
+    dialog.decals->setChecked(graphics.decals);
+    dialog.glass_refraction->setChecked(graphics.glass_refraction);
     dialog.particles->setCurrentIndex(graphics.half_resolution_particles ? 1 : 0);
-    dialog.smoke->setCurrentIndex(graphics.smoke_and_dust ? 0 : 1);
+    dialog.smoke->setChecked(graphics.smoke_and_dust);
     dialog.anisotropy->setCurrentIndex(
         IndexOf(AnisotropyLevels, graphics.anisotropic_filtering, 1));
     dialog.far_detail->setCurrentIndex(
@@ -1108,7 +1155,7 @@ void ShowGraphics(const Dialog& dialog, const Settings::Graphics& graphics) {
         IndexOf(Settings::DetailLevels, graphics.near_environment_detail, OwnDetail));
     dialog.character_detail->setCurrentIndex(
         IndexOf(Settings::DetailLevels, graphics.character_detail, OwnDetail));
-    dialog.distortion->setCurrentIndex(graphics.distortion ? 0 : 1);
+    dialog.distortion->setChecked(graphics.distortion);
 }
 
 // The field of view, the screen shake, the shadow and object draw distances, the HUD's parts, the
@@ -1122,9 +1169,9 @@ void ShowUpscaler(const Dialog& dialog, const Settings::Graphics& graphics) {
         IndexOf(Settings::ShadowDistanceLevels, graphics.shadow_distance, OwnShadowDistance));
     dialog.object_distance->setCurrentIndex(
         IndexOf(Settings::DetailLevels, graphics.object_distance, OwnDetail));
-    dialog.hud_gravity_meter->setCurrentIndex(graphics.hud_gravity_meter ? 0 : 1);
-    dialog.hud_health_bar->setCurrentIndex(graphics.hud_health_bar ? 0 : 1);
-    dialog.hud_crosshair->setCurrentIndex(graphics.hud_crosshair ? 0 : 1);
+    dialog.hud_gravity_meter->setChecked(graphics.hud_gravity_meter);
+    dialog.hud_health_bar->setChecked(graphics.hud_health_bar);
+    dialog.hud_crosshair->setChecked(graphics.hud_crosshair);
     const std::vector<Settings::Upscaler> upscalers = ListedUpscalers();
     const auto upscaler = std::ranges::find(upscalers, graphics.upscaler);
     dialog.upscaler->setCurrentIndex(
@@ -1145,31 +1192,31 @@ Settings::Graphics ReadGraphics(const Dialog& dialog) {
     if (fog >= 0 && fog < static_cast<int>(FogChoices.size())) {
         graphics.fog = static_cast<Settings::Quality>(fog);
     }
-    graphics.fog_shadows = dialog.fog_shadows->currentIndex() != 1;
+    graphics.fog_shadows = dialog.fog_shadows->isChecked();
     ReadChoice(dialog.occlusion, OcclusionQualities, graphics.ambient_occlusion);
     ReadChoice(dialog.motion_blur, MotionBlurQualities, graphics.motion_blur);
-    graphics.antialiasing = dialog.antialias->currentIndex() != 1;
-    graphics.bloom = dialog.bloom->currentIndex() != 1;
+    graphics.antialiasing = dialog.antialias->isChecked();
+    graphics.bloom = dialog.bloom->isChecked();
     if (const int outlines = dialog.outlines->currentIndex();
         outlines >= 0 && outlines < static_cast<int>(OutlineChoices.size())) {
         graphics.outlines = static_cast<Settings::Outlines>(outlines);
     }
-    graphics.decals = dialog.decals->currentIndex() != 1;
-    graphics.glass_refraction = dialog.glass_refraction->currentIndex() != 1;
+    graphics.decals = dialog.decals->isChecked();
+    graphics.glass_refraction = dialog.glass_refraction->isChecked();
     graphics.half_resolution_particles = dialog.particles->currentIndex() == 1;
-    graphics.smoke_and_dust = dialog.smoke->currentIndex() != 1;
+    graphics.smoke_and_dust = dialog.smoke->isChecked();
     ReadChoice(dialog.anisotropy, AnisotropyLevels, graphics.anisotropic_filtering);
     ReadChoice(dialog.far_detail, Settings::FarDetailLevels, graphics.far_environment_detail);
     ReadChoice(dialog.near_detail, Settings::DetailLevels, graphics.near_environment_detail);
     ReadChoice(dialog.character_detail, Settings::DetailLevels, graphics.character_detail);
-    graphics.distortion = dialog.distortion->currentIndex() != 1;
+    graphics.distortion = dialog.distortion->isChecked();
     ReadChoice(dialog.field_of_view, Settings::FieldOfViewLevels, graphics.field_of_view);
     ReadChoice(dialog.screen_shake, Settings::ScreenShakeLevels, graphics.screen_shake);
     ReadChoice(dialog.shadow_distance, Settings::ShadowDistanceLevels, graphics.shadow_distance);
     ReadChoice(dialog.object_distance, Settings::DetailLevels, graphics.object_distance);
-    graphics.hud_gravity_meter = dialog.hud_gravity_meter->currentIndex() != 1;
-    graphics.hud_health_bar = dialog.hud_health_bar->currentIndex() != 1;
-    graphics.hud_crosshair = dialog.hud_crosshair->currentIndex() != 1;
+    graphics.hud_gravity_meter = dialog.hud_gravity_meter->isChecked();
+    graphics.hud_health_bar = dialog.hud_health_bar->isChecked();
+    graphics.hud_crosshair = dialog.hud_crosshair->isChecked();
     const std::vector<Settings::Upscaler> upscalers = ListedUpscalers();
     const int upscaler = dialog.upscaler->currentIndex();
     if (upscaler >= 0 && upscaler < static_cast<int>(upscalers.size())) {
@@ -1386,9 +1433,9 @@ QPixmap ComposeBanner(const Art& art, int width, int height, qreal ratio) {
     });
 }
 
-// The place in page of a rectangle given in the dialog's client area.
+// The place in page of a rectangle given in the dialog's client area, PageDrop lower.
 QRect Place(const QWidget* page, int left, int top, int width, int height) {
-    return {left - page->x(), top - page->y(), width, height};
+    return {left - page->x(), top + PageDrop - page->y(), width, height};
 }
 
 QRect Place(const QWidget* page, const Area& area) {
@@ -1570,58 +1617,68 @@ void BuildDisplay(Dialog& dialog, QWidget* page) {
                                 Place(page, CheckLeft, SpeedupsTop, CheckWidth, CheckHeight));
 }
 
-// Tab order follows creation: the preset and the field of view, the left column's rows, then the
-// right's.
+// Tab order follows creation: the preset, the column's rows, then the check boxes.
 void BuildGraphics(Dialog& dialog, QWidget* page) {
     MakeLabel(dialog, page, "Preset", Qt::AlignLeft | Qt::AlignVCenter,
-              Place(page, LeftColumn.label_left, PresetTop, LeftColumn.label_width, ComboHeight));
-    dialog.preset = MakeCombo(
-        page, Place(page, LeftColumn.combo_left, PresetTop, LeftColumn.combo_width, ComboHeight));
-    MakeLabel(dialog, page, "Field of View", Qt::AlignLeft | Qt::AlignVCenter,
-              Place(page, RightColumn.label_left, PresetTop, RightColumn.label_width, ComboHeight));
-    dialog.field_of_view = MakeCombo(
-        page, Place(page, RightColumn.combo_left, PresetTop, RightColumn.combo_width, ComboHeight));
-    for (const std::string_view choice : FieldOfViewChoices) {
-        AddText(dialog, dialog.field_of_view, choice);
-    }
-    const auto row = [&](const Phrase& text, const GraphicsColumn& column, int index,
-                         std::span<const std::string_view> choices) {
-        const int top = PassTop + index * PassStep;
+              Place(page, LabelLeft, PresetTop, ChoiceLabelWidth, ComboHeight));
+    dialog.preset = MakeCombo(page, Place(page, ChoiceLeft, PresetTop, ChoiceWidth, ComboHeight));
+    int index = 0;
+    const auto row = [&](const Phrase& text, std::span<const std::string_view> choices) {
+        const int top = PassTop + index++ * PassStep;
         MakeLabel(dialog, page, text, Qt::AlignLeft | Qt::AlignVCenter,
-                  Place(page, column.label_left, top, column.label_width, ComboHeight));
+                  Place(page, LabelLeft, top, ChoiceLabelWidth, ComboHeight));
         QComboBox* const combo =
-            MakeCombo(page, Place(page, column.combo_left, top, column.combo_width, ComboHeight));
+            MakeCombo(page, Place(page, ChoiceLeft, top, ChoiceWidth, ComboHeight));
         for (const std::string_view choice : choices) {
             AddText(dialog, combo, choice);
         }
         return combo;
     };
-    dialog.shadows = row("Shadows", LeftColumn, 0, ShadowChoices);
-    dialog.fog = row("Volumetric Fog", LeftColumn, 1, FogChoices);
-    dialog.fog_shadows = row("Fog Shadows", LeftColumn, 2, SwitchChoices);
-    dialog.occlusion = row("Ambient Occlusion", LeftColumn, 3, OcclusionChoices);
-    dialog.motion_blur = row("Motion Blur", LeftColumn, 4, MotionBlurChoices);
-    dialog.antialias = row("Anti-Aliasing", LeftColumn, 5, SwitchChoices);
-    dialog.bloom = row("Bloom", LeftColumn, 6, SwitchChoices);
-    dialog.character_detail = row("Character Detail", LeftColumn, 7, DetailChoices);
-    dialog.distortion = row("Distortion", LeftColumn, 8, SwitchChoices);
-    dialog.screen_shake = row("Screen Shake", LeftColumn, 9, ScreenShakeChoices);
-    dialog.shadow_distance = row("Shadow Draw Distance", LeftColumn, 10, ShadowDistanceChoices);
-    dialog.object_distance = row("Object Draw Distance", LeftColumn, 11, DetailChoices);
-    dialog.outlines = row("Outlines", RightColumn, 0, OutlineChoices);
-    dialog.decals = row("Decals", RightColumn, 1, SwitchChoices);
-    dialog.glass_refraction = row("Glass Refraction", RightColumn, 2, SwitchChoices);
-    dialog.particles = row("Particles", RightColumn, 3, ParticleChoices);
-    dialog.smoke = row("Smoke and Dust", RightColumn, 4, SwitchChoices);
-    dialog.anisotropy = row("Anisotropic Filtering", RightColumn, 5, AnisotropyChoices);
+    dialog.shadows = row("Shadows", ShadowChoices);
+    dialog.shadow_distance = row("Shadow Draw Distance", ShadowDistanceChoices);
+    dialog.fog = row("Volumetric Fog", FogChoices);
+    dialog.occlusion = row("Ambient Occlusion", OcclusionChoices);
+    dialog.motion_blur = row("Motion Blur", MotionBlurChoices);
+    dialog.outlines = row("Outlines", OutlineChoices);
+    dialog.particles = row("Particles", ParticleChoices);
+    dialog.anisotropy = row("Anisotropic Filtering", AnisotropyChoices);
     // Its choices come from the GPU.
-    dialog.texture_streaming_list = row("Texture Streaming", RightColumn, 6, {});
+    dialog.texture_streaming_list = row("Texture Streaming", {});
     FillTextureStreaming(dialog, dialog.values.graphics.texture_streaming_mb);
-    dialog.far_detail = row("Far Environment LOD Quality", RightColumn, 7, FarDetailChoices);
-    dialog.near_detail = row("Near Environment LOD Quality", RightColumn, 8, DetailChoices);
-    dialog.hud_gravity_meter = row("HUD Gravity Meter", RightColumn, 9, SwitchChoices);
-    dialog.hud_health_bar = row("HUD Health Bar", RightColumn, 10, SwitchChoices);
-    dialog.hud_crosshair = row("HUD Crosshair", RightColumn, 11, SwitchChoices);
+    dialog.character_detail = row("Character Detail", DetailChoices);
+    dialog.far_detail = row("Far Environment LOD Quality", FarDetailChoices);
+    dialog.near_detail = row("Near Environment LOD Quality", DetailChoices);
+    dialog.object_distance = row("Object Draw Distance", DetailChoices);
+    dialog.field_of_view = row("Field of View", FieldOfViewChoices);
+    dialog.screen_shake = row("Screen Shake", ScreenShakeChoices);
+    int switches = 0;
+    const auto check = [&](const Phrase& text) {
+        return MakeCheck(
+            dialog, page, text,
+            Place(page, SwitchLeft, PassTop + switches++ * SwitchStep, SwitchWidth, CheckHeight));
+    };
+    dialog.antialias = check("Anti-Aliasing");
+    dialog.bloom = check("Bloom");
+    dialog.fog_shadows = check("Fog Shadows");
+    dialog.decals = check("Decals");
+    dialog.glass_refraction = check("Glass Refraction");
+    dialog.smoke = check("Smoke and Dust");
+    dialog.distortion = check("Distortion");
+    auto* const hud_box = new QFrame{page};
+    // In the grey of the buttons' and tabs' edges, which Fusion draws 140% darker than the window.
+    hud_box->setFrameStyle(QFrame::Box | QFrame::Plain);
+    QPalette edge = hud_box->palette();
+    edge.setColor(QPalette::WindowText, edge.color(QPalette::Window).darker(140));
+    hud_box->setPalette(edge);
+    hud_box->setGeometry(Place(page, HudBox.left(), HudBox.top(), HudBox.width(), HudBox.height()));
+    const auto hud_check = [&](const Phrase& text, int number) {
+        return MakeCheck(dialog, page, text,
+                         Place(page, SwitchLeft, HudBox.top() + HudInset + number * SwitchStep,
+                               SwitchWidth, CheckHeight));
+    };
+    dialog.hud_gravity_meter = hud_check("HUD Gravity Meter", 0);
+    dialog.hud_health_bar = hud_check("HUD Health Bar", 1);
+    dialog.hud_crosshair = hud_check("HUD Crosshair", 2);
     MakeNote(dialog, page,
              "Steam Deck also sets Aspect Ratio to 16:10, Render Resolution to 720p (1280 x 800) "
              "and VSync to Off on the Display tab, and Swap Gyro Yaw/Roll and Invert Gyro Yaw on "
@@ -2168,6 +2225,7 @@ void SetDefaults(Dialog& dialog) {
     ShowGame(dialog, Settings::Game{});
     ShowGraphics(dialog, Settings::Graphics{});
     ShowUpscaler(dialog, Settings::Graphics{});
+    ShowUpscaleSizes(dialog);
     ShowTextureStreaming(dialog, Settings::Graphics{}.texture_streaming_mb);
     ShowPreset(dialog);
     for (size_t i = 0; i < Toggles.size(); ++i) {
@@ -2190,7 +2248,12 @@ void SetDefaults(Dialog& dialog) {
 
 void Build(Dialog& dialog) {
     QDialog* const window = dialog.window;
-    window->setFixedSize(ClientWidth, ClientHeight);
+    // The window stretches down from its built size, up to the height that shows the longest page
+    // whole.
+    window->setFixedWidth(ClientWidth);
+    window->setMinimumHeight(ClientHeight);
+    window->resize(ClientWidth, ClientHeight);
+    int tallest = ClientHeight;
     window->setFont(DialogFont());
     SetText(dialog, window, "Gravity Rush 2 - Setup");
 
@@ -2228,7 +2291,9 @@ void Build(Dialog& dialog) {
         area->setFrameShape(QFrame::NoFrame);
         area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         area->setWidgetResizable(true);
-        dialog.pages[page]->setMinimumHeight(bottom - dialog.pages[page]->y());
+        dialog.pages[page]->setMinimumHeight(bottom + PageDrop - dialog.pages[page]->y());
+        tallest =
+            std::max(tallest, ClientHeight + dialog.pages[page]->minimumHeight() - area->height());
         area->setWidget(dialog.pages[page]);
         area->setVisible(page == DisplayPage);
         dialog.pages[page] = area;
@@ -2250,6 +2315,26 @@ void Build(Dialog& dialog) {
     QPushButton* const defaults = MakeButton(dialog, window, "Set To Default", DefaultsButton);
     QPushButton* const ok = MakeButton(dialog, window, "Ok", OkButton);
     QPushButton* const cancel = MakeButton(dialog, window, "Cancel", CancelButton);
+    window->setMaximumHeight(tallest);
+    // Stretches the frame and the pages down to the window's bottom, with the buttons below them.
+    std::array<QRect, PageCount> page_areas;
+    for (size_t i = 0; i < PageCount; ++i) {
+        page_areas[i] = dialog.pages[i]->geometry();
+    }
+    const QRect frame_area = frame->geometry();
+    const std::array<std::pair<QPushButton*, QRect>, 3> buttons{
+        {{defaults, defaults->geometry()}, {ok, ok->geometry()}, {cancel, cancel->geometry()}}};
+    window->installEventFilter(new ResizeWatch{
+        window, [&dialog, window, frame, frame_area, page_areas, buttons] {
+            const int extra = std::max(0, window->height() - ClientHeight);
+            frame->setGeometry(frame_area.adjusted(0, 0, 0, extra));
+            for (size_t i = 0; i < PageCount; ++i) {
+                dialog.pages[i]->setGeometry(page_areas[i].adjusted(0, 0, 0, extra));
+            }
+            for (const auto& [button, area] : buttons) {
+                button->setGeometry(area.translated(0, extra));
+            }
+        }});
 
     dialog.monitors = ListMonitors();
     for (const Monitor& monitor : dialog.monitors) {
@@ -2310,6 +2395,7 @@ void Build(Dialog& dialog) {
     ShowGame(dialog, dialog.values.game);
     ShowGraphics(dialog, dialog.values.graphics);
     ShowUpscaler(dialog, dialog.values.graphics);
+    ShowUpscaleSizes(dialog);
     ShowTextureStreaming(dialog, dialog.values.graphics.texture_streaming_mb);
     ShowPreset(dialog);
     ShowController(dialog);
@@ -2356,29 +2442,22 @@ void Build(Dialog& dialog) {
     QObject::connect(dialog.preset, &QComboBox::activated, window, [&dialog](int index) {
         ApplyPreset(dialog, index);
         ShowPreset(dialog);
+        ShowUpscaleSizes(dialog);
     });
-    for (QComboBox* const combo : {dialog.shadows,
-                                   dialog.fog,
-                                   dialog.fog_shadows,
-                                   dialog.occlusion,
-                                   dialog.motion_blur,
-                                   dialog.antialias,
-                                   dialog.bloom,
-                                   dialog.outlines,
-                                   dialog.decals,
-                                   dialog.glass_refraction,
-                                   dialog.particles,
-                                   dialog.smoke,
-                                   dialog.anisotropy,
-                                   dialog.aspect,
-                                   dialog.render_size,
-                                   dialog.texture_streaming_list,
-                                   dialog.far_detail,
-                                   dialog.near_detail,
-                                   dialog.character_detail,
-                                   dialog.distortion,
-                                   dialog.shadow_distance,
-                                   dialog.object_distance}) {
+    for (QComboBox* const combo : {dialog.aspect, dialog.render_size, dialog.upscaler}) {
+        QObject::connect(combo, &QComboBox::activated, window,
+                         [&dialog] { ShowUpscaleSizes(dialog); });
+    }
+    for (QCheckBox* const check :
+         {dialog.fog_shadows, dialog.antialias, dialog.bloom, dialog.decals,
+          dialog.glass_refraction, dialog.smoke, dialog.distortion}) {
+        QObject::connect(check, &QCheckBox::clicked, window, [&dialog] { ShowPreset(dialog); });
+    }
+    for (QComboBox* const combo :
+         {dialog.shadows, dialog.fog, dialog.occlusion, dialog.motion_blur, dialog.outlines,
+          dialog.particles, dialog.anisotropy, dialog.aspect, dialog.render_size,
+          dialog.texture_streaming_list, dialog.far_detail, dialog.near_detail,
+          dialog.character_detail, dialog.shadow_distance, dialog.object_distance}) {
         QObject::connect(combo, &QComboBox::activated, window, [&dialog] { ShowPreset(dialog); });
     }
     QObject::connect(defaults, &QPushButton::clicked, window, [&dialog] { SetDefaults(dialog); });
