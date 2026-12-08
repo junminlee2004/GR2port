@@ -123,8 +123,20 @@ jobs:
         path: ${{github.workspace}}/build/Gravity Rush 2™.exe
         retention-days: 7
 
+  # arm64 Linux runs the game in recompiled mode, from libraries the AppImage's generator makes
+  # from the player's game on the first start, as macOS and Android do.
   linux-sdl:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            artifact: linux-sdl
+            recompiled: OFF
+          - runner: ubuntu-24.04-arm
+            artifact: linux-arm64-sdl
+            recompiled: ON
+    runs-on: ${{ matrix.runner }}
     needs: get-info
     steps:
     - uses: actions/checkout@v6
@@ -142,7 +154,7 @@ jobs:
     - name: Cache CMake Configuration
       uses: actions/cache@v5
       env:
-          cache-name: ${{ runner.os }}-sdl-cache-cmake-configuration
+          cache-name: ${{ runner.os }}-${{ runner.arch }}-sdl-cache-cmake-configuration
       with:
           path: |
             ${{github.workspace}}/build
@@ -153,7 +165,7 @@ jobs:
     - name: Cache CMake Build
       uses: hendrikmuhs/ccache-action@v1.2.21
       env:
-          cache-name: ${{ runner.os }}-sdl-cache-cmake-build
+          cache-name: ${{ runner.os }}-${{ runner.arch }}-sdl-cache-cmake-build
       with:
         append-timestamp: false
         key: ${{ env.cache-name }}-${{ hashFiles('**/CMakeLists.txt', 'cmake/**') }}
@@ -164,7 +176,7 @@ jobs:
     # No link-time optimisation here: with it, sceFiberReturnToThread keeps the address of the
     # thread-local g_curthread across a fiber switch and the game faults on the next thread.
     - name: Configure CMake
-      run: cmake --fresh -G Ninja -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCMAKE_C_COMPILER=clang-19 -DCMAKE_CXX_COMPILER=clang++-19 -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=mold" -DCMAKE_SHARED_LINKER_FLAGS="-fuse-ld=mold" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      run: cmake --fresh -G Ninja -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCMAKE_C_COMPILER=clang-19 -DCMAKE_CXX_COMPILER=clang++-19 -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=mold" -DCMAKE_SHARED_LINKER_FLAGS="-fuse-ld=mold" -DENABLE_RECOMPILED_MODE=${{ matrix.recompiled }} -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
     - name: Build
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel $(nproc)
@@ -175,7 +187,7 @@ jobs:
     - name: Upload Linux SDL artifact
       uses: actions/upload-artifact@v7
       with:
-        name: gr2port-linux-sdl-${{ needs.get-info.outputs.date }}-${{ needs.get-info.outputs.shorthash }}
+        name: gr2port-${{ matrix.artifact }}-${{ needs.get-info.outputs.date }}-${{ needs.get-info.outputs.shorthash }}
         path: ${{github.workspace}}/Gravity Rush 2™.AppImage
         retention-days: 7
 
@@ -482,15 +494,17 @@ jobs:
     # the Windows zip also has XeSS's, and the macOS zip, the app, has no DLSS. GitHub puts a dot
     # for each space of an asset's file name, so the file names carry the dots and the labels the
     # release page shows carry the spaces. The zips keep the app's links as links. Android's zip
-    # holds the APK, which has all it uses inside, and its own readme.
+    # holds the APK, which has all it uses inside, and its own readme. The arm64 Linux zip has no
+    # userdata folder: its build leaves out FSR 4 and DLSS.
     - name: Make the zips
       run: |
-        chmod a+x ./artifacts/gr2port-linux-sdl-*/*.AppImage
+        chmod a+x ./artifacts/gr2port-linux-*sdl-*/*.AppImage
         for dir in ./artifacts/gr2port-*-sdl-*/; do
           case "$dir" in
             *-win64-*) system=Windows ;;
             *-macos-*) system=macOS ;;
             *-android-*) system=Android ;;
+            *-linux-arm64-*) system=Linux.ARM64 ;;
             *) system=Linux ;;
           esac
           if [ "$system" = Android ]; then
@@ -503,9 +517,11 @@ jobs:
             tar -xf "$dir/gr2port-macos.tar" -C "$dir"
             rm "$dir/gr2port-macos.tar"
           fi
-          mkdir -p "$dir/userdata/fsr4_lite"
-          tar -xJf third_party/upscaler-files/fsr4_lite.tar.xz -C "$dir/userdata/fsr4_lite"
-          if [ "$system" != macOS ]; then
+          if [ "$system" != Linux.ARM64 ]; then
+            mkdir -p "$dir/userdata/fsr4_lite"
+            tar -xJf third_party/upscaler-files/fsr4_lite.tar.xz -C "$dir/userdata/fsr4_lite"
+          fi
+          if [ "$system" = Windows ] || [ "$system" = Linux ]; then
             mkdir -p "$dir/userdata/dlss"
             tar -xJf "third_party/upscaler-files/dlss-${system,,}.tar.xz" -C "$dir/userdata/dlss"
             cp third_party/dlss/LICENSE.txt "$dir/userdata/dlss/LICENSE-DLSS.txt"
@@ -521,7 +537,7 @@ jobs:
     - name: Create Pre-Release on GitHub
       run: |
         assets=()
-        for system in Windows Linux macOS Android; do
+        for system in Windows Linux Linux.ARM64 macOS Android; do
           assets+=("GR2port.build.${FULLHASH:0:8}.$system.zip#GR2port build ${FULLHASH:0:8} $system.zip")
         done
         if gh release view "$TAG" > /dev/null 2>&1; then

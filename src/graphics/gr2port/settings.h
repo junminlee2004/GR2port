@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 
+#include "common/arch.h"
 #include "common/types.h"
 
 // GR2port's own settings: how the renderer's window shows and which built-in patches apply. They
@@ -193,11 +194,13 @@ enum class FrameGenerationVersion : u32 {
 /// Whether this build offers an upscaler. The macOS and Android builds leave out FSR 4, whose
 /// shaders take derivatives in compute shaders that their GPUs' drivers lack (KosmicKrisp, the
 /// Retroid Pocket 6's Adreno driver), and DLSS, which needs NVIDIA's driver. The Android build
-/// leaves out FSR 3.1 too, for SGSR 2.
+/// leaves out FSR 3.1 too, for SGSR 2. The arm64 Linux build leaves out FSR 4 and DLSS as well:
+/// FSR 4 for its GPUs' drivers, as the other ARM builds do, and DLSS since NVIDIA ships NGX for
+/// x86-64 only.
 constexpr bool Offered([[maybe_unused]] Upscaler upscaler) {
 #if defined(__ANDROID__)
     return upscaler != Upscaler::Fsr4 && upscaler != Upscaler::Dlss && upscaler != Upscaler::Fsr3;
-#elif defined(__APPLE__)
+#elif defined(__APPLE__) || defined(ARCH_ARM64)
     return upscaler != Upscaler::Fsr4 && upscaler != Upscaler::Dlss;
 #else
     return true;

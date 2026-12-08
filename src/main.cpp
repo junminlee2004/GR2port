@@ -34,6 +34,7 @@
 #include "graphics/gr2port/catcher.h"
 #include "graphics/gr2port/catcher_crash.h"
 #include "graphics/gr2port/catcher_outside.h"
+#include "graphics/gr2port/device.h"
 #include "graphics/gr2port/device_lost.h"
 #include "graphics/gr2port/settings.h"
 
@@ -88,6 +89,12 @@ int main(int argc, char* argv[]) {
     if (std::filesystem::exists(beside / "kosmickrisp_mesa_icd.json")) {
         setenv("VK_DRIVER_FILES", beside.string().c_str(), 1);
     }
+#endif
+
+#if defined(__linux__) && defined(ARCH_ARM64) && !defined(__ANDROID__)
+    // The options of the ARM GPUs' Mesa drivers, which the Android app sets as it opens its
+    // loader: here before the launcher's list of GPUs and the renderer load a driver.
+    Gr2Port::SetMesaOptions();
 #endif
 
 #if defined(__APPLE__) && defined(ARCH_X86_64)

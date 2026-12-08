@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "common/arch.h"
 #include "graphics/gr2port/device.h"
 #include "graphics/gr2port/scene.h"
 #include "graphics/gr2port/settings.h"
@@ -20,10 +21,10 @@ inline constexpr vk::Format DepthFormat = vk::Format::eD16Unorm;
 
 /// The shadow pass has a time budget where the GPU has a device clock and timestamps: past it, the
 /// rest of the pass's vertices land outside the maps. The shadow pipelines then take the
-/// programs built with SHADOW_BUDGET. Android and macOS go without it: the clock read at each
-/// shadow vertex costs the Adreno 740 3.2 to 3.9 ms a frame.
+/// programs built with SHADOW_BUDGET. Android, macOS and arm64 Linux go without it: the clock read
+/// at each shadow vertex costs the Adreno 740 3.2 to 3.9 ms a frame.
 inline bool Budgeted(const Device& device) {
-#if defined(__ANDROID__) || defined(__APPLE__)
+#if defined(__ANDROID__) || defined(__APPLE__) || defined(ARCH_ARM64)
     return false;
 #else
     return device.device_clock && device.timestamp_period != 0.0;

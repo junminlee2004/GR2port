@@ -171,7 +171,7 @@ ARM_LEVELS = (('armv8.1-a', {'atomics', 'asimdrdm'}), ('armv8.2-a', set()), ('ar
 
 
 def device_march(cpuinfo):
-    """The -march of a build on an Android device for itself: the newest level of the architecture,
+    """The -march of a build on an ARM device for itself: the newest level of the architecture,
     to armv8.5-a, that all of the device's cores run, by cpuinfo, the text of its /proc/cpuinfo,
     whose Features are what the cores share. A device of an older level whose cores have the RCpc
     loads takes them too (a Snapdragon 865 is armv8.2-a with them): the code of a newer level
@@ -220,8 +220,11 @@ def target_flags(target, toolchain, sysroot, headers):
              ([f'--sysroot={sysroot}'] if sysroot else [])
     link = triple + ['-shared'] + (['-fuse-ld=lld'] if cross else [])
     if target == 'aarch64-linux':
-        # apple-m1: Apple Silicon's baseline (LSE atomics, RCpc loads for the guest's memory order).
-        return triple + ['-mcpu=apple-m1', '-fPIC', '-D_GNU_SOURCE'] + include, link, ['-lm']
+        # A cross build, for the ARM64 test bench: apple-m1, Apple Silicon's baseline (LSE atomics,
+        # RCpc loads for the guest's memory order). An ARM machine builds for its own cores, as an
+        # Android device does: a Snapdragon 865 lacks what apple-m1 adds past armv8.2-a.
+        cpu = '-mcpu=apple-m1' if cross else f'-march={device_march(pathlib.Path("/proc/cpuinfo").read_text())}'
+        return triple + [cpu, '-fPIC', '-D_GNU_SOURCE'] + include, link, ['-lm']
     return triple + ['-mcx16', '-fPIC', '-D_GNU_SOURCE'] + include, link, ['-lm']
 
 

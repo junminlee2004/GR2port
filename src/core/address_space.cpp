@@ -56,9 +56,9 @@ constexpr VAddr USER_MIN = 0x7000000000ULL;
 constexpr VAddr SYSTEM_RESERVED_MAX = LayoutOffset + 0xFFFFFFFFFULL;
 constexpr VAddr USER_MIN = LayoutOffset + 0x1000000000ULL;
 #endif
-#if defined(__ANDROID__)
+#if defined(__linux__) && defined(ARCH_ARM64)
 // A 64 GiB user area, which the game leaves empty, keeps the guest's space at 128 GiB of the 512
-// GiB that a 39-bit address space holds.
+// GiB that a 39-bit address space holds (Android, and arm64 Linux kernels built with 39 bits).
 constexpr VAddr USER_MAX = LayoutOffset + 0x1FFFFFFFFFULL;
 #elif defined(__linux__)
 // Linux maps the GR2port executable around here, so limit the user maximum
@@ -771,7 +771,7 @@ struct AddressSpace::Impl {
         system_managed_base = reinterpret_cast<u8*>(SYSTEM_MANAGED_MIN);
         system_reserved_base = reinterpret_cast<u8*>(SYSTEM_RESERVED_MIN);
         user_base = reinterpret_cast<u8*>(USER_MIN);
-#elif defined(__ANDROID__)
+#elif defined(__linux__) && defined(ARCH_ARM64)
         // The raised layout's place, as one range. MAP_FIXED_NOREPLACE fails where the host has a
         // mapping already, which MAP_FIXED would replace.
         const auto virtual_base = static_cast<u8*>(
