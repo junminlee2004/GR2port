@@ -2271,7 +2271,8 @@ void Build(HWND window, Dialog& dialog) {
         scroll.nMax = Scaled(dialog, bottom) - page_origin.y - 1;
         scroll.nPage = static_cast<UINT>(area.bottom);
         SetScrollInfo(page, SB_VERT, &scroll, FALSE);
-        dialog.tallest = std::max(dialog.tallest, height + scroll.nMax + 1 - area.bottom);
+        dialog.tallest =
+            std::max(dialog.tallest, height + scroll.nMax + 1 - static_cast<int>(area.bottom));
     };
     set_scroll(display_page, DisplayPageBottom);
 
