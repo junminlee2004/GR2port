@@ -231,22 +231,7 @@ std::string g_opened_driver;
 // for the GPU from the app's native libraries, else the system's own.
 PFN_vkGetInstanceProcAddr OpenAndroidLoader() {
     const auto mesa = static_cast<size_t>(DriverOfGpu());
-    // PanVK keeps a decoded copy of each BC texture, by default in a lossy compression; exact
-    // copies show the textures as they are.
-    setenv("PANVK_BC_AFRC", "0", 0);
-    // RADV for Samsung Xclipse stores a BC7 texture, which the GPU does not read, as BC3 by
-    // default and as ASTC with this: 39 dB to the texture in place of 32 by its project's
-    // measure, in the same memory, for twice the time to load one.
-    setenv("RADV_XCLIPSE_BC7_ASTC", "1", 0);
-    // Turnip times each render pass tiled and direct and keeps the faster, also for passes of a
-    // few indirect draws such as GR2port's. Its default leaves those direct and judges the others
-    // by bandwidth: on the Adreno 740 the world's surfaces drew direct and the far shadow cascade
-    // tiled, about 11 ms of a 68 ms frame lost to the slower way.
-    setenv("TU_AUTOTUNE_ALGO", "profiled", 0);
-    setenv("TU_AUTOTUNE_FLAGS", "tune_small", 0);
-    // Concurrent binning bins the next tiled pass while the GPU draws this one: on the Adreno 740
-    // the world's surfaces took 2.8 ms less and the shadow maps 1.1 ms more.
-    setenv("tu_allow_concurrent_binning", "true", 0);
+    SetMesaOptions();
     const char* const native = std::getenv("GR2PORT_NATIVE_DIR");
     const auto open = [native](const std::string& name, const std::string& folder,
                                const std::string& library) -> void* {
@@ -428,6 +413,27 @@ bool PickGpu(Device& d) {
 }
 
 } // namespace
+
+#if defined(__linux__) && defined(ARCH_ARM64)
+void SetMesaOptions() {
+    // PanVK keeps a decoded copy of each BC texture, by default in a lossy compression; exact
+    // copies show the textures as they are.
+    setenv("PANVK_BC_AFRC", "0", 0);
+    // RADV for Samsung Xclipse stores a BC7 texture, which the GPU does not read, as BC3 by
+    // default and as ASTC with this: 39 dB to the texture in place of 32 by its project's
+    // measure, in the same memory, for twice the time to load one.
+    setenv("RADV_XCLIPSE_BC7_ASTC", "1", 0);
+    // Turnip times each render pass tiled and direct and keeps the faster, also for passes of a
+    // few indirect draws such as GR2port's. Its default leaves those direct and judges the others
+    // by bandwidth: on the Adreno 740 the world's surfaces drew direct and the far shadow cascade
+    // tiled, about 11 ms of a 68 ms frame lost to the slower way.
+    setenv("TU_AUTOTUNE_ALGO", "profiled", 0);
+    setenv("TU_AUTOTUNE_FLAGS", "tune_small", 0);
+    // Concurrent binning bins the next tiled pass while the GPU draws this one: on the Adreno 740
+    // the world's surfaces took 2.8 ms less and the shadow maps 1.1 ms more.
+    setenv("tu_allow_concurrent_binning", "true", 0);
+}
+#endif
 
 #ifdef __ANDROID__
 bool TurnipLoads() {

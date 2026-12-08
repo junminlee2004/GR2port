@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "common/arch.h"
 #include "common/types.h"
 #include "graphics/renderer_vulkan/vk_common.h"
 
@@ -44,6 +45,12 @@ bool ChooseDriver(std::string_view driver);
 
 /// Deletes an installed driver; GR2port's own is chosen again in its place.
 void DeleteDriver(std::string_view folder);
+#endif
+
+#if defined(__linux__) && defined(ARCH_ARM64)
+/// Puts the options of Mesa's drivers for ARM GPUs (Turnip, PanVK, RADV for Samsung Xclipse) in
+/// the environment, where the drivers read them; an option the player set stays as it is.
+void SetMesaOptions();
 #endif
 
 /// The renderer's Vulkan instance and device. Every call goes through dispatch.
