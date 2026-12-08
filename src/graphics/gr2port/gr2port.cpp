@@ -55,6 +55,7 @@
 #include "graphics/gr2port/photo_ui.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/player_control.h"
+#include "graphics/gr2port/render_entries.h"
 #include "graphics/gr2port/renderer.h"
 #include "graphics/gr2port/save_slots.h"
 #include "graphics/gr2port/screen_shake.h"
@@ -71,6 +72,7 @@
 #include "graphics/gr2port/timeline.h"
 #include "graphics/gr2port/ui_capture.h"
 #include "graphics/gr2port/ui_items.h"
+#include "graphics/gr2port/view_split.h"
 #include "graphics/gr2port/water_splashes.h"
 
 namespace Gr2Port {
@@ -213,6 +215,8 @@ void Install(VAddr module_base) {
     EffectEmitter::Install(module_base, c, StubAreaSize);
     FloatSpin::Install(module_base, c, StubAreaSize);
     CrowCircle::Install(module_base, c, StubAreaSize);
+    RenderEntries::Install(module_base, c, StubAreaSize);
+    ViewSplit::Install(module_base, c, StubAreaSize);
     // At the game's own 30 fps the motions, the hits and the comics keep the stock code.
     if (Settings::Get().game.frame_rate > 30) {
         MotionEnds::Install(module_base, c, StubAreaSize);
