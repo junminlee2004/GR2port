@@ -35,10 +35,10 @@ if [ "$arch" = aarch64 ]; then
 	rm AppDir/usr/optional/exec.so
 	for path in /usr/lib/aarch64-linux-gnu/libstdc++.so.6 /lib/aarch64-linux-gnu/libgcc_s.so.1; do
 		mkdir -p "AppDir/usr/optional/$(basename "$path")"
-		cp "$path" "AppDir/usr/optional/$(basename "$path")/"
+		cp "$path" "AppDir/usr/optional/$(basename "$path")/" || exit 1
 	done
 	# Recompiled mode's generator, which usr/bin/gr2port finds in usr/share/gr2port.
-	"$GITHUB_WORKSPACE/.github/workflows/scripts/recompiler-tree.sh" AppDir/usr/share/gr2port/recompiler
+	"$GITHUB_WORKSPACE/.github/workflows/scripts/recompiler-tree.sh" AppDir/usr/share/gr2port/recompiler || exit 1
 fi
 # The checkrt plugin's AppRun splits a folder path that holds a space, uses an APPDIR that names
 # another folder, and lists its desktop file with ls, whose output exported settings can change.
