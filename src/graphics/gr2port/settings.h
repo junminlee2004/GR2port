@@ -44,7 +44,9 @@ struct Display {
     bool exclusive{false};
     /// A point on the chosen monitor in desktop pixels, or none for the primary monitor.
     std::optional<Point> monitor;
-    /// The window's size, or the display mode in exclusive fullscreen.
+    /// If automatic_size is true, the window's size, or the display mode in exclusive fullscreen,
+    /// is the monitor's desktop mode at each start (Window::WantedSize); otherwise width x height.
+    bool automatic_size{true};
     u32 width{1280};
     u32 height{720};
     /// In Hz, 0 for the monitor's current rate.
@@ -77,6 +79,9 @@ struct Game {
     std::string aspect{"16:9"};
     /// The size the game renders at, a GamePatches::RenderSizes name; "1080p" is the game's own.
     std::string render_size{"1080p"};
+    /// If render_internal is true, the game's picture takes the window's size
+    /// (GamePatches::OutputPicture) and render_size is the size the scene draws at.
+    bool render_internal{false};
     bool dlc_entitlements{true};
     /// The Halloween photo items mod pack. GR2Fork's setting gr2HalloweenItems holds it.
     bool halloween_items{true};
@@ -177,6 +182,12 @@ enum class Upscaler : u32 {
     Sgsr2,
     Fsr1,
 };
+
+/// Whether the upscaler antialiases the scene in place of the game's anti-aliasing. FSR 1 scales
+/// up the scene that the game's anti-aliasing smoothed.
+constexpr bool ReplacesAntialiasing(Upscaler upscaler) {
+    return upscaler != Upscaler::Off && upscaler != Upscaler::Fsr1;
+}
 
 /// How the game's frames keep their latency low. Each starts its frame at the vblank before the
 /// game reads the pad; Reflex and Anti-Lag 2 add their drivers' sleep there, and Universal delays

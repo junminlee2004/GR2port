@@ -22,6 +22,7 @@
 
 #include "common/logging/log.h"
 #include "common/path_util.h"
+#include "core/game_check/game_patches.h"
 #include "graphics/gr2_fsr3/dlss_ngx.h"
 #include "graphics/gr2_fsr3/fsr4_assets.h"
 #include "graphics/gr2_fsr3/fsr4_lite_bridge.h"
@@ -144,6 +145,9 @@ Settings::UpscaleQuality g_quality = Settings::UpscaleQuality::Quality;
 std::atomic<float> g_ratio{1.0f};
 // Whether RenderExtent rounds up, as XeSS's smallest render size does.
 std::atomic<bool> g_round_up{false};
+// With an internal render size (Settings::Game::render_internal), the picture's height over the
+// chosen lines, which g_ratio keeps whatever the upscaler; else 1.
+float g_internal_ratio = 1.0f;
 Image g_output;
 vk::Extent2D g_render;
 vk::Extent2D g_output_extent;
@@ -267,6 +271,24 @@ s32 PhaseCount(vk::Extent2D render, vk::Extent2D output) {
     return g_upscaler == Settings::Upscaler::Dlss ? std::max(count, 16) : count;
 }
 
+// The quality whose ratio is the nearest to ratio, the upscaler's output over its input: Native
+// only at 1, where the scene has the output's size.
+Settings::UpscaleQuality NearestQuality(float ratio) {
+    if (ratio <= 1.0f) {
+        return Settings::UpscaleQuality::Native;
+    }
+    Settings::UpscaleQuality nearest = Settings::UpscaleQuality::Quality;
+    for (const Settings::UpscaleQuality quality :
+         {Settings::UpscaleQuality::Balanced, Settings::UpscaleQuality::Performance,
+          Settings::UpscaleQuality::UltraPerformance}) {
+        if (std::abs(std::log(Settings::UpscaleRatio(quality) / ratio)) <
+            std::abs(std::log(Settings::UpscaleRatio(nearest) / ratio))) {
+            nearest = quality;
+        }
+    }
+    return nearest;
+}
+
 u32 Fsr4Preset(Settings::UpscaleQuality quality) {
     switch (quality) {
     case Settings::UpscaleQuality::Native:
@@ -378,7 +400,7 @@ void TurnOff(std::string_view why) {
     LOG_ERROR(Render_Vulkan, "GR2port upscaler: {}; the game's antialiasing runs", why);
     FreeContexts();
     g_upscaler = Settings::Upscaler::Off;
-    g_ratio = 1.0f;
+    g_ratio = g_internal_ratio;
 }
 
 bool CreateFsr3(vk::Extent2D render, vk::Extent2D output) {
@@ -1317,10 +1339,16 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture) {
     g_device = &device;
     g_memory = &memory;
     const Settings::Graphics graphics = Settings::Get().graphics;
+    // An internal render size sets the scene's size in place of the quality, and the upscaler
+    // scales the scene up to the picture, or keeps its size when the scene is as large or larger.
+    const bool internal = Settings::Get().game.render_internal;
+    g_internal_ratio = internal ? static_cast<float>(picture.height) /
+                                      static_cast<float>(GamePatches::InternalLines())
+                                : 1.0f;
     g_upscaler = Settings::Upscaler::Off;
-    g_quality = graphics.upscale_quality;
+    g_quality = internal ? NearestQuality(g_internal_ratio) : graphics.upscale_quality;
     g_sharpened = graphics.upscale_sharpening > 0;
-    g_ratio = 1.0f;
+    g_ratio = g_internal_ratio;
     if (graphics.upscaler == Settings::Upscaler::Off) {
         return true;
     }
@@ -1437,12 +1465,13 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture) {
         }
     }
     g_upscaler = graphics.upscaler;
-    g_round_up = g_upscaler == Settings::Upscaler::Xess;
-    g_ratio = Settings::UpscaleRatio(graphics.upscale_quality);
+    g_round_up = !internal && g_upscaler == Settings::Upscaler::Xess;
+    g_ratio = internal ? g_internal_ratio : Settings::UpscaleRatio(graphics.upscale_quality);
     LOG_INFO(Render_Vulkan, "GR2port upscaler: {} at {:.2f}x", Name(g_upscaler), g_ratio.load());
     // Made before the game starts for the picture the game will name, so the pipelines go into the
     // pipeline cache and DLSS makes its feature here; the scene's first resize keeps the context.
-    Make(RenderExtent(picture), picture);
+    const vk::Extent2D render = RenderExtent(picture);
+    Make(render, AntialiasedExtent(render, picture));
     return true;
 }
 
@@ -1483,12 +1512,19 @@ vk::Extent2D RenderExtent(vk::Extent2D output) {
             Settings::SceneSize(output.height, ratio, round_up)};
 }
 
-float LodBias() {
-    // AMD's and GR2fork's bias: the size ratio's, and one level more.
-    return Active() ? std::log2(1.0f / g_ratio.load()) - 1.0f : 0.0f;
+vk::Extent2D AntialiasedExtent(vk::Extent2D render, vk::Extent2D output) {
+    const bool larger = render.width > output.width || render.height > output.height;
+    return Active() && !larger ? output : render;
 }
 
-bool Resize(vk::Extent2D render, vk::Extent2D output) {
+float LodBias() {
+    // AMD's and GR2fork's bias: the upscaler's size ratio's, and one level more. A scene larger
+    // than the picture keeps its size through the upscaler.
+    return Active() ? std::log2(1.0f / std::max(g_ratio.load(), 1.0f)) - 1.0f : 0.0f;
+}
+
+bool Resize(vk::Extent2D render, vk::Extent2D picture) {
+    const vk::Extent2D output = AntialiasedExtent(render, picture);
     // The context made before the game started, or at the last resize, serves the same sizes.
     if (Holds() && render == g_render && output == g_output_extent && !g_remake) {
         g_phase = 0;

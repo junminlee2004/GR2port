@@ -1425,6 +1425,11 @@ public class LauncherActivity extends Activity {
             toggle.setFocusable(false);
             toggle.setClickable(false);
             frame.addView(toggle);
+            // A switch that other settings leave without effect shows greyed and does not turn.
+            if (!row.optBoolean("available", true)) {
+                frame.setAlpha(0.4f);
+                return frame;
+            }
             frame.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -1444,6 +1449,11 @@ public class LauncherActivity extends Activity {
             TextView value = text(choices.optString(choice, ""), 14, TEXT_DIM);
             value.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             frame.addView(value);
+            // A choice that other settings leave without effect shows greyed and does not open.
+            if (!row.optBoolean("available", true)) {
+                frame.setAlpha(0.4f);
+                return frame;
+            }
             frame.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {

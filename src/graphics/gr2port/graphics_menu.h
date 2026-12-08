@@ -66,6 +66,9 @@ int SettingChoice(size_t setting, const Settings::Values& values);
 /// shows.
 int SettingPicks(size_t setting, const Settings::Values& values);
 
+/// Whether a player can change the setting with values; otherwise it shows disabled.
+bool SettingAvailable(size_t setting, const Settings::Values& values);
+
 /// Gives values another choice of a setting, as Left and Right do on the page.
 void ChooseSetting(size_t setting, Settings::Values& values, int choice);
 

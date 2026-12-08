@@ -52,6 +52,10 @@ Modes ListModes(SDL_DisplayID monitor) {
         modes.current_width = static_cast<u32>(current->w);
         modes.current_height = static_cast<u32>(current->h);
         modes.current_rate = static_cast<u32>(std::lround(current->refresh_rate));
+        modes.current_pixel_width =
+            static_cast<u32>(std::lround(static_cast<float>(current->w) * current->pixel_density));
+        modes.current_pixel_height =
+            static_cast<u32>(std::lround(static_cast<float>(current->h) * current->pixel_density));
         add(*current);
     }
     for (const auto& [width, height, rate] : found) {

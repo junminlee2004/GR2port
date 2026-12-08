@@ -32,6 +32,9 @@ struct Modes {
     u32 current_width = 0;
     u32 current_height = 0;
     u32 current_rate = 0;
+    /// The current mode's size in pixels, which a scaled desktop makes larger than its size.
+    u32 current_pixel_width = 0;
+    u32 current_pixel_height = 0;
 };
 
 std::vector<Monitor> ListMonitors();

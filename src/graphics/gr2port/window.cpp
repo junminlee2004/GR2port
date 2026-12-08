@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cmath>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <utility>
 #include <vector>
@@ -37,6 +38,7 @@ std::atomic<u64> g_size{0};
 std::mutex g_sizes_mutex;
 // Under g_sizes_mutex.
 std::vector<Size> g_monitor_sizes;
+Size g_desktop_size{};
 // Main thread: the settings' display as the window last took it.
 Settings::Display g_shown;
 
@@ -69,6 +71,12 @@ void StoreRefreshRate() {
     Vblank::SetRefreshRate(rate);
 }
 
+// A display mode's size in pixels: its size in screen units times its pixel density.
+Size PixelsOf(const SDL_DisplayMode& mode) {
+    return {static_cast<u32>(std::lround(static_cast<float>(mode.w) * mode.pixel_density)),
+            static_cast<u32>(std::lround(static_cast<float>(mode.h) * mode.pixel_density))};
+}
+
 // Keeps the sizes of the monitor's modes of at least 800 x 600 and of its current mode, as the
 // launcher lists them.
 void StoreMonitorSizes() {
@@ -93,8 +101,10 @@ void StoreMonitorSizes() {
     for (const auto& [width, height] : found) {
         sizes.push_back({width, height});
     }
+    const SDL_DisplayMode* const desktop = SDL_GetDesktopDisplayMode(monitor);
     std::scoped_lock lock{g_sizes_mutex};
     g_monitor_sizes = std::move(sizes);
+    g_desktop_size = desktop != nullptr ? PixelsOf(*desktop) : Size{};
 }
 
 bool SDLCALL WatchEvents(void*, SDL_Event* event) {
@@ -118,6 +128,23 @@ bool SDLCALL WatchEvents(void*, SDL_Event* event) {
     return true;
 }
 
+SDL_DisplayID ChosenDisplay(const Settings::Display& display);
+
+// The desktop mode of the monitor the display settings choose, starting SDL's video if it has not
+// started.
+std::optional<SDL_DisplayMode> DesktopMode(const Settings::Display& display) {
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+        return std::nullopt;
+    }
+    const SDL_DisplayMode* const found = SDL_GetDesktopDisplayMode(ChosenDisplay(display));
+    std::optional<SDL_DisplayMode> mode;
+    if (found != nullptr) {
+        mode = *found;
+    }
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    return mode;
+}
+
 SDL_DisplayID ChosenDisplay(const Settings::Display& display) {
     if (display.monitor) {
         const SDL_Point point{display.monitor->x, display.monitor->y};
@@ -133,9 +160,13 @@ SDL_DisplayID ChosenDisplay(const Settings::Display& display) {
 void EnterFullscreen(SDL_DisplayID screen, const Settings::Display& display) {
     SDL_DisplayMode mode{};
     const SDL_DisplayMode* wanted = nullptr;
+    // Automatic takes the mode of the desktop's size in pixels: the monitor's own mode under a
+    // scaled desktop.
+    const Size size =
+        display.automatic_size ? DesktopSize(display) : Size{display.width, display.height};
     if (display.exclusive &&
         SDL_GetClosestFullscreenDisplayMode(
-            screen, static_cast<int>(display.width), static_cast<int>(display.height),
+            screen, static_cast<int>(size.width), static_cast<int>(size.height),
             static_cast<float>(display.refresh_rate), false, &mode)) {
         wanted = &mode;
     }
@@ -184,7 +215,8 @@ void SDLCALL ShowOnMainThread(void*) {
 void SDLCALL ApplyOnMainThread(void*) {
     const Settings::Display display = Settings::Get().display;
     if (display.fullscreen == g_shown.fullscreen && display.exclusive == g_shown.exclusive &&
-        display.width == g_shown.width && display.height == g_shown.height) {
+        display.automatic_size == g_shown.automatic_size && display.width == g_shown.width &&
+        display.height == g_shown.height) {
         return;
     }
     g_shown = display;
@@ -196,7 +228,8 @@ void SDLCALL ApplyOnMainThread(void*) {
         !SDL_SetWindowFullscreen(g_window, false)) {
         LOG_ERROR(Render_Vulkan, "GR2port: no windowed mode: {}", SDL_GetError());
     }
-    SDL_SetWindowSize(g_window, static_cast<int>(display.width), static_cast<int>(display.height));
+    const Size size = WantedSize(display);
+    SDL_SetWindowSize(g_window, static_cast<int>(size.width), static_cast<int>(size.height));
 }
 
 // Main thread: the mouse's mode before a prompt freed the cursor, while the cursor is free.
@@ -216,11 +249,31 @@ void SDLCALL HoldCursorOnMainThread(void*) {
 
 } // namespace
 
+Size DesktopSize(const Settings::Display& display) {
+    const std::optional<SDL_DisplayMode> mode = DesktopMode(display);
+    return mode ? PixelsOf(*mode) : Size{};
+}
+
+Size WantedSize(const Settings::Display& display) {
+    if (display.automatic_size) {
+        if (const std::optional<SDL_DisplayMode> mode = DesktopMode(display)) {
+            return {static_cast<u32>(mode->w), static_cast<u32>(mode->h)};
+        }
+    }
+    return {display.width, display.height};
+}
+
+Size MonitorDesktopSize() {
+    std::scoped_lock lock{g_sizes_mutex};
+    return g_desktop_size;
+}
+
 SDL_Window* Open() {
     const Settings::Display display = Settings::Get().display;
     const SDL_DisplayID screen = ChosenDisplay(display);
-    const int initial_width = static_cast<int>(display.width);
-    const int initial_height = static_cast<int>(display.height);
+    const Size initial = WantedSize(display);
+    const int initial_width = static_cast<int>(initial.width);
+    const int initial_height = static_cast<int>(initial.height);
     const SDL_PropertiesID props = SDL_CreateProperties();
     // "Gravity Rush 2(TM)" in UTF-8.
     SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Gravity Rush 2\xE2\x84\xA2");

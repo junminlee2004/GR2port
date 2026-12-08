@@ -143,6 +143,11 @@ constexpr u64 RowLoad = 0x38;
 constexpr u64 RowSelected = 0x3d;
 constexpr u64 RowCaptioned = 0x3f;
 constexpr u64 RowLength = 0x44;
+// Whether a row is disabled, which FUN_01306fd0 shows with the row's disabled cover once its clip
+// loaded, by the cover node's shown flag.
+constexpr u64 RowDisabled = 0x40;
+constexpr size_t CoverNode = 5;
+constexpr u64 NodeShown = 0xc4;
 constexpr s32 RowButton = 1;
 constexpr s32 RowLoading = 1;
 constexpr s32 RowReady = 2;
@@ -176,6 +181,8 @@ constexpr u32 DecideSound = 0x8bed3ae5;
 constexpr u32 UpSound = 0xda16c583;
 constexpr u32 DownSound = 0x33f3f50e;
 constexpr u32 BackSound = 0x2b97730d;
+// The sound of a choice the player cannot make, as of a locked replay mission.
+constexpr u32 UnavailableSound = 0xafefb228;
 
 // The System Menu has 6 rows, 5 in Raven's Choice, which lacks Photo Mode Settings.
 constexpr size_t ListRows = 6;
@@ -258,6 +265,10 @@ constexpr std::string_view TipPrefix = "gr2port_gfx_tip_";
 constexpr char Title[] = "Graphics Settings";
 constexpr char Notice[] = "Some changes take effect the next time the game starts.";
 constexpr char EffectsTitle[] = "Effect on performance:";
+// A size's name as an internal resolution.
+constexpr char InternalName[] = "{0} - internal";
+// Monitor Resolution's first choice, with the size it gives.
+constexpr char AutomaticName[] = "Automatic ({0})";
 
 using HandleFunction = void PS4_SYSV_ABI (*)(u64 handle);
 using BindFunction = void PS4_SYSV_ABI (*)(u64 bindings, const char* slot, const char* key);
@@ -299,7 +310,8 @@ using Effects = std::array<Effect, EffectParts.size()>;
 
 // A setting the page shows: its caption, the English names of its choices, the choice the values
 // hold, the values with another choice, what it does and its effects. The preset's last choice,
-// Custom, shows only when the values match no preset.
+// Custom, shows only when the values match no preset. A setting whose available gives false for
+// the values shows disabled and keeps its choice.
 struct Setting {
     const char* label;
     std::vector<std::string> (*names)(const Values& values);
@@ -308,6 +320,7 @@ struct Setting {
     const char* tip;
     Effects effects;
     bool custom_last = false;
+    bool (*available)(const Values& values) = nullptr;
 };
 
 using Names = std::vector<std::string>;
@@ -354,6 +367,7 @@ void ApplyPreset(Values& values, const Settings::Preset& preset) {
     if (!preset.aspect.empty()) {
         values.game.aspect = std::string(preset.aspect);
         values.game.render_size = std::string(preset.render_size);
+        values.game.render_internal = false;
     }
     if (preset.handheld) {
         values.display.vsync = Settings::VSync::Off;
@@ -588,7 +602,11 @@ const auto Table = std::to_array<Setting>({
      [](Values& values, int choice) { values.graphics.antialiasing = choice == 0; },
      "Smooths jagged edges with the game's own anti-aliasing. An upscaler replaces it while one is "
      "on.",
-     {Effect::Moderate, Effect::NoEffect, Effect::Minor}},
+     {Effect::Moderate, Effect::NoEffect, Effect::Minor},
+     false,
+     [](const Values& values) {
+         return !Settings::ReplacesAntialiasing(values.graphics.upscaler);
+     }},
     {"Bloom",
      &SwitchNames,
      [](const Values& values) { return values.graphics.bloom ? 0 : 1; },
@@ -752,7 +770,10 @@ const auto Table = std::to_array<Setting>({
      },
      "How much smaller than the render resolution the upscaler draws the scene. Native AA draws it "
      "at full size; Ultra Performance at a third, the fastest and softest.",
-     {Effect::Major, Effect::Major, Effect::Minor}},
+     {Effect::Major, Effect::Major, Effect::Minor},
+     false,
+     // An internal resolution sets the scene's size itself.
+     [](const Values& values) { return !values.game.render_internal; }},
     {"Upscaler Sharpening",
      [](const Values&) {
          Names names;
@@ -835,12 +856,22 @@ const auto Table = std::to_array<Setting>({
          values.game.aspect = std::string(GamePatches::Aspects[choice].name);
      },
      "Shape of the picture. Pick your monitor's shape to fill the screen.",
-     {Effect::Major, Effect::Major, Effect::Minor}},
-    {"Render Resolution",
+     {Effect::Major, Effect::Major, Effect::Minor},
+     false,
+     // An internal resolution takes the monitor's shape.
+     [](const Values& values) { return !values.game.render_internal; }},
+    {"Resolution",
      [](const Values&) {
+         // The sizes, then each as an internal resolution.
          Names names;
          for (const GamePatches::RenderSize& size : GamePatches::RenderSizes) {
              names.emplace_back(size.name);
+         }
+         const std::string internal = Shown(InternalName);
+         for (const GamePatches::RenderSize& size : GamePatches::RenderSizes) {
+             std::string name = internal;
+             name.replace(name.find("{0}"), 3, size.name);
+             names.push_back(std::move(name));
          }
          return names;
      },
@@ -850,12 +881,18 @@ const auto Table = std::to_array<Setting>({
                                               &GamePatches::RenderSize::name);
          const auto own =
              std::ranges::find(sizes, std::string_view{"1080p"}, &GamePatches::RenderSize::name);
-         return static_cast<int>((found != sizes.end() ? found : own) - sizes.begin());
+         const int size = static_cast<int>((found != sizes.end() ? found : own) - sizes.begin());
+         return values.game.render_internal ? size + static_cast<int>(sizes.size()) : size;
      },
      [](Values& values, int choice) {
-         values.game.render_size = std::string(GamePatches::RenderSizes[choice].name);
+         const size_t count = GamePatches::RenderSizes.size();
+         const size_t size = static_cast<size_t>(choice) % count;
+         values.game.render_size = std::string(GamePatches::RenderSizes[size].name);
+         values.game.render_internal = static_cast<size_t>(choice) >= count;
      },
-     "Resolution the game draws at. Higher is sharper and slower; 1080p matches the PS4.",
+     "Resolution the game draws at. Higher is sharper and slower; 1080p matches the PS4. The "
+     "internal choices show the game at the screen's resolution and draw the 3D scene at the "
+     "chosen one, scaled up or down to the screen.",
      {Effect::Major, Effect::Major, Effect::Minor}},
     {"Display Mode",
      [](const Values&) { return Choices({"Windowed", "Fullscreen", "Exclusive Fullscreen"}); },
@@ -871,26 +908,38 @@ const auto Table = std::to_array<Setting>({
      {Effect::Minor, Effect::Moderate, Effect::Minor}},
     {"Monitor Resolution",
      [](const Values& values) {
-         Names names;
+         // Automatic, with the monitor's desktop mode, then the monitor's sizes.
+         const Window::Size desktop = Window::MonitorDesktopSize();
+         std::string automatic = Shown(AutomaticName);
+         automatic.replace(automatic.find("{0}"), 3,
+                           std::to_string(desktop.width) + " x " + std::to_string(desktop.height));
+         Names names{std::move(automatic)};
          for (const Window::Size& size : Resolutions(values)) {
              names.push_back(std::to_string(size.width) + " x " + std::to_string(size.height));
          }
          return names;
      },
      [](const Values& values) {
+         if (values.display.automatic_size) {
+             return 0;
+         }
          const std::vector<Window::Size> sizes = Resolutions(values);
          const auto found = std::ranges::find_if(sizes, [&](const Window::Size& size) {
              return size.width == values.display.width && size.height == values.display.height;
          });
-         return static_cast<int>(found - sizes.begin());
+         return 1 + static_cast<int>(found - sizes.begin());
      },
      [](Values& values, int choice) {
-         const Window::Size size = Resolutions(values)[choice];
-         values.display.width = size.width;
-         values.display.height = size.height;
+         values.display.automatic_size = choice == 0;
+         if (choice > 0) {
+             const Window::Size size = Resolutions(values)[choice - 1];
+             values.display.width = size.width;
+             values.display.height = size.height;
+         }
      },
      "Size of the window, or the screen's resolution in exclusive fullscreen. Your monitor's own "
-     "resolution gives the sharpest picture.",
+     "resolution gives the sharpest picture. Automatic takes the screen's resolution at each "
+     "start.",
      {Effect::Minor, Effect::Moderate, Effect::Minor}},
     {"VSync", [](const Values&) { return Choices({"Off", "Double Buffered", "Triple Buffered"}); },
      [](const Values& values) { return static_cast<int>(values.display.vsync); },
@@ -948,6 +997,10 @@ std::string NameOf(const Setting& setting, const Values& values) {
     const Names names = setting.names(values);
     const int choice = setting.get(values);
     return choice >= 0 && choice < static_cast<int>(names.size()) ? names[choice] : std::string{};
+}
+
+bool Available(const Setting& setting, const Values& values) {
+    return setting.available == nullptr || setting.available(values);
 }
 
 int CycleCount(const Setting& setting, const Values& values) {
@@ -1239,6 +1292,17 @@ std::array<std::string, 3> KeysOf(const Setting& setting, const Values& values) 
             std::string{LabelPrefix} + setting.label};
 }
 
+// Shows the row disabled or not, as FUN_01306fd0 shows a System Menu row that is.
+void Cover(OwnRow& row, bool disabled) {
+    Write<u8>(Object(row) + RowDisabled, disabled ? 1 : 0);
+    const u64 clip = ClipOf(row);
+    const u32 node = Read<u32>(Read<u64>(Object(row) + RowNodeList + 8) + CoverNode * sizeof(u32));
+    if (clip != 0 && node != NoNode) {
+        Write<float>(Read<u64>(clip + ClipNodes) + u64{node} * sizeof(Node) + NodeShown,
+                     disabled ? 1.0f : 0.0f);
+    }
+}
+
 // Shows the settings from the first one on screen in the page's rows.
 void ShowSettings() {
     for (size_t i = 0; i < g_slots.size(); ++i) {
@@ -1251,6 +1315,7 @@ void ShowSettings() {
         for (size_t text = 0; text < keys.size(); ++text) {
             SetText(slot, text, std::move(keys[text]));
         }
+        Cover(slot, !Available(Table[setting], g_values));
     }
 }
 
@@ -1417,6 +1482,10 @@ void Move(int step) {
 // one stops at the end; the Custom preset steps to the first or the last preset.
 void Change(int step, bool wrap) {
     const Setting& setting = Table[g_cursor];
+    if (!Available(setting, g_values)) {
+        Sound(UnavailableSound);
+        return;
+    }
     const int count = CycleCount(setting, g_values);
     const int choice = setting.get(g_values);
     int next = choice >= count ? (step > 0 ? 0 : count - 1) : choice + step;
@@ -1438,10 +1507,12 @@ void CopyPage(const Values& values, Values& stored) {
     stored.graphics.pass_times = pass_times;
     stored.game.aspect = values.game.aspect;
     stored.game.render_size = values.game.render_size;
+    stored.game.render_internal = values.game.render_internal;
     stored.game.frame_rate = values.game.frame_rate;
     stored.display.vsync = values.display.vsync;
     stored.display.fullscreen = values.display.fullscreen;
     stored.display.exclusive = values.display.exclusive;
+    stored.display.automatic_size = values.display.automatic_size;
     stored.display.width = values.display.width;
     stored.display.height = values.display.height;
     stored.graphics.preset = std::string(Settings::MatchPreset(stored.game, stored.graphics));
@@ -2049,6 +2120,10 @@ std::vector<std::string> SettingNames(size_t setting, const Values& values) {
 
 int SettingChoice(size_t setting, const Values& values) {
     return Table[setting].get(values);
+}
+
+bool SettingAvailable(size_t setting, const Values& values) {
+    return Available(Table[setting], values);
 }
 
 int SettingPicks(size_t setting, const Values& values) {

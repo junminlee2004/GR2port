@@ -315,6 +315,9 @@ gr2port_add_shader(upscale_sharpen.comp upscale_sharpen_comp)
 # FSR 1's EASU (look.cpp).
 gr2port_add_shader(fsr1_easu.comp fsr1_easu_comp)
 gr2port_add_shader(fsr1_easu.comp fsr1_easu_linear_comp -DLINEAR)
+# The internal render size's resample to the window's size (look.cpp).
+gr2port_add_shader(resample.comp resample_comp)
+gr2port_add_shader(resample.comp resample_down_comp -DDOWN)
 # Snapdragon Game Super Resolution 2's passes (sgsr2.cpp).
 gr2port_add_shader(sgsr2_convert.frag sgsr2_convert_frag)
 gr2port_add_shader(sgsr2_activate.frag sgsr2_activate_frag)

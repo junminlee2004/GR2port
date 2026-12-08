@@ -4,10 +4,14 @@
 #include <algorithm>
 #include <bit>
 #include <charconv>
+#include <cmath>
+#include <cstring>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <system_error>
+#include <vector>
 #include <fmt/format.h>
 #include <pugixml.hpp>
 
@@ -17,6 +21,7 @@
 #include "core/game_check/game_check.h"
 #include "core/game_check/game_patches.h"
 #include "graphics/gr2port/settings.h"
+#include "graphics/gr2port/window.h"
 
 namespace Gr2Port::GamePatches {
 
@@ -66,7 +71,86 @@ bool IsChosenSize(std::string_view name, const Aspect& aspect, const std::string
     return false;
 }
 
-// The extra direct memory, in MB, that the chosen resolution patch's note asks for.
+// The picture a resolution patch's name gives: its first "<width>x<height>", as in "4:3
+// 1920x1440", "Ultrawide 21:9 (7:3) 1680x720" or "Resolution 2560x1440 (1440p, 16:9)".
+std::optional<Picture> PictureOfName(std::string_view name) {
+    const char* const last = name.data() + name.size();
+    for (size_t at = 0; at < name.size(); at++) {
+        const auto digit = [&name](size_t i) { return name[i] >= '0' && name[i] <= '9'; };
+        if (!digit(at) || (at > 0 && digit(at - 1))) {
+            continue;
+        }
+        Picture picture{};
+        const auto [x, width_error] = std::from_chars(name.data() + at, last, picture.width);
+        if (width_error != std::errc{} || x == last || *x != 'x') {
+            continue;
+        }
+        const auto [rest, height_error] = std::from_chars(x + 1, last, picture.height);
+        if (height_error == std::errc{} && picture.width != 0 && picture.height != 0) {
+            return picture;
+        }
+    }
+    return std::nullopt;
+}
+
+// The aspect whose ratio is nearest the picture's.
+const Aspect& NearestAspect(Picture picture) {
+    const float ratio = static_cast<float>(picture.width) / static_cast<float>(picture.height);
+    const auto off = [ratio](const Aspect& aspect) {
+        return std::abs(std::log(aspect.ratio / ratio));
+    };
+    return *std::ranges::min_element(Aspects, {}, off);
+}
+
+// The resolution patch that a picture of the window's size starts from: of the aspect nearest the
+// picture's, the smallest one with as many pixels, else the largest. Its lines hold the code around
+// the size's fields, the screen drawing's fit of the aspect, the heap's size, and its note the
+// extra direct memory.
+pugi::xml_node DonorPatch(const pugi::xml_document& doc, Picture picture) {
+    const Aspect& aspect = NearestAspect(picture);
+    const u64 pixels = u64{picture.width} * picture.height;
+    pugi::xml_node smallest_holding;
+    u64 smallest_pixels = 0;
+    pugi::xml_node largest;
+    u64 largest_pixels = 0;
+    for (const pugi::xml_node patch : doc.child("Patch").children("Metadata")) {
+        if (std::string_view{patch.attribute("Category").value()} != aspect.category) {
+            continue;
+        }
+        const std::optional<Picture> size = PictureOfName(patch.attribute("Name").value());
+        if (!size) {
+            continue;
+        }
+        const u64 count = u64{size->width} * size->height;
+        if (count >= pixels && (!smallest_holding || count < smallest_pixels)) {
+            smallest_holding = patch;
+            smallest_pixels = count;
+        }
+        if (count > largest_pixels) {
+            largest = patch;
+            largest_pixels = count;
+        }
+    }
+    return smallest_holding ? smallest_holding : largest;
+}
+
+// The resolution patch that applies: with an internal render size the window's picture's
+// DonorPatch, else the chosen one. Null when none applies, at the game's own 1080p.
+pugi::xml_node ResolutionPatch(const pugi::xml_document& doc) {
+    if (Settings::Get().game.render_internal) {
+        return DonorPatch(doc, OutputPicture());
+    }
+    for (const pugi::xml_node patch : doc.child("Patch").children("Metadata")) {
+        const std::string_view category = patch.attribute("Category").value();
+        if (IsResolutionPatch(category) &&
+            IsEnabled(patch.attribute("Name").value(), category, false)) {
+            return patch;
+        }
+    }
+    return {};
+}
+
+// The extra direct memory, in MB, that the applying resolution patch's note asks for.
 int ResolutionDmem() {
     constexpr std::string_view Needs = "Additional DMem Allocation ";
     pugi::xml_document doc;
@@ -74,22 +158,18 @@ int ResolutionDmem() {
     if (!doc.load_buffer(xml.data(), xml.size())) {
         return 0;
     }
-    for (const pugi::xml_node patch : doc.child("Patch").children("Metadata")) {
-        const std::string_view category = patch.attribute("Category").value();
-        if (!IsResolutionPatch(category) ||
-            !IsEnabled(patch.attribute("Name").value(), category, false)) {
-            continue;
-        }
-        const std::string_view note = patch.attribute("Note").value();
-        const size_t at = note.find(Needs);
-        int dmem = 0;
-        if (at != std::string_view::npos) {
-            const std::string_view digits = note.substr(at + Needs.size());
-            std::from_chars(digits.data(), digits.data() + digits.size(), dmem);
-        }
-        return dmem;
+    const pugi::xml_node patch = ResolutionPatch(doc);
+    if (!patch) {
+        return 0;
     }
-    return 0;
+    const std::string_view note = patch.attribute("Note").value();
+    const size_t at = note.find(Needs);
+    int dmem = 0;
+    if (at != std::string_view::npos) {
+        const std::string_view digits = note.substr(at + Needs.size());
+        std::from_chars(digits.data(), digits.data() + digits.size(), dmem);
+    }
+    return dmem;
 }
 
 // The game's level of detail distances, in metres: its scene starts with these two rows of the
@@ -199,6 +279,189 @@ std::string WordBytes(u32 bits) {
 
 std::string FloatBytes(float value) {
     return WordBytes(std::bit_cast<u32>(value));
+}
+
+// Where the resolution patches' lines hold the picture's size: a line's address, the field's
+// offset in the line, its form and the part of the size it holds. The other bytes of the lines are
+// the same at every size.
+enum class Form : u8 { U16, U32, F32 };
+enum class Part : u8 {
+    Width,
+    Height,
+    HalfWidth,
+    HalfHeight,
+    QuarterWidth,
+    QuarterHeight,
+    InverseWidth,
+    InverseHeight,
+};
+struct SizeField {
+    u64 address;
+    u32 offset;
+    Form form;
+    Part part;
+};
+constexpr std::array SizeFields{
+    SizeField{0x00846825, 0, Form::U16, Part::Height},
+    SizeField{0x00846825, 4, Form::U16, Part::Height},
+    SizeField{0x00846825, 8, Form::U16, Part::Width},
+    SizeField{0x00846825, 12, Form::U16, Part::Width},
+    SizeField{0x0084cad5, 0, Form::F32, Part::Width},
+    SizeField{0x0084cad5, 7, Form::F32, Part::Height},
+    SizeField{0x0085d8e0, 0, Form::U32, Part::Width},
+    SizeField{0x0085d8e0, 6, Form::U32, Part::Height},
+    SizeField{0x0085d9d9, 0, Form::U32, Part::Width},
+    SizeField{0x0085d9d9, 6, Form::U32, Part::Height},
+    SizeField{0x0119fa01, 0, Form::U32, Part::Width},
+    SizeField{0x0119fa01, 6, Form::U32, Part::Width},
+    SizeField{0x0119fa01, 11, Form::U32, Part::Height},
+    SizeField{0x0119fa01, 16, Form::U32, Part::Height},
+    SizeField{0x0119fa4f, 0, Form::U32, Part::QuarterWidth},
+    SizeField{0x0119fa4f, 5, Form::U32, Part::QuarterHeight},
+    SizeField{0x0119faa7, 0, Form::U32, Part::QuarterWidth},
+    SizeField{0x0119faa7, 5, Form::U32, Part::QuarterHeight},
+    SizeField{0x0119faff, 0, Form::U32, Part::QuarterWidth},
+    SizeField{0x0119faff, 5, Form::U32, Part::QuarterHeight},
+    SizeField{0x0119fb57, 0, Form::U32, Part::QuarterWidth},
+    SizeField{0x0119fb57, 5, Form::U32, Part::QuarterHeight},
+    SizeField{0x013de098, 0, Form::F32, Part::Width},
+    SizeField{0x013de098, 8, Form::F32, Part::Height},
+    SizeField{0x013de146, 0, Form::F32, Part::Width},
+    SizeField{0x013de146, 9, Form::F32, Part::Height},
+    SizeField{0x0142aa0b, 0, Form::U32, Part::Width},
+    SizeField{0x0142aa0b, 5, Form::U32, Part::Height},
+    SizeField{0x0142aa0b, 22, Form::U32, Part::Width},
+    SizeField{0x0142aa0b, 33, Form::U32, Part::Height},
+    SizeField{0x0142dff8, 0, Form::U32, Part::QuarterWidth},
+    SizeField{0x0142dff8, 5, Form::U32, Part::QuarterHeight},
+    SizeField{0x0142e023, 0, Form::U32, Part::QuarterWidth},
+    SizeField{0x0142e023, 5, Form::U32, Part::QuarterHeight},
+    SizeField{0x0142e070, 0, Form::U32, Part::QuarterWidth},
+    SizeField{0x0142e070, 5, Form::U32, Part::QuarterHeight},
+    SizeField{0x0142e0d5, 0, Form::U32, Part::QuarterWidth},
+    SizeField{0x0142e0d5, 5, Form::U32, Part::QuarterHeight},
+    SizeField{0x0150b4a7, 0, Form::F32, Part::Width},
+    SizeField{0x0150b4a7, 7, Form::F32, Part::Height},
+    SizeField{0x01888a20, 0, Form::F32, Part::Width},
+    SizeField{0x01888a20, 4, Form::F32, Part::HalfHeight},
+    SizeField{0x01888a20, 20, Form::F32, Part::HalfHeight},
+    SizeField{0x01888a20, 32, Form::F32, Part::HalfWidth},
+    SizeField{0x01888a20, 48, Form::F32, Part::HalfWidth},
+    SizeField{0x01888a20, 52, Form::F32, Part::Height},
+    SizeField{0x0189e630, 0, Form::F32, Part::Width},
+    SizeField{0x0189e630, 4, Form::F32, Part::Height},
+    SizeField{0x0189e630, 8, Form::F32, Part::InverseWidth},
+    SizeField{0x0189e630, 12, Form::F32, Part::InverseHeight},
+    SizeField{0x018b975c, 0, Form::F32, Part::HalfWidth},
+    SizeField{0x018b975c, 4, Form::F32, Part::HalfHeight},
+    SizeField{0x018b975c, 8, Form::F32, Part::Width},
+    SizeField{0x018b975c, 12, Form::F32, Part::Height},
+    SizeField{0x018bdf08, 0, Form::F32, Part::HalfWidth},
+    SizeField{0x018bdf08, 4, Form::F32, Part::HalfHeight},
+    SizeField{0x018bdf08, 8, Form::F32, Part::Width},
+    SizeField{0x018bdf08, 12, Form::F32, Part::Height},
+    SizeField{0x018c1388, 0, Form::F32, Part::HalfWidth},
+    SizeField{0x018c1388, 4, Form::F32, Part::HalfHeight},
+    SizeField{0x018c1388, 8, Form::F32, Part::Width},
+    SizeField{0x018c1388, 12, Form::F32, Part::Height},
+    SizeField{0x018c7e60, 0, Form::F32, Part::Width},
+    SizeField{0x018c7e60, 4, Form::F32, Part::Width},
+    SizeField{0x018c7e60, 8, Form::F32, Part::Height},
+    SizeField{0x018c7e60, 12, Form::F32, Part::Height},
+    SizeField{0x018c7e60, 16, Form::F32, Part::Width},
+    SizeField{0x018c7e60, 20, Form::F32, Part::Width},
+    SizeField{0x018c7e60, 24, Form::F32, Part::Height},
+    SizeField{0x018c7e60, 28, Form::F32, Part::Height},
+};
+
+// The lines of the patches for aspects other than 16:9 that hold only the aspect's ratio, a float
+// or four.
+constexpr std::array<u64, 24> AspectLines{
+    0x0085b42b, 0x00865cc3, 0x014d9dbb, 0x014d9fc9, 0x014da1eb, 0x01896d30, 0x01897960, 0x0189a2c0,
+    0x0189b080, 0x0189b990, 0x0189bd90, 0x018a1130, 0x018c2ba0, 0x018c2be8, 0x018c3098, 0x018c3168,
+    0x018c3198, 0x018c3260, 0x018c35ec, 0x018c365c, 0x018c36b8, 0x018c3714, 0x018c375c, 0x018c4ea4,
+};
+
+// Queues the resolution patch for a picture of the window's size: DonorPatch's lines with the
+// picture's size in their size fields and its ratio in their aspect lines.
+void QueueWindowPicture() {
+    pugi::xml_document doc;
+    const std::string_view xml = GameCheck::PatchXml();
+    if (!doc.load_buffer(xml.data(), xml.size())) {
+        return;
+    }
+    const Picture picture = OutputPicture();
+    const pugi::xml_node donor = DonorPatch(doc, picture);
+    if (!donor) {
+        return;
+    }
+    const auto value = [picture](Part part) {
+        const double width = picture.width;
+        const double height = picture.height;
+        switch (part) {
+        case Part::Width:
+            return width;
+        case Part::Height:
+            return height;
+        case Part::HalfWidth:
+            return width / 2.0;
+        case Part::HalfHeight:
+            return height / 2.0;
+        // The quarter size's images hold the whole picture.
+        case Part::QuarterWidth:
+            return std::ceil(width / 4.0);
+        case Part::QuarterHeight:
+            return std::ceil(height / 4.0);
+        case Part::InverseWidth:
+            return 1.0 / width;
+        case Part::InverseHeight:
+            return 1.0 / height;
+        }
+        return 0.0;
+    };
+    const float ratio = static_cast<float>(picture.width) / static_cast<float>(picture.height);
+    for (const pugi::xml_node line : donor.child("PatchList").children("Line")) {
+        const u64 address = line.attribute("Address").as_ullong();
+        const std::string_view digits = line.attribute("Value").value();
+        std::vector<u8> bytes(digits.size() / 2);
+        for (size_t i = 0; i < bytes.size(); i++) {
+            std::from_chars(digits.data() + i * 2, digits.data() + i * 2 + 2, bytes[i], 16);
+        }
+        const auto put = [&bytes](u32 offset, const auto field) {
+            if (offset + sizeof(field) <= bytes.size()) {
+                std::memcpy(bytes.data() + offset, &field, sizeof(field));
+            }
+        };
+        for (const SizeField& field : SizeFields) {
+            if (field.address != address) {
+                continue;
+            }
+            const double size = value(field.part);
+            switch (field.form) {
+            case Form::U16:
+                put(field.offset, static_cast<u16>(size));
+                break;
+            case Form::U32:
+                put(field.offset, static_cast<u32>(size));
+                break;
+            case Form::F32:
+                put(field.offset, static_cast<float>(size));
+                break;
+            }
+        }
+        if (std::ranges::find(AspectLines, address) != AspectLines.end()) {
+            for (u32 offset = 0; offset + sizeof(ratio) <= bytes.size(); offset += sizeof(ratio)) {
+                put(offset, ratio);
+            }
+        }
+        std::string hex;
+        for (const u8 byte : bytes) {
+            hex += fmt::format("{:02x}", byte);
+        }
+        QueueBytes(address, std::move(hex));
+    }
+    LOG_INFO(Loader, "GR2port: the picture is the window's {}x{}, from the patch \"{}\"",
+             picture.width, picture.height, donor.attribute("Name").value());
 }
 
 // Queues the patch that writes a row's distances at percent of the game's; 100 keeps the row.
@@ -316,12 +579,7 @@ u64 VideoHeapOfResolution() {
         }
         return value;
     };
-    for (const pugi::xml_node patch : doc.child("Patch").children("Metadata")) {
-        const std::string_view category = patch.attribute("Category").value();
-        if (!IsResolutionPatch(category) ||
-            !IsEnabled(patch.attribute("Name").value(), category, false)) {
-            continue;
-        }
+    if (const pugi::xml_node patch = ResolutionPatch(doc)) {
         u64 size = VideoHeapBytes;
         for (const pugi::xml_node line : patch.child("PatchList").children("Line")) {
             const u64 address = line.attribute("Address").as_ullong();
@@ -346,6 +604,14 @@ constexpr s64 PixelsOf1080p = 1920 * 1080;
 // The megabytes the chosen picture needs beyond the heap its resolution patch leaves.
 u32 PictureHeapMegabytes() {
     const Settings::Game game = Settings::Get().game;
+    if (game.render_internal) {
+        const Picture picture = OutputPicture();
+        const s64 need = static_cast<s64>(VideoHeapBytes) +
+                         (static_cast<s64>(picture.width) * picture.height - PixelsOf1080p) *
+                             HeapBytesPerMillionPixels / 1'000'000;
+        const s64 size = static_cast<s64>(VideoHeapOfResolution());
+        return need > size ? static_cast<u32>((need - size + (1 << 20) - 1) >> 20) : 0;
+    }
     const Aspect& aspect = ChosenAspect(game.aspect);
     const RenderSize& chosen = ChosenSize(game.render_size);
     // An aspect narrower than 16:9 keeps the 16:9 width, as its resolution patches do.
@@ -630,7 +896,11 @@ bool IsEnabled(std::string_view name, std::string_view category, bool listed_on)
     if (IsFrameRatePatch(name)) {
         return name == FrameRatePatch(game.frame_rate);
     }
+    // With an internal render size QueueWindowPicture makes the resolution patch.
     if (IsResolutionPatch(category)) {
+        if (game.render_internal) {
+            return false;
+        }
         const Aspect& aspect = ChosenAspect(game.aspect);
         return category == aspect.category && IsChosenSize(name, aspect, game.render_size);
     }
@@ -671,6 +941,9 @@ void ApplySettings() {
     EmulatorSettings.SetShadNetServer(std::string(ShadNetServer), true);
     EmulatorSettings.SetShadNetWebApiServer(std::string(ShadNetWebApiServer), true);
     EmulatorSettings.SetP2PPort(P2pPort, true);
+    if (Settings::Get().game.render_internal) {
+        QueueWindowPicture();
+    }
     QueueAreaMargins(margin);
     QueueVideoHeap(heap_growth);
     QueueDetail(WorldDetailRow, WorldDetail, graphics.near_environment_detail);
@@ -696,6 +969,10 @@ void ApplySettings() {
 }
 
 float AspectRatio() {
+    if (Settings::Get().game.render_internal) {
+        const Picture picture = OutputPicture();
+        return static_cast<float>(picture.width) / static_cast<float>(picture.height);
+    }
     return ChosenAspect(Settings::Get().game.aspect).ratio;
 }
 
@@ -707,12 +984,21 @@ float CrowdScale() {
 }
 
 bool FitsUi() {
+    if (Settings::Get().game.render_internal) {
+        return NearestAspect(OutputPicture()).fits_ui;
+    }
     return ChosenAspect(Settings::Get().game.aspect).fits_ui;
 }
 
 std::array<float, 2> ScreenDrawingScale() {
-    const RenderSize& chosen = ChosenSize(Settings::Get().game.render_size);
     const RenderSize& drawn = ChosenSize(std::string(ScreenDrawingSize));
+    if (Settings::Get().game.render_internal) {
+        // The picture keeps its shape, scaled to the drawing size's lines.
+        const Picture picture = OutputPicture();
+        const float scale = static_cast<float>(drawn.lines) / static_cast<float>(picture.height);
+        return scale > 1.0f ? std::array{scale, scale} : std::array{1.0f, 1.0f};
+    }
+    const RenderSize& chosen = ChosenSize(Settings::Get().game.render_size);
     if (chosen.lines >= drawn.lines) {
         return {1.0f, 1.0f};
     }
@@ -726,7 +1012,23 @@ bool HalloweenItems() {
 
 Picture ChosenPicture() {
     const Settings::Game game = Settings::Get().game;
-    return PictureOf(game.aspect, game.render_size);
+    return game.render_internal ? OutputPicture() : PictureOf(game.aspect, game.render_size);
+}
+
+Picture OutputPicture() {
+    const Settings::Display& display = Settings::Get().display;
+    bool desktop = display.automatic_size || (display.fullscreen && !display.exclusive);
+#ifdef __ANDROID__
+    desktop = true;
+#endif
+    if (desktop) {
+        const Window::Size size = Window::DesktopSize(display);
+        // A phone held upright still shows the game across.
+        if (size.width != 0 && size.height != 0) {
+            return {std::max(size.width, size.height), std::min(size.width, size.height)};
+        }
+    }
+    return {std::max(display.width, 1u), std::max(display.height, 1u)};
 }
 
 Picture PictureOf(const std::string& aspect_name, const std::string& render_size) {
@@ -741,28 +1043,16 @@ Picture PictureOf(const std::string& aspect_name, const std::string& render_size
                 !IsChosenSize(name, aspect, render_size)) {
                 continue;
             }
-            // The first "<width>x<height>" of the name: "4:3 1920x1440", "Ultrawide 21:9 (7:3)
-            // 1680x720", "Resolution 2560x1440 (1440p, 16:9)".
-            const char* const last = name.data() + name.size();
-            for (size_t at = 0; at < name.size(); at++) {
-                const auto digit = [&name](size_t i) { return name[i] >= '0' && name[i] <= '9'; };
-                if (!digit(at) || (at > 0 && digit(at - 1))) {
-                    continue;
-                }
-                Picture picture{};
-                const auto [x, width_error] =
-                    std::from_chars(name.data() + at, last, picture.width);
-                if (width_error != std::errc{} || x == last || *x != 'x') {
-                    continue;
-                }
-                const auto [rest, height_error] = std::from_chars(x + 1, last, picture.height);
-                if (height_error == std::errc{} && picture.width != 0 && picture.height != 0) {
-                    return picture;
-                }
+            if (const std::optional<Picture> picture = PictureOfName(name)) {
+                return *picture;
             }
         }
     }
     return Picture{1920, 1080};
+}
+
+u32 InternalLines() {
+    return ChosenSize(Settings::Get().game.render_size).lines;
 }
 
 } // namespace Gr2Port::GamePatches

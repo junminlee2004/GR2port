@@ -49,8 +49,8 @@ using json = nlohmann::json;
 // The pause menu's rows the Display page shows, in its order. The Graphics page shows the others
 // but those of a desktop's window.
 constexpr std::array<std::string_view, 9> DisplayRows{
-    "Render Resolution", "Aspect Ratio",        "FPS Cap",          "VSync",      "Upscaler",
-    "Upscaler Quality",  "Upscaler Sharpening", "Frame Generation", "Low Latency"};
+    "Resolution",       "Aspect Ratio",        "FPS Cap",          "VSync",      "Upscaler",
+    "Upscaler Quality", "Upscaler Sharpening", "Frame Generation", "Low Latency"};
 constexpr std::array<std::string_view, 2> WindowRows{"Display Mode", "Monitor Resolution"};
 constexpr std::string_view PresetRow = "Preset";
 // The Graphics page's row for an Adreno, which shows what it does below it.
@@ -164,16 +164,16 @@ json Note(std::string_view text) {
     return {{"kind", "note"}, {"label", text}};
 }
 
-json Choice(std::string_view label, const std::vector<std::string>& names, int choice, int picks) {
-    return {{"kind", "choice"},
-            {"label", label},
-            {"choices", names},
-            {"choice", choice},
-            {"picks", picks}};
+// A choice row. If available is false, it shows disabled and keeps its choice.
+json Choice(std::string_view label, const std::vector<std::string>& names, int choice, int picks,
+            bool available = true) {
+    return {{"kind", "choice"}, {"label", label}, {"choices", names},
+            {"choice", choice}, {"picks", picks}, {"available", available}};
 }
 
-json Switch(std::string_view label, bool on) {
-    return {{"kind", "switch"}, {"label", label}, {"on", on}};
+// A switch row. If available is false, it shows disabled and keeps its state.
+json Switch(std::string_view label, bool on, bool available = true) {
+    return {{"kind", "switch"}, {"label", label}, {"on", on}, {"available", available}};
 }
 
 json Slider(std::string_view label, int low, int high, int value, int fallback,
@@ -220,14 +220,19 @@ Row MenuRow(size_t setting) {
     const std::vector<std::string> names = GraphicsMenu::SettingNames(setting, m.values);
     const int choice = GraphicsMenu::SettingChoice(setting, m.values);
     if (names == std::vector<std::string>{"On", "Off"}) {
-        return {Switch(label, choice == 0), [setting](const std::string& value) {
-                    GraphicsMenu::ChooseSetting(setting, g_model.values, On(value) ? 0 : 1);
+        return {Switch(label, choice == 0, GraphicsMenu::SettingAvailable(setting, m.values)),
+                [setting](const std::string& value) {
+                    if (GraphicsMenu::SettingAvailable(setting, g_model.values)) {
+                        GraphicsMenu::ChooseSetting(setting, g_model.values, On(value) ? 0 : 1);
+                    }
                 }};
     }
     const int picks = GraphicsMenu::SettingPicks(setting, m.values);
-    return {Choice(label, names, choice, picks), [setting, label](const std::string& value) {
+    return {Choice(label, names, choice, picks, GraphicsMenu::SettingAvailable(setting, m.values)),
+            [setting, label](const std::string& value) {
                 const int picked = Number(value);
-                if (picked < 0 || picked >= GraphicsMenu::SettingPicks(setting, g_model.values)) {
+                if (picked < 0 || picked >= GraphicsMenu::SettingPicks(setting, g_model.values) ||
+                    !GraphicsMenu::SettingAvailable(setting, g_model.values)) {
                     return;
                 }
                 GraphicsMenu::ChooseSetting(setting, g_model.values, picked);
@@ -325,7 +330,7 @@ Page GraphicsPage() {
         }
     }
     page.rows.push_back(
-        {Note("Mobile also sets Aspect Ratio, Render Resolution and VSync on the Display page, "
+        {Note("Mobile also sets Aspect Ratio, Resolution and VSync on the Display page, "
               "and Swap Gyro Yaw/Roll and Invert Gyro Yaw on the Controller page. Changing a "
               "choice makes the preset Custom."),
          nullptr});

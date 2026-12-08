@@ -2,6 +2,7 @@
   "name": "Español (Latinoamérica)",
   "base": 3,
   "strings": {
+    "Enable Background Controller Input": "Control activo en segundo plano",
     "Mouse DPI": "DPI del mouse",
     "Controller": "Control",
     "Mouse && Keyboard": "Mouse && teclado",
@@ -14,7 +15,7 @@
     "Default controller not connected": "Control predeterminado no conectado",
     "No gamepads detected": "No se detectó ningún control",
     "The input config could not be saved.": "No se pudo guardar la configuración de controles.",
-    "Steam Deck also sets Aspect Ratio to 16:10, Render Resolution to 720p (1280 x 800) and VSync to Off on the Display tab, and Swap Gyro Yaw/Roll and Invert Gyro Yaw on the Controller tab. Changing a choice makes the preset Custom. With Texture Streaming below the GPU's memory, textures keep fewer mip levels: first those not drawn for a while, then the largest.": "Steam Deck también pone Relación de aspecto en 16:10, Resolución de renderizado en 720p (1280 x 800) y Sincronización vertical en Desactivado en la pestaña Pantalla, y activa Intercambiar guiñada/alabeo e Invertir guiñada del giroscopio en la pestaña Control. Al cambiar una opción, el preajuste pasa a Personalizado. Con Streaming de texturas por debajo de la memoria de la GPU, las texturas conservan menos niveles de mip: primero las que llevan un tiempo sin dibujarse y después las más grandes.",
+    "Steam Deck also sets Aspect Ratio to 16:10, Resolution to 720p (1280 x 800) and VSync to Off on the Display tab, and Swap Gyro Yaw/Roll and Invert Gyro Yaw on the Controller tab. Changing a choice makes the preset Custom. With Texture Streaming below the GPU's memory, textures keep fewer mip levels: first those not drawn for a while, then the largest.": "Steam Deck también pone Relación de aspecto en 16:10, Resolución de renderizado en 720p (1280 x 800) y Sincronización vertical en Desactivado en la pestaña Pantalla, y activa Intercambiar guiñada/alabeo e Invertir guiñada del giroscopio en la pestaña Control. Al cambiar una opción, el preajuste pasa a Personalizado. Con Streaming de texturas por debajo de la memoria de la GPU, las texturas conservan menos niveles de mip: primero las que llevan un tiempo sin dibujarse y después las más grandes.",
     "Active Gamepad": "Control activo",
     "Default Gamepad": "Control predeterminado",
     "Set Active Gamepad as Default": "Usar el control activo como predeterminado",

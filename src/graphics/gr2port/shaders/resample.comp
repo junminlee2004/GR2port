@@ -1,0 +1,86 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// With an internal render size, a picture whose size is not the window's: one pass scales the
+// antialiased picture across, read back through sRGB, into a linear image of the window's width;
+// with DOWN, a second pass scales that down to the window's height and encodes the sRGB of the
+// picture the composite reads. Along its line each pass weighs the source's texels with Catmull-Rom
+// where it enlarges, and where it shrinks with Lanczos 3 widened by the shrink, so that every texel
+// under a pixel counts. It takes the antialias program's set: the source, its sampler and the
+// target.
+
+#version 460
+#extension GL_GOOGLE_include_directive : require
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform texture2D source;
+layout(set = 0, binding = 1) uniform sampler source_sampler;
+#ifdef DOWN
+layout(set = 0, binding = 2, rgba8) uniform writeonly image2D target;
+
+#include "picture_encode.glsl"
+
+// The axis the pass scales: 0 across, 1 down.
+const int Along = 1;
+#else
+layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D target;
+
+const int Along = 0;
+#endif
+
+const float Pi = 3.14159265;
+
+// The weight of the texel at distance texels from the pixel's centre along the source's line,
+// where shrink is the source's texels for each of the target's pixels.
+float Weight(float distance, float shrink) {
+    float x = abs(distance);
+    if (shrink > 1.0) {
+        x /= shrink;
+        if (x >= 3.0) {
+            return 0.0;
+        }
+        if (x < 1.0e-5) {
+            return 1.0;
+        }
+        const float angle = Pi * x;
+        return 3.0 * sin(angle) * sin(angle / 3.0) / (angle * angle);
+    }
+    if (x < 1.0) {
+        return (1.5 * x - 2.5) * x * x + 1.0;
+    }
+    if (x < 2.0) {
+        return ((-0.5 * x + 2.5) * x - 4.0) * x + 2.0;
+    }
+    return 0.0;
+}
+
+void main() {
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size = imageSize(target);
+    if (any(greaterThanEqual(pixel, size))) {
+        return;
+    }
+    const ivec2 source_size = textureSize(sampler2D(source, source_sampler), 0);
+    const float shrink = float(source_size[Along]) / float(size[Along]);
+    const float center = (float(pixel[Along]) + 0.5) * shrink - 0.5;
+    const float reach = shrink > 1.0 ? 3.0 * shrink : 2.0;
+    vec4 sum = vec4(0.0);
+    float total = 0.0;
+    ivec2 texel = pixel;
+    for (int i = int(ceil(center - reach)); i <= int(floor(center + reach)); i++) {
+        const float weight = Weight(float(i) - center, shrink);
+        texel[Along] = clamp(i, 0, source_size[Along] - 1);
+        sum += weight * texelFetch(sampler2D(source, source_sampler), texel, 0);
+        total += weight;
+    }
+    const vec4 color = sum / total;
+#ifdef DOWN
+    // The lobes can overshoot.
+    const vec4 picture = clamp(color, 0.0, 1.0);
+    imageStore(target, pixel,
+               vec4(Encode(picture.r), Encode(picture.g), Encode(picture.b), picture.a));
+#else
+    imageStore(target, pixel, color);
+#endif
+}

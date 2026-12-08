@@ -9,6 +9,10 @@
 
 struct SDL_Window;
 
+namespace Gr2Port::Settings {
+struct Display;
+}
+
 // The game's window, the only one: the emulator takes its input from it and the renderer draws in
 // it. SDL creates and changes windows on the main thread only.
 namespace Gr2Port::Window {
@@ -27,6 +31,19 @@ SDL_Window* Show();
 
 /// The window's size in pixels as of its last resize. Any thread.
 Size PixelSize();
+
+/// The size in pixels of the desktop mode of the monitor the display settings choose, starting
+/// SDL's video if it has not started; 0 x 0 when there is none. Any thread before Open, else the
+/// main thread.
+Size DesktopSize(const Settings::Display& display);
+
+/// The window's size the display settings ask for, in SDL's screen units: the monitor's desktop
+/// mode with automatic_size, else width x height. As DesktopSize.
+Size WantedSize(const Settings::Display& display);
+
+/// The size in pixels of the desktop mode of the window's monitor, as of the window's show or its
+/// last change of monitor or mode. Any thread.
+Size MonitorDesktopSize();
 
 /// The window's SDL id, or 0 before Open. Any thread.
 u32 Id();

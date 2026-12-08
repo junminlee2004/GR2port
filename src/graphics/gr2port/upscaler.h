@@ -66,15 +66,20 @@ bool Spatial();
 /// Any thread: the scene's size for a picture of output.
 vk::Extent2D RenderExtent(vk::Extent2D output);
 
+/// The size of the picture that the upscaler or the game's antialiasing makes from a scene of
+/// render: output when an upscaler scales the scene up to it, else the scene's own size, which
+/// differs from output with an internal render size, and Look resamples to output.
+vk::Extent2D AntialiasedExtent(vk::Extent2D render, vk::Extent2D output);
+
 /// The mip level bias of the scene's material samplers: log2 of the render width over the output
 /// width minus one, or 0 without an upscaler.
 float LodBias();
 
 /// With the GPU idle and the queue the renderer's: keeps the context for the same sizes, else makes
-/// it and the output image; then runs DLSS's start-up commands. When the context cannot be made,
-/// the game's antialiasing runs and RenderExtent gives output. False when the output image is not
-/// made.
-bool Resize(vk::Extent2D render, vk::Extent2D output);
+/// it and the output image at AntialiasedExtent(render, picture); then runs DLSS's start-up
+/// commands. When the context cannot be made, the game's antialiasing runs and RenderExtent gives
+/// the picture's size, or the internal render size. False when the output image is not made.
+bool Resize(vk::Extent2D render, vk::Extent2D picture);
 
 /// With the GPU idle, after Resize: the scene's depth and velocity at the render size.
 void SetInputs(vk::Image depth, vk::ImageView depth_view, vk::Image velocity,

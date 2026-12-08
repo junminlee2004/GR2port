@@ -159,7 +159,15 @@ struct Picture {
 /// ("Resolution 2560x1440 ..."), or the game's own 1920 x 1080 when none applies.
 Picture ChosenPicture();
 
+/// The window's size in pixels, which the game's picture takes with an internal render size: the
+/// monitor's desktop mode with an automatic size, in fullscreen without a mode of its own and on
+/// Android, else the display settings' width x height.
+Picture OutputPicture();
+
 /// The picture the game draws at the aspect and render size named, as ChosenPicture.
 Picture PictureOf(const std::string& aspect, const std::string& render_size);
+
+/// The height the scene draws at with an internal render size: the chosen render size's lines.
+u32 InternalLines();
 
 } // namespace Gr2Port::GamePatches

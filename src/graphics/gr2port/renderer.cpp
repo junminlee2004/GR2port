@@ -912,7 +912,8 @@ bool Thread::ResizeScene(vk::Extent2D output) {
     }
     scene_extent = vk::Extent2D{};
     scene_stale = false;
-    // An upscaler that cannot run at these sizes leaves the scene at the picture's size.
+    // An upscaler that cannot run at these sizes leaves the scene at the picture's size, or at the
+    // internal render size.
     if (!Upscaler::Resize(Upscaler::RenderExtent(output), output)) {
         return false;
     }
@@ -2634,6 +2635,7 @@ Settings::Values Live(const Settings::Values& started, const Settings::Values& w
     // The window takes these at once; Window::Apply shows them.
     live.display.fullscreen = wanted.display.fullscreen;
     live.display.exclusive = wanted.display.exclusive;
+    live.display.automatic_size = wanted.display.automatic_size;
     live.display.width = wanted.display.width;
     live.display.height = wanted.display.height;
     return live;

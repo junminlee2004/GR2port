@@ -160,6 +160,7 @@ enum Control : int {
     IdGyroPitch,
     IdGyroRoll,
     IdVibration,
+    IdBackgroundInput,
     IdGyroDeadzoneLabel,
     IdGyroDeadzone,
     IdGyroDeadzoneValue,
@@ -360,7 +361,7 @@ constexpr RECT SetDefaultPadButton{312, 220, 565, 243};
 constexpr RECT RemoveDefaultPadButton{312, 249, 565, 272};
 constexpr int GroupInset = 12;
 constexpr int ToggleTop = 108;
-constexpr int ToggleStep = 21;
+constexpr int ToggleStep = 18;
 constexpr int GyroDeadzoneTop = 234;
 constexpr int PadTop = 108;
 constexpr int PadIdTop = 134;
@@ -394,6 +395,9 @@ constexpr std::array Toggles{
            &EmulatorSettingsImpl::SetGyroInvertRoll, false},
     Toggle{IdVibration, L"Enable Vibration", &EmulatorSettingsImpl::IsVibrationEnabled,
            &EmulatorSettingsImpl::SetVibrationEnabled, true},
+    Toggle{IdBackgroundInput, L"Enable Background Controller Input",
+           &EmulatorSettingsImpl::IsBackgroundControllerInput,
+           &EmulatorSettingsImpl::SetBackgroundControllerInput, false},
 };
 
 struct Slider {
@@ -585,7 +589,7 @@ constexpr std::array Rows{
     Row{IdVSyncLabel, IdVSync, L"VSync", 224},
     Row{IdFrameRateLabel, IdFrameRate, L"FPS Cap", 252},
     Row{IdAspectLabel, IdAspect, L"Aspect Ratio", 280},
-    Row{IdRenderSizeLabel, IdRenderSize, L"Render Resolution", 308},
+    Row{IdRenderSizeLabel, IdRenderSize, L"Resolution", 308},
     Row{IdUpscalerLabel, IdUpscaler, L"Upscaler", 336},
     Row{IdUpscaleQualityLabel, IdUpscaleQuality, L"Upscaler Quality", 364},
 };
@@ -1565,30 +1569,45 @@ void SaveController(HWND window, const Dialog& dialog) {
     }
 }
 
-void FillResolutions(Dialog& dialog, u32 width, u32 height) {
+// Lists Automatic, with the monitor's current size, then the monitor's sizes.
+void FillResolutions(Dialog& dialog, const Settings::Display& display) {
     const HWND combo = Item(dialog, IdResolution);
     ClearItems(combo);
-    int chosen = -1;
-    int current = -1;
+    AddText(combo, Phrase{L"Automatic ({0})",
+                          {std::to_wstring(dialog.modes.current_width) + L" x " +
+                           std::to_wstring(dialog.modes.current_height)}});
+    int chosen = 0;
     for (size_t i = 0; i < dialog.modes.sizes.size(); ++i) {
         const Size& size = dialog.modes.sizes[i];
         AddText(combo, std::to_wstring(size.width) + L" x " + std::to_wstring(size.height));
-        if (size.width == width && size.height == height) {
-            chosen = static_cast<int>(i);
-        }
-        if (size.width == dialog.modes.current_width &&
-            size.height == dialog.modes.current_height) {
-            current = static_cast<int>(i);
+        if (!display.automatic_size && size.width == display.width &&
+            size.height == display.height) {
+            chosen = 1 + static_cast<int>(i);
         }
     }
-    Select(combo, chosen >= 0 ? chosen : current);
+    Select(combo, chosen);
+}
+
+// The index in the monitor's sizes of the size Monitor Resolution shows, or -1 for none.
+int ShownMode(const Dialog& dialog) {
+    const int shown = Selected(Item(dialog, IdResolution));
+    if (shown > 0) {
+        return shown - 1;
+    }
+    const auto current = std::ranges::find_if(dialog.modes.sizes, [&dialog](const Size& size) {
+        return size.width == dialog.modes.current_width &&
+               size.height == dialog.modes.current_height;
+    });
+    return shown == 0 && current != dialog.modes.sizes.end()
+               ? static_cast<int>(current - dialog.modes.sizes.begin())
+               : -1;
 }
 
 // A rate of 0 picks the monitor's current rate, or the highest when the size is not current.
 void FillRates(Dialog& dialog, u32 rate) {
     const HWND combo = Item(dialog, IdRefresh);
     ClearItems(combo);
-    const int size = Selected(Item(dialog, IdResolution));
+    const int size = ShownMode(dialog);
     if (size < 0) {
         return;
     }
@@ -1654,9 +1673,11 @@ void ShowGame(const Dialog& dialog, const Settings::Game& game) {
                           &GamePatches::RenderSize::name);
     const auto own_size = std::ranges::find(GamePatches::RenderSizes, std::string_view{"1080p"},
                                             &GamePatches::RenderSize::name);
+    // The internal choices follow the sizes.
     Select(Item(dialog, IdRenderSize),
            static_cast<int>((size != GamePatches::RenderSizes.end() ? size : own_size) -
-                            GamePatches::RenderSizes.begin()));
+                            GamePatches::RenderSizes.begin()) +
+               (game.render_internal ? static_cast<int>(GamePatches::RenderSizes.size()) : 0));
     Check(dialog, IdDlc, game.dlc_entitlements);
     Check(dialog, IdHalloween, game.halloween_items);
     Check(dialog, IdScreenshotPopup, !game.screenshot_popup);
@@ -1680,8 +1701,10 @@ Settings::Game ReadGame(const Dialog& dialog) {
         game.aspect = std::string(GamePatches::Aspects[aspect].name);
     }
     const int size = Selected(Item(dialog, IdRenderSize));
-    if (size >= 0 && size < static_cast<int>(GamePatches::RenderSizes.size())) {
-        game.render_size = std::string(GamePatches::RenderSizes[size].name);
+    const int sizes = static_cast<int>(GamePatches::RenderSizes.size());
+    if (size >= 0 && size < 2 * sizes) {
+        game.render_size = std::string(GamePatches::RenderSizes[size % sizes].name);
+        game.render_internal = size >= sizes;
     }
     game.dlc_entitlements = Checked(dialog, IdDlc);
     game.halloween_items = Checked(dialog, IdHalloween);
@@ -1698,12 +1721,12 @@ Settings::Game ReadGame(const Dialog& dialog) {
 }
 
 // Lists each upscaler quality with the size the scene draws at for the aspect, render size and
-// upscaler shown.
+// upscaler shown, and greys the settings that those leave without effect.
 void ShowUpscaleSizes(const Dialog& dialog) {
     const Settings::Game game = ReadGame(dialog);
     const GamePatches::Picture picture = GamePatches::PictureOf(game.aspect, game.render_size);
-    const bool round_up =
-        Selected(Item(dialog, IdUpscaler)) == static_cast<int>(Settings::Upscaler::Xess);
+    const auto upscaler = static_cast<Settings::Upscaler>(Selected(Item(dialog, IdUpscaler)));
+    const bool round_up = upscaler == Settings::Upscaler::Xess;
     const HWND combo = Item(dialog, IdUpscaleQuality);
     const int selected = Selected(combo);
     ClearItems(combo);
@@ -1716,6 +1739,12 @@ void ShowUpscaleSizes(const Dialog& dialog) {
         AddText(combo, std::move(item));
     }
     Select(combo, selected);
+    // An internal resolution sets the scene's size itself and takes the monitor's shape.
+    EnableWindow(Item(dialog, IdUpscaleQualityLabel), !game.render_internal);
+    EnableWindow(combo, !game.render_internal);
+    EnableWindow(Item(dialog, IdAspectLabel), !game.render_internal);
+    EnableWindow(Item(dialog, IdAspect), !game.render_internal);
+    EnableWindow(Item(dialog, IdAntialias), !Settings::ReplacesAntialiasing(upscaler));
 }
 
 // The index of value in values, or fallback when it is none of them.
@@ -2015,7 +2044,7 @@ void Show(Dialog& dialog, const Settings::Display& display) {
     }
     Select(Item(dialog, IdMonitor), monitor);
     dialog.modes = dialog.monitors.empty() ? Modes{} : ListModes(dialog.monitors[monitor].device);
-    FillResolutions(dialog, display.width, display.height);
+    FillResolutions(dialog, display);
     FillRates(dialog, display.refresh_rate);
     Select(Item(dialog, IdVSync), static_cast<int>(display.vsync));
     Select(Item(dialog, IdHdr), display.hdr ? 0 : 1);
@@ -2041,7 +2070,8 @@ Settings::Display Read(const Dialog& dialog) {
                                               (chosen.area.top + chosen.area.bottom) / 2};
         }
     }
-    const int size = Selected(Item(dialog, IdResolution));
+    display.automatic_size = Selected(Item(dialog, IdResolution)) == 0;
+    const int size = ShownMode(dialog);
     if (size >= 0 && size < static_cast<int>(dialog.modes.sizes.size())) {
         display.width = dialog.modes.sizes[size].width;
         display.height = dialog.modes.sizes[size].height;
@@ -2316,7 +2346,7 @@ void Build(HWND window, Dialog& dialog) {
                  Scaled(dialog, TextureStreamingListWidth), 0);
     graphics_order.push_back(MakeControl(
         dialog, graphics_page, page_origin, WC_STATICW,
-        L"Steam Deck also sets Aspect Ratio to 16:10, Render Resolution to 720p (1280 x 800) and "
+        L"Steam Deck also sets Aspect Ratio to 16:10, Resolution to 720p (1280 x 800) and "
         L"VSync to Off on the Display tab, and Swap Gyro Yaw/Roll and Invert Gyro Yaw on the "
         L"Controller tab. Changing a choice makes the preset Custom. With Texture Streaming "
         L"below the GPU's memory, textures keep fewer mip levels: first those not drawn for a "
@@ -2724,6 +2754,9 @@ void Build(HWND window, Dialog& dialog) {
     for (const GamePatches::RenderSize& size : GamePatches::RenderSizes) {
         AddText(Item(dialog, IdRenderSize), Wide(size.name));
     }
+    for (const GamePatches::RenderSize& size : GamePatches::RenderSizes) {
+        AddText(Item(dialog, IdRenderSize), Phrase{L"{0} - internal", {Wide(size.name)}});
+    }
     for (const wchar_t* name : UpscalerChoices) {
         AddText(Item(dialog, IdUpscaler), name);
     }
@@ -2787,7 +2820,7 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
             if (monitor >= 0 && monitor < static_cast<int>(dialog.monitors.size())) {
                 dialog.modes = ListModes(dialog.monitors[monitor].device);
             }
-            FillResolutions(dialog, shown.width, shown.height);
+            FillResolutions(dialog, shown);
             FillRates(dialog, shown.refresh_rate);
         }
         break;
