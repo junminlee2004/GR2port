@@ -494,7 +494,8 @@ jobs:
     # the Windows zip also has XeSS's, and the macOS zip, the app, has no DLSS. GitHub puts a dot
     # for each space of an asset's file name, so the file names carry the dots and the labels the
     # release page shows carry the spaces. The zips keep the app's links as links. Android's zip
-    # holds the APK, which has all it uses inside, and its own readme.
+    # holds the APK, which has all it uses inside, and its own readme. The arm64 Linux zip has no
+    # userdata folder: its build leaves out FSR 4 and DLSS.
     - name: Make the zips
       run: |
         chmod a+x ./artifacts/gr2port-linux-*sdl-*/*.AppImage
@@ -516,8 +517,10 @@ jobs:
             tar -xf "$dir/gr2port-macos.tar" -C "$dir"
             rm "$dir/gr2port-macos.tar"
           fi
-          mkdir -p "$dir/userdata/fsr4_lite"
-          tar -xJf third_party/upscaler-files/fsr4_lite.tar.xz -C "$dir/userdata/fsr4_lite"
+          if [ "$system" != Linux.ARM64 ]; then
+            mkdir -p "$dir/userdata/fsr4_lite"
+            tar -xJf third_party/upscaler-files/fsr4_lite.tar.xz -C "$dir/userdata/fsr4_lite"
+          fi
           if [ "$system" = Windows ] || [ "$system" = Linux ]; then
             mkdir -p "$dir/userdata/dlss"
             tar -xJf "third_party/upscaler-files/dlss-${system,,}.tar.xz" -C "$dir/userdata/dlss"
