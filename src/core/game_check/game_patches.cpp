@@ -725,13 +725,20 @@ bool HalloweenItems() {
 }
 
 Picture ChosenPicture() {
+    const Settings::Game game = Settings::Get().game;
+    return PictureOf(game.aspect, game.render_size);
+}
+
+Picture PictureOf(const std::string& aspect_name, const std::string& render_size) {
+    const Aspect& aspect = ChosenAspect(aspect_name);
     pugi::xml_document doc;
     const std::string_view xml = GameCheck::PatchXml();
     if (doc.load_buffer(xml.data(), xml.size())) {
         for (const pugi::xml_node patch : doc.child("Patch").children("Metadata")) {
             const std::string_view category = patch.attribute("Category").value();
             const std::string_view name = patch.attribute("Name").value();
-            if (!IsResolutionPatch(category) || !IsEnabled(name, category, false)) {
+            if (!IsResolutionPatch(category) || category != aspect.category ||
+                !IsChosenSize(name, aspect, render_size)) {
                 continue;
             }
             // The first "<width>x<height>" of the name: "4:3 1920x1440", "Ultrawide 21:9 (7:3)

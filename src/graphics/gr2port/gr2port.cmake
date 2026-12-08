@@ -312,6 +312,9 @@ gr2port_add_shader(particle_half.frag particle_half_frag)
 gr2port_add_shader(particle_half.frag particle_half_merge_frag -DMERGE)
 gr2port_add_shader(antialias_off.comp antialias_off_comp)
 gr2port_add_shader(upscale_sharpen.comp upscale_sharpen_comp)
+# FSR 1's EASU (look.cpp).
+gr2port_add_shader(fsr1_easu.comp fsr1_easu_comp)
+gr2port_add_shader(fsr1_easu.comp fsr1_easu_linear_comp -DLINEAR)
 # Snapdragon Game Super Resolution 2's passes (sgsr2.cpp).
 gr2port_add_shader(sgsr2_convert.frag sgsr2_convert_frag)
 gr2port_add_shader(sgsr2_activate.frag sgsr2_activate_frag)

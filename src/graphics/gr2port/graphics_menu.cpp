@@ -366,7 +366,7 @@ struct UpscalerChoice {
 };
 
 // The upscalers the row lists: those this build offers (Settings::Offered), DLSS on NVIDIA GPUs,
-// XeSS on Windows, and SGSR 2.
+// XeSS on Windows, SGSR 2 and FSR 1.
 std::vector<UpscalerChoice> UpscalerChoices() {
     std::vector<UpscalerChoice> choices{{Settings::Upscaler::Off, "Off"}};
     if (Settings::Offered(Settings::Upscaler::Fsr3)) {
@@ -383,6 +383,7 @@ std::vector<UpscalerChoice> UpscalerChoices() {
     choices.push_back({Settings::Upscaler::Xess, "XeSS"});
 #endif
     choices.push_back({Settings::Upscaler::Sgsr2, "SGSR 2"});
+    choices.push_back({Settings::Upscaler::Fsr1, "FSR 1"});
     return choices;
 }
 
@@ -729,8 +730,21 @@ const auto Table = std::to_array<Setting>({
      "It replaces the anti-aliasing.",
      {Effect::Major, Effect::Moderate, Effect::Minor}},
     {"Upscaler Quality",
-     [](const Values&) {
-         return Choices({"Native AA", "Quality", "Balanced", "Performance", "Ultra Performance"});
+     [](const Values& values) {
+         // Each quality with the size the scene draws at, which no language changes.
+         const GamePatches::Picture picture =
+             GamePatches::PictureOf(values.game.aspect, values.game.render_size);
+         const bool round_up = values.graphics.upscaler == Settings::Upscaler::Xess;
+         Names names =
+             Choices({"Native AA", "Quality", "Balanced", "Performance", "Ultra Performance"});
+         for (size_t i = 0; i < names.size(); ++i) {
+             const float ratio = Settings::UpscaleRatio(static_cast<Settings::UpscaleQuality>(i));
+             names[i] = Shown(names[i]) + " (" +
+                        std::to_string(Settings::SceneSize(picture.width, ratio, round_up)) +
+                        " x " +
+                        std::to_string(Settings::SceneSize(picture.height, ratio, round_up)) + ")";
+         }
+         return names;
      },
      [](const Values& values) { return static_cast<int>(values.graphics.upscale_quality); },
      [](Values& values, int choice) {

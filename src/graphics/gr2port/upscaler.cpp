@@ -236,6 +236,8 @@ const char* Name(Settings::Upscaler upscaler) {
         return "XeSS";
     case Settings::Upscaler::Sgsr2:
         return "SGSR 2";
+    case Settings::Upscaler::Fsr1:
+        return "FSR 1";
     default:
         return "off";
     }
@@ -823,6 +825,9 @@ bool Make(vk::Extent2D render, vk::Extent2D output) {
         }
         created = true;
         break;
+    case Settings::Upscaler::Fsr1:
+        created = true;
+        break;
     default:
         break;
     }
@@ -1384,11 +1389,14 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture) {
             return true;
         }
         break;
+    case Settings::Upscaler::Fsr1:
+        break;
     default:
         return true;
     }
     if (graphics.upscaler != Settings::Upscaler::Fsr3 &&
-        graphics.upscaler != Settings::Upscaler::Sgsr2) {
+        graphics.upscaler != Settings::Upscaler::Sgsr2 &&
+        graphics.upscaler != Settings::Upscaler::Fsr1) {
         // The inputs pass: the toned colour, the velocity and the depth in; their copies out.
         const auto& dl = device.dispatch;
         const std::array<vk::DescriptorSetLayoutBinding, 6> bindings{{
@@ -1461,17 +1469,18 @@ bool Active() {
     return g_upscaler != Settings::Upscaler::Off;
 }
 
+bool Spatial() {
+    return g_upscaler == Settings::Upscaler::Fsr1;
+}
+
 vk::Extent2D RenderExtent(vk::Extent2D output) {
     const float ratio = g_ratio.load(std::memory_order_relaxed);
     if (ratio == 1.0f) {
         return output;
     }
     const bool round_up = g_round_up.load(std::memory_order_relaxed);
-    const auto scaled = [ratio, round_up](u32 size) {
-        const float exact = static_cast<float>(size) / ratio;
-        return std::max(1u, static_cast<u32>(round_up ? std::ceil(exact) : std::round(exact)));
-    };
-    return {scaled(output.width), scaled(output.height)};
+    return {Settings::SceneSize(output.width, ratio, round_up),
+            Settings::SceneSize(output.height, ratio, round_up)};
 }
 
 float LodBias() {
@@ -1533,7 +1542,7 @@ void BeginFrame(const u8* packet) {
     }
     g_last_frame = now;
     ReadCamera(packet);
-    if (!Active()) {
+    if (!Active() || Spatial()) {
         g_jitter = {};
         return;
     }
@@ -1652,6 +1661,10 @@ bool SetSharpened(bool sharpened) {
     g_sharpened = sharpened;
     g_remake = g_remake || remake;
     return remake;
+}
+
+vk::Image OutputImage() {
+    return g_output.image;
 }
 
 vk::ImageView OutputView() {

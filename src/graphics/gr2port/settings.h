@@ -3,7 +3,9 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <functional>
 #include <map>
 #include <optional>
@@ -163,8 +165,9 @@ enum class Outlines : u32 {
     Comic,
 };
 
-/// The temporal upscaler that replaces the game's antialiasing. With one on, the scene draws at the
-/// render size over the quality's ratio and the upscaler fills the render size.
+/// The upscaler. With one on, the scene draws at the render size over the quality's ratio and the
+/// upscaler fills the render size. The temporal ones replace the game's antialiasing; FSR 1 scales
+/// the game's antialiased picture.
 enum class Upscaler : u32 {
     Off,
     Fsr3,
@@ -172,6 +175,7 @@ enum class Upscaler : u32 {
     Dlss,
     Xess,
     Sgsr2,
+    Fsr1,
 };
 
 /// How the game's frames keep their latency low. Each starts its frame at the vblank before the
@@ -241,6 +245,13 @@ enum class UpscaleQuality : u32 {
 constexpr float UpscaleRatio(UpscaleQuality quality) {
     constexpr float Ratios[] = {1.0f, 1.5f, 1.7f, 2.0f, 3.0f};
     return Ratios[static_cast<u32>(quality)];
+}
+
+/// The scene's size along a side of output pixels at ratio (UpscaleRatio): the output over the
+/// ratio, rounded up if round_up is true, as XeSS takes it, else to the nearest, and at least 1.
+inline u32 SceneSize(u32 output, float ratio, bool round_up) {
+    const float exact = static_cast<float>(output) / ratio;
+    return std::max(1u, static_cast<u32>(round_up ? std::ceil(exact) : std::round(exact)));
 }
 
 /// The choices of Graphics::near_environment_detail, character_detail and object_distance, from

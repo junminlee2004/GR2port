@@ -56,8 +56,12 @@ void Stop();
 /// lost device's context and images as Stop does. DLSS and XeSS stay off from here on.
 void DeviceGone();
 
-/// Whether an upscaler replaces the game's antialiasing.
+/// Whether an upscaler draws the scene at the render size.
 bool Active();
+
+/// Whether the upscaler is FSR 1, which scales the game's antialiased picture in Look::Record with
+/// an unjittered scene; Record leaves the picture to it.
+bool Spatial();
 
 /// Any thread: the scene's size for a picture of output.
 vk::Extent2D RenderExtent(vk::Extent2D output);
@@ -116,6 +120,8 @@ bool Record(vk::CommandBuffer cmd, vk::Image picture, vk::ImageView picture_view
 /// True when the scene's images must be made again for it.
 bool SetSharpened(bool sharpened);
 
+/// The output image, which FSR 1 writes the picture into for the sharpening encode.
+vk::Image OutputImage();
 vk::ImageView OutputView();
 
 } // namespace Gr2Port::Upscaler

@@ -77,6 +77,7 @@ constexpr std::pair<Outlines, std::string_view> OutlineNames[] = {
 constexpr std::pair<Upscaler, std::string_view> UpscalerNames[] = {
     {Upscaler::Off, "off"},   {Upscaler::Fsr3, "fsr3"}, {Upscaler::Fsr4, "fsr4"},
     {Upscaler::Dlss, "dlss"}, {Upscaler::Xess, "xess"}, {Upscaler::Sgsr2, "sgsr2"},
+    {Upscaler::Fsr1, "fsr1"},
 };
 
 constexpr std::pair<LowLatency, std::string_view> LowLatencyNames[] = {

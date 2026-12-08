@@ -1,0 +1,75 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// The Upscaler setting's FSR 1: the EASU filter of AMD FidelityFX FSR 1 (MIT license, fsr1/)
+// scales the antialias program's output at the render size, read as its sRGB encoding, to the
+// picture's size. It writes the encoding into the antialias program's output, or with LINEAR the
+// linear colour into the upscaler's output image, which the sharpening encode reads. It takes the
+// antialias program's set.
+
+#version 460
+#extension GL_GOOGLE_include_directive : require
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform texture2D antialiased;
+layout(set = 0, binding = 1) uniform sampler antialiased_sampler;
+#ifdef LINEAR
+layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D picture;
+#else
+layout(set = 0, binding = 2, rgba8) uniform writeonly image2D picture;
+#endif
+
+layout(push_constant) uniform Constants {
+    // The render size.
+    uvec2 render;
+};
+
+#define A_GPU 1
+#define A_GLSL 1
+#include "fsr1/ffx_a.h"
+
+#define FSR_EASU_F 1
+AF4 FsrEasuRF(AF2 p) {
+    return textureGather(sampler2D(antialiased, antialiased_sampler), p, 0);
+}
+AF4 FsrEasuGF(AF2 p) {
+    return textureGather(sampler2D(antialiased, antialiased_sampler), p, 1);
+}
+AF4 FsrEasuBF(AF2 p) {
+    return textureGather(sampler2D(antialiased, antialiased_sampler), p, 2);
+}
+#include "fsr1/ffx_fsr1.h"
+
+#ifdef LINEAR
+// The sRGB decode.
+vec3 Decoded(vec3 encoded) {
+    const vec3 curve = pow((encoded + 0.055) / 1.055, vec3(2.4));
+    return mix(curve, encoded / 12.92, lessThanEqual(encoded, vec3(0.04045)));
+}
+#endif
+
+void main() {
+    const uvec2 pixel = gl_GlobalInvocationID.xy;
+    const uvec2 size = uvec2(imageSize(picture));
+    if (any(greaterThanEqual(pixel, size))) {
+        return;
+    }
+    AU4 con0;
+    AU4 con1;
+    AU4 con2;
+    AU4 con3;
+    FsrEasuCon(con0, con1, con2, con3, AF1(render.x), AF1(render.y), AF1(render.x), AF1(render.y),
+               AF1(size.x), AF1(size.y));
+    AF3 color;
+    FsrEasuF(color, pixel, con0, con1, con2, con3);
+    // The antialias program keeps the luma in alpha.
+    const float alpha = textureLod(sampler2D(antialiased, antialiased_sampler),
+                                   (vec2(pixel) + 0.5) / vec2(size), 0.0)
+                            .a;
+#ifdef LINEAR
+    imageStore(picture, ivec2(pixel), vec4(Decoded(color), alpha));
+#else
+    imageStore(picture, ivec2(pixel), vec4(color, alpha));
+#endif
+}

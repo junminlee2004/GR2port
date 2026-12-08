@@ -23,6 +23,8 @@
 #include "graphics/gr2port/shaders/composite_hdr_frag.h"
 #include "graphics/gr2port/shaders/composite_speedups_frag.h"
 #include "graphics/gr2port/shaders/exposure_comp.h"
+#include "graphics/gr2port/shaders/fsr1_easu_comp.h"
+#include "graphics/gr2port/shaders/fsr1_easu_linear_comp.h"
 #include "graphics/gr2port/shaders/fullscreen_vert.h"
 #include "graphics/gr2port/shaders/luminance_comp.h"
 #include "graphics/gr2port/shaders/luminance_subgroup_comp.h"
@@ -132,6 +134,10 @@ struct AntialiasConstants {
 };
 constexpr float AntialiasLowFrequency = 1.3f;
 constexpr float AntialiasHighFrequency = 0.6f;
+// The sets of the antialias program's layout for each image: the game's antialiasing's, the
+// upscaler's encode, FSR 1's antialiasing and its EASU into the picture and into the upscaler's
+// output image.
+constexpr u32 AntialiasSets = 5;
 // The sets: the scene's colour; for each image as the current one, the tonemap's, the first
 // blur's and the second blur's; the bright pass's; and the picture's for each antialias image.
 constexpr u32 Sets = 1 + 3 * BloomImages + 1 + AntialiasImages;
@@ -170,6 +176,16 @@ std::array<vk::DescriptorSet, AntialiasImages> g_picture_sets;
 std::array<vk::DescriptorSet, AntialiasImages> g_antialias_sets;
 // With an upscaler, the sets that encode its output into each antialias image.
 std::array<vk::DescriptorSet, AntialiasImages> g_upscaled_sets;
+// FSR 1: the game's antialiasing, or its encode, at the render size into these images, each the
+// other's history, then EASU into the picture, or with sharpening into the upscaler's output image
+// for the sharpening encode.
+std::array<Image, AntialiasImages> g_spatial;
+std::array<vk::ImageView, AntialiasImages> g_spatial_read;
+std::array<vk::DescriptorSet, AntialiasImages> g_spatial_sets;
+std::array<vk::DescriptorSet, AntialiasImages> g_easu_sets;
+std::array<vk::DescriptorSet, AntialiasImages> g_easu_linear_sets;
+Pipeline g_easu;
+Pipeline g_easu_linear;
 // The antialias images' size: the picture's, which the upscaler fills from the scene's.
 vk::Extent2D g_picture_extent;
 // Each indexed by the current bloom image.
@@ -264,19 +280,19 @@ bool CreateSceneSet(const Device& d) {
         {5, vk::DescriptorType::eSampledImage, 1, vk::ShaderStageFlagBits::eCompute},
     }};
     g_antialias_layout = CreateSetLayout(d, antialias);
-    // The antialias sets twice: the game's antialiasing's and the upscaler's encode.
     const std::array<vk::DescriptorPoolSize, 4> sizes{{
         {vk::DescriptorType::eCombinedImageSampler, 2 * Sets + 3 * BloomImages},
-        {vk::DescriptorType::eSampledImage, 2 * 4 * AntialiasImages},
-        {vk::DescriptorType::eSampler, 2 * AntialiasImages},
-        {vk::DescriptorType::eStorageImage, 2 * AntialiasImages},
+        {vk::DescriptorType::eSampledImage, AntialiasSets * 4 * AntialiasImages},
+        {vk::DescriptorType::eSampler, AntialiasSets * AntialiasImages},
+        {vk::DescriptorType::eStorageImage, AntialiasSets * AntialiasImages},
     }};
-    g_pool = d.device
-                 .createDescriptorPool({.maxSets = Sets + BloomImages + 2 * AntialiasImages,
-                                        .poolSizeCount = static_cast<u32>(sizes.size()),
-                                        .pPoolSizes = sizes.data()},
-                                       nullptr, dl)
-                 .value;
+    g_pool =
+        d.device
+            .createDescriptorPool({.maxSets = Sets + BloomImages + AntialiasSets * AntialiasImages,
+                                   .poolSizeCount = static_cast<u32>(sizes.size()),
+                                   .pPoolSizes = sizes.data()},
+                                  nullptr, dl)
+            .value;
     if (!g_scene_sampler || !g_depth_sampler || !g_scene_layout || !g_pair_layout ||
         !g_fused_layout || !g_antialias_layout || !g_pool) {
         return false;
@@ -296,11 +312,11 @@ bool CreateSceneSet(const Device& d) {
         g_down_sets[i] = sets[1 + 2 * BloomImages + i];
     }
     g_extract_set = sets[1 + 3 * BloomImages];
-    std::array<vk::DescriptorSetLayout, 2 * AntialiasImages> antialias_layouts;
+    std::array<vk::DescriptorSetLayout, AntialiasSets * AntialiasImages> antialias_layouts;
     antialias_layouts.fill(g_antialias_layout);
     const auto [antialias_result, antialias_sets] =
         d.device.allocateDescriptorSets({.descriptorPool = g_pool,
-                                         .descriptorSetCount = 2 * AntialiasImages,
+                                         .descriptorSetCount = AntialiasSets * AntialiasImages,
                                          .pSetLayouts = antialias_layouts.data()},
                                         dl);
     if (antialias_result != vk::Result::eSuccess) {
@@ -310,6 +326,9 @@ bool CreateSceneSet(const Device& d) {
         g_picture_sets[i] = sets[2 + 3 * BloomImages + i];
         g_antialias_sets[i] = antialias_sets[i];
         g_upscaled_sets[i] = antialias_sets[AntialiasImages + i];
+        g_spatial_sets[i] = antialias_sets[2 * AntialiasImages + i];
+        g_easu_sets[i] = antialias_sets[3 * AntialiasImages + i];
+        g_easu_linear_sets[i] = antialias_sets[4 * AntialiasImages + i];
     }
     std::array<vk::DescriptorSetLayout, BloomImages> fused_layouts;
     fused_layouts.fill(g_fused_layout);
@@ -538,6 +557,9 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
     g_antialias_off = CreateComputePipeline(device, ANTIALIAS_OFF_COMP, 0, antialias_set);
     g_upscale_sharpen =
         CreateComputePipeline(device, UPSCALE_SHARPEN_COMP, sizeof(g_sharpening), antialias_set);
+    g_easu = CreateComputePipeline(device, FSR1_EASU_COMP, sizeof(vk::Extent2D), antialias_set);
+    g_easu_linear =
+        CreateComputePipeline(device, FSR1_EASU_LINEAR_COMP, sizeof(vk::Extent2D), antialias_set);
     const Settings::Graphics& graphics = Settings::Get().graphics;
     Choose(graphics.bloom, graphics.antialiasing, graphics.upscale_sharpening);
     g_antialias_constants = memory.CreateBuffer(
@@ -545,7 +567,8 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
     return g_sky.pipeline && g_luminance.pipeline && g_exposure.pipeline && g_extract.pipeline &&
            g_blur.pipeline && g_tonemap.pipeline && g_tonemap_encode.pipeline &&
            g_antialias.pipeline && g_antialias_off.pipeline && g_upscale_sharpen.pipeline &&
-           g_glow_depth_copy.pipeline && g_glow.pipeline && g_antialias_constants.mapped != nullptr;
+           g_easu.pipeline && g_easu_linear.pipeline && g_glow_depth_copy.pipeline &&
+           g_glow.pipeline && g_antialias_constants.mapped != nullptr;
 }
 
 void DeviceGone() {
@@ -553,6 +576,8 @@ void DeviceGone() {
     g_toned = {};
     g_antialiased = {};
     g_antialiased_read = {};
+    g_spatial = {};
+    g_spatial_read = {};
     g_bloom = {};
     g_glow_depth = {};
     g_composite = {};
@@ -571,6 +596,41 @@ void Choose(bool bloom, bool antialiasing, u32 sharpening) {
     g_bloom_enabled = bloom;
     g_antialias_enabled = antialiasing;
     g_sharpening = static_cast<float>(sharpening) / 100.0f;
+}
+
+// Makes an image the antialias program writes at size and its view that reads it back through
+// sRGB, freeing the old ones. Without a size it only frees them. False when one is not made.
+bool MakeAntialiasImage(Image& image, vk::ImageView& read, vk::Extent2D size) {
+    const auto& dl = g_device->dispatch;
+    g_device->device.destroyImageView(read, nullptr, dl);
+    read = nullptr;
+    g_memory->Destroy(image);
+    if (size.width == 0) {
+        return true;
+    }
+    image = g_memory->CreateImage(
+        AntialiasFormat, size,
+        vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled |
+            vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eColorAttachment,
+        vk::ImageAspectFlagBits::eColor, 1, 1, vk::ImageCreateFlagBits::eMutableFormat,
+        Settings::Speedups() ? std::span<const vk::Format>{AntialiasViewFormats}
+                             : std::span<const vk::Format>{});
+    if (!image.image) {
+        return false;
+    }
+    const vk::ImageViewUsageCreateInfo read_usage{.usage = vk::ImageUsageFlagBits::eSampled};
+    read = g_device->device
+               .createImageView(
+                   {
+                       .pNext = &read_usage,
+                       .image = image.image,
+                       .viewType = vk::ImageViewType::e2D,
+                       .format = AntialiasReadFormat,
+                       .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+                   },
+                   nullptr, dl)
+               .value;
+    return read != nullptr;
 }
 
 bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
@@ -630,33 +690,11 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
         return false;
     }
     Upscaler::SetColor(g_toned.image, g_toned.view, SceneFormat);
+    const bool spatial = Upscaler::Spatial();
     for (u32 i = 0; i < AntialiasImages; i++) {
-        g_device->device.destroyImageView(g_antialiased_read[i], nullptr, dl);
-        g_memory->Destroy(g_antialiased[i]);
-        g_antialiased[i] = g_memory->CreateImage(
-            AntialiasFormat, output,
-            vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled |
-                vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eColorAttachment,
-            vk::ImageAspectFlagBits::eColor, 1, 1, vk::ImageCreateFlagBits::eMutableFormat,
-            Settings::Speedups() ? std::span<const vk::Format>{AntialiasViewFormats}
-                                 : std::span<const vk::Format>{});
-        if (!g_antialiased[i].image) {
-            return false;
-        }
-        const vk::ImageViewUsageCreateInfo read_usage{.usage = vk::ImageUsageFlagBits::eSampled};
-        g_antialiased_read[i] =
-            g_device->device
-                .createImageView(
-                    {
-                        .pNext = &read_usage,
-                        .image = g_antialiased[i].image,
-                        .viewType = vk::ImageViewType::e2D,
-                        .format = AntialiasReadFormat,
-                        .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
-                    },
-                    nullptr, dl)
-                .value;
-        if (!g_antialiased_read[i]) {
+        if (!MakeAntialiasImage(g_antialiased[i], g_antialiased_read[i], output) ||
+            !MakeAntialiasImage(g_spatial[i], g_spatial_read[i],
+                                spatial ? extent : vk::Extent2D{})) {
             return false;
         }
     }
@@ -722,6 +760,44 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
                 },
             }};
             g_device->device.updateDescriptorSets(upscaled_writes, {}, dl);
+            if (spatial) {
+                const vk::DescriptorImageInfo spatial_output{
+                    .imageView = g_spatial[i].view,
+                    .imageLayout = vk::ImageLayout::eGeneral,
+                };
+                const vk::DescriptorImageInfo spatial_history{
+                    .imageView = g_spatial_read[(i + 1) % AntialiasImages],
+                    .imageLayout = Read,
+                };
+                // EASU reads the sRGB encoding.
+                const vk::DescriptorImageInfo spatial_input{
+                    .imageView = g_spatial[i].view,
+                    .imageLayout = Read,
+                };
+                const auto bind = [](vk::DescriptorSet set, u32 binding,
+                                     const vk::DescriptorImageInfo& image_info) {
+                    return vk::WriteDescriptorSet{
+                        .dstSet = set,
+                        .dstBinding = binding,
+                        .descriptorCount = 1,
+                        .descriptorType = binding == 2 ? vk::DescriptorType::eStorageImage
+                                                       : vk::DescriptorType::eSampledImage,
+                        .pImageInfo = &image_info,
+                    };
+                };
+                const std::array<vk::WriteDescriptorSet, 9> spatial_writes{{
+                    bind(g_spatial_sets[i], 0, toned_info),
+                    bind(g_spatial_sets[i], 2, spatial_output),
+                    bind(g_spatial_sets[i], 3, spatial_history),
+                    bind(g_spatial_sets[i], 4, velocity_info),
+                    bind(g_spatial_sets[i], 5, scene_info),
+                    bind(g_easu_sets[i], 0, spatial_input),
+                    bind(g_easu_sets[i], 2, output_info),
+                    bind(g_easu_linear_sets[i], 0, spatial_input),
+                    bind(g_easu_linear_sets[i], 2, upscaled_info),
+                }};
+                g_device->device.updateDescriptorSets(spatial_writes, {}, dl);
+            }
         }
         WritePair(g_picture_sets[i], g_antialiased_read[i], g_scene_sampler, Read, g_toned.view,
                   g_scene_sampler, Read);
@@ -1017,6 +1093,54 @@ void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_
     g_bloom_ran = true;
 }
 
+// FSR 1: the game's antialiasing, or its encode without it, at the render size, then EASU to the
+// picture's size: into the current antialias image, which is in the general layout, or with
+// sharpening into the upscaler's output image for the sharpening encode.
+void RecordSpatial(vk::CommandBuffer cmd) {
+    const auto& dl = g_device->dispatch;
+    constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
+    constexpr auto Write = vk::AccessFlagBits2::eShaderStorageWrite;
+    constexpr auto Read = vk::AccessFlagBits2::eShaderSampledRead;
+    const u32 current = g_antialiased_image;
+    const vk::Image antialiased = g_spatial[current].image;
+    // The last frame read this image as its history.
+    ImageBarrier(*g_device, cmd, antialiased, vk::ImageLayout::eUndefined,
+                 vk::ImageLayout::eGeneral, Compute, vk::AccessFlagBits2::eNone, Compute, Write);
+    const Pipeline& antialias = g_antialias_enabled ? g_antialias : g_antialias_off;
+    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, antialias.pipeline, dl);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, antialias.layout, 0,
+                           g_spatial_sets[current], {}, dl);
+    if (g_antialias_enabled) {
+        const u64 constants = g_antialias_constants.address;
+        cmd.pushConstants(antialias.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(constants),
+                          &constants, dl);
+    }
+    cmd.dispatch((g_extent.width + AntialiasGroupPixels - 1) / AntialiasGroupPixels,
+                 (g_extent.height + AntialiasGroupPixels - 1) / AntialiasGroupPixels, 1, dl);
+    ImageBarrier(*g_device, cmd, antialiased, vk::ImageLayout::eGeneral,
+                 vk::ImageLayout::eShaderReadOnlyOptimal, Compute, Write, Compute, Read);
+    const bool sharpened = g_sharpening > 0.0f;
+    // The last frame's sharpening encode read the output image.
+    if (sharpened) {
+        ImageBarrier(*g_device, cmd, Upscaler::OutputImage(), vk::ImageLayout::eUndefined,
+                     vk::ImageLayout::eGeneral, Compute, vk::AccessFlagBits2::eNone, Compute,
+                     Write);
+    }
+    const Pipeline& easu = sharpened ? g_easu_linear : g_easu;
+    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, easu.pipeline, dl);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, easu.layout, 0,
+                           sharpened ? g_easu_linear_sets[current] : g_easu_sets[current], {}, dl);
+    cmd.pushConstants(easu.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(g_extent),
+                      &g_extent, dl);
+    cmd.dispatch((g_picture_extent.width + AntialiasGroupPixels - 1) / AntialiasGroupPixels,
+                 (g_picture_extent.height + AntialiasGroupPixels - 1) / AntialiasGroupPixels, 1,
+                 dl);
+    if (sharpened) {
+        ImageBarrier(*g_device, cmd, Upscaler::OutputImage(), vk::ImageLayout::eGeneral,
+                     vk::ImageLayout::eGeneral, Compute, Write, Compute, Read);
+    }
+}
+
 void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet, bool hdr,
                      vk::Extent2D world) {
     const auto& dl = g_device->dispatch;
@@ -1047,7 +1171,11 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
     if (!g_antialiased_cleared) {
         g_antialiased_cleared = true;
         const vk::ImageSubresourceRange range{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
-        for (const Image& image : g_antialiased) {
+        for (const Image& image :
+             {g_antialiased[0], g_antialiased[1], g_spatial[0], g_spatial[1]}) {
+            if (!image.image) {
+                continue;
+            }
             ImageBarrier(*g_device, cmd, image.image, vk::ImageLayout::eUndefined,
                          vk::ImageLayout::eTransferDstOptimal, vk::PipelineStageFlagBits2::eNone,
                          vk::AccessFlagBits2::eNone, vk::PipelineStageFlagBits2::eClear,
@@ -1099,8 +1227,13 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
                  vk::AccessFlagBits2::eShaderStorageWrite);
     const Image& picture = g_antialiased[g_antialiased_image];
     // The upscaler fills the picture from the toned scene: its sRGB, or an output image that the
-    // encode writes the sRGB of.
-    if (!Upscaler::Active() || !Upscaler::Record(cmd, picture.image, picture.view)) {
+    // encode writes the sRGB of. FSR 1 writes the output image only for the sharpening.
+    const bool spatial = Upscaler::Spatial();
+    if (spatial) {
+        RecordSpatial(cmd);
+    }
+    if (spatial ? g_sharpening > 0.0f
+                : !Upscaler::Active() || !Upscaler::Record(cmd, picture.image, picture.view)) {
         if (Upscaler::Active()) {
             const Pipeline& encode = g_sharpening > 0.0f ? g_upscale_sharpen : g_antialias_off;
             cmd.bindPipeline(vk::PipelineBindPoint::eCompute, encode.pipeline, dl);

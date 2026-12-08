@@ -159,4 +159,7 @@ struct Picture {
 /// ("Resolution 2560x1440 ..."), or the game's own 1920 x 1080 when none applies.
 Picture ChosenPicture();
 
+/// The picture the game draws at the aspect and render size named, as ChosenPicture.
+Picture PictureOf(const std::string& aspect, const std::string& render_size);
+
 } // namespace Gr2Port::GamePatches
