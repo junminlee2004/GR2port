@@ -790,10 +790,8 @@ const auto Table = std::to_array<Setting>({
      },
      "Sharpens the upscaler's picture. Off leaves it as the upscaler made it.",
      {Effect::Minor, Effect::Minor, Effect::Minor}},
-#ifndef __ANDROID__
     // Off, then the FSR 3.1 versions this build offers, in the order of
-    // Settings::FrameGenerationVersion: only the last can be left out. Off keeps the version. The
-    // Android build has no frame generation.
+    // Settings::FrameGenerationVersion: only the last can be left out. Off keeps the version.
     {"Frame Generation",
      [](const Values&) {
          return Settings::Offered(Settings::FrameGenerationVersion::Fsr316)
@@ -815,7 +813,6 @@ const auto Table = std::to_array<Setting>({
      "Makes a frame between each two the game draws, for smoother motion, at the cost of a little "
      "more input delay.",
      {Effect::Major, Effect::Moderate, Effect::Major}},
-#endif
     {"Low Latency",
      [](const Values&) {
          Names names;

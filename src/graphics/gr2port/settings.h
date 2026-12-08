@@ -229,13 +229,11 @@ inline constexpr Upscaler OfferedFallback = Upscaler::Sgsr2;
 inline constexpr Upscaler OfferedFallback = Upscaler::Fsr3;
 #endif
 
-/// Whether this build offers a frame generation version. The macOS build leaves out FSR 3.1.6,
-/// whose shaders take derivatives in compute shaders; a setting of it reads as FSR 3.1.4 there. The
-/// Android build has no frame generation.
+/// Whether this build offers a frame generation version. The macOS and Android builds leave out
+/// FSR 3.1.6, whose shaders take derivatives in compute shaders; a setting of it reads as FSR 3.1.4
+/// there.
 constexpr bool Offered([[maybe_unused]] FrameGenerationVersion version) {
-#if defined(__ANDROID__)
-    return false;
-#elif defined(__APPLE__)
+#if defined(__APPLE__) || defined(__ANDROID__)
     return version != FrameGenerationVersion::Fsr316;
 #else
     return true;

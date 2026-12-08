@@ -1,16 +1,15 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The Android build leaves out the FidelityFX libraries and the FSR 4 provider: it offers no FSR
-// and no frame generation (Settings::Offered). These stand in for the calls the upscaler and frame
-// generation make into them, which then never run, and report each one as unsupported.
+// The Android build leaves out FSR 3.1.6 frame generation and the FSR 4 provider: it offers
+// neither (Settings::Offered). These stand in for the calls the upscaler and frame generation make
+// into them, which then never run, and report each one as unsupported.
 
 #include "graphics/renderer_vulkan/vk_common.h"
 
 #include "graphics/gr2_fsr3/fsr4_lite_bridge.h"
 
 #include <ffx_vk_fsr3_3_1_5_bridge.h>
-#include <ffx_vk_portable.h>
 
 namespace {
 
@@ -19,72 +18,6 @@ constexpr Gr2Fsr4Status Fsr4Unsupported{GR2_FSR4_STAGE_BACKEND, VK_ERROR_FEATURE
 } // namespace
 
 extern "C" {
-
-FfxVkPortableResult ffxVkPortableQueryDeviceCapabilities(VkPhysicalDevice,
-                                                         FfxVkPortableDeviceCapabilities*) {
-    return FFX_VK_PORTABLE_ERROR_UNSUPPORTED;
-}
-
-uint64_t ffxVkPortableValidateUpscaleDispatchInfo(const FfxVkPortableUpscaleCreateInfo*,
-                                                  const FfxVkPortableUpscaleDispatchInfo*) {
-    return 0;
-}
-
-void ffxVkPortableSetFsr3PassModule(uint32_t, uint32_t, const uint32_t*, size_t) {}
-
-VkBool32 ffxVkPortableUpscaleContextUsesPassModule(const FfxVkPortableUpscaleContext*, uint32_t) {
-    return VK_FALSE;
-}
-
-FfxVkPortableResult ffxVkPortableUpscaleContextCreate(const FfxVkPortableDeviceInfo*,
-                                                      const FfxVkPortableUpscaleCreateInfo*,
-                                                      FfxVkPortableUpscaleContext** context) {
-    *context = nullptr;
-    return FFX_VK_PORTABLE_ERROR_UNSUPPORTED;
-}
-
-FfxVkPortableResult ffxVkPortableUpscaleContextRecordDispatch(
-    FfxVkPortableUpscaleContext*, const FfxVkPortableUpscaleDispatchInfo*) {
-    return FFX_VK_PORTABLE_ERROR_UNSUPPORTED;
-}
-
-FfxVkPortableResult ffxVkPortableUpscaleContextDestroy(FfxVkPortableUpscaleContext*) {
-    return FFX_VK_PORTABLE_OK;
-}
-
-FfxVkPortableResult ffxVkPortableFrameGenerationContextCreate(
-    const FfxVkPortableDeviceInfo*, const FfxVkPortableFrameGenerationCreateInfo*,
-    FfxVkPortableFrameGenerationContext** context) {
-    *context = nullptr;
-    return FFX_VK_PORTABLE_ERROR_UNSUPPORTED;
-}
-
-FfxVkPortableResult ffxVkPortableFrameGenerationContextPrepare(
-    FfxVkPortableFrameGenerationContext*, const FfxVkPortableFrameGenerationPrepareInfo*,
-    const FfxVkPortableImage*) {
-    return FFX_VK_PORTABLE_ERROR_UNSUPPORTED;
-}
-
-FfxVkPortableResult ffxVkPortableFrameGenerationContextRecordDispatch(
-    FfxVkPortableFrameGenerationContext*, const FfxVkPortableFrameGenerationDispatchInfo*) {
-    return FFX_VK_PORTABLE_ERROR_UNSUPPORTED;
-}
-
-FfxVkPortableResult ffxVkPortableFrameGenerationContextDestroy(
-    FfxVkPortableFrameGenerationContext*) {
-    return FFX_VK_PORTABLE_OK;
-}
-
-uint64_t ffxVkPortableValidateFrameGenerationPrepareInfo(
-    const FfxVkPortableFrameGenerationCreateInfo*, const FfxVkPortableFrameGenerationPrepareInfo*) {
-    return 0;
-}
-
-uint64_t ffxVkPortableValidateFrameGenerationDispatchInfo(
-    const FfxVkPortableFrameGenerationCreateInfo*,
-    const FfxVkPortableFrameGenerationDispatchInfo*) {
-    return 0;
-}
 
 FfxVkFsr3_3_1_6FrameGenerationResult ffxVkFsr3_3_1_6FrameGenerationContextCreate(
     const FfxVkFsr3_3_1_6FrameGenerationCreateInfo*,

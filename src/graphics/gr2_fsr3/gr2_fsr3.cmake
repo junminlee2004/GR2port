@@ -275,13 +275,13 @@ if (ENABLE_GR2_FSR3)
     endif()
     target_include_directories(gr2port PRIVATE ${GR2_FSR3_SHADER_INCLUDE})
     add_dependencies(gr2port gr2_fsr3_shaders)
-    # The Android build offers no FSR and no frame generation (Settings::Offered): it builds none of
-    # their libraries, and ffx_absent.cpp stands in for the calls into them.
+    # The Android build offers neither FSR 3.1.6 frame generation nor FSR 4 (Settings::Offered): it
+    # builds none of their libraries, and ffx_absent.cpp stands in for the calls into them.
     if (ANDROID)
-        set_target_properties(gr2_ffx_fsr3_host gr2_ffx_fsr3_vk gr2_ffx_portable
-            gr2_ffx_framegen_3_1_6 gr2_ffx_fsr4_lite gr2_fsr4_bridge PROPERTIES EXCLUDE_FROM_ALL ON)
+        set_target_properties(gr2_ffx_framegen_3_1_6 gr2_ffx_fsr4_lite gr2_fsr4_bridge
+            PROPERTIES EXCLUDE_FROM_ALL ON)
         target_sources(gr2port PRIVATE ${GR2_FSR3_DIR}/ffx_absent.cpp)
-        target_include_directories(gr2port PRIVATE ${GR2_FFX_ROOT}/include)
+        target_link_libraries(gr2port PRIVATE gr2_ffx_portable)
     else()
         target_link_libraries(gr2port PRIVATE gr2_ffx_portable gr2_ffx_framegen_3_1_6 gr2_fsr4_bridge)
     endif()

@@ -213,9 +213,6 @@ void ReadGraphics(const json& section, Graphics& graphics) {
     if (!Offered(graphics.frame_generation_version)) {
         graphics.frame_generation_version = FrameGenerationVersion::Fsr314;
     }
-    // A build without frame generation keeps it off.
-    graphics.frame_generation =
-        graphics.frame_generation && Offered(graphics.frame_generation_version);
     graphics.low_latency = ReadName(section, "low_latency", graphics.low_latency, LowLatencyNames);
     graphics.texture_streaming_mb =
         ReadU32(section, "texture_streaming_mb", graphics.texture_streaming_mb);
