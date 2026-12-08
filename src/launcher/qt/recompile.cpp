@@ -28,9 +28,8 @@ namespace {
 
 using Core::Recompiled::Build::Job;
 
-// How often the window looks at the build, and at the Command Line Tools while they install.
+// How often the window looks at the build.
 constexpr std::chrono::milliseconds Poll{100};
-constexpr std::chrono::milliseconds ToolsPoll{2000};
 // How long a stopped build has to end.
 constexpr std::chrono::milliseconds StopWait{5000};
 // The bar's steps: the build's steps before the compile fill the first tenth, the compile, by
@@ -64,6 +63,16 @@ bool Runs(const QString& program, const QStringList& arguments, QString* output 
     }
     return true;
 }
+
+void Fail(const QString& text) {
+    QMessageBox box{QMessageBox::Critical, Title(), text, QMessageBox::Ok};
+    box.setFont(DialogFont());
+    box.exec();
+}
+
+#ifdef __APPLE__
+// How often the window looks at the Command Line Tools while they install.
+constexpr std::chrono::milliseconds ToolsPoll{2000};
 
 // Whether Apple's Command Line Tools (or Xcode) are there: xcode-select names their folder, and
 // xcrun finds the compiler and Python in it. xcrun runs only once the folder is there, since
@@ -118,12 +127,22 @@ bool InstallTools() {
     loop.exec();
     return installed;
 }
-
-void Fail(const QString& text) {
-    QMessageBox box{QMessageBox::Critical, Title(), text, QMessageBox::Ok};
-    box.setFont(DialogFont());
-    box.exec();
+#else
+// Whether the system's clang and Python are there, which the build runs from /usr/bin.
+bool HaveTools() {
+    return Runs(QStringLiteral("/usr/bin/clang"), {QStringLiteral("--version")}) &&
+           Runs(QStringLiteral("/usr/bin/python3"), {QStringLiteral("--version")});
 }
+
+// Linux has no installer to start: says what the build needs. Returns false.
+bool InstallTools() {
+    Fail(Tr("On this system, Gravity Rush 2 runs from code that GR2port recompiles from your "
+            "copy of the game, once. That needs clang and Python 3 in /usr/bin, which are not "
+            "both installed. Install them with your system's package manager (the packages are "
+            "usually named clang and python3) and start again."));
+    return false;
+}
+#endif
 
 // A step the build prints ("== reading the executable"), as the window shows it.
 QString StepText(const QString& line) {
