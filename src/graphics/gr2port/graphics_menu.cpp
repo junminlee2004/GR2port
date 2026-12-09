@@ -804,12 +804,14 @@ const auto Table = std::to_array<Setting>({
      "Sharpens the upscaler's picture. Off leaves it as the upscaler made it.",
      {Effect::Minor, Effect::Minor, Effect::Minor}},
     // Off, then the versions this build offers, in the order of Settings::FrameGenerationVersion:
-    // only the last can be left out. Off keeps the version.
+    // only the last ones can be left out. Off keeps the version.
     {"Frame Generation",
      [](const Values&) {
          return Settings::Offered(Settings::FrameGenerationVersion::Fsr316)
                     ? Choices({"Off", "Motion Warp", "FSR 3.1.4", "FSR 3.1.6"})
-                    : Choices({"Off", "Motion Warp", "FSR 3.1.4"});
+                : Settings::Offered(Settings::FrameGenerationVersion::Fsr314)
+                    ? Choices({"Off", "Motion Warp", "FSR 3.1.4"})
+                    : Choices({"Off", "Motion Warp"});
      },
      [](const Values& values) {
          return values.graphics.frame_generation

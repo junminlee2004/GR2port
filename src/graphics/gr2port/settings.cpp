@@ -212,7 +212,9 @@ void ReadGraphics(const json& section, Graphics& graphics) {
         ReadName(section, "frame_generation_version", graphics.frame_generation_version,
                  FrameGenerationVersionNames);
     if (!Offered(graphics.frame_generation_version)) {
-        graphics.frame_generation_version = FrameGenerationVersion::Fsr314;
+        graphics.frame_generation_version = Offered(FrameGenerationVersion::Fsr314)
+                                                ? FrameGenerationVersion::Fsr314
+                                                : FrameGenerationVersion::MotionWarp;
     }
     graphics.low_latency = ReadName(section, "low_latency", graphics.low_latency, LowLatencyNames);
     graphics.texture_streaming_mb =

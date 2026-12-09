@@ -234,11 +234,13 @@ inline constexpr Upscaler OfferedFallback = Upscaler::Sgsr2;
 inline constexpr Upscaler OfferedFallback = Upscaler::Fsr3;
 #endif
 
-/// Whether this build offers a frame generation version. The macOS and Android builds leave out
-/// FSR 3.1.6, whose shaders take derivatives in compute shaders; a setting of it reads as FSR 3.1.4
-/// there.
+/// Whether this build offers a frame generation version. The macOS build leaves out FSR 3.1.6,
+/// whose shaders take derivatives in compute shaders; a setting of it reads as FSR 3.1.4 there. The
+/// Android build offers Motion Warp alone.
 constexpr bool Offered([[maybe_unused]] FrameGenerationVersion version) {
-#if defined(__APPLE__) || defined(__ANDROID__)
+#if defined(__ANDROID__)
+    return version == FrameGenerationVersion::MotionWarp;
+#elif defined(__APPLE__)
     return version != FrameGenerationVersion::Fsr316;
 #else
     return true;
@@ -385,13 +387,14 @@ struct Graphics {
     /// How strongly the upscaled picture is sharpened, in percent, an UpscaleSharpeningLevels
     /// entry. 0 leaves the upscaler's picture as it is. Presets leave it.
     u32 upscale_sharpening{0};
-    /// If frame_generation is true, the FSR 3.1 of frame_generation_version makes a frame between
-    /// each two of the game's, which the window shows half a frame before the later one while it
-    /// is SDR. The renderer reads them when it starts. Presets leave them.
+    /// If frame_generation is true, frame_generation_version makes a frame after each of the
+    /// game's (Motion Warp) or between each two (FSR 3.1), which the window shows while it is SDR.
+    /// The renderer reads them when it starts. Presets leave them.
     bool frame_generation{false};
-    FrameGenerationVersion frame_generation_version{Offered(FrameGenerationVersion::Fsr316)
-                                                        ? FrameGenerationVersion::Fsr316
-                                                        : FrameGenerationVersion::Fsr314};
+    FrameGenerationVersion frame_generation_version{
+        Offered(FrameGenerationVersion::Fsr316)   ? FrameGenerationVersion::Fsr316
+        : Offered(FrameGenerationVersion::Fsr314) ? FrameGenerationVersion::Fsr314
+                                                  : FrameGenerationVersion::MotionWarp};
     /// How the game keeps its latency low; Reflex and Anti-Lag 2 fall back to Universal where the
     /// GPU lacks them. Presets leave it.
     LowLatency low_latency{LowLatency::Off};
