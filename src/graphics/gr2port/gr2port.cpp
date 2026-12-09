@@ -73,6 +73,7 @@
 #include "graphics/gr2port/tree_walk.h"
 #include "graphics/gr2port/ui_capture.h"
 #include "graphics/gr2port/ui_items.h"
+#include "graphics/gr2port/upkeep_rate.h"
 #include "graphics/gr2port/view_split.h"
 #include "graphics/gr2port/water_splashes.h"
 
@@ -230,6 +231,7 @@ void Install(VAddr module_base) {
         FrameWindows::Install(module_base, c, StubAreaSize);
         ScriptTimers::InstallFrameCounts(module_base, c, StubAreaSize);
         SoundDelay::Install(module_base, c, StubAreaSize);
+        UpkeepRate::Install(module_base, c, StubAreaSize);
     }
     FieldOfView::Install(module_base, c, StubAreaSize);
     ScreenShake::Install(module_base, c, StubAreaSize);
