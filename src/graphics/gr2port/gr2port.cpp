@@ -70,6 +70,7 @@
 #include "graphics/gr2port/stick_tilt.h"
 #include "graphics/gr2port/textures.h"
 #include "graphics/gr2port/timeline.h"
+#include "graphics/gr2port/tree_walk.h"
 #include "graphics/gr2port/ui_capture.h"
 #include "graphics/gr2port/ui_items.h"
 #include "graphics/gr2port/view_split.h"
@@ -217,6 +218,7 @@ void Install(VAddr module_base) {
     CrowCircle::Install(module_base, c, StubAreaSize);
     RenderEntries::Install(module_base, c, StubAreaSize);
     ViewSplit::Install(module_base, c, StubAreaSize);
+    TreeWalk::Install(module_base, c, StubAreaSize);
     // At the game's own 30 fps the motions, the hits and the comics keep the stock code.
     if (Settings::Get().game.frame_rate > 30) {
         MotionEnds::Install(module_base, c, StubAreaSize);
