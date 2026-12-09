@@ -657,25 +657,26 @@ void QueueVideoHeap(u32 megabytes) {
 // each pool's size to the allocator and stores it in the view; a FramePool names both
 // instructions, which end with the size. A model joins a frame only while both pools have room
 // left, so in a frame with more models than they hold, which models show changes from one frame
-// to the next. A level of detail setting at its finest puts that many models in a frame.
+// to the next. A level of detail setting at its finest puts that many models in a frame. Each pool
+// grows to at least twice the most a frame took at the finest settings and a 150 field of view
+// over Vendecentre from the photo tripod: 8.9 MB of items and 24.5 MB of constants.
 struct FramePool {
     u64 size_stored;
     std::string_view store;
     u64 size_passed;
     std::string_view pass;
     u32 bytes;
+    u32 growth;
 };
 constexpr std::array FramePools{
-    FramePool{0x0141d889, "c7835c0b0000", 0x0141d864, "b9", 0x400000},
-    FramePool{0x0141d7c1, "c783880b0000", 0x0141d7d4, "b9", 0x600000},
+    FramePool{0x0141d889, "c7835c0b0000", 0x0141d864, "b9", 0x400000, 5},
+    FramePool{0x0141d7c1, "c783880b0000", 0x0141d7d4, "b9", 0x600000, 9},
 };
 
-constexpr u32 FramePoolGrowth = 4;
-
-// Queues the patches that grow both pools to FramePoolGrowth times their size.
+// Queues the patches that grow both pools to their growth times their size.
 void QueueFramePools() {
     for (const FramePool& pool : FramePools) {
-        const std::string size = WordBytes(pool.bytes * FramePoolGrowth);
+        const std::string size = WordBytes(pool.bytes * pool.growth);
         QueueBytes(pool.size_stored, std::string(pool.store) + size);
         QueueBytes(pool.size_passed, std::string(pool.pass) + size);
     }

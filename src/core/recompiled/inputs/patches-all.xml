@@ -39185,10 +39185,10 @@
     </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="GR2port level of detail: frame pools" Category="GR2port" AppVer="01.11" AppElf="eboot.bin">
         <PatchList>
-            <Line Type="bytes" Address="0x0141d889" Value="c7835c0b000000000001"/>
-            <Line Type="bytes" Address="0x0141d864" Value="b900000001"/>
-            <Line Type="bytes" Address="0x0141d7c1" Value="c783880b000000008001"/>
-            <Line Type="bytes" Address="0x0141d7d4" Value="b900008001"/>
+            <Line Type="bytes" Address="0x0141d889" Value="c7835c0b000000004001"/>
+            <Line Type="bytes" Address="0x0141d864" Value="b900004001"/>
+            <Line Type="bytes" Address="0x0141d7c1" Value="c783880b000000006003"/>
+            <Line Type="bytes" Address="0x0141d7d4" Value="b900006003"/>
         </PatchList>
     </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="GR2port level of detail: physics world" Category="GR2port" AppVer="01.11" AppElf="eboot.bin">
