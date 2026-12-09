@@ -335,6 +335,8 @@ struct Stats {
     u64 dropped_metaballs = 0;
     u64 enemies = 0;
     u64 dropped_enemies = 0;
+    // The world draws that moved on their own (Scene::DrawList::Moving).
+    u64 moving = 0;
     u64 character_glass = 0;
     u64 dropped_character_glass = 0;
     u64 point_lights = 0;
@@ -400,7 +402,7 @@ private:
     u32 LastClipMode(const SceneRing::Packet& packet) const;
     void MeasureMotion(const SceneRing::Packet& packet);
     void RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& header,
-                               const SceneRing::Packet& packet, vk::Extent2D extent);
+                               const SceneRing::Packet& packet, u64 offset, vk::Extent2D extent);
     void RecordSnapshot(vk::CommandBuffer cmd, vk::Image image);
     void SaveSnapshot();
     void Report();
@@ -1036,11 +1038,13 @@ bool Thread::SizeScene(const Scene::Header& header, const u8* packet) {
     return extent != DefaultSceneExtent && ResizeScene(DefaultSceneExtent);
 }
 
-// Where the Character list's motion pass for packet finds the last clip positions.
+// Where the Character list's motion pass for packet finds the last clip positions. After a camera
+// cut or a gap, the last frame's are no way there.
 u32 Thread::LastClipMode(const SceneRing::Packet& packet) const {
-    return kept_clip_frame != 0 && kept_clip_frame + 1 == packet.frame ? LastClipKept
-           : FrameGeneration::Warps()                                  ? LastClipHeld
-                                                                       : LastClipCamera;
+    return kept_clip_frame != 0 && kept_clip_frame + 1 == packet.frame && !Upscaler::FrameView().cut
+               ? LastClipKept
+           : FrameGeneration::Warps() ? LastClipHeld
+                                      : LastClipCamera;
 }
 
 // Inside a rendering at extent: draws the packet's draws of a character list with pipeline, as
@@ -1381,11 +1385,12 @@ void Thread::MeasureMotion(const SceneRing::Packet& packet) {
     camera_drawn = true;
 }
 
-// The Character list's depth over the other characters', with each pixel's own motion for the
-// upscaler and frame generation: the vertices keep their clip positions in the packet frame's half
-// of the clip history and read the last frame's from the other half.
+// The Character list's and the enemies' depth over the other characters', with each pixel's own
+// motion for the upscaler and frame generation: the vertices keep their clip positions in the
+// packet frame's half of the clip history and read the last frame's from the other half.
 void Thread::RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& header,
-                                   const SceneRing::Packet& packet, vk::Extent2D extent) {
+                                   const SceneRing::Packet& packet, u64 offset,
+                                   vk::Extent2D extent) {
     const auto& dl = d.dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
     constexpr auto Vertex = vk::PipelineStageFlagBits2::eVertexShader;
@@ -1426,6 +1431,13 @@ void Thread::RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& h
     kept_clip_mode = LastClipMode(packet);
     DrawCharacters(cmd, Scene::DrawList::Character, character_motion_pipeline, depth_sets, header,
                    packet, extent);
+    Enemies::RecordMotion(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
+                          extent,
+                          {
+                              .history = Velocity::ClipHistory(packet.frame),
+                              .last_history = Velocity::ClipHistory(packet.frame - 1),
+                              .last_clip_mode = kept_clip_mode,
+                          });
     cmd.endRendering(dl);
     ImageBarrier(d, cmd, Velocity::CharacterMotionImage(), vk::ImageLayout::eColorAttachmentOptimal,
                  vk::ImageLayout::eShaderReadOnlyOptimal, Output,
@@ -1585,12 +1597,15 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         const std::array depth_sets{Textures::Set()};
         DrawCharacters(cmd, Scene::DrawList::Lambert, lambert_depth_pipeline, depth_sets, header,
                        packet, extent);
-        Enemies::RecordDepth(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
-                             extent);
+        if (!Velocity::CharacterMotion()) {
+            Enemies::RecordDepth(cmd, header, packet.address, scene_slots[packet.slot].buffer,
+                                 offset, extent);
+        }
         // The screens' depth takes the interiors' pipeline: the same vertex program and state.
         DrawCharacters(cmd, Scene::DrawList::Vision, interior_depth_pipeline, depth_sets, header,
                        packet, extent);
-        // With its motion measured, the Character list draws last, in a pass of its own.
+        // With their motion measured, the Character list and the enemies draw last, in a pass of
+        // their own.
         if (!Velocity::CharacterMotion()) {
             DrawCharacters(cmd, Scene::DrawList::Character, character_depth_pipeline, depth_sets,
                            header, packet, extent);
@@ -1603,7 +1618,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                          vk::ImageLayout::eDepthStencilAttachmentOptimal,
                          vk::ImageLayout::eDepthStencilAttachmentOptimal, depth_tests, depth_writes,
                          depth_tests, depth_writes, vk::ImageAspectFlagBits::eDepth);
-            RecordCharacterMotion(cmd, header, packet, extent);
+            RecordCharacterMotion(cmd, header, packet, offset, extent);
         }
         ImageBarrier(d, cmd, character_depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
                      vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
@@ -1623,6 +1638,12 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     if (graphics.antialiasing || graphics.motion_blur != Settings::Quality::Off ||
         Upscaler::Active() || FrameGeneration::Made()) {
         Velocity::Record(cmd, drawn, packet.address);
+    }
+    // The world's draws that moved on their own since the last frame, drawn just before this one,
+    // move by their own motion.
+    if (drawn && Velocity::CharacterMotion() && kept_clip_frame == packet.frame &&
+        kept_clip_mode == LastClipKept) {
+        Velocity::RecordMovingDraws(cmd, header, packet.address, packet.slot, extent);
     }
     const auto* light = reinterpret_cast<const Scene::Light*>(packet.data + Scene::LightOffset);
     ShadowTrace::Record(cmd, packet.address, drawn && light->shadow_trace != 0);
@@ -1859,6 +1880,11 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         Particles::RecordDraws(cmd, header, packet.data, packet.address,
                                scene_slots[packet.slot].buffer, offset, Look::SceneView(), depth,
                                extent, Particles::Group::AfterFog);
+        // Motion Warp's sprites that move with their emitter, but across a camera cut.
+        if (FrameGeneration::Warps() && !Upscaler::FrameView().cut) {
+            Particles::RecordSpriteMotion(cmd, header, packet.data, packet.address,
+                                          scene_slots[packet.slot].buffer, offset, extent);
+        }
         PassTimes::Mark(cmd, PassTimes::Pass::Particles);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::EffectsTopMost);
         Effects::RecordTopMost(cmd, header, packet.data, packet.address,
@@ -2018,13 +2044,22 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::FrameGeneration);
         const bool world = header.ui.only == 0 && header.ui.world == header.ui.picture;
         const vk::Extent2D picture = Ui::TargetExtent(header.ui.picture);
-        // Motion Warp draws the Character list into its frame from this frame's motion pass.
+        // Motion Warp draws the Character list and the enemies into its frame from this frame's
+        // motion pass.
         if (world && kept_clip_frame == packet.frame && character_warp_pipeline.pipeline) {
             if (const std::optional<float> share = FrameGeneration::BeginCharacters(
                     cmd, character_warp_pipeline.layout, picture)) {
                 const std::array warp_sets{Textures::Set()};
                 DrawCharacters(cmd, Scene::DrawList::Character, character_warp_pipeline, warp_sets,
                                header, packet, picture, false, share);
+                Enemies::RecordWarp(cmd, header, packet.address, scene_slots[packet.slot].buffer,
+                                    offset, picture,
+                                    {
+                                        .history = Velocity::ClipHistory(packet.frame),
+                                        .last_history = Velocity::ClipHistory(packet.frame - 1),
+                                        .last_clip_mode = kept_clip_mode,
+                                        .share = *share,
+                                    });
                 FrameGeneration::EndCharacters(cmd);
             }
         }
@@ -2077,6 +2112,7 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     stats.dropped_metaballs += header.dropped_metaballs;
     stats.enemies += header.enemies;
     stats.dropped_enemies += header.dropped_enemies;
+    stats.moving += header.draw_commands[static_cast<u32>(Scene::DrawList::Moving)];
     stats.character_glass += header.character_glass;
     stats.dropped_character_glass += header.dropped_character_glass;
     stats.point_lights += header.point_lights;
@@ -2550,6 +2586,8 @@ void Thread::Report() {
     LOG_INFO(Render_Vulkan, "GR2port enemies: per frame {:.1f} drawn, {:.1f} not drawn",
              static_cast<double>(stats.enemies) / frames,
              static_cast<double>(stats.dropped_enemies) / frames);
+    LOG_INFO(Render_Vulkan, "GR2port moving world draws: per frame {:.1f}",
+             static_cast<double>(stats.moving) / frames);
     LOG_INFO(Render_Vulkan, "GR2port character glass: per frame {:.1f} drawn, {:.1f} not drawn",
              static_cast<double>(stats.character_glass) / frames,
              static_cast<double>(stats.dropped_character_glass) / frames);

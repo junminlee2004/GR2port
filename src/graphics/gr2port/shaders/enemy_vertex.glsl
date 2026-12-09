@@ -25,10 +25,26 @@ layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer Ene
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer EnemyWords {
     uint words[];
 };
+#ifdef ENEMY_MOTION
+// The clip positions of the vertices of the lists the characters' depth takes: x, y and w of each.
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer ClipHistory {
+    float values[];
+};
+#endif
 layout(push_constant) uniform Push {
     Address draws_address;
+#ifdef ENEMY_MOTION
+    // enemy_motion.vert's: the frame's clip history and the last frame's, where the last frame's
+    // positions are found (character.vert's LastClipKept and LastClipHeld), the list's program,
+    // and with ENEMY_WARP the share of their motion the vertices go on by.
+    ClipHistory clip_history;
+    ClipHistory last_clip_history;
+    uint last_clip_mode;
+    uint program;
+    float share;
+#endif
 };
-const uint EnemyDrawBytes = 896u;
+const uint EnemyDrawBytes = 904u;
 const uint EnemyMeshOffset = 768u;
 
 // The engine's semantics of the mesh's elements.

@@ -15,6 +15,7 @@
 #include "graphics/gr2port/catcher_note.h"
 #include "graphics/gr2port/device_lost.h"
 #include "graphics/gr2port/fog.h"
+#include "graphics/gr2port/frame_generation.h"
 #include "graphics/gr2port/look.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/meshes.h"
@@ -91,6 +92,8 @@
 #include "graphics/gr2port/shaders/sprite_gbuffer_soft_frag.h"
 #include "graphics/gr2port/shaders/sprite_lit_frag.h"
 #include "graphics/gr2port/shaders/sprite_lit_soft_frag.h"
+#include "graphics/gr2port/shaders/sprite_motion_frag.h"
+#include "graphics/gr2port/shaders/sprite_motion_vert.h"
 #include "graphics/gr2port/shaders/sprite_plain_frag.h"
 #include "graphics/gr2port/shaders/sprite_plain_soft_frag.h"
 #include "graphics/gr2port/shaders/sprite_ribbon_shadow_budget_vert.h"
@@ -213,6 +216,14 @@ struct CompactPush {
     u64 commands;
 };
 
+// sprite_motion.vert's: the draws', then the last frame's emitters and the light's
+// view_to_previous.
+struct SpriteMotionPush {
+    DrawPush draw;
+    u64 last_emitter;
+    u64 view_to_previous;
+};
+
 struct UpdatePush {
     u64 emitter_in;
     u64 effect_in;
@@ -297,6 +308,8 @@ std::array<Pipeline, ShapeCount * OpaquePrograms> g_opaque;
 // Kind 4's effect meshes, blended as the other particles, and replacing the colour in pass 1.
 Pipeline g_effect;
 Pipeline g_effect_opaque;
+// Motion Warp's sprites that move with their emitter.
+Pipeline g_sprite_motion;
 std::array<Pipeline, SelfTranslucentPrograms * 2> g_self_translucent;
 std::array<Pipeline, ShadowPrograms> g_shadow_pipelines;
 std::array<Pipeline, Scene::ParticleSurfacePipelines> g_surface_pipelines;
@@ -691,6 +704,14 @@ void Build() {
                                                  .set_layouts = half_sets,
                                              });
     }
+    batch.Add(g_sprite_motion, {
+                                   .vertex = SPRITE_MOTION_VERT,
+                                   .fragment = SPRITE_MOTION_FRAG,
+                                   .color = FrameGeneration::SpriteMotionFormat,
+                                   .topology = vk::PrimitiveTopology::eTriangleStrip,
+                                   .push_constant_bytes = sizeof(SpriteMotionPush),
+                                   .set_layouts = draw_sets,
+                               });
     for (u32 program = 0; program < SelfTranslucentPrograms; program++) {
         for (u32 tested = 0; tested < 2; tested++) {
             batch.Add(g_self_translucent[program * 2 + tested],
@@ -2571,6 +2592,69 @@ bool HasDraws(const Scene::Header& header, const u8* packet, Group group) {
     const Modes modes = ModesOf(group);
     return std::any_of(runs.begin(), runs.begin() + frame.runs,
                        [&](const Scene::ParticleRun& run) { return Holds(modes, run.mode); });
+}
+
+void RecordSpriteMotion(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
+                        u64 address, vk::Buffer buffer, u64 offset, vk::Extent2D extent) {
+    const Scene::ParticleHeader& frame = header.particles;
+    if (!g_ready.load(std::memory_order_acquire) || !g_pool_ready || frame.runs == 0) {
+        return;
+    }
+    static std::vector<Scene::ParticleRun> runs;
+    CopyRuns(header, packet, runs);
+    // The sprites' runs, but the distortion's, which move the scene behind them.
+    const auto sprites = [](const Scene::ParticleRun& run) {
+        return run.pipeline < ProgramCount && run.mode != 12 && run.mode != 16;
+    };
+    if (std::none_of(runs.begin(), runs.begin() + frame.runs, sprites)) {
+        return;
+    }
+    const std::optional<FrameGeneration::SpriteMotionTarget> target =
+        FrameGeneration::BeginSpriteMotion();
+    if (!target) {
+        return;
+    }
+    const auto& dl = g_device->dispatch;
+    constexpr auto Output = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
+    constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
+    constexpr auto General = vk::ImageLayout::eGeneral;
+    // The last frame's warp read the image.
+    ImageBarrier(*g_device, cmd, target->image, vk::ImageLayout::eUndefined, General, Compute,
+                 vk::AccessFlagBits2::eNone, Output, vk::AccessFlagBits2::eColorAttachmentWrite);
+    const vk::RenderingAttachmentInfo color{
+        .imageView = target->view,
+        .imageLayout = General,
+        .loadOp = vk::AttachmentLoadOp::eClear,
+        .storeOp = vk::AttachmentStoreOp::eStore,
+        .clearValue = {.color = {.float32 = std::array{0.0f, 0.0f, 0.0f, 0.0f}}},
+    };
+    cmd.beginRendering({.renderArea = {{0, 0}, extent},
+                        .layerCount = 1,
+                        .colorAttachmentCount = 1,
+                        .pColorAttachments = &color},
+                       dl);
+    cmd.setViewport(0, Upscaler::SceneViewport(extent), dl);
+    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
+    const SpriteMotionPush push{
+        .draw = MakePush(header.room, address),
+        .last_emitter = g_objects[1 - g_next].address,
+        .view_to_previous = address + Scene::LightOffset + offsetof(Scene::Light, view_to_previous),
+    };
+    const std::array sets{Textures::Set(), g_draw_set};
+    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_sprite_motion.pipeline, dl);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_sprite_motion.layout, 0, sets, {},
+                           dl);
+    cmd.pushConstants(g_sprite_motion.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
+                      sizeof(push), &push, dl);
+    for (u32 i = 0; i < frame.runs; i++) {
+        if (sprites(runs[i])) {
+            DrawRun(cmd, header.room, runs[i], buffer, offset);
+        }
+    }
+    cmd.endRendering(dl);
+    ImageBarrier(*g_device, cmd, target->image, General, General, Output,
+                 vk::AccessFlagBits2::eColorAttachmentWrite, Compute,
+                 vk::AccessFlagBits2::eShaderSampledRead);
 }
 
 void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,

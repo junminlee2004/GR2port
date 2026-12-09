@@ -169,12 +169,12 @@ void main() {
     gl_Position = clip;
 #ifdef CHARACTER_WARP
     // Motion Warp's frame: the vertex goes on by share of its motion since the last frame, at this
-    // frame's depth.
-    const float w = clip.w + share * (clip.w - last_clip.z);
-    if (last_clip.z > 0.0 && w > 0.0) {
-        const vec2 ndc = clip.xy / clip.w;
-        gl_Position = vec4((ndc + share * (ndc - last_clip.xy / last_clip.z)) * w,
-                           clip.z / clip.w * w, w);
+    // frame's depth. It goes on in clip space, before the divide by w: a vertex just in front of
+    // the camera's plane in the last frame had a place on the screen far outside it, which, carried
+    // on, threw the vertex across the screen.
+    if (last_clip.z > 0.0) {
+        const vec3 moved = clip.xyw + share * (clip.xyw - last_clip);
+        gl_Position = vec4(moved.xy, clip.z / clip.w * moved.z, moved.z);
     }
 #endif
 

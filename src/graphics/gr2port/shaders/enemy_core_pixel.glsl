@@ -21,7 +21,7 @@ layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer Ene
     uint elements[16];
     uint maps[8];
 };
-const uint EnemyDrawBytes = 896u;
+const uint EnemyDrawBytes = 904u;
 const uint CorePixelOffset = 272u;
 const uint EnemyMeshOffset = 768u;
 const uint ColorMap = 0u;

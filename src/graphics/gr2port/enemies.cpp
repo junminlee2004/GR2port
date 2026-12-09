@@ -8,6 +8,7 @@
 
 #include "common/logging/log.h"
 #include "graphics/gr2port/enemies.h"
+#include "graphics/gr2port/frame_generation.h"
 #include "graphics/gr2port/meshes.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/point_lights.h"
@@ -20,10 +21,16 @@
 #include "graphics/gr2port/shaders/enemy_core_skinned_vert.h"
 #include "graphics/gr2port/shaders/enemy_core_vert.h"
 #include "graphics/gr2port/shaders/enemy_frag.h"
+#include "graphics/gr2port/shaders/enemy_motion_frag.h"
+#include "graphics/gr2port/shaders/enemy_motion_vert.h"
 #include "graphics/gr2port/shaders/enemy_skinned_vert.h"
 #include "graphics/gr2port/shaders/enemy_vert.h"
+#include "graphics/gr2port/shaders/enemy_warp_frag.h"
+#include "graphics/gr2port/shaders/enemy_warp_vert.h"
 #include "graphics/gr2port/textures.h"
+#include "graphics/gr2port/ui.h"
 #include "graphics/gr2port/upscaler.h"
+#include "graphics/gr2port/velocity.h"
 
 namespace Gr2Port::Enemies {
 
@@ -35,6 +42,16 @@ struct DrawPush {
     u64 light_grid;
 };
 
+// enemy_motion.vert's: the list draws as program.
+struct MotionPush {
+    u64 draws;
+    u64 history;
+    u64 last_history;
+    u32 last_clip_mode;
+    u32 program;
+    float share;
+};
+
 const Device* g_device = nullptr;
 vk::Format g_scene_format;
 vk::Format g_depth_format;
@@ -43,6 +60,10 @@ std::atomic<bool> g_ready{false};
 // alone. Lists 6 and 7 draw into SelfTranslucent's targets, 8 and 9 after the sky.
 std::array<Pipeline, Scene::EnemyLists> g_forward;
 std::array<Pipeline, Scene::EnemySelfTranslucentLists> g_depth;
+// The lists the characters' depth takes, with their motion (Velocity::CharacterMotion), and into
+// Motion Warp's frame.
+Pipeline g_motion;
+Pipeline g_warp;
 
 // Builds the pipelines, whose programs run to thousands of instructions.
 void Build() {
@@ -141,6 +162,36 @@ void Build() {
                                               });
         built = built && g_forward[list].pipeline;
     }
+    if (Velocity::CharacterMotion()) {
+        g_motion =
+            CreateGraphicsPipeline(*g_device, {
+                                                  .vertex = ENEMY_MOTION_VERT,
+                                                  .fragment = ENEMY_MOTION_FRAG,
+                                                  .color = Velocity::CharacterMotionFormat,
+                                                  .depth = g_depth_format,
+                                                  .cull = vk::CullModeFlagBits::eBack,
+                                                  .depth_test = true,
+                                                  .depth_compare = vk::CompareOp::eGreaterOrEqual,
+                                                  .push_constant_bytes = sizeof(MotionPush),
+                                                  .set_layouts = depth_sets,
+                                              });
+        built = built && g_motion.pipeline;
+    }
+    if (Velocity::CharacterMotion() && FrameGeneration::CharacterSetLayout()) {
+        const std::array warp_sets{Textures::SetLayout(), FrameGeneration::CharacterSetLayout()};
+        g_warp =
+            CreateGraphicsPipeline(*g_device, {
+                                                  .vertex = ENEMY_WARP_VERT,
+                                                  .fragment = ENEMY_WARP_FRAG,
+                                                  .color = Ui::TargetFormat,
+                                                  .depth = FrameGeneration::CharacterDepthFormat,
+                                                  .cull = vk::CullModeFlagBits::eBack,
+                                                  .depth_test = true,
+                                                  .push_constant_bytes = sizeof(MotionPush),
+                                                  .set_layouts = warp_sets,
+                                              });
+        built = built && g_warp.pipeline;
+    }
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now() - start)
                         .count();
@@ -193,6 +244,51 @@ void Draw(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::B
     }
 }
 
+// Draws the commands of the lists the characters' depth takes with pipeline, which reads the
+// enemy_motion.vert push constants, each list as its program, with set 0 bound to the textures.
+void DrawMotion(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
+                u64 offset, vk::Extent2D extent, bool jittered, const Pipeline& pipeline,
+                const Clips& clips) {
+    const auto& dl = g_device->dispatch;
+    // A negative height keeps the game's y-up clip space.
+    cmd.setViewport(0, Upscaler::SceneViewport(extent, jittered), dl);
+    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
+    cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
+    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
+    const std::array sets{Textures::Set()};
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, sets, {}, dl);
+    MotionPush push{
+        .draws = address + Scene::EnemyDrawsOffset(header.room),
+        .history = clips.history,
+        .last_history = clips.last_history,
+        .last_clip_mode = clips.last_clip_mode,
+        .share = clips.share,
+    };
+    for (u32 list = 0; list < Scene::EnemySelfTranslucentLists; list++) {
+        const u32 count = header.enemy_commands[list];
+        if (count == 0) {
+            continue;
+        }
+        push.program = list;
+        cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
+                          &push, dl);
+        cmd.drawIndexedIndirect(buffer,
+                                offset + Scene::EnemyCommandsOffset(header.room) +
+                                    u64{list} * header.room.enemy_draws * sizeof(Scene::Command),
+                                count, sizeof(Scene::Command), dl);
+    }
+}
+
+// Whether the packet holds draws of the lists the characters' depth takes, with the pipelines
+// ready.
+bool HasDepthDraws(const Scene::Header& header) {
+    u32 commands = 0;
+    for (u32 list = 0; list < Scene::EnemySelfTranslucentLists; list++) {
+        commands += header.enemy_commands[list];
+    }
+    return commands != 0 && g_ready.load(std::memory_order_acquire);
+}
+
 } // namespace
 
 bool Start(const Device& device, vk::Format scene_format, vk::Format depth_format) {
@@ -212,6 +308,23 @@ void RecordDepth(vk::CommandBuffer cmd, const Scene::Header& header, u64 address
     const std::array sets{Textures::Set()};
     Draw(cmd, header, address, buffer, offset, extent, g_depth, 0, Scene::EnemySelfTranslucentLists,
          sets);
+}
+
+void RecordMotion(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
+                  vk::Buffer buffer, u64 offset, vk::Extent2D extent, const Clips& clips) {
+    if (HasDepthDraws(header)) {
+        DrawMotion(cmd, header, address, buffer, offset, extent, true, g_motion, clips);
+    }
+}
+
+void RecordWarp(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
+                u64 offset, vk::Extent2D extent, const Clips& clips) {
+    if (!HasDepthDraws(header) || !g_warp.pipeline) {
+        return;
+    }
+    // BeginCharacters pushed set 1 for the Character list's layout, whose push constants differ.
+    FrameGeneration::PushCharacterSet(cmd, g_warp.layout);
+    DrawMotion(cmd, header, address, buffer, offset, extent, false, g_warp, clips);
 }
 
 void RecordForward(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,

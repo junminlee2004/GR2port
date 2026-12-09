@@ -263,6 +263,10 @@ enum class DrawList : u32 {
     SelfTranslucent1,
     SelfTranslucent2,
     SelfTranslucent3,
+    /// With the characters' motion measured, copies of the world draws that moved on their own
+    /// since the last frame: world_view holds the draw's world-view-projection in the last frame,
+    /// world_view_projection its own with reversed depth. Their other fields name no material.
+    Moving,
     Count,
 };
 
@@ -1078,13 +1082,17 @@ struct EnemyMesh {
 };
 static_assert(sizeof(EnemyMesh) == 128);
 
-/// An opaque/G2_EN draw: the constants of the game's programs, then its mesh.
+/// An opaque/G2_EN draw: the constants of the game's programs, then its mesh. A draw of the lists
+/// the characters' depth takes has its vertices' places in the clip history as a Character's;
+/// NoClipHistory for none.
 struct EnemyDraw {
     u32 vertex_constants[68];
     u32 pixel_constants[124];
     EnemyMesh mesh;
+    u32 clip_history;
+    u32 last_clip_history;
 };
-static_assert(sizeof(EnemyDraw) == 896);
+static_assert(sizeof(EnemyDraw) == 904);
 
 /// A G_CH_Glass draw: the constants of the game's programs, then its mesh.
 struct CharacterGlassDraw {

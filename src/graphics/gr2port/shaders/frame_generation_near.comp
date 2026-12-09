@@ -6,12 +6,15 @@
 // Motion Warp's nearest surfaces, in an image whose texels each take a block of block by block of
 // the scene's pixels: the motion and depth of the nearest surface in the block and reach pixels
 // around it. The characters' outlines draw over what is behind them and keep its depth and motion,
-// and so move with the characters.
+// and so move with the characters. A sprite that moves with its emitter is a surface where it is
+// nearer than the scene (sprite_motion.frag).
 layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(set = 0, binding = 0) uniform sampler2D scene_depth;
 layout(set = 0, binding = 1) uniform sampler2D motion;
 layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D near;
+// The sprites' motion in x and y and reversed depth in z, 0 where none is.
+layout(set = 0, binding = 3) uniform sampler2D sprites;
 
 layout(push_constant) uniform Constants {
     int block;
@@ -33,18 +36,25 @@ void main() {
     // The scene's depth is reversed: nearer is greater, the far plane 0.
     float nearest = -1.0;
     ivec2 at = texel * block;
+    bool sprite = false;
     for (int y = 0; y < span; y += 2) {
         for (int x = 0; x < span; x += 2) {
             const ivec2 corner = first + ivec2(x, y);
-            const vec4 depths = textureGather(scene_depth, vec2(corner + 1) * inverse, 0);
+            const vec2 uv = vec2(corner + 1) * inverse;
+            const vec4 depths = textureGather(scene_depth, uv, 0);
+            const vec4 sprite_depths = textureGather(sprites, uv, 2);
             for (int i = 0; i < 4; i++) {
-                if (depths[i] > nearest) {
-                    nearest = depths[i];
+                const float depth = max(depths[i], sprite_depths[i]);
+                if (depth > nearest) {
+                    nearest = depth;
                     at = corner + Gathered[i];
+                    sprite = sprite_depths[i] > depths[i];
                 }
             }
         }
     }
-    const vec2 moved = texelFetch(motion, clamp(at, ivec2(0), size - 1), 0).xy;
+    const ivec2 nearest_at = clamp(at, ivec2(0), size - 1);
+    const vec2 moved = sprite ? texelFetch(sprites, nearest_at, 0).xy
+                              : texelFetch(motion, nearest_at, 0).xy;
     imageStore(near, texel, vec4(moved, nearest, 0.0));
 }

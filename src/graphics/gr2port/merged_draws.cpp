@@ -44,6 +44,7 @@ constexpr std::array DrawLists{
     List{Scene::DrawList::Vision, NoCasters, AnySize},
     List{Scene::DrawList::VisionGlow, NoCasters, AnySize},
     List{Scene::DrawList::CharacterGlow, NoCasters, AnySize},
+    List{Scene::DrawList::Moving, NoCasters, WorldLimit},
 };
 constexpr u32 CasterListCount = Scene::Cascades * Scene::CasterLists;
 // The draw lists, then the cascades' caster lists.

@@ -10,6 +10,7 @@
 #include <cstring>
 #include <limits>
 #include <span>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -852,7 +853,8 @@ struct ClipUnit {
     Matrix world_view_projection;
 };
 // The units of the frame g_clip_frame at g_clip_side, and of the frame before it, sorted by mesh
-// and part, at the other side; each side has room for a packet's characters.
+// and part, at the other side; each side has room for a packet's characters and enemy draws. An
+// enemy draw's unit has NoClipCharacter.
 std::array<std::vector<ClipUnit>, 2> g_clip_units;
 std::array<u32, 2> g_clip_unit_count{};
 u32 g_clip_side = 0;
@@ -861,8 +863,66 @@ u64 g_clip_frame = 0;
 u32 g_clip_vertices = 0;
 u32 g_past_clip_vertices = 0;
 
+inline constexpr u32 NoClipCharacter = ~0u;
+// An enemy's palette: three rows of a bone's 3x4 matrix, 16 bytes each.
+inline constexpr u64 EnemyBoneRowBytes = 16;
+// How far a draw of many alike, an enemy's or a crowd's, finds itself in the last frame at most, in
+// metres, and how far a draw takes over from another shape (ClipPlace, MatchCharacterClips,
+// TakeSwappedClips).
+inline constexpr float AlikeFarthest = 2.0f;
+// A pair of a Character list draw's unit and a last frame's unit with its mesh and part, the square
+// of the distance between them, for MatchCharacterClips.
+struct ClipPair {
+    float distance;
+    u32 unit;
+    u32 last;
+};
+std::vector<ClipPair> g_clip_pairs;
+
 bool ByMesh(const ClipUnit& a, const ClipUnit& b) {
     return std::pair{a.mesh, a.part} < std::pair{b.mesh, b.part};
+}
+
+// A world draw, for finding those that moved on their own since the last frame (AddMovingDraws):
+// its mesh key and part, what a copy of its record takes, and the game's vertex constants,
+// WorldView then WorldViewProj; once found, its origin and the directions of its x and y axes in
+// the world, and its world-view-projection with reversed depth.
+struct WorldUnit {
+    VAddr mesh;
+    u32 part;
+    u32 first_index;
+    u32 count;
+    u32 stride;
+    u32 position;
+    u32 bones;
+    u64 vertices;
+    u64 skin;
+    u64 palette;
+    VAddr constants;
+    // Half the diagonal of the mesh's box.
+    float radius;
+    std::array<float, 9> place;
+    Matrix world_view_projection;
+};
+// A unit's mesh key, part and origin's x, and its index.
+struct WorldKey {
+    VAddr mesh;
+    u32 part;
+    u32 unit;
+    float x;
+};
+// The units of the frame g_world_frame and their keys, sorted by mesh, part and x, at the side
+// other than g_world_side, whose units the frame being captured, g_world_adding, adds; each side
+// has room for a packet's draws.
+std::array<std::vector<WorldUnit>, 2> g_world_units;
+std::array<std::vector<WorldKey>, 2> g_world_keys;
+std::array<u32, 2> g_world_unit_count{};
+u32 g_world_side = 0;
+u64 g_world_frame = 0;
+u64 g_world_adding = 0;
+
+bool ByWorldKey(const WorldKey& a, const WorldKey& b) {
+    return std::tuple{a.mesh, a.part, a.x} < std::tuple{b.mesh, b.part, b.x};
 }
 
 // The frame's commands, which reach the packet in one go. Written item by item, they would leave
@@ -974,9 +1034,15 @@ void HoldCommands(const Scene::Room& room) {
             list.resize(casters);
         }
     }
-    if (g_clip_units[0].size() < room.characters) {
+    if (g_clip_units[0].size() < size_t{room.characters} + room.enemy_draws) {
         for (auto& units : g_clip_units) {
-            units.resize(room.characters);
+            units.resize(size_t{room.characters} + room.enemy_draws);
+        }
+    }
+    if (g_world_units[0].size() < room.draws) {
+        for (u32 side = 0; side < 2; side++) {
+            g_world_units[side].resize(room.draws);
+            g_world_keys[side].resize(room.draws);
         }
     }
     const auto hold = [](auto& list, size_t count) {
@@ -1176,6 +1242,53 @@ public:
         part_start = now;
     }
 
+    // Finds the frame's Character list draws in the last frame: of the pairs of a draw's unit and a
+    // last frame's unit with its mesh and part, the nearest go first, so a draw that just appeared
+    // among many alike takes no place of one still drawn, which would then take another's. A draw
+    // of a mesh the last frame drew more than once pairs only within AlikeFarthest. Runs once the
+    // frame's Character list is written.
+    void MatchCharacterClips() {
+        if (g_clip_frame != frame) {
+            return;
+        }
+        const u32 last = g_clip_side ^ 1;
+        const auto begin = g_clip_units[last].begin();
+        const auto end = begin + g_clip_unit_count[last];
+        g_clip_pairs.clear();
+        for (u32 i = 0; i < g_clip_unit_count[g_clip_side]; i++) {
+            const ClipUnit& unit = g_clip_units[g_clip_side][i];
+            if (unit.character == NoClipCharacter) {
+                continue;
+            }
+            const auto [first, past] = std::equal_range(begin, end, unit, ByMesh);
+            const bool alike = past - first > 1;
+            for (auto other = first; other != past; other++) {
+                float distance = 0.0f;
+                for (u32 j = 0; j < 3; j++) {
+                    distance += (other->position[j] - unit.position[j]) *
+                                (other->position[j] - unit.position[j]);
+                }
+                if (!alike || distance <= AlikeFarthest * AlikeFarthest) {
+                    g_clip_pairs.push_back({distance, i, static_cast<u32>(other - begin)});
+                }
+            }
+        }
+        std::sort(
+            g_clip_pairs.begin(), g_clip_pairs.end(), [](const ClipPair& a, const ClipPair& b) {
+                return std::tie(a.distance, a.unit, a.last) < std::tie(b.distance, b.unit, b.last);
+            });
+        for (const ClipPair& pair : g_clip_pairs) {
+            ClipUnit& unit = g_clip_units[g_clip_side][pair.unit];
+            ClipUnit& other = g_clip_units[last][pair.last];
+            if (!unit.unmatched || other.taken) {
+                continue;
+            }
+            other.taken = true;
+            unit.unmatched = false;
+            characters[unit.character].last_clip_history = other.history;
+        }
+    }
+
     // A skinned Character list draw that found no unit of its mesh and part in the last frame, as
     // when the game swaps a face for another of the character's shapes, takes over from the last
     // frame's unit with its part and bones that no draw took, nearest to where it is: the shapes a
@@ -1190,7 +1303,7 @@ public:
         const u32 last = g_clip_side ^ 1;
         for (u32 i = 0; i < g_clip_unit_count[g_clip_side]; i++) {
             const ClipUnit& unit = g_clip_units[g_clip_side][i];
-            if (!unit.unmatched || unit.bones == 0) {
+            if (!unit.unmatched || unit.bones == 0 || unit.character == NoClipCharacter) {
                 continue;
             }
             ClipUnit* nearest = nullptr;
@@ -1203,10 +1316,14 @@ public:
                                 (other.position[k] - unit.position[k]);
                 }
                 if (!other.taken && other.part == unit.part && other.bones == unit.bones &&
-                    distance < nearest_distance) {
+                    other.character != NoClipCharacter && distance < nearest_distance) {
                     nearest = &other;
                     nearest_distance = distance;
                 }
+            }
+            // A shape swaps in place: a draw farther off is another character's.
+            if (nearest != nullptr && nearest_distance > AlikeFarthest * AlikeFarthest) {
+                nearest = nullptr;
             }
             const u32 rows = static_cast<u32>(MatrixBytes / 16) + unit.bones * 3;
             if (nearest == nullptr) {
@@ -1554,6 +1671,25 @@ public:
         draw.tangent = mesh->tangent;
         draw.vertex_color = mesh->vertex_color;
         draw.material = material_index;
+        // With the characters' motion measured, the frame's moving world draws are measured too.
+        if (world && Velocity::CharacterMotion()) {
+            AddWorldUnit({
+                .mesh = vertex_buffer != shape + ShapeVertexBuffer ? vertex_buffer : shape,
+                .part = first,
+                .first_index = mesh->first_index + first,
+                .count = count,
+                .stride = mesh->stride,
+                .position = mesh->position,
+                .bones = skin.bones,
+                .vertices = vertices,
+                .skin = skin.stream,
+                .palette = skin.palette,
+                .constants = constants,
+                .radius = 0.5f * std::hypot(mesh->box_high[0] - mesh->box_low[0],
+                                            mesh->box_high[1] - mesh->box_low[1],
+                                            mesh->box_high[2] - mesh->box_low[2]),
+            });
+        }
         // World draws of the mesh's own positions leave out the chunks outside the view.
         const float* world_view_projection = reinterpret_cast<const float*>(constants) + 16;
         if (world && skin.bones == 0 && vertices == mesh->vertices && mesh->chunks > 1 &&
@@ -2147,6 +2283,35 @@ public:
         }
         out.mesh = enemy_mesh;
         const u32 list = (core ? core_lists : (boss ? 2 : 0)) + (skinned ? 1 : 0);
+        // The lists the characters' depth takes keep their clip positions for their motion. The
+        // draw's origin is its first bone's under its World, which starts the vertex constants;
+        // an unskinned draw's is its World's.
+        std::pair clip{Scene::NoClipHistory, Scene::NoClipHistory};
+        if (list < Scene::EnemySelfTranslucentLists) {
+            const auto world = Load<Matrix>(vertex_constants);
+            std::array<float, 3> bone{};
+            if (skin.bones != 0) {
+                for (u32 row = 0; row < 3; row++) {
+                    bone[row] = Load<float>(skin.source + EnemyBoneRowBytes * row + 12);
+                }
+            }
+            std::array<float, 3> position;
+            for (u32 j = 0; j < 3; j++) {
+                position[j] = world[j] * bone[0] + world[4 + j] * bone[1] + world[8 + j] * bone[2] +
+                              world[12 + j];
+            }
+            clip = ClipPlace(
+                {
+                    .mesh = deformed ? vertex_buffer : shape,
+                    .part = first,
+                    .position = position,
+                    .character = NoClipCharacter,
+                    .bones = skin.bones,
+                },
+                *mesh);
+        }
+        out.clip_history = clip.first;
+        out.last_clip_history = clip.second;
         g_enemy_commands[list][header.enemy_commands[list]++] = {
             .index_count = count,
             .instance_count = 1,
@@ -3042,6 +3207,143 @@ public:
             std::max(header.write_groups, (vertices + SoftBodyGroupSize - 1) / SoftBodyGroupSize);
     }
 
+    // Keeps a world draw's unit for AddMovingDraws.
+    void AddWorldUnit(const WorldUnit& unit) {
+        if (g_world_adding != frame) {
+            g_world_adding = frame;
+            g_world_unit_count[g_world_side] = 0;
+        }
+        u32& count = g_world_unit_count[g_world_side];
+        if (count < g_world_units[g_world_side].size()) {
+            g_world_units[g_world_side][count++] = unit;
+        }
+    }
+
+    // After the world's draws, with the characters' motion measured: copies the world draws that
+    // moved on their own since the last frame into the Moving list, with their world-view-
+    // projection there (Scene::DrawList::Moving). A draw finds itself in the last frame by its
+    // mesh and part, nearest to where it is, and moved when its origin's move and its box's turn
+    // about it add up to more than Moved of its box's distance from the eye: about a pixel of a
+    // 720-line picture. Nearest at more than Farthest, it is another draw. The frame's view's
+    // inverse puts the draws' WorldView in the world.
+    void AddMovingDraws(VAddr view) {
+        constexpr float Moved = 1e-3f;
+        constexpr float Farthest = 2.0f;
+        constexpr float NearestBox = 1.0f;
+        if (!Velocity::CharacterMotion()) {
+            return;
+        }
+        if (g_world_adding != frame) {
+            g_world_adding = frame;
+            g_world_unit_count[g_world_side] = 0;
+        }
+        const u32 side = g_world_side;
+        const u32 last = side ^ 1;
+        const auto view_inverse = Load<Matrix>(view + ViewInverse);
+        const u32 count = g_world_unit_count[side];
+        const auto keys = g_world_keys[last].begin();
+        const auto keys_end = keys + (g_world_frame + 1 == frame ? g_world_unit_count[last] : 0);
+        for (u32 u = 0; u < count; u++) {
+            WorldUnit& unit = g_world_units[side][u];
+            const auto world_view = Load<Matrix>(unit.constants);
+            for (u32 j = 0; j < 3; j++) {
+                const float a = view_inverse[j];
+                const float b = view_inverse[4 + j];
+                const float c = view_inverse[8 + j];
+                unit.place[j] = world_view[12] * a + world_view[13] * b + world_view[14] * c +
+                                view_inverse[12 + j];
+                unit.place[3 + j] = world_view[0] * a + world_view[1] * b + world_view[2] * c;
+                unit.place[6 + j] = world_view[4] * a + world_view[5] * b + world_view[6] * c;
+            }
+            unit.world_view_projection = Load<Matrix>(unit.constants + MatrixBytes);
+            ReverseDepth(unit.world_view_projection);
+            // The nearest of the last frame's units of the mesh and part, outward from the one
+            // with the nearest x.
+            const auto [first, past] =
+                std::equal_range(keys, keys_end, WorldKey{.mesh = unit.mesh, .part = unit.part},
+                                 [](const WorldKey& a, const WorldKey& b) {
+                                     return std::pair{a.mesh, a.part} < std::pair{b.mesh, b.part};
+                                 });
+            const auto start = std::lower_bound(
+                first, past, unit.place[0], [](const WorldKey& key, float x) { return key.x < x; });
+            const WorldUnit* nearest = nullptr;
+            float nearest_distance = std::numeric_limits<float>::infinity();
+            const auto try_key = [&](const WorldKey& key) {
+                const float dx = key.x - unit.place[0];
+                if (dx * dx >= nearest_distance) {
+                    return false;
+                }
+                const WorldUnit& other = g_world_units[last][key.unit];
+                float distance = 0.0f;
+                for (u32 j = 0; j < 3; j++) {
+                    distance += (other.place[j] - unit.place[j]) * (other.place[j] - unit.place[j]);
+                }
+                if (distance < nearest_distance) {
+                    nearest = &other;
+                    nearest_distance = distance;
+                }
+                return true;
+            };
+            for (auto key = start; key != past && try_key(*key); key++) {
+            }
+            for (auto key = start; key != first && try_key(*(key - 1)); key--) {
+            }
+            if (nearest == nullptr || nearest_distance > Farthest * Farthest) {
+                continue;
+            }
+            float turned = 0.0f;
+            for (u32 j = 3; j < 9; j++) {
+                turned += (nearest->place[j] - unit.place[j]) * (nearest->place[j] - unit.place[j]);
+            }
+            const float scale =
+                std::sqrt(std::max(unit.place[3] * unit.place[3] + unit.place[4] * unit.place[4] +
+                                       unit.place[5] * unit.place[5],
+                                   unit.place[6] * unit.place[6] + unit.place[7] * unit.place[7] +
+                                       unit.place[8] * unit.place[8]));
+            const float eye = std::hypot(world_view[12], world_view[13], world_view[14]);
+            const float box_distance = std::max(eye - unit.radius * scale, NearestBox);
+            if (std::sqrt(nearest_distance) + std::sqrt(turned) * unit.radius <=
+                Moved * box_distance) {
+                continue;
+            }
+            if (header.draws == room.draws) {
+                past_room.draws++;
+                continue;
+            }
+            const u32 i = header.draws++;
+            // The fields are written in order: the packet is write-combined.
+            Scene::Draw& draw = draws[i];
+            std::memcpy(draw.world_view, nearest->world_view_projection.data(), MatrixBytes);
+            std::memcpy(draw.world_view_projection, unit.world_view_projection.data(), MatrixBytes);
+            std::memcpy(draw.color_scale, NoScale.data(), sizeof(draw.color_scale));
+            std::memcpy(draw.texcoord_transform, NoTransform.data(),
+                        sizeof(draw.texcoord_transform));
+            draw.vertices = unit.vertices;
+            draw.stride = unit.stride;
+            draw.position = unit.position;
+            draw.texcoord = 0;
+            draw.texture = 0;
+            draw.skin = unit.skin;
+            draw.palette = unit.palette;
+            draw.bones = unit.bones;
+            draw.decal = 0;
+            draw.normal = 0;
+            draw.tangent = 0;
+            draw.vertex_color = 0;
+            draw.material = 0;
+            AddDrawCommand(Scene::DrawList::Moving, unit.first_index, unit.count, i, 0);
+        }
+        // The next frame finds its draws among this frame's.
+        for (u32 u = 0; u < count; u++) {
+            const WorldUnit& unit = g_world_units[side][u];
+            g_world_keys[side][u] = {
+                .mesh = unit.mesh, .part = unit.part, .unit = u, .x = unit.place[0]};
+        }
+        std::sort(g_world_keys[side].begin(), g_world_keys[side].begin() + count, ByWorldKey);
+        g_world_frame = frame;
+        g_world_side = last;
+    }
+
 private:
     // Puts the reversed depth, 1 near to 0 far, in the third column of a world-view-projection
     // matrix of the view: from w alone where it can, as 0.5 (w - z) in float loses about a
@@ -3352,6 +3654,34 @@ private:
     std::pair<u32, u32> ClipHistory(VAddr mesh_key, u32 part, const Meshes::Mesh& mesh,
                                     const Skin& skin, VAddr vertex_constants,
                                     VAddr pixel_constants) {
+        const auto world_view = Load<Matrix>(vertex_constants);
+        const auto view_inverse = Load<Matrix>(pixel_constants);
+        std::array<float, 3> position;
+        for (u32 j = 0; j < 3; j++) {
+            position[j] = world_view[12] * view_inverse[j] + world_view[13] * view_inverse[4 + j] +
+                          world_view[14] * view_inverse[8 + j] + view_inverse[12 + j];
+        }
+        return ClipPlace(
+            {
+                .mesh = mesh_key,
+                .part = part,
+                .position = position,
+                .character = header.characters,
+                .bones = skin.bones,
+                .palette = skin.source,
+                .palette_address = skin.palette,
+                .world_view_projection = Load<Matrix>(vertex_constants + MatrixBytes),
+            },
+            mesh);
+    }
+
+    // The places of a draw of mesh in the clip history and in the last frame's, as ClipHistory's,
+    // for the unit with the draw's mesh key, part, origin and what TakeSwappedClips reads. An
+    // enemy's draw, one of many alike, finds itself in the last frame only within AlikeFarthest, or
+    // it would take the place of another, whose vertices are elsewhere, such as one that just died
+    // when it appears. A Character list draw finds itself once the frame's are all known
+    // (MatchCharacterClips).
+    std::pair<u32, u32> ClipPlace(ClipUnit unit, const Meshes::Mesh& mesh) {
         if (g_clip_frame != frame) {
             g_clip_side ^= 1;
             const u32 last = g_clip_side ^ 1;
@@ -3366,28 +3696,26 @@ private:
             g_past_clip_vertices = 0;
             g_clip_frame = frame;
         }
-        const auto world_view = Load<Matrix>(vertex_constants);
-        const auto view_inverse = Load<Matrix>(pixel_constants);
-        std::array<float, 3> position;
-        for (u32 j = 0; j < 3; j++) {
-            position[j] = world_view[12] * view_inverse[j] + world_view[13] * view_inverse[4 + j] +
-                          world_view[14] * view_inverse[8 + j] + view_inverse[12 + j];
-        }
-        const u32 last = g_clip_side ^ 1;
-        const auto begin = g_clip_units[last].begin();
-        const auto [first, past] =
-            std::equal_range(begin, begin + g_clip_unit_count[last],
-                             ClipUnit{.mesh = mesh_key, .part = part}, ByMesh);
         ClipUnit* nearest = nullptr;
-        float nearest_distance = std::numeric_limits<float>::infinity();
-        for (auto unit = first; unit != past; unit++) {
-            float distance = 0.0f;
-            for (u32 j = 0; j < 3; j++) {
-                distance += (unit->position[j] - position[j]) * (unit->position[j] - position[j]);
+        if (unit.character == NoClipCharacter) {
+            const u32 last = g_clip_side ^ 1;
+            const auto begin = g_clip_units[last].begin();
+            const auto [first, past] =
+                std::equal_range(begin, begin + g_clip_unit_count[last], unit, ByMesh);
+            float nearest_distance = std::numeric_limits<float>::infinity();
+            for (auto other = first; other != past; other++) {
+                float distance = 0.0f;
+                for (u32 j = 0; j < 3; j++) {
+                    distance += (other->position[j] - unit.position[j]) *
+                                (other->position[j] - unit.position[j]);
+                }
+                if (!other->taken && distance < nearest_distance) {
+                    nearest = &*other;
+                    nearest_distance = distance;
+                }
             }
-            if (!unit->taken && distance < nearest_distance) {
-                nearest = &*unit;
-                nearest_distance = distance;
+            if (nearest_distance > AlikeFarthest * AlikeFarthest) {
+                nearest = nullptr;
             }
         }
         u32 last_history = Scene::NoClipHistory;
@@ -3396,27 +3724,17 @@ private:
             last_history = nearest->history;
         }
         // A draw past the history's room keeps none, and the history grows for the next frames.
-        // The frame's units are at most its Character records.
+        // The frame's units are at most its Character and enemy records.
         const u32 vertices = mesh.vertex_bytes / mesh.stride;
         if (vertices > Velocity::ClipRoom() - g_clip_vertices) {
             g_past_clip_vertices += vertices;
             return {Scene::NoClipHistory, last_history};
         }
-        const u32 history = g_clip_vertices;
+        unit.history = g_clip_vertices;
+        unit.unmatched = nearest == nullptr;
         g_clip_vertices += vertices;
-        g_clip_units[g_clip_side][g_clip_unit_count[g_clip_side]++] = {
-            .mesh = mesh_key,
-            .part = part,
-            .history = history,
-            .position = position,
-            .unmatched = nearest == nullptr,
-            .character = header.characters,
-            .bones = skin.bones,
-            .palette = skin.source,
-            .palette_address = skin.palette,
-            .world_view_projection = Load<Matrix>(vertex_constants + MatrixBytes),
-        };
-        return {history, last_history};
+        g_clip_units[g_clip_side][g_clip_unit_count[g_clip_side]++] = unit;
+        return {unit.history, last_history};
     }
 
     // Writes a G2_CH_Main item's constants to the packet and returns their index plus 1; a glow
@@ -4765,12 +5083,14 @@ void OnFrame(VAddr frame_graph, VAddr view) {
             writer.AddWorldDecal(decal_records + i * WorldDecalBytes, decal_view);
         }
     }
+    writer.AddMovingDraws(view);
     writer.EndPart(Scene::CapturePart::World);
     add_category(LambertCategory);
     add_category(LambertSkinnedCategory);
     add_category(VisionCategory);
     add_category(VisionGlowCategory);
     add_category(CharacterCategory);
+    writer.MatchCharacterClips();
     writer.TakeSwappedClips();
     add_category(CharacterGlowCategory);
     add_category(SelfTranslucentCategory);

@@ -10,9 +10,12 @@
 #include "common/logging/log.h"
 #include "graphics/gr2port/frame_generation.h"
 #include "graphics/gr2port/memory.h"
+#include "graphics/gr2port/merged_draws.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/scene.h"
 #include "graphics/gr2port/shaders/velocity_comp.h"
+#include "graphics/gr2port/shaders/world_motion_frag.h"
+#include "graphics/gr2port/shaders/world_motion_vert.h"
 #include "graphics/gr2port/upscaler.h"
 #include "graphics/gr2port/velocity.h"
 
@@ -31,6 +34,10 @@ vk::DescriptorSetLayout g_layout;
 vk::DescriptorPool g_pool;
 vk::DescriptorSet g_set;
 Pipeline g_pipeline;
+// The Moving list's motion: the scene's and the characters' depth, and the pipeline.
+vk::DescriptorSetLayout g_moving_layout;
+vk::DescriptorSet g_moving_set;
+Pipeline g_moving;
 Image g_image;
 // The upscaler's and frame generation's motion, at the scene's size with either and one pixel
 // without.
@@ -76,25 +83,37 @@ bool Start(const Device& device, Memory& memory) {
          &g_sampler},
     }};
     g_layout = CreateSetLayout(device, bindings);
+    const std::array<vk::DescriptorSetLayoutBinding, 2> moving_bindings{{
+        {0, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment,
+         &g_sampler},
+        {1, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment,
+         &g_sampler},
+    }};
+    g_moving_layout = CreateSetLayout(device, moving_bindings);
     const std::array<vk::DescriptorPoolSize, 2> sizes{{
-        {vk::DescriptorType::eCombinedImageSampler, 3},
+        {vk::DescriptorType::eCombinedImageSampler, 5},
         {vk::DescriptorType::eStorageImage, 2},
     }};
     g_pool = device.device
-                 .createDescriptorPool({.maxSets = 1,
+                 .createDescriptorPool({.maxSets = 2,
                                         .poolSizeCount = static_cast<u32>(sizes.size()),
                                         .pPoolSizes = sizes.data()},
                                        nullptr, dl)
                  .value;
-    if (!g_sampler || !g_layout || !g_pool) {
+    if (!g_sampler || !g_layout || !g_moving_layout || !g_pool) {
         return false;
     }
+    const std::array layouts{g_layout, g_moving_layout};
     const auto [result, sets] = device.device.allocateDescriptorSets(
-        {.descriptorPool = g_pool, .descriptorSetCount = 1, .pSetLayouts = &g_layout}, dl);
+        {.descriptorPool = g_pool,
+         .descriptorSetCount = static_cast<u32>(layouts.size()),
+         .pSetLayouts = layouts.data()},
+        dl);
     if (result != vk::Result::eSuccess) {
         return false;
     }
     g_set = sets[0];
+    g_moving_set = sets[1];
     const std::array set_layouts{g_layout};
     g_upscaler_motion = Upscaler::Active() || FrameGeneration::Made();
     g_character_motion = g_upscaler_motion && device.vertex_stores;
@@ -119,6 +138,19 @@ bool Start(const Device& device, Memory& memory) {
     };
     g_pipeline =
         CreateComputePipeline(device, VELOCITY_COMP, sizeof(u64), set_layouts, &specialization);
+    if (g_character_motion) {
+        const std::array moving_set_layouts{g_moving_layout};
+        g_moving = CreateGraphicsPipeline(device, {
+                                                      .vertex = WORLD_MOTION_VERT,
+                                                      .fragment = WORLD_MOTION_FRAG,
+                                                      .color = MotionFormat,
+                                                      .push_constant_bytes = sizeof(u64),
+                                                      .set_layouts = moving_set_layouts,
+                                                  });
+        if (!g_moving.pipeline) {
+            return false;
+        }
+    }
     return static_cast<bool>(g_pipeline.pipeline);
 }
 
@@ -140,10 +172,13 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
                                   vk::ImageUsageFlagBits::eTransferDst,
                               vk::ImageAspectFlagBits::eColor);
     g_memory->Destroy(g_motion);
+    // The Moving list's motion draws into it.
+    const vk::ImageUsageFlags moving_usage =
+        g_character_motion ? vk::ImageUsageFlagBits::eColorAttachment : vk::ImageUsageFlags{};
     g_motion =
         g_memory->CreateImage(MotionFormat, g_upscaler_motion ? extent : vk::Extent2D{1, 1},
                               vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled |
-                                  vk::ImageUsageFlagBits::eTransferDst,
+                                  vk::ImageUsageFlagBits::eTransferDst | moving_usage,
                               vk::ImageAspectFlagBits::eColor);
     g_memory->Destroy(g_character_motion_image);
     g_character_motion_image = g_memory->CreateImage(
@@ -202,6 +237,23 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
         },
     }};
     g_device->device.updateDescriptorSets(writes, {}, g_device->dispatch);
+    const std::array<vk::WriteDescriptorSet, 2> moving_writes{{
+        {
+            .dstSet = g_moving_set,
+            .dstBinding = 0,
+            .descriptorCount = 1,
+            .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+            .pImageInfo = &depth_info,
+        },
+        {
+            .dstSet = g_moving_set,
+            .dstBinding = 1,
+            .descriptorCount = 1,
+            .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+            .pImageInfo = &character_info,
+        },
+    }};
+    g_device->device.updateDescriptorSets(moving_writes, {}, g_device->dispatch);
     return true;
 }
 
@@ -246,6 +298,47 @@ void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address) {
         ImageBarrier(*g_device, cmd, image, vk::ImageLayout::eGeneral, vk::ImageLayout::eGeneral,
                      Compute, vk::AccessFlagBits2::eShaderStorageWrite, Compute, Read);
     }
+}
+
+void RecordMovingDraws(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_address,
+                       u32 slot, vk::Extent2D extent) {
+    if (header.draw_commands[static_cast<u32>(Scene::DrawList::Moving)] == 0) {
+        return;
+    }
+    const auto& dl = g_device->dispatch;
+    constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
+    constexpr auto Output = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
+    // Record's program wrote the motion everywhere, and the readers after it sample it.
+    ImageBarrier(
+        *g_device, cmd, g_motion.image, vk::ImageLayout::eGeneral, vk::ImageLayout::eGeneral,
+        Compute, vk::AccessFlagBits2::eShaderStorageWrite, Output,
+        vk::AccessFlagBits2::eColorAttachmentRead | vk::AccessFlagBits2::eColorAttachmentWrite);
+    const vk::RenderingAttachmentInfo motion{
+        .imageView = g_motion.view,
+        .imageLayout = vk::ImageLayout::eGeneral,
+        .loadOp = vk::AttachmentLoadOp::eLoad,
+        .storeOp = vk::AttachmentStoreOp::eStore,
+    };
+    cmd.beginRendering({.renderArea = {{0, 0}, extent},
+                        .layerCount = 1,
+                        .colorAttachmentCount = 1,
+                        .pColorAttachments = &motion},
+                       dl);
+    // The scene's jittered viewport puts the pixels where its depth has them.
+    cmd.setViewport(0, Upscaler::SceneViewport(extent), dl);
+    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
+    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_moving.pipeline, dl);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_moving.layout, 0, g_moving_set, {},
+                           dl);
+    const u64 draws = packet_address + Scene::DrawsOffset;
+    cmd.pushConstants(g_moving.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(draws),
+                      &draws, dl);
+    MergedDraws::Draw(cmd, Scene::DrawList::Moving, slot);
+    cmd.endRendering(dl);
+    ImageBarrier(*g_device, cmd, g_motion.image, vk::ImageLayout::eGeneral,
+                 vk::ImageLayout::eGeneral, Output, vk::AccessFlagBits2::eColorAttachmentWrite,
+                 Compute | vk::PipelineStageFlagBits2::eFragmentShader,
+                 vk::AccessFlagBits2::eShaderSampledRead | vk::AccessFlagBits2::eShaderStorageRead);
 }
 
 vk::ImageView View() {

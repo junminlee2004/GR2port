@@ -5,7 +5,8 @@
 // then the particles, the emitters, the effects, the descriptions and the materials. Programs that
 // define PARTICLE_PUSH_LIGHTS also take the colours, the light, the fog, the instances, the point
 // lights, their grid, the shadow pass's budget record (shadow_budget.glsl) and the debris programs'
-// shown instances; particle_compact.comp also defines PARTICLE_PUSH_COMPACTION.
+// shown instances; particle_compact.comp also defines PARTICLE_PUSH_COMPACTION and
+// sprite_motion.vert PARTICLE_PUSH_MOTION.
 
 #include "address.glsl"
 
@@ -28,6 +29,12 @@ layout(push_constant) uniform Push {
     // The debris programs' shown instances (Particles' compaction): a word a draw, where its list
     // starts, then the lists.
     Address live_instances_address;
+#endif
+#ifdef PARTICLE_PUSH_MOTION
+    // The last frame's emitters and the light's view_to_previous (sprite_motion.vert). After
+    // PARTICLE_PUSH_LIGHTS's.
+    Address last_emitter_address;
+    Address view_to_previous_address;
 #endif
 #ifdef PARTICLE_PUSH_SETUPS
     // The set-ups the compaction stored for the G-buffer's debris programs

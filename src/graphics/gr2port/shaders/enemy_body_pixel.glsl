@@ -24,7 +24,7 @@ layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer Ene
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer LightWords {
     uint words[];
 };
-const uint EnemyDrawBytes = 896u;
+const uint EnemyDrawBytes = 904u;
 const uint BodyPixelOffset = 272u;
 const uint EnemyMeshOffset = 768u;
 

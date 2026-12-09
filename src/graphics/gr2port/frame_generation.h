@@ -59,6 +59,22 @@ bool GeneratedFirst();
 /// Whether Motion Warp makes the generated frames.
 bool Warps();
 
+/// The format of the image of the sprites that move with their emitter: their motion in x and y and
+/// reversed depth in z.
+inline constexpr vk::Format SpriteMotionFormat = vk::Format::eR16G16B16A16Sfloat;
+
+/// The image of the sprites that move with their emitter and its view.
+struct SpriteMotionTarget {
+    vk::Image image;
+    vk::ImageView view;
+};
+
+/// Render thread, recording a frame of the world: the image of the sprites that move with their
+/// emitter, which the frame's sprites are to be drawn into from undefined, cleared, and left in the
+/// general layout for the compute shader to read; none without Motion Warp. Without a call, the
+/// frame's warp reads it cleared.
+std::optional<SpriteMotionTarget> BeginSpriteMotion();
+
 /// The depth format of the Character list Motion Warp draws into its frame.
 inline constexpr vk::Format CharacterDepthFormat = vk::Format::eD32Sfloat;
 
@@ -72,6 +88,10 @@ vk::DescriptorSetLayout CharacterSetLayout();
 /// motion they go on by; none when Motion Warp makes no frame of this one.
 std::optional<float> BeginCharacters(vk::CommandBuffer cmd, vk::PipelineLayout layout,
                                      vk::Extent2D picture_extent);
+
+/// Inside the rendering BeginCharacters began: pushes its set 1 again for another pipeline layout
+/// with CharacterSetLayout as set 1.
+void PushCharacterSet(vk::CommandBuffer cmd, vk::PipelineLayout layout);
 
 /// Ends the rendering BeginCharacters began.
 void EndCharacters(vk::CommandBuffer cmd);

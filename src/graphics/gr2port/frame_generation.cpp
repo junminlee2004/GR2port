@@ -109,6 +109,11 @@ Image g_backs;
 // The scene's pixels along a side of the block each nearest surface takes, and the pixels around
 // the block it looks for the nearest surface in.
 std::array<u32, 2> g_near_constants{};
+// The sprites that move with their emitter, at the scene's size, in the general layout: their
+// motion in x and y and reversed depth in z, 0 where none is (Particles::RecordSpriteMotion), and
+// whether this frame's sprites were drawn into it.
+Image g_sprites;
+bool g_sprites_drawn = false;
 // Motion Warp's characters: the set of their pass's inputs, their depth in the generated frame,
 // whether they drew into this frame's, and the views of the scene's and the characters' depth.
 vk::DescriptorSetLayout g_character_layout;
@@ -221,6 +226,7 @@ void Free() {
     }
     g_memory->Destroy(g_depth);
     g_memory->Destroy(g_near);
+    g_memory->Destroy(g_sprites);
     g_memory->Destroy(g_tiles);
     g_memory->Destroy(g_backs);
     g_memory->Destroy(g_drawn);
@@ -311,6 +317,11 @@ bool Make(vk::Extent2D render, vk::Extent2D picture) {
         const vk::Extent2D tiles{(near.width + TileTexels - 1) / TileTexels,
                                  (near.height + TileTexels - 1) / TileTexels};
         g_near = g_memory->CreateImage(TilesFormat, near, Usage, vk::ImageAspectFlagBits::eColor);
+        g_sprites = g_memory->CreateImage(SpriteMotionFormat, render,
+                                          vk::ImageUsageFlagBits::eColorAttachment |
+                                              vk::ImageUsageFlagBits::eSampled |
+                                              vk::ImageUsageFlagBits::eTransferDst,
+                                          vk::ImageAspectFlagBits::eColor);
         g_tiles = g_memory->CreateImage(TilesFormat, tiles, Usage, vk::ImageAspectFlagBits::eColor);
         g_backs = g_memory->CreateImage(TilesFormat, tiles, Usage, vk::ImageAspectFlagBits::eColor);
         g_drawn = g_memory->CreateImage(CharacterDepthFormat, picture,
@@ -442,10 +453,11 @@ bool MakeWarpPasses(const Device& device) {
     constexpr auto Compute = vk::ShaderStageFlagBits::eCompute;
     constexpr auto Sampled = vk::DescriptorType::eCombinedImageSampler;
     constexpr auto Storage = vk::DescriptorType::eStorageImage;
-    const std::array<vk::DescriptorSetLayoutBinding, 3> near_bindings{{
+    const std::array<vk::DescriptorSetLayoutBinding, 4> near_bindings{{
         {0, Sampled, 1, Compute, &g_nearest},
         {1, Sampled, 1, Compute, &g_nearest},
         {2, Storage, 1, Compute},
+        {3, Sampled, 1, Compute, &g_nearest},
     }};
     const std::array<vk::DescriptorSetLayoutBinding, 3> tiles_bindings{{
         {0, Sampled, 1, Compute, &g_nearest},
@@ -489,7 +501,7 @@ bool MakeWarpPasses(const Device& device) {
                 nullptr, dl)
             .value;
     const std::array<vk::DescriptorPoolSize, 2> sizes{{
-        {Sampled, 11},
+        {Sampled, 12},
         {Storage, 4},
     }};
     g_warp_pool = device.device
@@ -532,6 +544,7 @@ void WriteWarpSets(vk::ImageView depth, vk::ImageView character_depth) {
     const vk::DescriptorImageInfo motion_info{.imageView = Velocity::MotionView(),
                                               .imageLayout = General};
     const vk::DescriptorImageInfo near_written{.imageView = g_near.view, .imageLayout = General};
+    const vk::DescriptorImageInfo sprites_info{.imageView = g_sprites.view, .imageLayout = General};
     const vk::DescriptorImageInfo tiles_written{.imageView = g_tiles.view, .imageLayout = General};
     const vk::DescriptorImageInfo backs_written{.imageView = g_backs.view, .imageLayout = General};
     const vk::DescriptorImageInfo drawn_info{.imageView = g_drawn.view, .imageLayout = ReadOnly};
@@ -562,6 +575,7 @@ void WriteWarpSets(vk::ImageView depth, vk::ImageView character_depth) {
         write(g_near_set, 0, depth_info, Sampled),
         write(g_near_set, 1, motion_info, Sampled),
         write(g_near_set, 2, near_written, Storage),
+        write(g_near_set, 3, sprites_info, Sampled),
         write(g_tiles_set, 0, near_written, Sampled),
         write(g_tiles_set, 1, tiles_written, Storage),
         write(g_tiles_set, 2, backs_written, Storage),
@@ -796,8 +810,9 @@ bool RecordFsr314(vk::CommandBuffer cmd, vk::Image depth, vk::Image motion, vk::
 }
 
 // Motion Warp's frame from the scene's depth and motion, the picture without the HUD and the
-// frame's picture through shown. If characters is true, the Character list drew into the frame.
-void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters) {
+// frame's picture through shown. If characters is true, the Character list drew into the frame. If
+// sprites is true, the frame's sprites that move with their emitter drew into theirs.
+void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, bool sprites) {
     const auto& dl = g_device->dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
     constexpr auto General = vk::ImageLayout::eGeneral;
@@ -805,6 +820,18 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters) {
         return std::array{(extent.width + GroupPixels - 1) / GroupPixels,
                           (extent.height + GroupPixels - 1) / GroupPixels};
     };
+    // Without this frame's sprites drawn into it, the sprites' image holds none.
+    if (!sprites) {
+        constexpr auto Clear = vk::PipelineStageFlagBits2::eClear;
+        constexpr auto Write = vk::AccessFlagBits2::eTransferWrite;
+        ImageBarrier(*g_device, cmd, g_sprites.image, vk::ImageLayout::eUndefined, General, Compute,
+                     vk::AccessFlagBits2::eNone, Clear, Write);
+        cmd.clearColorImage(
+            g_sprites.image, General, vk::ClearColorValue{std::array{0.0f, 0.0f, 0.0f, 0.0f}},
+            vk::ImageSubresourceRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1}, dl);
+        ImageBarrier(*g_device, cmd, g_sprites.image, General, General, Clear, Write, Compute,
+                     vk::AccessFlagBits2::eShaderSampledRead);
+    }
     // The last frame's tiles pass and warp read the nearest surfaces.
     for (const vk::Image image : {g_near.image, g_tiles.image, g_backs.image}) {
         ImageBarrier(*g_device, cmd, image, vk::ImageLayout::eUndefined, General, Compute,
@@ -1060,6 +1087,14 @@ bool Warps() {
     return g_warp;
 }
 
+std::optional<SpriteMotionTarget> BeginSpriteMotion() {
+    if (!g_warp || !g_sprites.image) {
+        return std::nullopt;
+    }
+    g_sprites_drawn = true;
+    return SpriteMotionTarget{g_sprites.image, g_sprites.view};
+}
+
 vk::DescriptorSetLayout CharacterSetLayout() {
     return g_character_layout;
 }
@@ -1115,6 +1150,12 @@ std::optional<float> BeginCharacters(vk::CommandBuffer cmd, vk::PipelineLayout l
                         .pColorAttachments = &colour,
                         .pDepthAttachment = &depth},
                        dl);
+    PushCharacterSet(cmd, layout);
+    g_characters = true;
+    return g_share;
+}
+
+void PushCharacterSet(vk::CommandBuffer cmd, vk::PipelineLayout layout) {
     const std::array<vk::DescriptorImageInfo, 2> inputs{{
         {.imageView = g_hudless.view, .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal},
         {.imageView = g_scene_depth, .imageLayout = vk::ImageLayout::eDepthStencilReadOnlyOptimal},
@@ -1128,9 +1169,8 @@ std::optional<float> BeginCharacters(vk::CommandBuffer cmd, vk::PipelineLayout l
             .pImageInfo = &inputs[binding],
         };
     }
-    cmd.pushDescriptorSetKHR(vk::PipelineBindPoint::eGraphics, layout, 1, writes, dl);
-    g_characters = true;
-    return g_share;
+    cmd.pushDescriptorSetKHR(vk::PipelineBindPoint::eGraphics, layout, 1, writes,
+                             g_device->dispatch);
 }
 
 void EndCharacters(vk::CommandBuffer cmd) {
@@ -1157,6 +1197,7 @@ bool Record(vk::CommandBuffer cmd, u64 frame, u64 completed, vk::Image depth, vk
             vk::Image picture, vk::ImageView picture_view, vk::Extent2D picture_extent,
             bool world) {
     const bool characters = std::exchange(g_characters, false);
+    const bool sprites = std::exchange(g_sprites_drawn, false);
     PlanPresents();
     // FSR 3.1.6 lets go of the image views of the frames the GPU is done with.
     std::optional<u64> retired;
@@ -1211,7 +1252,7 @@ bool Record(vk::CommandBuffer cmd, u64 frame, u64 completed, vk::Image depth, vk
     const vk::Image moved = world ? motion : g_still_motion.image;
     bool made = true;
     if (g_warp) {
-        RecordWarp(cmd, picture_view, characters);
+        RecordWarp(cmd, picture_view, characters, sprites);
     } else {
         made = g_context_316 != nullptr
                    ? RecordFsr316(cmd, moved, picture, view, jitter, reset, world)

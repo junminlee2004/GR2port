@@ -28,6 +28,12 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
 /// Outside rendering: a drawn frame, with both depths readable, gets its motion, any other frame
 /// holds still. Compute shaders can then read the image in the general layout.
 void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address);
+/// With CharacterMotion, after Record for a drawn frame whose last frame was drawn just before it:
+/// writes the motion of the packet's Moving list (Scene::DrawList::Moving), that of scene ring
+/// slot slot, into MotionImage where the scene shows its draws. MotionImage stays in the general
+/// layout.
+void RecordMovingDraws(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_address,
+                       u32 slot, vk::Extent2D extent);
 
 vk::ImageView View();
 
