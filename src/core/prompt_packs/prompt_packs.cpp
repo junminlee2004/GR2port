@@ -42,6 +42,7 @@
 #include "core/game_check/game_patches.h"
 #include "core/prompt_packs/gnf.h"
 #include "core/prompt_packs/keyboard_prompts.h"
+#include "core/prompt_packs/loose_mods.h"
 #include "core/prompt_packs/menu_text.h"
 #include "core/prompt_packs/pad_prompts.h"
 #include "core/prompt_packs/photo_prompts.h"
@@ -398,23 +399,31 @@ bool WriteTree(const cmrc::embedded_filesystem& files, const std::string& from,
 struct Live;
 
 // An archive as the game sees it with the pack applied: the patched table of contents, the
-// original bytes after it, then the replaced members, then the members of the Automatic setting.
+// original bytes after it, then the loose files of the -mods overlay, then the replaced members,
+// then the members of the Automatic setting.
 struct Overlay {
     // A member of the Automatic setting at offset in the archive: the index of its Live::Member.
     struct Span {
         u64 offset;
         u32 member;
     };
+    // A loose file at offset in the archive, read from the -mods overlay in raw blocks.
+    struct Loose {
+        u64 offset;
+        const LooseMods::File* file;
+    };
 
     u64 base_size{};
     std::vector<u8> toc;
+    std::vector<Loose> loose;
+    u64 loose_size{};
     std::vector<u8> data;
     std::shared_ptr<const Live> live;
     std::vector<Span> spans;
     u64 live_size{};
 
     u64 Size() const {
-        return base_size + data.size() + live_size;
+        return base_size + loose_size + data.size() + live_size;
     }
 
     // Copies bytes of the Automatic setting's members from at on, as the layout shown has them,
@@ -958,7 +967,8 @@ bool HasArchive(const PackSet& set, const std::string& name) {
         return std::ranges::any_of(pack.members,
                                    [&](const Member& member) { return member.archive == name; });
     };
-    return std::ranges::any_of(set.packs, in) || (set.pad_blank && in(*set.pad_blank)) ||
+    return !LooseMods::Files().empty() || std::ranges::any_of(set.packs, in) ||
+           (set.pad_blank && in(*set.pad_blank)) ||
            (set.back_prompts &&
             std::ranges::any_of(TextArchives,
                                 [&](const auto& text) { return text.first == name; })) ||
@@ -1362,6 +1372,48 @@ void WantMembers(const PackSet& set, std::map<std::string, Archive>& archives) {
     for (const PackSet& live : set.live) {
         WantMembers(live, archives);
     }
+}
+
+// Asks every archive in folder for the members the loose files of the -mods overlay name.
+void WantLoose(const std::string& folder, std::map<std::string, Archive>& archives) {
+    const auto& files = LooseMods::Files();
+    const auto dir = files.empty()
+                         ? nullptr
+                         : Common::Singleton<Core::FileSys::MntPoints>::Instance()->OpenDir(folder);
+    Core::FileSys::DirEntry entry;
+    while (dir && dir->Next(entry)) {
+        const std::string name = Common::ToLower(entry.name);
+        if (entry.is_directory || !name.ends_with(".psarc")) {
+            continue;
+        }
+        Archive& archive = archives[name];
+        if (archive.name.empty()) {
+            archive.name = entry.name;
+        }
+        for (const LooseMods::File& file : files) {
+            archive.entries.emplace(file.member, 0);
+        }
+    }
+}
+
+// The members the loose files replace: each file's member in every archive that holds it.
+std::map<MemberKey, const LooseMods::File*> LooseMembers(
+    const std::map<std::string, Archive>& archives) {
+    std::map<MemberKey, const LooseMods::File*> loose;
+    for (const LooseMods::File& file : LooseMods::Files()) {
+        bool held = false;
+        for (const auto& [name, archive] : archives) {
+            const auto entry = archive.entries.find(file.member);
+            if (archive.file != nullptr && entry != archive.entries.end() && entry->second != 0) {
+                loose.emplace(MemberKey{name, file.member}, &file);
+                held = true;
+            }
+        }
+        if (!held && file.member.contains('/')) {
+            LOG_WARNING(Loader, "Prompt packs: no archive holds {} of the mods folder", file.path);
+        }
+    }
+    return loose;
 }
 
 // The members a set of packs replaces, in the order the overlay appends them, and whether the UI's
@@ -1834,6 +1886,7 @@ std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
     const std::string folder{guest_path.substr(0, guest_path.find_last_of('/') + 1)};
     std::map<std::string, Archive> archives;
     WantMembers(set, archives);
+    WantLoose(folder, archives);
     for (auto& [name, archive] : archives) {
         if (name == opened) {
             archive.file = &opened_file;
@@ -1875,6 +1928,15 @@ std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
         }
         take();
     }
+    // A loose file wins over the packs, and the Automatic setting leaves its members alone.
+    const auto loose = LooseMembers(archives);
+    // A loose UI text lacks the keyboard prompts' texts of the Control Layout page.
+    composed[0].titles &= std::ranges::none_of(
+        loose, [](const auto& member) { return member.first.second.starts_with("txb/ui_"); });
+    for (std::size_t i = 1; i < composed.size(); ++i) {
+        std::erase_if(composed[i].members,
+                      [&](const auto& member) { return loose.contains(member.first); });
+    }
     const auto& [members, order, titles] = composed[0];
     const std::shared_ptr<const Live> live =
         BuildLive(set, std::span<const Composed>{composed}.subspan(1), archives);
@@ -1897,17 +1959,14 @@ std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
         }
         return *overlay;
     };
-    for (const MemberKey& key : order) {
-        const auto member = members.find(key);
-        if (member == members.end() || live_keys.contains(key)) {
-            continue;
-        }
-        Archive& archive = archives.at(key.first);
+    // Points the entry of key at size bytes at offset and returns the member's first block.
+    const auto place = [&](const MemberKey& key, u64 size, u64 offset) {
+        const Archive& archive = archives.at(key.first);
         Overlay& overlay = overlay_of(key.first);
         const u64 index = archive.entries.at(key.second);
         const Entry entry = ReadEntry(overlay.toc, index);
         const Toc& toc = archive.toc;
-        const u64 blocks = BlockCount(member->second.size(), toc.block_size);
+        const u64 blocks = BlockCount(size, toc.block_size);
         u64 first_block = entry.block;
         // A member that outgrows its blocks takes new ones at the end of the block table.
         if (blocks > BlockCount(entry.length, toc.block_size)) {
@@ -1917,10 +1976,35 @@ std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
             WriteBe(EntryBytes(overlay.toc, index) + 16, 4, first_block);
         }
         u8* entry_bytes = EntryBytes(overlay.toc, index);
-        WriteBe(entry_bytes + 20, 5, member->second.size());
-        WriteBe(entry_bytes + 25, 5, overlay.Size());
-        AppendBlocks(member->second, toc, overlay.toc, first_block, archive.compress, overlay.data);
+        WriteBe(entry_bytes + 20, 5, size);
+        WriteBe(entry_bytes + 25, 5, offset);
         ++replaced[key.first];
+        return first_block;
+    };
+    // The loose files take their offsets before any replaced member is appended.
+    for (const auto& [key, file] : loose) {
+        Overlay& overlay = overlay_of(key.first);
+        const Toc& toc = archives.at(key.first).toc;
+        const u64 offset = overlay.Size();
+        const u64 first_block = place(key, file->size, offset);
+        for (u64 block = 0; block < BlockCount(file->size, toc.block_size); ++block) {
+            const u64 length = std::min(toc.block_size, file->size - block * toc.block_size);
+            WriteBe(BlockSlot(overlay.toc, toc, first_block + block), toc.width,
+                    length == toc.block_size ? 0 : length);
+        }
+        overlay.loose.push_back({offset, file});
+        overlay.loose_size += file->size;
+    }
+    for (const MemberKey& key : order) {
+        const auto member = members.find(key);
+        if (member == members.end() || live_keys.contains(key) || loose.contains(key)) {
+            continue;
+        }
+        const Archive& archive = archives.at(key.first);
+        Overlay& overlay = overlay_of(key.first);
+        const u64 first_block = place(key, member->second.size(), overlay.Size());
+        AppendBlocks(member->second, archive.toc, overlay.toc, first_block, archive.compress,
+                     overlay.data);
     }
     // A table of contents that grew covers the start of the archive's data: the members stored
     // there follow the replaced ones.
@@ -2082,7 +2166,8 @@ private:
         size = std::min(size, Size() - pos);
         const u64 toc_end = m_overlay->toc.size();
         const u64 base_end = m_overlay->base_size;
-        const u64 data_end = base_end + m_overlay->data.size();
+        const u64 loose_end = base_end + m_overlay->loose_size;
+        const u64 data_end = loose_end + m_overlay->data.size();
         u64 done = 0;
         while (done < size) {
             const u64 at = pos + done;
@@ -2099,9 +2184,14 @@ private:
                     break;
                 }
                 count = static_cast<u64>(got);
+            } else if (at < loose_end) {
+                count = ReadLoose(at, {dst + done, std::min(size - done, loose_end - at)});
+                if (count == 0) {
+                    break;
+                }
             } else if (at < data_end) {
                 count = std::min(size - done, data_end - at);
-                std::memcpy(dst + done, m_overlay->data.data() + (at - base_end), count);
+                std::memcpy(dst + done, m_overlay->data.data() + (at - loose_end), count);
             } else {
                 count = m_overlay->ReadLive(at, {dst + done, size - done});
                 if (count == 0) {
@@ -2113,9 +2203,29 @@ private:
         return done == 0 ? -1 : static_cast<s64>(done);
     }
 
+    // Reads the loose file at at, up to its end, through a handle kept for the next read.
+    u64 ReadLoose(u64 at, std::span<u8> dst) {
+        const Overlay::Loose& loose =
+            *std::prev(std::ranges::upper_bound(m_overlay->loose, at, {}, &Overlay::Loose::offset));
+        if (m_loose_file != loose.file) {
+            m_loose = LooseMods::Open(*loose.file);
+            m_loose_file = loose.file;
+        }
+        const u64 offset = at - loose.offset;
+        if (!m_loose || offset >= loose.file->size ||
+            !m_loose->Seek(static_cast<s64>(offset), Common::FS::SeekOrigin::SetOrigin)) {
+            return 0;
+        }
+        const s64 got =
+            m_loose->Read(dst.data(), std::min<u64>(dst.size(), loose.file->size - offset));
+        return got > 0 ? static_cast<u64>(got) : 0;
+    }
+
     std::unique_ptr<IFile> m_base;
     std::shared_ptr<const Overlay> m_overlay;
     u64 m_pos{};
+    std::unique_ptr<IFile> m_loose;
+    const LooseMods::File* m_loose_file{};
 };
 
 } // namespace
