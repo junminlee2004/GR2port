@@ -451,6 +451,19 @@ std::vector<Window::Size> Resolutions(const Values& values) {
     return sizes;
 }
 
+// Automatic, with the nits the display tells where it tells them, then the levels.
+Names NitNames(const Settings::NitLevels& levels, float own) {
+    Names names{"Automatic"};
+    if (own > 0.0f) {
+        names[0] = Shown(AutomaticName);
+        names[0].replace(names[0].find("{0}"), 3, std::to_string(std::lround(own)) + " nits");
+    }
+    for (int choice = 1; choice < levels.Count(); ++choice) {
+        names.push_back(std::to_string(levels.Nits(choice)) + " nits");
+    }
+    return names;
+}
+
 constexpr std::array<Quality, 7> ShadowQualities{Quality::Max,    Quality::High, Quality::Original,
                                                  Quality::Medium, Quality::Low,  Quality::Lowest,
                                                  Quality::Off};
@@ -964,6 +977,43 @@ const auto Table = std::to_array<Setting>({
      },
      "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and "
      "work the graphics card and processor harder."},
+#ifndef __ANDROID__
+    {"HDR", &SwitchNames, [](const Values& values) { return values.display.hdr ? 0 : 1; },
+     [](Values& values, int choice) { values.display.hdr = choice == 0; },
+     "Brighter highlights on an HDR display. On Windows the game turns the display's HDR on, and "
+     "off again when it closes; elsewhere turn it on in the system's display settings. Without it "
+     "the game shows SDR."},
+    {"HDR Peak Brightness",
+     [](const Values&) {
+         return NitNames(Settings::HdrPeakLevels, Window::DisplayHdr().peak_nits);
+     },
+     [](const Values& values) {
+         return Settings::HdrPeakLevels.Choice(values.display.hdr_peak_nits);
+     },
+     [](Values& values, int choice) {
+         values.display.hdr_peak_nits = Settings::HdrPeakLevels.Nits(choice);
+     },
+     "How bright the game's brightest highlights get. Set it to your display's peak; Automatic "
+     "takes the peak the system reports.",
+     {},
+     false,
+     [](const Values& values) { return values.display.hdr; }},
+    {"HDR Paper White",
+     [](const Values&) {
+         return NitNames(Settings::HdrPaperWhiteLevels, Window::DisplayHdr().white_nits);
+     },
+     [](const Values& values) {
+         return Settings::HdrPaperWhiteLevels.Choice(values.display.hdr_paper_white_nits);
+     },
+     [](Values& values, int choice) {
+         values.display.hdr_paper_white_nits = Settings::HdrPaperWhiteLevels.Nits(choice);
+     },
+     "How bright white is in the game's picture and menus. Automatic matches the desktop's white "
+     "where the system reports it.",
+     {},
+     false,
+     [](const Values& values) { return values.display.hdr; }},
+#endif
 #ifdef __ANDROID__
     // The last setting, which the page and the launcher list only where Turnip draws
     // (ListedCount). The renderer reads it when it starts.
@@ -1507,6 +1557,9 @@ void CopyPage(const Values& values, Values& stored) {
     stored.game.render_internal = values.game.render_internal;
     stored.game.frame_rate = values.game.frame_rate;
     stored.display.vsync = values.display.vsync;
+    stored.display.hdr = values.display.hdr;
+    stored.display.hdr_peak_nits = values.display.hdr_peak_nits;
+    stored.display.hdr_paper_white_nits = values.display.hdr_paper_white_nits;
     stored.display.fullscreen = values.display.fullscreen;
     stored.display.exclusive = values.display.exclusive;
     stored.display.automatic_size = values.display.automatic_size;

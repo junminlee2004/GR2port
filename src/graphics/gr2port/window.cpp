@@ -3,6 +3,8 @@
 
 #include <atomic>
 #include <cmath>
+#include <cstring>
+#include <cwchar>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -41,6 +43,9 @@ std::vector<Size> g_monitor_sizes;
 Size g_desktop_size{};
 // Main thread: the settings' display as the window last took it.
 Settings::Display g_shown;
+std::mutex g_hdr_mutex;
+// Under g_hdr_mutex.
+Hdr g_hdr;
 
 void StoreSize(int width, int height) {
     g_size.store(static_cast<u64>(width) << 32 | static_cast<u32>(height),
@@ -107,6 +112,183 @@ void StoreMonitorSizes() {
     g_desktop_size = desktop != nullptr ? PixelsOf(*desktop) : Size{};
 }
 
+// Keeps the HDR of the window's display as SDL tells it.
+void StoreHdr() {
+    Hdr hdr;
+#ifdef _WIN32
+    hdr.reported = true;
+#else
+    const char* const driver = SDL_GetCurrentVideoDriver();
+    hdr.reported = driver != nullptr && std::strcmp(driver, "wayland") == 0;
+#endif
+    const SDL_PropertiesID props = SDL_GetWindowProperties(g_window);
+    hdr.on =
+        hdr.reported && SDL_GetBooleanProperty(props, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false);
+    if (hdr.on) {
+#ifdef _WIN32
+        // Windows tells the SDR white in units of scRGB's 1, 80 nits.
+        hdr.white_nits =
+            SDL_GetFloatProperty(props, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1.0f) * 80.0f;
+#else
+        // A Wayland compositor shows ST 2084's reference white, BT.2408's 203 nits, at its own SDR
+        // white.
+        hdr.white_nits = 203.0f;
+#endif
+        hdr.peak_nits =
+            SDL_GetFloatProperty(props, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 1.0f) * hdr.white_nits;
+    }
+    std::scoped_lock lock{g_hdr_mutex};
+    if (hdr == g_hdr) {
+        return;
+    }
+    g_hdr = hdr;
+    if (hdr.on) {
+        LOG_INFO(Render_Vulkan,
+                 "GR2port: the window's display shows HDR, its SDR white at {:.0f} nits and its "
+                 "peak at {:.0f}",
+                 hdr.white_nits, hdr.peak_nits);
+    } else if (hdr.reported) {
+        LOG_INFO(Render_Vulkan, "GR2port: the window's display shows SDR");
+    }
+}
+
+#ifdef _WIN32
+// Windows 11 24H2 keeps HDR apart from advanced colour, which there may be wide colour alone. Its
+// requests, which the SDK names only for builds that target that Windows: the display's colour,
+// whose flags tell in bit 4 whether it supports HDR and whose mode is 2 while it shows HDR, and its
+// HDR switch.
+constexpr auto GetColorInfo2 = static_cast<DISPLAYCONFIG_DEVICE_INFO_TYPE>(15);
+constexpr auto SetHdrState = static_cast<DISPLAYCONFIG_DEVICE_INFO_TYPE>(16);
+constexpr UINT32 HdrSupported = 1u << 4;
+constexpr UINT32 HdrMode = 2;
+struct ColorInfo2 {
+    DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+    UINT32 flags;
+    DISPLAYCONFIG_COLOR_ENCODING encoding;
+    UINT32 bits_per_channel;
+    UINT32 mode;
+};
+struct HdrState {
+    DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+    UINT32 enable;
+};
+
+// A display path's target, and whether Windows takes the 24H2 requests for it.
+struct Target {
+    LUID adapter;
+    UINT32 id;
+    bool hdr_state;
+};
+
+struct HdrSwitch {
+    bool supported;
+    bool on;
+};
+
+// The target of the active display path that shows the window's monitor.
+std::optional<Target> WindowTarget() {
+    const auto window = static_cast<HWND>(SDL_GetPointerProperty(
+        SDL_GetWindowProperties(g_window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+    MONITORINFOEXW monitor{};
+    monitor.cbSize = sizeof(monitor);
+    if (window == nullptr ||
+        !GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) {
+        return std::nullopt;
+    }
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths;
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes;
+    LONG result = ERROR_INSUFFICIENT_BUFFER;
+    while (result == ERROR_INSUFFICIENT_BUFFER) {
+        UINT32 path_count = 0;
+        UINT32 mode_count = 0;
+        if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &path_count, &mode_count) !=
+            ERROR_SUCCESS) {
+            return std::nullopt;
+        }
+        paths.resize(path_count);
+        modes.resize(mode_count);
+        result = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &path_count, paths.data(), &mode_count,
+                                    modes.data(), nullptr);
+        paths.resize(path_count);
+    }
+    if (result != ERROR_SUCCESS) {
+        return std::nullopt;
+    }
+    for (const DISPLAYCONFIG_PATH_INFO& path : paths) {
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME source{};
+        source.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(source),
+                         path.sourceInfo.adapterId, path.sourceInfo.id};
+        if (DisplayConfigGetDeviceInfo(&source.header) == ERROR_SUCCESS &&
+            std::wcscmp(source.viewGdiDeviceName, monitor.szDevice) == 0) {
+            return Target{path.targetInfo.adapterId, path.targetInfo.id, false};
+        }
+    }
+    return std::nullopt;
+}
+
+// The target's HDR as Windows tells it, which also tells whether it takes the 24H2 requests.
+std::optional<HdrSwitch> ReadHdr(Target& target) {
+    ColorInfo2 color{};
+    color.header = {GetColorInfo2, sizeof(color), target.adapter, target.id};
+    if (DisplayConfigGetDeviceInfo(&color.header) == ERROR_SUCCESS) {
+        target.hdr_state = true;
+        return HdrSwitch{(color.flags & HdrSupported) != 0, color.mode == HdrMode};
+    }
+    DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO advanced{};
+    advanced.header = {DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO, sizeof(advanced),
+                       target.adapter, target.id};
+    if (DisplayConfigGetDeviceInfo(&advanced.header) != ERROR_SUCCESS) {
+        return std::nullopt;
+    }
+    target.hdr_state = false;
+    return HdrSwitch{advanced.advancedColorSupported != 0, advanced.advancedColorEnabled != 0};
+}
+
+bool SwitchHdr(const Target& target, bool on) {
+    if (target.hdr_state) {
+        HdrState state{};
+        state.header = {SetHdrState, sizeof(state), target.adapter, target.id};
+        state.enable = on ? 1 : 0;
+        return DisplayConfigSetDeviceInfo(&state.header) == ERROR_SUCCESS;
+    }
+    DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE state{};
+    state.header = {DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE, sizeof(state),
+                    target.adapter, target.id};
+    state.enableAdvancedColor = on ? 1 : 0;
+    return DisplayConfigSetDeviceInfo(&state.header) == ERROR_SUCCESS;
+}
+
+// Main thread: the target whose HDR the game turned on.
+std::optional<Target> g_turned_on;
+
+// Turns the HDR of the window's display on where the display supports HDR and shows none.
+void TurnHdrOn() {
+    if (g_turned_on) {
+        return;
+    }
+    std::optional<Target> target = WindowTarget();
+    const std::optional<HdrSwitch> state = target ? ReadHdr(*target) : std::nullopt;
+    if (!state) {
+        LOG_WARNING(Render_Vulkan, "GR2port: Windows tells nothing of the window's display's HDR");
+        return;
+    }
+    if (!state->supported) {
+        LOG_INFO(Render_Vulkan, "GR2port: the window's display has no HDR, so the game shows SDR");
+        return;
+    }
+    if (state->on) {
+        return;
+    }
+    if (!SwitchHdr(*target, true)) {
+        LOG_WARNING(Render_Vulkan,
+                    "GR2port: Windows did not turn the display's HDR on, so the game shows SDR");
+        return;
+    }
+    g_turned_on = target;
+    LOG_INFO(Render_Vulkan, "GR2port: turned the window's display's HDR on");
+}
+#endif
+
 bool SDLCALL WatchEvents(void*, SDL_Event* event) {
     if (event->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED &&
         event->window.windowID == g_window_id.load(std::memory_order_relaxed)) {
@@ -118,6 +300,11 @@ bool SDLCALL WatchEvents(void*, SDL_Event* event) {
          event->window.windowID == g_window_id.load(std::memory_order_relaxed))) {
         StoreRefreshRate();
         StoreMonitorSizes();
+    }
+    if ((event->type == SDL_EVENT_WINDOW_HDR_STATE_CHANGED ||
+         event->type == SDL_EVENT_WINDOW_DISPLAY_CHANGED) &&
+        event->window.windowID == g_window_id.load(std::memory_order_relaxed)) {
+        StoreHdr();
     }
     // Shift + Print Screen + F2 stops the capture, and starts it again. The picture stands still
     // while it is stopped, so no key alone does it.
@@ -182,6 +369,11 @@ bool g_fullscreen_on_focus = false;
 
 void SDLCALL ShowOnMainThread(void*) {
     const Settings::Display display = Settings::Get().display;
+#ifdef _WIN32
+    if (display.hdr) {
+        TurnHdrOn();
+    }
+#endif
     SDL_ShowWindow(g_window);
     if (display.fullscreen) {
 #ifdef __APPLE__
@@ -209,11 +401,22 @@ void SDLCALL ShowOnMainThread(void*) {
     StoreSize(width, height);
     StoreRefreshRate();
     StoreMonitorSizes();
+    StoreHdr();
     g_shown = display;
 }
 
 void SDLCALL ApplyOnMainThread(void*) {
     const Settings::Display display = Settings::Get().display;
+#ifdef _WIN32
+    if (display.hdr != g_shown.hdr) {
+        g_shown.hdr = display.hdr;
+        if (display.hdr) {
+            TurnHdrOn();
+        } else {
+            RestoreHdr();
+        }
+    }
+#endif
     if (display.fullscreen == g_shown.fullscreen && display.exclusive == g_shown.exclusive &&
         display.automatic_size == g_shown.automatic_size && display.width == g_shown.width &&
         display.height == g_shown.height) {
@@ -330,6 +533,30 @@ Size PixelSize() {
 
 u32 Id() {
     return g_window_id.load(std::memory_order_relaxed);
+}
+
+Hdr DisplayHdr() {
+    std::scoped_lock lock{g_hdr_mutex};
+    return g_hdr;
+}
+
+void RestoreHdr() {
+#ifdef _WIN32
+    if (!g_turned_on) {
+        return;
+    }
+    Target target = *g_turned_on;
+    g_turned_on.reset();
+    const std::optional<HdrSwitch> state = ReadHdr(target);
+    if (!state || !state->on) {
+        return;
+    }
+    if (SwitchHdr(target, false)) {
+        LOG_INFO(Render_Vulkan, "GR2port: turned the window's display's HDR off again");
+    } else {
+        LOG_WARNING(Render_Vulkan, "GR2port: Windows did not turn the display's HDR off again");
+    }
+#endif
 }
 
 std::vector<Size> MonitorSizes() {

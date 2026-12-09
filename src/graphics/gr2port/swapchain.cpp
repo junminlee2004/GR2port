@@ -132,15 +132,14 @@ bool Swapchain::Create(u32 width, u32 height) {
     hdr = surface_format.colorSpace == vk::ColorSpaceKHR::eHdr10St2084EXT;
     immediate = info.presentMode == vk::PresentModeKHR::eImmediate;
     if (hdr && d.hdr_metadata) {
-        const Settings::Display display = Settings::Get().display;
         const vk::HdrMetadataEXT metadata{
             .displayPrimaryRed = {0.708f, 0.292f},
             .displayPrimaryGreen = {0.170f, 0.797f},
             .displayPrimaryBlue = {0.131f, 0.046f},
             .whitePoint = {0.3127f, 0.3290f},
-            .maxLuminance = static_cast<float>(display.hdr_peak_nits),
-            .maxContentLightLevel = static_cast<float>(display.hdr_peak_nits),
-            .maxFrameAverageLightLevel = static_cast<float>(display.hdr_paper_white_nits),
+            .maxLuminance = hdr_peak_nits,
+            .maxContentLightLevel = hdr_peak_nits,
+            .maxFrameAverageLightLevel = hdr_paper_white_nits,
         };
         d.device.setHdrMetadataEXT(swapchain, metadata, dl);
     }

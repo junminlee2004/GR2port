@@ -52,11 +52,14 @@ struct Display {
     /// In Hz, 0 for the monitor's current rate.
     u32 refresh_rate{0};
     VSync vsync{VSync::Off};
-    /// HDR10 output where the window takes it: the game's white at hdr_paper_white_nits and its
-    /// highlights brighter, up to hdr_peak_nits.
+    /// HDR10 output while the window's display shows HDR: the game's white at
+    /// hdr_paper_white_nits and its highlights brighter, up to hdr_peak_nits. On Windows the game
+    /// turns the display's HDR on, and off again as it closes or HDR is turned off. 0 is
+    /// Automatic: the display's own SDR white and peak where it tells them, else
+    /// HdrPaperWhiteFallback and HdrPeakFallback.
     bool hdr{false};
-    u32 hdr_peak_nits{1000};
-    u32 hdr_paper_white_nits{200};
+    u32 hdr_peak_nits{0};
+    u32 hdr_paper_white_nits{0};
     /// The next start traces the GPU and watches it, the renderer and the game for a stop, for
     /// the log (Gr2Port::Catcher).
     CrashCatcher gpu_crash_catcher{CrashCatcher::Off};
@@ -281,9 +284,33 @@ inline constexpr std::array<u32, 21> UpscaleSharpeningLevels{
     0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100};
 /// The choices of Graphics::screen_shake, from none.
 inline constexpr std::array<u32, 11> ScreenShakeLevels{0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
-/// The choices of Display::hdr_peak_nits and hdr_paper_white_nits.
-inline constexpr std::array<u32, 7> HdrPeakLevels{400, 600, 800, 1000, 1500, 2000, 4000};
-inline constexpr std::array<u32, 8> HdrPaperWhiteLevels{80, 100, 120, 150, 200, 250, 300, 400};
+/// The choices of Display::hdr_peak_nits and hdr_paper_white_nits: Automatic, 0, then from low to
+/// high nits, step apart.
+struct NitLevels {
+    u32 low;
+    u32 high;
+    u32 step;
+
+    /// How many choices there are.
+    constexpr int Count() const {
+        return 2 + static_cast<int>((high - low) / step);
+    }
+    /// The choice of nits, the nearest.
+    constexpr int Choice(u32 nits) const {
+        return nits == 0
+                   ? 0
+                   : 1 + static_cast<int>((std::clamp(nits, low, high) - low + step / 2) / step);
+    }
+    /// The nits of a choice.
+    constexpr u32 Nits(int choice) const {
+        return choice <= 0 ? 0 : low + static_cast<u32>(choice - 1) * step;
+    }
+};
+inline constexpr NitLevels HdrPeakLevels{200, 4000, 50};
+inline constexpr NitLevels HdrPaperWhiteLevels{80, 500, 10};
+/// Automatic's nits where the display tells none.
+inline constexpr u32 HdrPeakFallback = 1000;
+inline constexpr u32 HdrPaperWhiteFallback = 200;
 
 /// What the renderer draws and how finely. A preset sets them all; "custom" is any other mix.
 struct Graphics {

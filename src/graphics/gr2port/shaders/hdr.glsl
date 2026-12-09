@@ -3,10 +3,10 @@
 
 // The HDR10 window's encoding: ST 2084 (PQ) of BT.2020 light.
 
-// The inverse of the sRGB encoding.
-vec3 DecodeSrgb(vec3 encoded) {
-    return mix(pow((encoded + 0.055) / 1.055, vec3(2.4)), encoded / 12.92,
-               lessThanEqual(encoded, vec3(0.04045)));
+// The light an SDR monitor shows for an encoded colour: gamma 2.2, which the game's picture is
+// seen with. The inverse of the sRGB encoding would lift its shadows.
+vec3 DecodeGamma(vec3 encoded) {
+    return pow(encoded, vec3(2.2));
 }
 
 // Linear BT.709 light in BT.2020 primaries.
@@ -27,7 +27,7 @@ vec3 Pq(vec3 light) {
     return pow((c1 + c2 * p) / (1.0 + c3 * p), vec3(m2));
 }
 
-// An sRGB-encoded colour as HDR10, its light times gain, with white at white over 10000 nits.
+// An encoded colour as HDR10, its light times gain, with white at white over 10000 nits.
 vec3 Hdr10(vec3 encoded, float gain, float white) {
-    return Pq(Bt2020(DecodeSrgb(max(encoded, vec3(0.0))) * gain) * white);
+    return Pq(Bt2020(DecodeGamma(max(encoded, vec3(0.0))) * gain) * white);
 }

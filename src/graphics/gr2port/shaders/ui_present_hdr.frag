@@ -33,11 +33,11 @@ void main() {
     const vec2 texcoord = 0.5 * position + 0.5;
     const vec4 shown =
         texture(sampler2D(textures[picture & TextureSlotMask], samplers[1]), texcoord);
-    vec3 light = DecodeSrgb(shown.rgb);
+    vec3 light = DecodeGamma(shown.rgb);
     if (has_world != 0u) {
         const vec4 drawn = texture(sampler2D(world, samplers[1]), texcoord);
         const vec3 left = clamp(drawn.rgb * shown.a, vec3(0.0), shown.rgb);
-        light += DecodeSrgb(left) * (drawn.a - 1.0);
+        light += DecodeGamma(left) * (drawn.a - 1.0);
     }
     color = vec4(Pq(Bt2020(light) * white), 1.0);
 }

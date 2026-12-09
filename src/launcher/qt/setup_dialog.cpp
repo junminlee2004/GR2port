@@ -167,6 +167,8 @@ constexpr int SliderTop = 16;
 constexpr int SliderHeight = 26;
 constexpr int SliderOverhang = 6;
 constexpr int SliderValueWidth = 36;
+// The value of an HDR slider: Automatic, or nits.
+constexpr int NitValueWidth = 110;
 
 struct Toggle {
     std::string_view text;
@@ -350,12 +352,12 @@ constexpr int VolumeTop = 524;
 constexpr int AudioBackendTop = 572;
 constexpr int HdrTop = 600;
 constexpr int HdrPeakTop = 628;
-constexpr int HdrWhiteTop = 656;
-constexpr int CrashCatcherTop = 684;
-constexpr int AudioDeviceTop = 712;
-constexpr int PadSpeakerDeviceTop = 740;
-constexpr int SpeedupsTop = 770;
-constexpr int DisplayPageBottom = 806;
+constexpr int HdrWhiteTop = 676;
+constexpr int CrashCatcherTop = 724;
+constexpr int AudioDeviceTop = 752;
+constexpr int PadSpeakerDeviceTop = 780;
+constexpr int SpeedupsTop = 810;
+constexpr int DisplayPageBottom = 846;
 
 // In the order of Settings::VSync.
 constexpr std::array<std::string_view, 3> VSyncNames{"Off", "Double Buffered", "Triple Buffered"};
@@ -574,9 +576,11 @@ struct Dialog {
     QSlider* volume = nullptr;
     QComboBox* hdr = nullptr;
     QLabel* hdr_peak_label = nullptr;
-    QComboBox* hdr_peak = nullptr;
+    QSlider* hdr_peak = nullptr;
+    QLabel* hdr_peak_value = nullptr;
     QLabel* hdr_white_label = nullptr;
-    QComboBox* hdr_white = nullptr;
+    QSlider* hdr_white = nullptr;
+    QLabel* hdr_white_value = nullptr;
     QComboBox* crash_catcher = nullptr;
     QCheckBox* speedups = nullptr;
     QComboBox* audio_backend = nullptr;
@@ -1048,8 +1052,10 @@ void UpdateEnabled(const Dialog& dialog) {
     const bool hdr = dialog.hdr->currentIndex() == 0;
     dialog.hdr_peak_label->setEnabled(hdr);
     dialog.hdr_peak->setEnabled(hdr);
+    dialog.hdr_peak_value->setEnabled(hdr);
     dialog.hdr_white_label->setEnabled(hdr);
     dialog.hdr_white->setEnabled(hdr);
+    dialog.hdr_white_value->setEnabled(hdr);
 }
 
 void CheckRow(const Dialog& dialog, int row, bool on) {
@@ -1383,9 +1389,8 @@ void Show(Dialog& dialog, const Settings::Display& display) {
     FillRates(dialog, display.refresh_rate);
     dialog.vsync->setCurrentIndex(static_cast<int>(display.vsync));
     dialog.hdr->setCurrentIndex(display.hdr ? 0 : 1);
-    dialog.hdr_peak->setCurrentIndex(IndexOf(Settings::HdrPeakLevels, display.hdr_peak_nits, 3));
-    dialog.hdr_white->setCurrentIndex(
-        IndexOf(Settings::HdrPaperWhiteLevels, display.hdr_paper_white_nits, 4));
+    dialog.hdr_peak->setValue(Settings::HdrPeakLevels.Choice(display.hdr_peak_nits));
+    dialog.hdr_white->setValue(Settings::HdrPaperWhiteLevels.Choice(display.hdr_paper_white_nits));
     dialog.crash_catcher->setCurrentIndex(static_cast<int>(display.gpu_crash_catcher));
     dialog.speedups->setChecked(display.experimental_speedups);
     UpdateEnabled(dialog);
@@ -1437,8 +1442,8 @@ Settings::Display Read(const Dialog& dialog) {
         display.vsync = static_cast<Settings::VSync>(vsync);
     }
     display.hdr = dialog.hdr->currentIndex() == 0;
-    ReadChoice(dialog.hdr_peak, Settings::HdrPeakLevels, display.hdr_peak_nits);
-    ReadChoice(dialog.hdr_white, Settings::HdrPaperWhiteLevels, display.hdr_paper_white_nits);
+    display.hdr_peak_nits = Settings::HdrPeakLevels.Nits(dialog.hdr_peak->value());
+    display.hdr_paper_white_nits = Settings::HdrPaperWhiteLevels.Nits(dialog.hdr_white->value());
     if (const int catcher = dialog.crash_catcher->currentIndex();
         catcher >= 0 && catcher < static_cast<int>(CrashCatcherChoices.size())) {
         display.gpu_crash_catcher = static_cast<Settings::CrashCatcher>(catcher);
@@ -1562,6 +1567,29 @@ QSlider* MakeSlider(Dialog& dialog, QWidget* page, const Phrase& text, int left,
     return bar;
 }
 
+// A Display tab slider of HDR nits, Automatic at its left end and then levels' choices, with its
+// label above it and its value at the label's right.
+QSlider* MakeNitSlider(Dialog& dialog, QWidget* page, const Phrase& text, int top,
+                       const Settings::NitLevels& levels, QLabel** label, QLabel** value) {
+    const int right = ComboLeft + ComboWidth;
+    *label = MakeLabel(dialog, page, text, Qt::AlignLeft | Qt::AlignTop,
+                       Place(page, LabelLeft, top, right - NitValueWidth - LabelLeft, InfoHeight));
+    *value = MakeLabel(dialog, page, "", Qt::AlignRight | Qt::AlignTop,
+                       Place(page, right - NitValueWidth, top, NitValueWidth, InfoHeight));
+    auto* const bar = new QSlider{Qt::Horizontal, page};
+    bar->setGeometry(Place(page, LabelLeft - SliderOverhang, top + SliderTop,
+                           right - LabelLeft + 2 * SliderOverhang, SliderHeight));
+    bar->setRange(0, levels.Count() - 1);
+    const auto show = [&dialog, shown = *value, levels](int choice) {
+        SetText(dialog, shown,
+                choice == 0 ? Phrase{"Automatic"}
+                            : Phrase{std::to_string(levels.Nits(choice)) + " nits"});
+    };
+    QObject::connect(bar, &QSlider::valueChanged, *value, show);
+    show(bar->value());
+    return bar;
+}
+
 // Shows every text again in the language in use.
 // Takes the same share of the space around its name from every tab when a language's names need
 // more than the bar's width, which otherwise scrolls the last tabs out of sight.
@@ -1641,9 +1669,11 @@ void BuildDisplay(Dialog& dialog, QWidget* page) {
     dialog.audio_backend = MakeRow(dialog, page, "Audio Backend", AudioBackendTop);
     dialog.hdr = MakeRow(dialog, page, "HDR", HdrTop);
     dialog.hdr_peak =
-        MakeRow(dialog, page, "HDR Peak Brightness", HdrPeakTop, &dialog.hdr_peak_label);
+        MakeNitSlider(dialog, page, "HDR Peak Brightness", HdrPeakTop, Settings::HdrPeakLevels,
+                      &dialog.hdr_peak_label, &dialog.hdr_peak_value);
     dialog.hdr_white =
-        MakeRow(dialog, page, "HDR Paper White", HdrWhiteTop, &dialog.hdr_white_label);
+        MakeNitSlider(dialog, page, "HDR Paper White", HdrWhiteTop, Settings::HdrPaperWhiteLevels,
+                      &dialog.hdr_white_label, &dialog.hdr_white_value);
     dialog.crash_catcher = MakeRow(dialog, page, "GPU Crash Catcher", CrashCatcherTop);
     dialog.audio_device = MakeRow(dialog, page, "Audio Device", AudioDeviceTop);
     dialog.pad_speaker_device = MakeRow(dialog, page, "DS4 Speaker Device", PadSpeakerDeviceTop);
@@ -2379,12 +2409,6 @@ void Build(Dialog& dialog) {
     }
     for (const std::string_view name : SwitchChoices) {
         AddText(dialog, dialog.hdr, name);
-    }
-    for (const u32 nits : Settings::HdrPeakLevels) {
-        AddText(dialog, dialog.hdr_peak, std::to_string(nits) + " nits");
-    }
-    for (const u32 nits : Settings::HdrPaperWhiteLevels) {
-        AddText(dialog, dialog.hdr_white, std::to_string(nits) + " nits");
     }
     for (const std::string_view name : AudioDevices::Backends) {
         AddText(dialog, dialog.audio_backend, Phrase{"{0}", {std::string{name}}});

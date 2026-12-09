@@ -50,6 +50,7 @@
 #include "core/user_settings.h"
 #include "graphics/gr2_fsr3/dlss_ngx.h"
 #include "graphics/gr2port/start_error.h"
+#include "graphics/gr2port/window.h"
 #include "input/light_bar.h"
 
 #ifdef _WIN32
@@ -608,6 +609,7 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
         window->WaitEvent();
     }
 
+    Gr2Port::Window::RestoreHdr();
     std::quick_exit(0);
 }
 

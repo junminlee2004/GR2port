@@ -35,9 +35,12 @@ public:
     /// The thread of the paced presents: presents as Present does, through the device's present
     /// queue.
     bool PresentPaced(u32 index, u64 id = 0);
-    /// If hdr is true, Create makes an HDR10 swapchain where the surface offers one.
-    void SetHdr(bool hdr) {
+    /// If hdr is true, Create makes an HDR10 swapchain where the surface offers one, whose
+    /// metadata tell the display's peak and the picture's paper white.
+    void SetHdr(bool hdr, float peak_nits, float paper_white_nits) {
         hdr_wanted = hdr;
+        hdr_peak_nits = peak_nits;
+        hdr_paper_white_nits = paper_white_nits;
     }
 
     /// If two is true, Create makes room for two images acquired at once, as frame generation's
@@ -96,6 +99,8 @@ private:
     vk::SwapchainKHR swapchain;
     vk::Format format = vk::Format::eUndefined;
     bool hdr_wanted = false;
+    float hdr_peak_nits = 0.0f;
+    float hdr_paper_white_nits = 0.0f;
     bool hdr = false;
     bool two_wanted = false;
     bool takes_two = false;

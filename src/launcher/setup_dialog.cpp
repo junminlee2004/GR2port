@@ -121,8 +121,10 @@ enum Control : int {
     IdHdr,
     IdHdrPeakLabel,
     IdHdrPeak,
+    IdHdrPeakValue,
     IdHdrWhiteLabel,
     IdHdrWhite,
+    IdHdrWhiteValue,
     IdCrashCatcherLabel,
     IdCrashCatcher,
     IdAudioDeviceLabel,
@@ -372,6 +374,8 @@ constexpr int SliderTop = 16;
 constexpr int SliderHeight = 26;
 constexpr int SliderOverhang = 6;
 constexpr int SliderValueWidth = 36;
+// The value of an HDR slider: Automatic, or nits.
+constexpr int NitValueWidth = 110;
 
 struct Toggle {
     int id;
@@ -600,18 +604,16 @@ constexpr Row LowLatencyRow{IdLowLatencyLabel, IdLowLatency, L"Low Latency", 468
 constexpr Row LanguageRow{IdLanguageLabel, IdLanguage, L"Language", 496};
 constexpr int VolumeTop = 524;
 constexpr Row AudioBackendRow{IdAudioBackendLabel, IdAudioBackend, L"Audio Backend", 572};
-constexpr std::array HdrRows{
-    Row{IdHdrLabel, IdHdr, L"HDR", 600},
-    Row{IdHdrPeakLabel, IdHdrPeak, L"HDR Peak Brightness", 628},
-    Row{IdHdrWhiteLabel, IdHdrWhite, L"HDR Paper White", 656},
-};
-constexpr Row CrashCatcherRow{IdCrashCatcherLabel, IdCrashCatcher, L"GPU Crash Catcher", 684};
+constexpr Row HdrRow{IdHdrLabel, IdHdr, L"HDR", 600};
+constexpr int HdrPeakTop = 628;
+constexpr int HdrWhiteTop = 676;
+constexpr Row CrashCatcherRow{IdCrashCatcherLabel, IdCrashCatcher, L"GPU Crash Catcher", 724};
 constexpr std::array AudioRows{
-    Row{IdAudioDeviceLabel, IdAudioDevice, L"Audio Device", 712},
-    Row{IdPadSpeakerDeviceLabel, IdPadSpeakerDevice, L"DS4 Speaker Device", 740},
+    Row{IdAudioDeviceLabel, IdAudioDevice, L"Audio Device", 752},
+    Row{IdPadSpeakerDeviceLabel, IdPadSpeakerDevice, L"DS4 Speaker Device", 780},
 };
-constexpr int SpeedupsTop = 770;
-constexpr int DisplayPageBottom = 806;
+constexpr int SpeedupsTop = 810;
+constexpr int DisplayPageBottom = 846;
 
 // In the order of Settings::VSync.
 constexpr std::array VSyncNames{L"Off", L"Double Buffered", L"Triple Buffered"};
@@ -1288,6 +1290,13 @@ void ShowVolume(const Dialog& dialog, int value) {
     SetWindowTextW(Item(dialog, IdVolumeValue), Percent(value).c_str());
 }
 
+// An HDR slider's value: Automatic, or the nits of the levels' choice.
+void ShowNits(const Dialog& dialog, int value, const Settings::NitLevels& levels, int choice) {
+    SetText(Item(dialog, value), choice == 0
+                                     ? Phrase{L"Automatic"}
+                                     : Phrase{std::to_wstring(levels.Nits(choice)) + L" nits"});
+}
+
 // The audio device rows list the backend's devices, each named as the system names it.
 void ShowAudioBackend(Dialog& dialog, u32 backend, const AudioDevices::Chosen& chosen) {
     Select(Item(dialog, IdAudioBackend), static_cast<int>(backend));
@@ -1323,6 +1332,12 @@ void ShowSliderValue(const Dialog& dialog, HWND bar) {
     if (GetDlgCtrlID(bar) == IdUpscaleSharpening) {
         SetWindowTextW(Item(dialog, IdUpscaleSharpeningValue),
                        Percent(value * Settings::UpscaleSharpeningStep).c_str());
+    }
+    if (GetDlgCtrlID(bar) == IdHdrPeak) {
+        ShowNits(dialog, IdHdrPeakValue, Settings::HdrPeakLevels, static_cast<int>(value));
+    }
+    if (GetDlgCtrlID(bar) == IdHdrWhite) {
+        ShowNits(dialog, IdHdrWhiteValue, Settings::HdrPaperWhiteLevels, static_cast<int>(value));
     }
     for (const Stick& stick : Sticks) {
         for (const Slider& slider : stick.sliders) {
@@ -1651,10 +1666,10 @@ void UpdateEnabled(const Dialog& dialog) {
     EnableWindow(Item(dialog, IdRefreshLabel), exclusive);
     EnableWindow(Item(dialog, IdRefresh), exclusive);
     const bool hdr = Selected(Item(dialog, IdHdr)) == 0;
-    EnableWindow(Item(dialog, IdHdrPeakLabel), hdr);
-    EnableWindow(Item(dialog, IdHdrPeak), hdr);
-    EnableWindow(Item(dialog, IdHdrWhiteLabel), hdr);
-    EnableWindow(Item(dialog, IdHdrWhite), hdr);
+    for (const int id : {IdHdrPeakLabel, IdHdrPeak, IdHdrPeakValue, IdHdrWhiteLabel, IdHdrWhite,
+                         IdHdrWhiteValue}) {
+        EnableWindow(Item(dialog, id), hdr);
+    }
 }
 
 void ShowGame(const Dialog& dialog, const Settings::Game& game) {
@@ -2048,9 +2063,12 @@ void Show(Dialog& dialog, const Settings::Display& display) {
     FillRates(dialog, display.refresh_rate);
     Select(Item(dialog, IdVSync), static_cast<int>(display.vsync));
     Select(Item(dialog, IdHdr), display.hdr ? 0 : 1);
-    Select(Item(dialog, IdHdrPeak), IndexOf(Settings::HdrPeakLevels, display.hdr_peak_nits, 3));
-    Select(Item(dialog, IdHdrWhite),
-           IndexOf(Settings::HdrPaperWhiteLevels, display.hdr_paper_white_nits, 4));
+    const int peak = Settings::HdrPeakLevels.Choice(display.hdr_peak_nits);
+    SendMessageW(Item(dialog, IdHdrPeak), TBM_SETPOS, TRUE, peak);
+    ShowNits(dialog, IdHdrPeakValue, Settings::HdrPeakLevels, peak);
+    const int white = Settings::HdrPaperWhiteLevels.Choice(display.hdr_paper_white_nits);
+    SendMessageW(Item(dialog, IdHdrWhite), TBM_SETPOS, TRUE, white);
+    ShowNits(dialog, IdHdrWhiteValue, Settings::HdrPaperWhiteLevels, white);
     Select(Item(dialog, IdCrashCatcher), static_cast<int>(display.gpu_crash_catcher));
     Check(dialog, IdSpeedups, display.experimental_speedups);
     UpdateEnabled(dialog);
@@ -2082,9 +2100,10 @@ Settings::Display Read(const Dialog& dialog) {
         display.vsync = static_cast<Settings::VSync>(vsync);
     }
     display.hdr = Selected(Item(dialog, IdHdr)) == 0;
-    ReadChoice(Item(dialog, IdHdrPeak), Settings::HdrPeakLevels, display.hdr_peak_nits);
-    ReadChoice(Item(dialog, IdHdrWhite), Settings::HdrPaperWhiteLevels,
-               display.hdr_paper_white_nits);
+    display.hdr_peak_nits = Settings::HdrPeakLevels.Nits(
+        static_cast<int>(SendMessageW(Item(dialog, IdHdrPeak), TBM_GETPOS, 0, 0)));
+    display.hdr_paper_white_nits = Settings::HdrPaperWhiteLevels.Nits(
+        static_cast<int>(SendMessageW(Item(dialog, IdHdrWhite), TBM_GETPOS, 0, 0)));
     if (const int catcher = Selected(Item(dialog, IdCrashCatcher));
         catcher >= 0 && catcher < static_cast<int>(CrashCatcherChoices.size())) {
         display.gpu_crash_catcher = static_cast<Settings::CrashCatcher>(catcher);
@@ -2113,10 +2132,23 @@ HBITMAP ComposeBanner(const Art& art, int width, int height, float scale) {
     });
 }
 
+// The tab pages' content, laid out across the tab's width, is squeezed this much narrower towards
+// its left edge, so a page's scroll bar covers none of it: 2 mm at 96 DPI.
+constexpr int PageSqueeze = 8;
+
+int Squeezed(int x) {
+    constexpr int width = TabArea.right - TabArea.left;
+    return TabArea.left + MulDiv(x - TabArea.left, width - PageSqueeze, width);
+}
+
 // left and top are in the dialog's client area at 96 DPI; origin is the parent's place in it.
 HWND MakeControl(const Dialog& dialog, HWND parent, POINT origin, const wchar_t* type,
                  const Phrase& text, DWORD style, int id, int left, int top, int width,
                  int height) {
+    if (std::ranges::find(dialog.pages, parent) != dialog.pages.end()) {
+        width = Squeezed(left + width) - Squeezed(left);
+        left = Squeezed(left);
+    }
     const HWND control = CreateWindowExW(
         0, type, text.Shown().c_str(), WS_CHILD | WS_VISIBLE | style,
         Scaled(dialog, left) - origin.x, Scaled(dialog, top) - origin.y, Scaled(dialog, width),
@@ -2256,14 +2288,14 @@ void Build(HWND window, Dialog& dialog) {
                                          ComboLeft, row.top, ComboWidth, ComboListHeight));
     };
     const auto add_slider = [&](const wchar_t* text, int label, int slider, int value, int top,
-                                int high) {
+                                int high, int value_width = SliderValueWidth) {
         const int right = ComboLeft + ComboWidth;
         page_order.push_back(MakeControl(dialog, display_page, page_origin, WC_STATICW, text,
                                          SS_LEFT, label, LabelLeft, top,
-                                         right - SliderValueWidth - LabelLeft, InfoHeight));
+                                         right - value_width - LabelLeft, InfoHeight));
         page_order.push_back(MakeControl(dialog, display_page, page_origin, WC_STATICW, L"",
-                                         SS_RIGHT, value, right - SliderValueWidth, top,
-                                         SliderValueWidth, InfoHeight));
+                                         SS_RIGHT, value, right - value_width, top, value_width,
+                                         InfoHeight));
         const HWND bar =
             MakeControl(dialog, display_page, page_origin, TRACKBAR_CLASSW, L"",
                         TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, slider, LabelLeft - SliderOverhang,
@@ -2282,9 +2314,11 @@ void Build(HWND window, Dialog& dialog) {
     add_row(LanguageRow);
     add_slider(L"Volume", IdVolumeLabel, IdVolume, IdVolumeValue, VolumeTop, MaxVolume);
     add_row(AudioBackendRow);
-    for (const Row& row : HdrRows) {
-        add_row(row);
-    }
+    add_row(HdrRow);
+    add_slider(L"HDR Peak Brightness", IdHdrPeakLabel, IdHdrPeak, IdHdrPeakValue, HdrPeakTop,
+               Settings::HdrPeakLevels.Count() - 1, NitValueWidth);
+    add_slider(L"HDR Paper White", IdHdrWhiteLabel, IdHdrWhite, IdHdrWhiteValue, HdrWhiteTop,
+               Settings::HdrPaperWhiteLevels.Count() - 1, NitValueWidth);
     add_row(CrashCatcherRow);
     for (const Row& row : AudioRows) {
         add_row(row);
@@ -2638,7 +2672,9 @@ void Build(HWND window, Dialog& dialog) {
                  LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
     LVCOLUMNW column{};
     column.mask = LVCF_WIDTH;
-    column.cx = Scaled(dialog, ExtrasList.right - ExtrasList.left) -
+    RECT list_area{};
+    GetWindowRect(list, &list_area);
+    column.cx = list_area.right - list_area.left -
                 GetSystemMetricsForDpi(SM_CXVSCROLL, dialog.dpi) - Scaled(dialog, 4);
     SendMessageW(list, LVM_INSERTCOLUMNW, 0, reinterpret_cast<LPARAM>(&column));
     for (size_t i = 0; i < dialog.extras.size(); ++i) {
@@ -2735,12 +2771,6 @@ void Build(HWND window, Dialog& dialog) {
     }
     for (const wchar_t* name : SwitchChoices) {
         AddText(Item(dialog, IdHdr), name);
-    }
-    for (const u32 nits : Settings::HdrPeakLevels) {
-        AddText(Item(dialog, IdHdrPeak), std::to_wstring(nits) + L" nits");
-    }
-    for (const u32 nits : Settings::HdrPaperWhiteLevels) {
-        AddText(Item(dialog, IdHdrWhite), std::to_wstring(nits) + L" nits");
     }
     for (const std::string_view name : AudioDevices::Backends) {
         AddText(Item(dialog, IdAudioBackend), Phrase{L"{0}", {Wide(name)}});

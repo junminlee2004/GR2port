@@ -467,6 +467,10 @@ private:
     SDL_Window* window = nullptr;
     // With an HDR window, the display's peak in paper whites, at least 1; else 0.
     float hdr_peak = 0.0f;
+    // The HDR settings the swapchain was made with, and with HDR on the HDR of the window's
+    // display it was made for.
+    Settings::Display hdr_display;
+    std::optional<Window::Hdr> hdr_shown;
     Stats stats;
     Published published;
     // The settings the game started with, and what the passes run with: the stored settings
@@ -839,15 +843,29 @@ bool Thread::Recreate() {
         }
     }
 #endif
-    // The splash's swapchain stays SDR; the game's takes HDR10 where the settings ask for it.
+    // The splash's swapchain stays SDR; the game's takes HDR10 where the settings ask for it,
+    // while the window's display shows HDR where the system tells that.
     const Settings::Display display = Settings::Get().display;
-    swapchain->SetHdr(display.hdr);
+    const Window::Hdr shown = Window::DisplayHdr();
+    hdr_display = display;
+    hdr_shown = display.hdr ? std::optional{shown} : std::nullopt;
+    if (display.hdr && shown.reported && !shown.on) {
+        LOG_INFO(Render_Vulkan, "GR2port: the window's display shows SDR, so the game does");
+    }
+    // Automatic, 0, takes the display's own SDR white and peak where it tells them.
+    const auto nits = [](u32 chosen, float own, u32 fallback) {
+        if (chosen != 0) {
+            return static_cast<float>(chosen);
+        }
+        return own > 0.0f ? own : static_cast<float>(fallback);
+    };
+    const float paper_white =
+        nits(display.hdr_paper_white_nits, shown.white_nits, Settings::HdrPaperWhiteFallback);
+    const float peak = nits(display.hdr_peak_nits, shown.peak_nits, Settings::HdrPeakFallback);
+    swapchain->SetHdr(display.hdr && (!shown.reported || shown.on), peak, paper_white);
     needs_swapchain = !swapchain->Create(size.width, size.height);
-    const float paper_white = static_cast<float>(std::max(display.hdr_paper_white_nits, 1u));
     const float white = swapchain->Hdr() ? paper_white / 10000.0f : 0.0f;
-    hdr_peak = swapchain->Hdr()
-                   ? std::max(static_cast<float>(display.hdr_peak_nits) / paper_white, 1.0f)
-                   : 0.0f;
+    hdr_peak = swapchain->Hdr() ? std::max(peak / paper_white, 1.0f) : 0.0f;
     needs_swapchain = needs_swapchain || !Ui::Resize(swapchain->Format(), white) ||
                       !ImGuiRelay::Resize(swapchain->Format(), white);
     if (!needs_swapchain) {
@@ -896,6 +914,11 @@ void Thread::TakeSettings() {
     memory->CapBudget(now.texture_streaming_mb);
     if (live.display.vsync != vsync) {
         vsync = live.display.vsync;
+        needs_swapchain = true;
+    }
+    if (live.display.hdr != hdr_display.hdr ||
+        live.display.hdr_peak_nits != hdr_display.hdr_peak_nits ||
+        live.display.hdr_paper_white_nits != hdr_display.hdr_paper_white_nits) {
         needs_swapchain = true;
     }
     // Reflex's swapchains are made for it.
@@ -2111,6 +2134,10 @@ void Thread::Frame(const SceneRing::Packet& packet) {
         (size.width != swapchain_size.width || size.height != swapchain_size.height)) {
         needs_swapchain = true;
     }
+    // The window's display turned its HDR on or off, or changed its SDR white or its peak.
+    if (hdr_shown && Window::DisplayHdr() != *hdr_shown) {
+        needs_swapchain = true;
+    }
 #ifdef __ANDROID__
     // Presents to the native window from before the background still succeed, so only the
     // window tells that the app came back.
@@ -2632,6 +2659,10 @@ Settings::Values Live(const Settings::Values& started, const Settings::Values& w
     to.hud_health_bar = from.hud_health_bar;
     to.hud_crosshair = from.hud_crosshair;
     live.display.vsync = wanted.display.vsync;
+    // The swapchain is made again for these.
+    live.display.hdr = wanted.display.hdr;
+    live.display.hdr_peak_nits = wanted.display.hdr_peak_nits;
+    live.display.hdr_paper_white_nits = wanted.display.hdr_paper_white_nits;
     // The window takes these at once; Window::Apply shows them.
     live.display.fullscreen = wanted.display.fullscreen;
     live.display.exclusive = wanted.display.exclusive;
