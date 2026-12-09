@@ -189,8 +189,7 @@ u32 Want(const Scene::Room& room, const Scene::Room& used, const Scene::Room& pa
         while (grown < spare) {
             grown *= 2;
         }
-        const bool records = count == &Scene::Room::draws || count == &Scene::Room::casters;
-        wanted.*count = static_cast<u32>(std::min<u64>(grown, records ? Scene::MaxRecords : ~0u));
+        wanted.*count = static_cast<u32>(std::min<u64>(grown, ~0u));
         grows |= wanted.*count != room.*count;
         past_items += past.*count;
     }

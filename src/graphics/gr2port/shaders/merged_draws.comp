@@ -7,7 +7,7 @@
 #include "address.glsl"
 
 // A workgroup to a draw: writes its 16-bit indices into the merged list as 32-bit indices, with the
-// draw's record in the upper 16 bits.
+// draw's record's place in its window of 65536 records in the upper 16 bits.
 layout(local_size_x = 64) in;
 
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer MeshIndices {

@@ -76,7 +76,7 @@ u32 CountOf(const Scene::Header& header, const List& list) {
 }
 
 // A draw as merged_draws.comp reads it: its indices in the meshes' index buffer, where they start
-// in the merged list, and its record.
+// in the merged list, and its record's place in its window of WindowRecords.
 struct MergedDraw {
     u32 first_index;
     u32 index_count;
@@ -90,8 +90,12 @@ struct Push {
     u64 merged;
 };
 
-// A run of a list's merged draws, from first in the merged list, or a draw on its own, from first
-// in the meshes' index buffer.
+// A merged index holds its draw's record in its upper 16 bits, less the first record of the
+// draw's window of this many, which its run takes as its base instance.
+constexpr u32 WindowRecords = 1u << 16;
+
+// A run of a list's merged draws, from first in the merged list, whose records share the window
+// from record; or a draw on its own, from first in the meshes' index buffer, with its record.
 struct Segment {
     bool merged;
     u32 first;
@@ -192,14 +196,15 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header,
                                     .record = command.first_instance});
                 continue;
             }
+            const u32 window = command.first_instance / WindowRecords * WindowRecords;
             out[written++] = {
                 .first_index = command.first_index,
                 .index_count = count,
                 .merged = merged,
-                .record = command.first_instance,
+                .record = command.first_instance - window,
             };
-            if (segments.empty() || !segments.back().merged) {
-                segments.push_back({.merged = true, .first = merged, .count = 0, .record = 0});
+            if (segments.empty() || !segments.back().merged || segments.back().record != window) {
+                segments.push_back({.merged = true, .first = merged, .count = 0, .record = window});
             }
             segments.back().count += count;
             merged += count;
@@ -242,10 +247,9 @@ void DrawSegments(vk::CommandBuffer cmd, u32 l, u32 slot_index) {
                 cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
             }
         }
-        // A draw on its own takes its record as its vertex offset, which puts it in its indices'
-        // upper 16 bits as in the merged list.
-        const s32 vertex_offset = segment.merged ? 0 : static_cast<s32>(segment.record << 16);
-        cmd.drawIndexed(segment.count, 1, segment.first, vertex_offset, 0, dl);
+        // A draw on its own, whose indices' upper 16 bits are 0, takes its record as its base
+        // instance, as a run takes its window's first.
+        cmd.drawIndexed(segment.count, 1, segment.first, 0, segment.record, dl);
     }
 }
 

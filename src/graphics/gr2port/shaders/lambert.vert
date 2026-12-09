@@ -4,10 +4,11 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
-// MergedDraws draws each list as one draw, whose indices hold their draw's record in the upper 16
-// bits and the vertex in the lower.
+// MergedDraws draws each list in merged runs whose records share a window of 65536. A run's
+// indices hold their draw's record less the window's first, its base instance, in the upper 16 bits
+// and the vertex in the lower.
 #define VERTEX_INDEX (uint(gl_VertexIndex) & 0xffffu)
-#define DRAW_RECORD (uint(gl_VertexIndex) >> 16)
+#define DRAW_RECORD (uint(gl_BaseInstance) + (uint(gl_VertexIndex) >> 16))
 #include "scene.glsl"
 #include "vertex.glsl"
 
