@@ -682,6 +682,71 @@ void QueueFramePools() {
     }
 }
 
+// Each frame the game cuts a view's lists of point lights, world decals, effector spheres and two
+// lists the renderer leaves (+0xc50 and +0xc70) out of the constants pool, each a fixed room
+// (FUN_01421f60). Where it adds to a list it checks the count against the room, and at the end it
+// clamps every count once more; the spheres' clamp shares its value with both other lists of 256.
+// The list of BG_Main items drawn instanced is two blocks the view's maker takes (FUN_0141d350),
+// bounded where an item joins it (FUN_01401730) and in the submit (FUN_0084b700). A LimitSite is
+// an instruction that ends with a list's room: the size of its entries, or its count, one less or
+// one more. Each list gets LimitGrowth times the game's room.
+struct LimitSite {
+    u64 address;
+    std::string_view opcode;
+    u32 entries;
+    u32 entry_bytes;
+    s32 beyond;
+};
+constexpr u32 LimitGrowth = 2;
+constexpr u32 Lights = 1024;
+constexpr u32 Decals = 1024;
+constexpr u32 Lists = 256;
+constexpr u32 Batches = 0x10000;
+constexpr std::array LimitSites{
+    // Point lights of 48 bytes: the room, the four places that add one, the end clamp's value
+    // (decals' too) and its bound.
+    LimitSite{0x014265c8, "b9", Lights, 48, 0},
+    LimitSite{0x0141de22, "3d", Lights, 1, 0},
+    LimitSite{0x0141e10e, "3d", Lights, 1, -1},
+    LimitSite{0x014291c2, "81fa", Lights, 1, -1},
+    LimitSite{0x01429353, "4181f9", Lights, 1, -1},
+    LimitSite{0x0142a3c8, "ba", Lights, 1, 0},
+    LimitSite{0x0142a3d8, "81f9", Lights, 1, 1},
+    // World decals of 176 bytes: the room, the two places that add one, the end bound.
+    LimitSite{0x0142660c, "be", Decals, 176, 0},
+    LimitSite{0x0141e413, "3d", Decals, 1, 0},
+    LimitSite{0x0141e71a, "3d", Decals, 1, -1},
+    LimitSite{0x0142a3ed, "81f9", Decals, 1, 1},
+    // Spheres of 32 bytes, the +0xc50 list of 32 and the +0xc70 list of 208: rooms, the places
+    // that add one, end bounds, and the end clamp's shared value.
+    LimitSite{0x014265d0, "bf", Lists, 32, 0},
+    LimitSite{0x0141f3d3, "81fb", Lists, 1, -1},
+    LimitSite{0x0141f556, "4181f8", Lists, 1, -1},
+    LimitSite{0x0142a440, "81f9", Lists, 1, 1},
+    LimitSite{0x014265d5, "ba", Lists, 32, 0},
+    LimitSite{0x0142a467, "81f9", Lists, 1, 1},
+    LimitSite{0x0142666a, "be", Lists, 208, 0},
+    LimitSite{0x0141ea80, "81f9", Lists, 1, 0},
+    LimitSite{0x0141eca6, "81f9", Lists, 1, -1},
+    LimitSite{0x0142a419, "81f9", Lists, 1, 1},
+    LimitSite{0x0142a3cd, "be", Lists, 1, 0},
+    // Batch list entries of 8 bytes: its two blocks, where an item joins, the submit's clamp
+    // value and bound.
+    LimitSite{0x0141d43a, "b9", Batches, 8, 0},
+    LimitSite{0x0141d47c, "b9", Batches, 8, 0},
+    LimitSite{0x01401ad3, "81ff", Batches, 1, -1},
+    LimitSite{0x0084be1d, "ba", Batches, 1, 0},
+    LimitSite{0x0084be25, "81f9", Batches, 1, 1},
+};
+
+// Queues the patches that give each list LimitGrowth times its room.
+void QueueGameLimits() {
+    for (const LimitSite& site : LimitSites) {
+        const u32 value = site.entries * LimitGrowth * site.entry_bytes + site.beyond;
+        QueueBytes(site.address, std::string(site.opcode) + WordBytes(value));
+    }
+}
+
 // The game's physics world holds PhysicsBodies bodies and as many motions: one instruction of
 // its maker loads the count for both, and ends with it. Each area that shows its detailed models
 // or makes its props adds its bodies to the world, and with none left the game stops at Havok's
@@ -962,6 +1027,7 @@ void ApplySettings() {
         QueuePhysicsWorld(std::max(margin, Settings::FourfoldDetail));
     }
     QueueMenuBones();
+    QueueGameLimits();
     QueueBytes(ClothRecordsCompare, "3d" + WordBytes(ClothRecords - 1));
     QueueBytes(SlideKickPower, std::string(CallSkipped));
     QueuePhotoSquare(AspectRatio());

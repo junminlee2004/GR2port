@@ -469,7 +469,7 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Bl
     Blade blades[];
 };
 
-const uint MaxBlades = 131072u;
+const uint MaxBlades = 262144u;
 
 // Material flags.
 const uint MaterialLayered = 1u;
@@ -546,7 +546,7 @@ const uint LightGridSlices = 8u;
 const uint LightGridHeader = 4u;
 const uint LightGridCells = LightGridColumns * LightGridRows * LightGridSlices;
 // Scene::MaxPointLights: the point lights the packet holds.
-const uint MaxPointLights = 1024u;
+const uint MaxPointLights = 2048u;
 
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Shadows {
     mat4 inverse_view;

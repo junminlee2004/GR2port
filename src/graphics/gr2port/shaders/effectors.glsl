@@ -5,7 +5,7 @@
 // of them.
 
 // Scene::MaxSpheres: the spheres the packet holds.
-const uint MaxSpheres = 256u;
+const uint MaxSpheres = 512u;
 // 6 x 6 x 10 cells, each with room to list every sphere, then -1.
 const uint GridCells = 360u;
 const uint GridEntries = MaxSpheres + 1u;

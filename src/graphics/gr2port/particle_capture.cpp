@@ -235,9 +235,9 @@ constexpr u64 ContextLight = 0x2c0;
 constexpr u64 ContextLightDirection = 0x2d0;
 constexpr u64 ContextLightLast = 0x2e0;
 // The view's point lights the context holds; the lit programs take at most MaxLitPointLights of a
-// cell's.
+// cell's, twice the game's 10.
 constexpr u64 ContextPointLightCount = 0x388;
-constexpr u32 MaxLitPointLights = 10;
+constexpr u32 MaxLitPointLights = 20;
 constexpr u32 LightPointLightsWord = 12;
 constexpr u64 ContextScreen = 0x2f0;
 // The fog's values, as FUN_014c0960 reads them.

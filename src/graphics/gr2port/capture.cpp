@@ -56,8 +56,9 @@ constexpr u64 ViewBatchList = 0xb80;
 // (GamePatches' FramePools). No list of the view holds more items than the pool.
 constexpr u64 ViewItemPoolBytes = 0xb5c;
 constexpr u32 PooledItemBytes = 64 + 4;
-// The game's limit on the list of BG_Main items drawn instanced (FUN_0084b700).
-constexpr s32 BatchListBound = 0x10000;
+// The game's limit on the list of BG_Main items drawn instanced (FUN_0084b700), twice its own
+// (GamePatches' LimitSites).
+constexpr s32 BatchListBound = 0x20000;
 // View: the deformer records, in 0x40-byte slots from *(view + 0xbb8), the list of their slot
 // indices at *(view + 0xbd0), and the list's range of each deformer kind as u16s from +0xfb0.
 constexpr u64 ViewDeformers = 0xbb8;

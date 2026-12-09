@@ -372,9 +372,9 @@ uint GameUint(float value) {
     return isnan(value) ? 0u : uint(clamp(value, 0.0, 4294967040.0));
 }
 
-// A word of the point lights, 0 past their 12288 words.
+// A word of the point lights, 0 past their 24576 words.
 uint LightWord(LightWords lights, uint word) {
-    return word < 12288u ? lights.words[min(word, 12287u)] : 0u;
+    return word < 24576u ? lights.words[min(word, 24575u)] : 0u;
 }
 
 vec3 LightVector(LightWords lights, uint word) {

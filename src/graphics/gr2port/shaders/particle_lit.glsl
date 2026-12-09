@@ -86,7 +86,7 @@ uint CellLight(uint first, uint k, uint entries) {
 }
 
 // A point light (48 bytes: f3Position, fOuterRadius, f3Color, fInnerRadius, fAttenuation), its
-// words 0 past the lights' 12288 words.
+// words 0 past the lights' 24576 words.
 struct PointLight {
     vec3 position;
     float outer;
@@ -96,7 +96,7 @@ struct PointLight {
 };
 
 uint PointLightWord(uint word) {
-    return word < 12288u ? LightGridWords(point_lights_address).words[min(word, 12287u)] : 0u;
+    return word < 24576u ? LightGridWords(point_lights_address).words[min(word, 24575u)] : 0u;
 }
 
 vec3 PointLightVector(uint word) {

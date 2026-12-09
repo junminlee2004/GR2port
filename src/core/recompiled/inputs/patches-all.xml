@@ -39196,6 +39196,37 @@
             <Line Type="bytes" Address="0x014e6705" Value="b900700000"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="GR2port game limits" Category="GR2port" AppVer="01.11" AppElf="eboot.bin">
+        <PatchList>
+            <Line Type="bytes" Address="0x014265c8" Value="b900800100"/>
+            <Line Type="bytes" Address="0x0141de22" Value="3d00080000"/>
+            <Line Type="bytes" Address="0x0141e10e" Value="3dff070000"/>
+            <Line Type="bytes" Address="0x014291c2" Value="81faff070000"/>
+            <Line Type="bytes" Address="0x01429353" Value="4181f9ff070000"/>
+            <Line Type="bytes" Address="0x0142a3c8" Value="ba00080000"/>
+            <Line Type="bytes" Address="0x0142a3d8" Value="81f901080000"/>
+            <Line Type="bytes" Address="0x0142660c" Value="be00800500"/>
+            <Line Type="bytes" Address="0x0141e413" Value="3d00080000"/>
+            <Line Type="bytes" Address="0x0141e71a" Value="3dff070000"/>
+            <Line Type="bytes" Address="0x0142a3ed" Value="81f901080000"/>
+            <Line Type="bytes" Address="0x014265d0" Value="bf00400000"/>
+            <Line Type="bytes" Address="0x0141f3d3" Value="81fbff010000"/>
+            <Line Type="bytes" Address="0x0141f556" Value="4181f8ff010000"/>
+            <Line Type="bytes" Address="0x0142a440" Value="81f901020000"/>
+            <Line Type="bytes" Address="0x014265d5" Value="ba00400000"/>
+            <Line Type="bytes" Address="0x0142a467" Value="81f901020000"/>
+            <Line Type="bytes" Address="0x0142666a" Value="be00a00100"/>
+            <Line Type="bytes" Address="0x0141ea80" Value="81f900020000"/>
+            <Line Type="bytes" Address="0x0141eca6" Value="81f9ff010000"/>
+            <Line Type="bytes" Address="0x0142a419" Value="81f901020000"/>
+            <Line Type="bytes" Address="0x0142a3cd" Value="be00020000"/>
+            <Line Type="bytes" Address="0x0141d43a" Value="b900001000"/>
+            <Line Type="bytes" Address="0x0141d47c" Value="b900001000"/>
+            <Line Type="bytes" Address="0x01401ad3" Value="81ffffff0100"/>
+            <Line Type="bytes" Address="0x0084be1d" Value="ba00000200"/>
+            <Line Type="bytes" Address="0x0084be25" Value="81f901000200"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="GR2port prompt pack: halloween 2026.10.25+d89de91e code" Category="GR2port" AppVer="01.11" AppElf="eboot.bin">
         <PatchList>
             <Line Type="bytes" Address="0x01306bcc" Value="bbe1e577"/>

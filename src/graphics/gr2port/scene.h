@@ -133,19 +133,20 @@ inline constexpr u32 CasterTables = 3;
 inline constexpr u32 CasterLists = 4;
 /// The game's item categories.
 inline constexpr u32 ItemCategories = 37;
-/// The effector spheres the game's view holds, as many as it makes room for (FUN_01421f60).
-inline constexpr u32 MaxSpheres = 256;
+/// The effector spheres the game's view holds, as many as it makes room for (FUN_01421f60): twice
+/// the game's own 256 (GamePatches' LimitSites).
+inline constexpr u32 MaxSpheres = 512;
 /// The vertices whose clip positions each half of the renderer's clip history holds at first; it
 /// grows when a frame wants more (Velocity).
 inline constexpr u32 ClipHistoryVertices = 1u << 20;
 /// The spheres that shade the world's ambient light, more than the 2 the game's view holds.
 inline constexpr u32 MaxOccluders = 64;
-/// The blades of all grass instances, the limit of the game's kernel.
-inline constexpr u32 MaxBlades = 131072;
+/// The blades of all grass instances, twice the limit of the game's kernel.
+inline constexpr u32 MaxBlades = 262144;
 /// A blade in the renderer's buffer: root, fade, tip, instance. See shaders/scene.glsl.
 inline constexpr u32 BladeBytes = 32;
-/// Decals of the world per packet, the game's limit.
-inline constexpr u32 MaxWorldDecals = 1024;
+/// Decals of the world per packet, the game's limit (twice its own, GamePatches' LimitSites).
+inline constexpr u32 MaxWorldDecals = 2048;
 /// SelfTranslucent's stencil values, one draw list and one particle pass each.
 inline constexpr u32 SelfTranslucentLists = 3;
 inline constexpr u64 ParticleEffectBytes = 0xc0;
@@ -178,8 +179,8 @@ inline constexpr u32 EnemyAlphaLists = 8;
 /// The bit of a G_CH_Glass draw's state (category 12) that marks a skinned one; the bits below hold
 /// its blend mode.
 inline constexpr u32 CharacterGlassSkinned = 8;
-/// The game's limit on a view's point lights.
-inline constexpr u32 MaxPointLights = 1024;
+/// The game's limit on a view's point lights (twice its own, GamePatches' LimitSites).
+inline constexpr u32 MaxPointLights = 2048;
 /// LightCompute's grid of the view: 60 columns, 36 rows and 8 depth slices. Its first
 /// LightGridHeader words hold the light indices to a cell and the most lights a cell had no room
 /// for in the frame; the cells follow, each listing its lights, then ~0.
