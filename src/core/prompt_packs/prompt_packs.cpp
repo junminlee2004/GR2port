@@ -143,6 +143,8 @@ struct PackSet {
     // show at the start.
     std::map<std::string, std::string> titles;
     bool keyboard_start{};
+    // Whether the key guides of the menus get the Back prompt (MenuText::BackIds).
+    bool back_prompts{};
 };
 
 // A mod pack of Gravity Rush 2 and the GR2Fork setting that turns it off. Mods are on unless the
@@ -197,6 +199,11 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 2> TextArchi
     {"gravite2_chunk0.psarc", "Gravite2_Chunk0.psarc"},
     {"gravite2_patch_chunk0.psarc", "Gravite2_Patch_Chunk0.psarc"},
 }};
+
+// The languages of the UI's text files, as the files name them.
+constexpr std::array<std::string_view, 17> TextLanguages{"bp", "ca", "cs", "ct", "de", "en",
+                                                         "es", "fr", "it", "jp", "kr", "mx",
+                                                         "nl", "pl", "pt", "ru", "uk"};
 
 // The GR2 packs built into the executable, written to the user folder before the game starts.
 constexpr std::string_view BundledPacks = "src/resources/prompt_mods/GR2";
@@ -838,6 +845,7 @@ PackSet LoadPacks() {
     if (!is_gr2) {
         return set;
     }
+    set.back_prompts = true;
     // Under the keyboard prompts the Control Layout page is the mouse and keyboard's.
     if (layout == "keyboard" || IsAutomatic()) {
         set.titles = ReadTitles(game);
@@ -951,6 +959,9 @@ bool HasArchive(const PackSet& set, const std::string& name) {
                                    [&](const Member& member) { return member.archive == name; });
     };
     return std::ranges::any_of(set.packs, in) || (set.pad_blank && in(*set.pad_blank)) ||
+           (set.back_prompts &&
+            std::ranges::any_of(TextArchives,
+                                [&](const auto& text) { return text.first == name; })) ||
            std::ranges::any_of(set.live,
                                [&](const PackSet& live) { return HasArchive(live, name); });
 }
@@ -1339,6 +1350,15 @@ void WantMembers(const PackSet& set, std::map<std::string, Archive>& archives) {
             want(std::string(archive), std::string(name), "txb/ui_" + language + ".txb");
         }
     }
+    for (const std::string_view language : TextLanguages) {
+        for (const auto& [archive, name] : TextArchives) {
+            if (!set.back_prompts) {
+                break;
+            }
+            want(std::string(archive), std::string(name),
+                 "txb/ui_" + std::string(language) + ".txb");
+        }
+    }
     for (const PackSet& live : set.live) {
         WantMembers(live, archives);
     }
@@ -1389,6 +1409,35 @@ bool AddTitles(const PackSet& set, std::map<std::string, Archive>& archives,
         members[key] = std::move(text);
     }
     return !texts.empty();
+}
+
+// Puts the Back prompt in the key guides of each language's UI text, as the packs and the keyboard
+// prompts' texts left it. A text file that does not take it keeps its key guides.
+void AddBackPrompts(std::map<std::string, Archive>& archives,
+                    std::map<MemberKey, std::vector<u8>>& members, std::vector<MemberKey>& order) {
+    for (const auto& [name, shown] : TextArchives) {
+        Archive& archive = archives.at(std::string(name));
+        for (const std::string_view language : TextLanguages) {
+            MemberKey key{std::string(name), "txb/ui_" + std::string(language) + ".txb"};
+            // An archive holds the languages of its region.
+            const u64 index = archive.file != nullptr ? archive.entries.at(key.second) : 0;
+            if (index == 0) {
+                continue;
+            }
+            const auto current = members.find(key);
+            auto text = current != members.end() ? std::optional{current->second}
+                                                 : ReadOriginal(archives, key.first, key.second);
+            if (!text || !MenuText::AddBackPrompts(*text, language)) {
+                LOG_ERROR(Loader, "Prompt packs: {} in {} does not take the Back prompts",
+                          key.second, shown);
+                continue;
+            }
+            if (current == members.end()) {
+                order.push_back(key);
+            }
+            members[key] = std::move(*text);
+        }
+    }
 }
 
 // Applies the packs of set, each on top of the members the ones before it replaced, and draws the
@@ -1474,6 +1523,9 @@ Composed ComposeMembers(const PackSet& set, std::map<std::string, Archive>& arch
         }
     }
     composed.titles = !set.titles.empty() && AddTitles(set, archives, members, order);
+    if (set.back_prompts) {
+        AddBackPrompts(archives, members, order);
+    }
     return composed;
 }
 
@@ -1854,12 +1906,46 @@ std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
         Overlay& overlay = overlay_of(key.first);
         const u64 index = archive.entries.at(key.second);
         const Entry entry = ReadEntry(overlay.toc, index);
+        const Toc& toc = archive.toc;
+        const u64 blocks = BlockCount(member->second.size(), toc.block_size);
+        u64 first_block = entry.block;
+        // A member that outgrows its blocks takes new ones at the end of the block table.
+        if (blocks > BlockCount(entry.length, toc.block_size)) {
+            first_block = (overlay.toc.size() - toc.table_offset + toc.width - 1) / toc.width;
+            overlay.toc.resize(toc.table_offset + (first_block + blocks) * toc.width);
+            WriteBe(overlay.toc.data() + 12, 4, overlay.toc.size());
+            WriteBe(EntryBytes(overlay.toc, index) + 16, 4, first_block);
+        }
         u8* entry_bytes = EntryBytes(overlay.toc, index);
         WriteBe(entry_bytes + 20, 5, member->second.size());
         WriteBe(entry_bytes + 25, 5, overlay.Size());
-        AppendBlocks(member->second, archive.toc, overlay.toc, entry.block, archive.compress,
-                     overlay.data);
+        AppendBlocks(member->second, toc, overlay.toc, first_block, archive.compress, overlay.data);
         ++replaced[key.first];
+    }
+    // A table of contents that grew covers the start of the archive's data: the members stored
+    // there follow the replaced ones.
+    for (auto& [name, overlay] : built) {
+        Archive& archive = archives.at(name);
+        const Toc& toc = archive.toc;
+        for (u64 index = 0; overlay->toc.size() > toc.length && index < toc.entry_count; ++index) {
+            const Entry entry = ReadEntry(overlay->toc, index);
+            if (entry.offset >= overlay->toc.size() || entry.offset >= overlay->base_size) {
+                continue;
+            }
+            u64 stored = 0;
+            for (u64 block = 0; block < BlockCount(entry.length, toc.block_size); ++block) {
+                const u64 slot =
+                    ReadBe(BlockSlot(overlay->toc, toc, entry.block + block), toc.width);
+                stored += slot == 0 ? toc.block_size : slot;
+            }
+            std::vector<u8> bytes(stored);
+            if (!ReadAt(*archive.file, entry.offset, bytes)) {
+                LOG_ERROR(Loader, "Prompt packs: {} cannot be read", archive.name);
+                return {};
+            }
+            WriteBe(EntryBytes(overlay->toc, index) + 25, 5, overlay->Size());
+            overlay->data.insert(overlay->data.end(), bytes.begin(), bytes.end());
+        }
     }
     // The members of the Automatic setting follow the replaced ones, in raw blocks: a read at any
     // offset gets the bytes there as the layout shown has them.

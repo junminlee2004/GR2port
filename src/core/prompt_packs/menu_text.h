@@ -33,4 +33,36 @@ constexpr char Keyboard = 'k';
 /// when the file is not as the game's are or holds such a text already; txb is unchanged then.
 bool AddKeyboardTitle(std::vector<u8>& txb, std::string_view title);
 
+/// The key guides, the line of button prompts at the bottom of a menu, of the menus where the
+/// cancel button goes back or closes the menu and no prompt says so.
+constexpr std::array<std::string_view, 27> BackIds{
+    "ui_keyguide_mission_01",     "ui_keyguide_mission_02",     "ui_keyguide_mission_05",
+    "ui_keyguide_mission_06",     "ui_keyguide_mission_07",     "ui_keyguide_menu_01",
+    "ui_keyguide_system_01",      "ui_keyguide_system_03",      "ui_keyguide_system_menu_02",
+    "ui_keyguide_system_00",      "ui_keyguide_talisman_eq_01", "ui_keyguide_talisman_eq_02",
+    "ui_keyguide_talisman_eq_03", "ui_keyguide_talisman_eq_04", "ui_keyguide_powerup_02",
+    "ui_keyguide_map_01",         "ui_keyguide_map_02",         "ui_keyguide_mission_03",
+    "ui_keyguide_costume_01",     "ui_keyguide_dokan_menu_01",  "ui_keyguide_kagu_01",
+    "ui_keyguide_ranking_01",     "ui_keyguide_ranking_02",     "ui_keyguide_chosen_01",
+    "ui_keyguide_info_spec_01",   "ui_keyguide_info_spec_03",   "ui_keyguide_info_spec_04",
+};
+
+/// The key guides of BackIds whose last prompt, the options button's, says Back in most languages
+/// while the button returns to the game, as the Japanese texts say: the prompt takes the words of
+/// the language's Return to Game (ui_keyguide_system_01).
+constexpr std::array<std::string_view, 5> ReturnIds{
+    "ui_keyguide_mission_01", "ui_keyguide_mission_02", "ui_keyguide_mission_05",
+    "ui_keyguide_mission_06", "ui_keyguide_mission_07",
+};
+
+/// The languages, as the UI text files name them, whose map key guide (ui_keyguide_map_01) nearly
+/// fills the key guide's line, 1612 units at most: the Back prompt does not fit in front of it.
+constexpr std::array<std::string_view, 10> FullMapLanguages{"bp", "ca", "es", "fr", "it",
+                                                            "mx", "nl", "pl", "pt", "ru"};
+
+/// Puts the game's Back prompt, the cancel button's icon and the word, in front of the key guides
+/// of BackIds in the UI text file txb of GR2 in language, spaced as the key guide spaces its
+/// prompts. False when the file is not as the game's are; txb is unchanged then.
+bool AddBackPrompts(std::vector<u8>& txb, std::string_view language);
+
 } // namespace PromptPacks::MenuText

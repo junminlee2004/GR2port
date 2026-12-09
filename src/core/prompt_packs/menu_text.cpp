@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <optional>
+#include <ranges>
 #include <string>
 
 #include "core/prompt_packs/menu_text.h"
@@ -51,33 +53,184 @@ u32 Hash(std::string_view id) {
     return hash;
 }
 
+// The count of characters of UTF-8 words: a byte that does not continue a character starts one.
+u16 Characters(std::string_view words) {
+    return static_cast<u16>(
+        std::ranges::count_if(words, [](char c) { return (static_cast<u8>(c) & 0xc0) != 0x80; }));
+}
+
+// The texts of a UI text file: their ids' hashes in rising order and each text's bytes.
+struct Texts {
+    std::vector<u32> hashes;
+    std::vector<std::vector<u8>> records;
+};
+
+std::optional<Texts> ReadTexts(const std::vector<u8>& txb) {
+    if (txb.size() < HeaderSize || std::memcmp(txb.data(), "txbL", 4) != 0 ||
+        Read32(txb, SizeAt) != txb.size()) {
+        return std::nullopt;
+    }
+    const u64 count = Read32(txb, CountAt);
+    const u64 first = HeaderSize + 8 * count;
+    if (first > txb.size()) {
+        return std::nullopt;
+    }
+    Texts texts{std::vector<u32>(count), std::vector<std::vector<u8>>(count)};
+    for (u64 i = 0; i < count; ++i) {
+        texts.hashes[i] = Read32(txb, HeaderSize + 4 * i);
+        const u64 begin = first + Read32(txb, HeaderSize + 4 * (count + i));
+        const u64 end =
+            i + 1 < count ? first + Read32(txb, HeaderSize + 4 * (count + i + 1)) : txb.size();
+        if (begin > end || end > txb.size()) {
+            return std::nullopt;
+        }
+        texts.records[i].assign(txb.begin() + begin, txb.begin() + end);
+    }
+    return texts;
+}
+
+// The UI text file txb with texts in place of its own.
+std::vector<u8> WriteTexts(const std::vector<u8>& txb, const Texts& texts) {
+    std::vector<u8> out(txb.begin(), txb.begin() + HeaderSize);
+    for (const u32 hash : texts.hashes) {
+        Append32(out, hash);
+    }
+    u32 offset = 0;
+    for (const std::vector<u8>& record : texts.records) {
+        Append32(out, offset);
+        offset += static_cast<u32>(record.size());
+    }
+    for (const std::vector<u8>& record : texts.records) {
+        out.insert(out.end(), record.begin(), record.end());
+    }
+    const u32 size = static_cast<u32>(out.size());
+    const u32 count = static_cast<u32>(texts.hashes.size());
+    std::memcpy(out.data() + SizeAt, &size, sizeof(size));
+    std::memcpy(out.data() + CountAt, &count, sizeof(count));
+    return out;
+}
+
+// A text: its head, its words in UTF-8 and its runs of one font, each from its first character to
+// the one past its last.
+struct Run {
+    u16 begin;
+    u16 end;
+    u32 font;
+};
+
+struct Text {
+    std::vector<u8> head;
+    std::string words;
+    std::vector<Run> runs;
+};
+
+std::optional<Text> ReadText(const std::vector<u8>& record) {
+    if (record.size() < TextHead) {
+        return std::nullopt;
+    }
+    const u64 size = Read16(record, 2);
+    const u64 runs = TextHead + (size + 4) / 4 * 4;
+    if (record.size() != runs + RunSize * Read16(record, 4)) {
+        return std::nullopt;
+    }
+    Text text{{record.begin(), record.begin() + TextHead},
+              {record.begin() + TextHead, record.begin() + TextHead + size},
+              {}};
+    for (u64 at = runs; at < record.size(); at += RunSize) {
+        text.runs.push_back({Read16(record, at), Read16(record, at + 2), Read32(record, at + 4)});
+    }
+    return text;
+}
+
+std::vector<u8> WriteText(const Text& text) {
+    std::vector<u8> record = text.head;
+    Write16(record, 0, Characters(text.words));
+    Write16(record, 2, static_cast<u16>(text.words.size()));
+    Write16(record, 4, static_cast<u16>(text.runs.size()));
+    record.insert(record.end(), text.words.begin(), text.words.end());
+    record.resize(TextHead + (text.words.size() + 4) / 4 * 4);
+    for (const Run& run : text.runs) {
+        Append32(record, run.begin | u32{run.end} << 16);
+        Append32(record, run.font);
+    }
+    return record;
+}
+
+// The byte of words where its character at starts.
+u64 ByteOf(std::string_view words, u64 at) {
+    u64 byte = 0;
+    for (u64 seen = 0; byte < words.size(); ++byte) {
+        if ((static_cast<u8>(words[byte]) & 0xc0) != 0x80 && seen++ == at) {
+            break;
+        }
+    }
+    return byte;
+}
+
+// The spaces a key guide puts between two prompts: those before the icon of a prompt after the
+// first, when they are two or more or an ideographic space. Empty when text has no such spaces.
+std::string_view Gap(const Text& text, u32 icon) {
+    constexpr std::string_view Ideographic = "\xe3\x80\x80";
+    const std::string_view words = text.words;
+    for (const Run& run : text.runs) {
+        if (run.font != icon || run.begin == 0) {
+            continue;
+        }
+        const std::string_view before = words.substr(0, ByteOf(words, run.begin));
+        std::string_view rest = before;
+        u32 spaces = 0;
+        bool wide = false;
+        for (;;) {
+            if (rest.ends_with(' ')) {
+                rest.remove_suffix(1);
+                ++spaces;
+            } else if (rest.ends_with(Ideographic)) {
+                rest.remove_suffix(Ideographic.size());
+                wide = true;
+            } else {
+                break;
+            }
+        }
+        if (spaces >= 2 || wide) {
+            return before.substr(rest.size());
+        }
+    }
+    return {};
+}
+
+// The key guide text with its last prompt, when that is the options button's, saying the words of
+// to_game, the Return to Game prompt.
+Text WithReturn(Text text, const Text& to_game, u32 icon) {
+    const auto last = std::ranges::find(text.runs | std::views::reverse, icon, &Run::font).base();
+    if (last == text.runs.begin()) {
+        return text;
+    }
+    const u16 at = std::prev(last)->begin;
+    const u64 byte = ByteOf(text.words, at);
+    if (byte >= text.words.size() || text.words[byte] != 'r') {
+        return text;
+    }
+    text.words.resize(byte);
+    text.runs.erase(std::prev(last), text.runs.end());
+    for (Run run : to_game.runs) {
+        run.begin += at;
+        run.end += at;
+        text.runs.push_back(run);
+    }
+    text.words.append(to_game.words);
+    return text;
+}
+
 } // namespace
 
 bool AddKeyboardTitle(std::vector<u8>& txb, std::string_view title) {
-    if (txb.size() < HeaderSize || std::memcmp(txb.data(), "txbL", 4) != 0 ||
-        Read32(txb, SizeAt) != txb.size()) {
+    auto texts = ReadTexts(txb);
+    if (!texts) {
         return false;
     }
-    const u64 count = Read32(txb, CountAt);
-    const u64 texts = HeaderSize + 8 * count;
-    if (texts > txb.size()) {
-        return false;
-    }
-    std::vector<u32> hashes(count);
-    std::vector<std::vector<u8>> records(count);
-    for (u64 i = 0; i < count; ++i) {
-        hashes[i] = Read32(txb, HeaderSize + 4 * i);
-        const u64 begin = texts + Read32(txb, HeaderSize + 4 * (count + i));
-        const u64 end =
-            i + 1 < count ? texts + Read32(txb, HeaderSize + 4 * (count + i + 1)) : txb.size();
-        if (begin > end || end > txb.size()) {
-            return false;
-        }
-        records[i].assign(txb.begin() + begin, txb.begin() + end);
-    }
-    // A UTF-8 byte that does not continue a character starts one.
-    const auto characters = static_cast<u16>(
-        std::ranges::count_if(title, [](char c) { return (static_cast<u8>(c) & 0xc0) != 0x80; }));
+    std::vector<u32>& hashes = texts->hashes;
+    std::vector<std::vector<u8>>& records = texts->records;
+    const u16 characters = Characters(title);
     for (const Id& id : Ids) {
         const auto own = std::ranges::lower_bound(hashes, Hash(id.id));
         if (own == hashes.end() || *own != Hash(id.id)) {
@@ -111,23 +264,67 @@ bool AddKeyboardTitle(std::vector<u8>& txb, std::string_view title) {
         hashes.insert(place, hash);
     }
 
-    std::vector<u8> out(txb.begin(), txb.begin() + HeaderSize);
-    for (const u32 hash : hashes) {
-        Append32(out, hash);
+    txb = WriteTexts(txb, *texts);
+    return true;
+}
+
+bool AddBackPrompts(std::vector<u8>& txb, std::string_view language) {
+    auto texts = ReadTexts(txb);
+    if (!texts) {
+        return false;
     }
-    u32 offset = 0;
-    for (const std::vector<u8>& record : records) {
-        Append32(out, offset);
-        offset += static_cast<u32>(record.size());
+    const auto find = [&](std::string_view id) -> std::vector<u8>* {
+        const auto own = std::ranges::lower_bound(texts->hashes, Hash(id));
+        return own != texts->hashes.end() && *own == Hash(id)
+                   ? &texts->records[own - texts->hashes.begin()]
+                   : nullptr;
+    };
+    // The game's own Back prompt, whose icon it draws as the cancel button, and a key guide of
+    // two prompts, whose spaces the key guides of one prompt take.
+    const std::vector<u8>* const back_record = find("ui_keyguide_system_02");
+    const std::vector<u8>* const pair_record = find("ui_keyguide_system_03");
+    const std::vector<u8>* const to_game_record = find("ui_keyguide_system_01");
+    auto back = back_record ? ReadText(*back_record) : std::nullopt;
+    const auto pair = pair_record ? ReadText(*pair_record) : std::nullopt;
+    const auto to_game = to_game_record ? ReadText(*to_game_record) : std::nullopt;
+    if (!back || !pair || !to_game || back->runs.empty()) {
+        return false;
     }
-    for (const std::vector<u8>& record : records) {
-        out.insert(out.end(), record.begin(), record.end());
+    const u32 icon = back->runs.front().font;
+    // The Portuguese one ends in a space.
+    while (back->words.ends_with(' ')) {
+        back->words.pop_back();
     }
-    const u32 size = static_cast<u32>(out.size());
-    const u32 texts_count = static_cast<u32>(hashes.size());
-    std::memcpy(out.data() + SizeAt, &size, sizeof(size));
-    std::memcpy(out.data() + CountAt, &texts_count, sizeof(texts_count));
-    txb = std::move(out);
+    const std::string_view pair_gap = Gap(*pair, icon);
+    const bool full_map = std::ranges::find(FullMapLanguages, language) != FullMapLanguages.end();
+    for (const std::string_view id : BackIds) {
+        if (full_map && id == "ui_keyguide_map_01") {
+            continue;
+        }
+        std::vector<u8>* const record = find(id);
+        auto text = record ? ReadText(*record) : std::nullopt;
+        if (!text || text->runs.empty()) {
+            continue;
+        }
+        if (std::ranges::find(ReturnIds, id) != ReturnIds.end()) {
+            text = WithReturn(std::move(*text), *to_game, icon);
+        }
+        const std::string_view own_gap = Gap(*text, icon);
+        const std::string_view gap = own_gap.empty() ? pair_gap : own_gap;
+        Text joined{text->head, back->words, back->runs};
+        joined.words.append(gap);
+        const auto shift = Characters(joined.words);
+        // The gap is the Back prompt's, as the game's own key guides have it.
+        joined.runs.back().end = shift;
+        for (Run run : text->runs) {
+            run.begin += shift;
+            run.end += shift;
+            joined.runs.push_back(run);
+        }
+        joined.words.append(text->words);
+        *record = WriteText(joined);
+    }
+    txb = WriteTexts(txb, *texts);
     return true;
 }
 
