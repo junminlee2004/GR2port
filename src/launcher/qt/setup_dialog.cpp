@@ -1069,7 +1069,7 @@ void ShowGame(const Dialog& dialog, const Settings::Game& game) {
     dialog.frame_rate->setCurrentIndex(
         rate != GamePatches::FrameRates.end()
             ? static_cast<int>(rate - GamePatches::FrameRates.begin())
-            : 0);
+            : GamePatches::Ps4FrameRate);
     const auto aspect = std::ranges::find(GamePatches::Aspects, std::string_view{game.aspect},
                                           &GamePatches::Aspect::name);
     dialog.aspect->setCurrentIndex(aspect != GamePatches::Aspects.end()

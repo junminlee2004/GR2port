@@ -30,7 +30,8 @@ constexpr u64 HitResult = 0x68;
 // The id of the type of a hit, DAT_01ee0828, which FUN_010204d0 sets.
 constexpr u32 HitType = 0x421f6479;
 
-// The frame rate patches' length of this game frame in 30 fps frames, at most 1.
+// The frame rate patches' length of this game frame in 30 fps frames, at most 1 above 30 fps and
+// at most 2 below.
 constexpr VAddr FrameShare = 0x1f7c600;
 
 struct EventType {
@@ -68,24 +69,27 @@ bool IsHit(VAddr event) {
     return false;
 }
 
-// Whether the contact's hit on this frame lands.
-bool Lands(Contact& contact, u32 frame) {
+// How many times the contact's hit on this frame lands: once for each 30 fps frame the frame
+// completes, so twice for a frame of two.
+u32 Landings(Contact& contact, u32 frame) {
     const u32 since = frame - contact.last_frame;
     contact.last_frame = frame;
     if (since == 0) {
-        return contact.landed_frame == frame;
+        return contact.landed_frame == frame ? 1 : 0;
     }
+    u32 landings = 1;
     if (since == 1) {
         contact.waited += *g_frame_share;
         if (contact.waited < 1.0f) {
-            return false;
+            return 0;
         }
-        contact.waited -= 1.0f;
+        landings = contact.waited < 2.0f ? 1 : 2;
+        contact.waited -= static_cast<float>(landings);
     } else {
         contact.waited = 0.0f;
     }
     contact.landed_frame = frame;
-    return true;
+    return landings;
 }
 
 void PS4_SYSV_ABI OnPartEvent(VAddr part, VAddr event) {
@@ -107,18 +111,20 @@ void PS4_SYSV_ABI OnPartEvent(VAddr part, VAddr event) {
             idlest = &entry;
         }
     }
-    bool lands = true;
+    u32 landings = 1;
     if (contact != nullptr) {
-        lands = Lands(*contact, frame);
+        landings = Landings(*contact, frame);
     } else {
         contact = idlest;
         *contact = {part, attacker, caller, 0, frame, frame, 0.0f};
     }
-    if (!lands) {
+    if (landings == 0) {
         *reinterpret_cast<u64*>(event + HitResult) = contact->result;
         return;
     }
-    Core::Recompiled::Call(g_part_event, part, event);
+    for (u32 i = 0; i < landings; i++) {
+        Core::Recompiled::Call(g_part_event, part, event);
+    }
     contact->result = *reinterpret_cast<const u64*>(event + HitResult);
 }
 

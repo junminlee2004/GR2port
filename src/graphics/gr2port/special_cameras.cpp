@@ -77,8 +77,8 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     }
     const Settings::Values settings = Settings::Get();
     Set(settings.mouse.special_attack_camera, settings.mouse.panther_camera);
-    // FrameShare holds the frame's share only with the fps patches of more than 30 fps.
-    const bool share = settings.game.frame_rate > 30;
+    // FrameShare holds the frame's share only with the fps patches, at every rate but 30 fps.
+    const bool share = settings.game.frame_rate != 30;
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
 
     const void* flight = c.getCurr();

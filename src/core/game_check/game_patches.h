@@ -22,6 +22,8 @@ struct FrameRate {
 
 /// Each rate's patch runs with the vblank at that rate.
 inline constexpr std::array FrameRates{
+    FrameRate{15, "15fps v6.0 test (READ NOTES)"},
+    FrameRate{20, "20fps v6.0 test (READ NOTES)"},
     FrameRate{30, ""},
     FrameRate{40, "40fps v6.0 test (READ NOTES)"},
     FrameRate{60, "60fps v6.0 test (READ NOTES)"},
@@ -32,6 +34,10 @@ inline constexpr std::array FrameRates{
     FrameRate{240, "240fps v6.0 test (READ NOTES)"},
     FrameRate{360, "360fps v6.0 test (READ NOTES)"},
 };
+
+/// The index of the PS4's 30 FPS in FrameRates, which a rate outside the list shows as.
+inline constexpr int Ps4FrameRate = 2;
+static_assert(FrameRates[Ps4FrameRate].fps == 30);
 
 struct Aspect {
     std::string_view name;

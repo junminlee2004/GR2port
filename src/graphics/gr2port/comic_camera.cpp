@@ -17,8 +17,8 @@ namespace Gr2Port::ComicCamera {
 
 namespace {
 
-// The real length of this frame in 30 fps frames, at most 1, a float. Slow motion and a stopped
-// game clock leave it alone.
+// The real length of this frame in 30 fps frames, at most 1 above 30 fps and at most 2 below, a
+// float. Slow motion and a stopped game clock leave it alone.
 constexpr VAddr FrameShare = 0x1f7c600;
 
 // FUN_017742c0, a 3D comic page's update, with the page in rbx and the frames since the panel
@@ -84,7 +84,7 @@ struct Rests {
 };
 Rests g_rests{1.0f, 1.0f};
 
-// The frame's time in 30 fps frames, between ShortestStep and 1.
+// The frame's time in 30 fps frames, between ShortestStep and 2.
 float StepFrames() {
     float frames;
     std::memcpy(&frames, Hooks::Code(g_module_base, FrameShare), sizeof(frames));
@@ -93,15 +93,18 @@ float StepFrames() {
 
 // The fraction of the way the step moves when a 30 fps frame moves fraction of it:
 // 1 - (1 - fraction)^f, with f the step's time in 30 fps frames. At 30 fps it is fraction itself.
-// rest then gets (1 - fraction)^(1 - f), which takes the gap this step leaves to the gap a 30 fps
-// frame's step leaves.
+// A step shorter than a 30 fps frame then gives rest (1 - fraction)^(1 - f), which takes the gap
+// this step leaves to the gap a 30 fps frame's step leaves. A longer step completes that frame, so
+// the game tests its own gap.
 float PS4_SYSV_ABI StepFraction(float fraction, float* rest) {
     const float frames = StepFrames();
-    if (frames >= 1.0f || !(fraction > 0.0f) || fraction >= 1.0f) {
+    if (frames == 1.0f || !(fraction > 0.0f) || fraction >= 1.0f) {
         return fraction;
     }
     const float left = std::pow(1.0f - fraction, frames);
-    *rest = (1.0f - fraction) / left;
+    if (frames < 1.0f) {
+        *rest = (1.0f - fraction) / left;
+    }
     return 1.0f - left;
 }
 
@@ -205,8 +208,9 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.jmp(code(GapsNext));
 
     // The wait's count drops once per 30 fps frame of real time. A frame that does not complete
-    // one reports the wait as still running.
-    Xbyak::Label whole_frame, game_count;
+    // one reports the wait as still running, and a frame that completes two drops it once here
+    // before the game's own drop.
+    Xbyak::Label whole_frame, game_count, kept_time;
     const void* last_page = c.getCurr();
     c.mov(ecx, dword[r12 + LastPageFrames]);
     c.test(ecx, ecx);
@@ -221,6 +225,13 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.jmp(code(LastPageResult));
     c.L(whole_frame);
     c.vsubss(xmm0, xmm0, dword[rip + one]);
+    c.vcomiss(xmm0, dword[rip + one]);
+    c.jb(kept_time);
+    c.vsubss(xmm0, xmm0, dword[rip + one]);
+    c.cmp(ecx, 1);
+    c.jle(kept_time);
+    c.dec(ecx);
+    c.L(kept_time);
     c.vmovss(dword[rax], xmm0);
     c.L(game_count);
     c.jmp(code(LastPageCount));

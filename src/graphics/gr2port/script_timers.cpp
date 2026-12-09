@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cstring>
 #include <mutex>
 #include <string_view>
@@ -187,8 +188,10 @@ constexpr u32 OperandCMask = 0x1ff;
 constexpr u32 OperandConstant = 0x100;
 constexpr u32 JumpOffsetMask = 0xffffc000;
 
-// lua_State: its current call. A call: the function, the call before it, its status with the bit
-// of a Lua function, and a Lua function's next instruction. A Lua closure: its function.
+// lua_State: its stack's top and its current call. A call: the function, the call before it, its
+// status with the bit of a Lua function, and a Lua function's next instruction. A Lua closure: its
+// function.
+constexpr u64 StateTop = 0x10;
 constexpr u64 StateCall = 0x20;
 constexpr u64 CallPrevious = 0x10;
 constexpr u64 CallStatus = 0x22;
@@ -202,16 +205,29 @@ constexpr Hooks::Entry WaitNative{
     0x15d4350, 11, {0x31, 0xf6, 0x31, 0xd2, 0x48, 0x8d, 0x0d, 0x35, 0x32, 0xec, 0xfe}};
 constexpr VAddr WaitContinuation = 0x497590;
 constexpr VAddr LuaYield = 0x78b430;
-constexpr size_t WaitStubBytes = 112;
+constexpr size_t WaitStubBytes = 160;
+
+// The continuation holds a waiting function to whole frames when its first line, last line and
+// instruction count, as (first << 24 | last) << 16 | count, are in the patches' sorted list of
+// ListedCount keys: mov r8d, 0x1c4 and lea r10, [list] set up its search.
+constexpr Hooks::Entry ListedCountLoad{0x4975ee, 6, {0x41, 0xb8, 0xc4, 0x01, 0x00, 0x00}};
+constexpr Hooks::Entry ListedLoad{0x497604, 7, {0x4c, 0x8d, 0x15, 0x55, 0xf1, 0xff, 0xff}};
+constexpr VAddr ListedFunctions = 0x496760;
+constexpr u32 ListedCount = 0x1c4;
+
+// What OnWait returns for a function that runs its next pass in this game frame.
+constexpr u32 NextPass = 2;
 
 // The frame rate patches' flag of a frame that completes a 30 fps frame, how far the frame is into
-// the next 30 fps frame from 0 to 1, and the game's count of frames. The patches of more than
-// 30 fps also keep the frame's length in 30 fps frames, at most 1, which leaves out the game's
-// slow motion.
+// the next 30 fps frame from 0 to 1, and the game's count of frames. The patches also keep the
+// frame's length in 30 fps frames, at most 1 above 30 fps and at most 2 below, which leaves out the
+// game's slow motion. Below 30 fps they count the 30 fps frames the frame completes, 0 to 2, a
+// dword.
 constexpr VAddr FrameShare = 0x1f7c600;
 constexpr VAddr WholeFrame = 0x1f7c608;
 constexpr VAddr FramePhase = 0x1f7c604;
 constexpr VAddr GameFrames = 0x1f302e4;
+constexpr VAddr CompletedFrames = 0x1f7c654;
 
 // A loaded function with a frame count, a cage's steps or whole frames: the instruction that steps
 // the count, as the script has it and with the count held. The instruction is null for the other
@@ -280,6 +296,19 @@ CageRide* FindRide(u64 coroutine, bool take) {
     g_rides.Grow(ride + 1);
     return &g_rides[ride];
 }
+
+// A coroutine's passes of its function in a game frame, below 30 fps.
+struct Passes {
+    u64 coroutine;
+    u32 frame;
+    u32 count;
+};
+
+// Whether the frame rate is below 30 fps, where a frame that completes two 30 fps frames runs the
+// functions held to whole frames and the stepped functions twice, and each of their passes takes
+// one 30 fps frame.
+bool g_two_steps = false;
+std::array<Passes, 64> g_passes{};
 
 template <typename T>
 T Read(u64 address) {
@@ -496,20 +525,9 @@ void PS4_SYSV_ABI OnCageResume(u64 state) {
     }
 }
 
-// Runs at each call of the wait native. Returns 1 when the script waits for a whole frame.
-u32 PS4_SYSV_ABI OnWait(u64 state) {
-    if (g_stepped_count.load(std::memory_order_relaxed) == 0) {
-        return 0;
-    }
-    const u64 wait = Read<u64>(Read<u64>(state + StateCall) + CallPrevious);
-    if (wait == 0) {
-        return 0;
-    }
-    const u64 caller = Read<u64>(wait + CallPrevious);
-    if (caller == 0 || (Read<u8>(caller + CallStatus) & CallIsLua) == 0) {
-        return 0;
-    }
-    const u64 function = Read<u64>(Read<u64>(Read<u64>(caller)) + ClosureFunction);
+// Runs at each call of the wait native from a Lua function. Returns 1 when the script waits for a
+// whole frame.
+u32 HoldWait(u64 state, u64 caller, u64 function) {
     for (u32 i = 0; i < g_stepped.Size(); i++) {
         Stepped& stepped = g_stepped[i];
         if (stepped.function.load(std::memory_order_relaxed) != function) {
@@ -539,12 +557,83 @@ u32 PS4_SYSV_ABI OnWait(u64 state) {
     return 0;
 }
 
+bool IsStepped(u64 function) {
+    return FindStepped(function) != nullptr;
+}
+
+// Whether the patches' wait holds the function to whole frames.
+bool IsListed(u64 function) {
+    const u64 key =
+        (((u64{Read<u32>(function + FirstLine)} << 24) | Read<u32>(function + LastLine)) << 16) |
+        Read<u32>(function + CodeSize);
+    const auto* const list =
+        reinterpret_cast<const u64*>(g_base + ListedFunctions - Hooks::CodeBase);
+    return std::binary_search(list, list + ListedCount, key);
+}
+
+// Whether the coroutine runs its function's next pass now: the game frame runs a pass for each
+// 30 fps frame it completes.
+bool AnotherPass(u64 state) {
+    const u32 completed = Read<u32>(g_base + CompletedFrames - Hooks::CodeBase);
+    if (completed < 2) {
+        return false;
+    }
+    const u32 frame = GameFrame();
+    std::scoped_lock lock{g_mutex};
+    Passes* earlier = nullptr;
+    for (Passes& passes : g_passes) {
+        if (passes.frame == frame && passes.coroutine == state) {
+            return ++passes.count < completed;
+        }
+        if (passes.frame != frame) {
+            earlier = &passes;
+        }
+    }
+    if (earlier == nullptr) {
+        return false;
+    }
+    *earlier = {state, frame, 1};
+    return true;
+}
+
+// Runs at each call of the wait native. Returns 1 when the script waits for a whole frame, and
+// NextPass when it runs its next pass now.
+u32 PS4_SYSV_ABI OnWait(u64 state) {
+    const bool stepping = g_stepped_count.load(std::memory_order_relaxed) != 0;
+    if (!stepping && !g_two_steps) {
+        return 0;
+    }
+    const u64 wait = Read<u64>(Read<u64>(state + StateCall) + CallPrevious);
+    if (wait == 0) {
+        return 0;
+    }
+    const u64 caller = Read<u64>(wait + CallPrevious);
+    if (caller == 0 || (Read<u8>(caller + CallStatus) & CallIsLua) == 0) {
+        return 0;
+    }
+    const u64 function = Read<u64>(Read<u64>(Read<u64>(caller)) + ClosureFunction);
+    const u32 hold = stepping ? HoldWait(state, caller, function) : 0;
+    if (!g_two_steps) {
+        return hold;
+    }
+    const bool stepped = IsStepped(function);
+    if (!stepped && !IsListed(function)) {
+        return hold;
+    }
+    if (AnotherPass(state)) {
+        return NextPass;
+    }
+    // A stepped function resumes through the hook's continuation, whose passes take one 30 fps
+    // frame each, as the patches' continuation gives the listed functions.
+    return stepped ? 1 : hold;
+}
+
 } // namespace
 
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_base = module_base;
     // At the game's own 30 fps the timers keep their stock steps.
-    g_frame_share = Settings::Get().game.frame_rate > 30;
+    g_frame_share = Settings::Get().game.frame_rate != 30;
     const Hooks::Result loaded =
         Hooks::ObserveReturn(module_base, LoadFunction, c, capacity, &OnLoaded, 0);
     if (!Hooks::Hooked(loaded)) {
@@ -574,14 +663,27 @@ bool InstallFrameCounts(VAddr module_base, Xbyak::CodeGenerator& c, size_t capac
 
     // A cage's wait, and each wait of a function that runs on whole frames, yields to its own
     // continuation, which yields again until a whole frame and then returns through the game's
-    // continuation.
+    // continuation. A pass that a frame's second 30 fps frame runs returns at once. Below 30 fps
+    // both return one 30 fps frame to the script.
+    if (Settings::Get().game.frame_rate < 30) {
+        g_two_steps =
+            Hooks::Holds(module_base, ListedCountLoad) && Hooks::Holds(module_base, ListedLoad);
+        if (!g_two_steps) {
+            LOG_ERROR(Render_Vulkan, "GR2port: the scripts' list of whole frames is not the "
+                                     "expected code");
+        }
+    }
     const void* stub = c.getCurr();
     Xbyak::Label hold;
     Xbyak::Label resume;
+    Xbyak::Label next_pass;
+    Xbyak::Label one_frame;
     c.push(rdi);
     c.mov(rax, reinterpret_cast<u64>(&OnWait));
     c.call(rax);
     c.pop(rdi);
+    c.cmp(eax, NextPass);
+    c.je(next_pass);
     c.test(eax, eax);
     c.jnz(hold);
     c.xor_(esi, esi);
@@ -596,11 +698,28 @@ bool InstallFrameCounts(VAddr module_base, Xbyak::CodeGenerator& c, size_t capac
     c.L(resume);
     c.test(byte[rip + code(WholeFrame)], 1);
     c.jz(hold);
+    c.L(next_pass);
     c.push(rdi);
     c.mov(rax, reinterpret_cast<u64>(&OnCageResume));
     c.call(rax);
     c.pop(rdi);
-    c.jmp(code(WaitContinuation));
+    if (g_two_steps) {
+        // The wait returns one number, as the patches' continuation does: the value pushed at the
+        // stack's top.
+        c.mov(rax, qword[rdi + StateTop]);
+        c.vmovsd(xmm0, qword[rip + one_frame]);
+        c.vmovsd(qword[rax], xmm0);
+        c.mov(dword[rax + ConstantType], NumberType);
+        c.add(rax, ConstantBytes);
+        c.mov(qword[rdi + StateTop], rax);
+        c.mov(eax, 1);
+        c.ret();
+        c.align(8);
+        c.L(one_frame);
+        c.dq(std::bit_cast<u64>(1.0));
+    } else {
+        c.jmp(code(WaitContinuation));
+    }
     if (Hooks::Replace(module_base, WaitNative, c, capacity, stub) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the scripts' wait hook did not go in");
         return false;

@@ -143,7 +143,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     }
 
     // At the game's own 30 fps the slide keeps the stock ground step.
-    if (Settings::Get().game.frame_rate <= 30) {
+    if (Settings::Get().game.frame_rate == 30) {
         return true;
     }
     Xbyak::Label break_frames;

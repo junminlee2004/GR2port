@@ -9,6 +9,7 @@
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
 #include "graphics/gr2port/hooks.h"
+#include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/upkeep_rate.h"
 
 namespace Gr2Port::UpkeepRate {
@@ -39,7 +40,8 @@ using CollectorFunction = u64 PS4_SYSV_ABI (*)(u64 state, u32 what, s32 data);
 using SweepFunction = void PS4_SYSV_ABI (*)(u64 table);
 
 // A fixed-rate schedule: due moves one period per run and never falls more than a period behind,
-// so runs average 30 a second above 30 frames and happen every frame below.
+// so runs average 30 a second above 30 frames and happen every frame below. A frame below 30 FPS
+// that takes two periods finds a second run due.
 struct Schedule {
     Clock::time_point due{};
 
@@ -59,6 +61,9 @@ struct State {
 
 CollectorFunction g_collector = nullptr;
 SweepFunction g_sweep = nullptr;
+// Whether the frame rate is below 30 FPS, where the collector steps once for each PS4 frame a frame
+// takes, up to two, as the game's scripts do.
+bool g_two_steps = false;
 std::mutex g_mutex;
 std::unordered_map<u64, State> g_states;
 u32 g_steps = 0;
@@ -89,7 +94,17 @@ u64 PS4_SYSV_ABI Collect(u64 lua, u32 what, s32 data) {
             return 0;
         }
     }
-    const u64 result = Core::Recompiled::Call(g_collector, lua, what, data);
+    u64 result = Core::Recompiled::Call(g_collector, lua, what, data);
+    if (g_two_steps) {
+        bool again;
+        {
+            std::scoped_lock lk{g_mutex};
+            again = g_states[global].schedule.Take(Clock::now());
+        }
+        if (again) {
+            result = Core::Recompiled::Call(g_collector, lua, what, data);
+        }
+    }
     std::scoped_lock lk{g_mutex};
     g_states[global].bytes = BytesInUse(global);
     // A closed state stops stepping; its entry goes once it is a second overdue.
@@ -116,6 +131,7 @@ void PS4_SYSV_ABI Swept(u64 table) {
 } // namespace
 
 void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+    g_two_steps = Settings::Get().game.frame_rate < 30;
     const void* collector = nullptr;
     if (!Hooks::Hooked(Hooks::Replace(module_base, Collector, c, capacity,
                                       reinterpret_cast<const void*>(&Collect), &collector))) {

@@ -454,7 +454,7 @@
     "Shows the game in a window, in a borderless window that fills the screen, or in exclusive fullscreen.": "以窗口、填满屏幕的无边框窗口或独占全屏显示游戏。",
     "Size of the window, or the screen's resolution in exclusive fullscreen. Your monitor's own resolution gives the sharpest picture. Automatic takes the screen's resolution at each start.": "窗口的大小，或独占全屏时的屏幕分辨率。使用显示器原生分辨率最清晰。“自动”会在每次启动时采用屏幕的分辨率。",
     "Waits for the monitor's refresh to show each frame, which stops tearing. Triple Buffered queues one more frame: steadier, with a little more delay.": "配合显示器刷新显示每帧，避免画面撕裂。“三重缓冲”会多排队一帧，更稳定但延迟稍高。",
-    "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and work the graphics card and processor harder.": "游戏运行的最高帧率。30 FPS 与 PS4 相同。上限越高越流畅，显卡与处理器的负担也越重。",
+    "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and work the graphics card and processor harder. Lower caps ease them, and the game keeps its full speed.": "游戏运行的最高帧率。30 FPS 与 PS4 相同。上限越高越流畅，显卡与处理器的负担也越重。上限越低负担越轻，游戏速度保持不变。",
     "Brighter highlights on an HDR display. On Windows the game turns the display's HDR on, and off again when it closes; elsewhere turn it on in the system's display settings. Without it the game shows SDR.": "在 HDR 显示器上呈现更明亮的高光。在 Windows 上，游戏会开启显示器的 HDR，并在关闭时恢复；在其他系统上，请在系统的显示设置中开启 HDR。未开启时，游戏以 SDR 显示。",
     "How bright the game's brightest highlights get. Set it to your display's peak; Automatic takes the peak the system reports.": "游戏最亮高光的亮度。请设为显示器的峰值亮度；“自动”会采用系统报告的峰值。",
     "How bright white is in the game's picture and menus. Automatic matches the desktop's white where the system reports it.": "游戏画面与菜单中白色的亮度。“自动”会在系统有报告时匹配桌面的白色。",

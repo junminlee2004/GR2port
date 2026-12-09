@@ -9,24 +9,28 @@
 #include "common/logging/log.h"
 #include "graphics/gr2port/frame_windows.h"
 #include "graphics/gr2port/hooks.h"
+#include "graphics/gr2port/settings.h"
 
 namespace Gr2Port::FrameWindows {
 
 namespace {
 
 // The frame rate patches' flag of a frame that completes a 30 fps frame, and the frame's length in
-// 30 fps frames, at most 1.
+// 30 fps frames, at most 1 above 30 fps and at most 2 below. Below 30 fps the patches also count
+// the 30 fps frames the frame completes, 0 to 2, a dword.
 constexpr VAddr WholeFrame = 0x1f7c608;
 constexpr VAddr FrameShare = 0x1f7c600;
+constexpr VAddr WholeFrames = 0x1f7c654;
 
 // FUN_00fddec0 counts an enemy's frames on a moving platform up to 30, and the enemy attaches once
 // the count passes 2. After cmp ecx, 29: jg past the count; inc ecx; mov [rdx], ecx.
 constexpr Hooks::Entry AttachCount{0xfde981, 6, {0x7f, 0x26, 0xff, 0xc1, 0x89, 0x0a}};
+constexpr u32 AttachMost = 30;
 constexpr VAddr AttachCounted = 0xfde9a9;
 constexpr VAddr AttachCountNext = 0xfde987;
 
 // FUN_0111e2a0 raises in r8d how many frames Dusty has followed a platform, and follows it while
-// the count is below 2: mov [r14 + 0x210], r8d.
+// the count is below 2: mov [r14 + 0x210], r8d. The game does not read r8d after it.
 constexpr Hooks::Entry FollowCount{0x111e65b, 7, {0x45, 0x89, 0x86, 0x10, 0x02, 0x00, 0x00}};
 constexpr VAddr FollowCountNext = 0x111e662;
 constexpr u32 FollowCountOffset = 0x210;
@@ -72,19 +76,37 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         return false;
     }
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
+    // The counts take each 30 fps frame a frame completes.
+    const bool two_steps = Settings::Get().game.frame_rate < 30;
 
     const void* attach = c.getCurr();
     c.jg(code(AttachCounted));
-    c.test(byte[rip + code(WholeFrame)], 1);
-    c.jz(code(AttachCountNext));
-    c.inc(ecx);
+    if (two_steps) {
+        Xbyak::Label counted;
+        c.add(ecx, dword[rip + code(WholeFrames)]);
+        c.cmp(ecx, AttachMost);
+        c.jle(counted);
+        c.mov(ecx, AttachMost);
+        c.L(counted);
+    } else {
+        c.test(byte[rip + code(WholeFrame)], 1);
+        c.jz(code(AttachCountNext));
+        c.inc(ecx);
+    }
     c.mov(dword[rdx], ecx);
     c.jmp(code(AttachCountNext));
 
     const void* follow = c.getCurr();
     Xbyak::Label follow_held;
-    c.test(byte[rip + code(WholeFrame)], 1);
-    c.jz(follow_held);
+    if (two_steps) {
+        c.cmp(dword[rip + code(WholeFrames)], 0);
+        c.je(follow_held);
+        c.add(r8d, dword[rip + code(WholeFrames)]);
+        c.dec(r8d);
+    } else {
+        c.test(byte[rip + code(WholeFrame)], 1);
+        c.jz(follow_held);
+    }
     c.mov(dword[r14 + FollowCountOffset], r8d);
     c.L(follow_held);
     c.jmp(code(FollowCountNext));

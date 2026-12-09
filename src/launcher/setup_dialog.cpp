@@ -1678,7 +1678,7 @@ void ShowGame(const Dialog& dialog, const Settings::Game& game) {
         std::ranges::find(GamePatches::FrameRates, game.frame_rate, &GamePatches::FrameRate::fps);
     Select(Item(dialog, IdFrameRate), rate != GamePatches::FrameRates.end()
                                           ? static_cast<int>(rate - GamePatches::FrameRates.begin())
-                                          : 0);
+                                          : GamePatches::Ps4FrameRate);
     const auto aspect = std::ranges::find(GamePatches::Aspects, std::string_view{game.aspect},
                                           &GamePatches::Aspect::name);
     Select(Item(dialog, IdAspect), aspect != GamePatches::Aspects.end()

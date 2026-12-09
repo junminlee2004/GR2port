@@ -972,13 +972,15 @@ const auto Table = std::to_array<Setting>({
          const auto& rates = GamePatches::FrameRates;
          const auto found =
              std::ranges::find(rates, values.game.frame_rate, &GamePatches::FrameRate::fps);
-         return found != rates.end() ? static_cast<int>(found - rates.begin()) : 0;
+         return found != rates.end() ? static_cast<int>(found - rates.begin())
+                                     : GamePatches::Ps4FrameRate;
      },
      [](Values& values, int choice) {
          values.game.frame_rate = GamePatches::FrameRates[choice].fps;
      },
      "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and "
-     "work the graphics card and processor harder."},
+     "work the graphics card and processor harder. Lower caps ease them, and the game keeps its "
+     "full speed."},
 #ifndef __ANDROID__
     {"HDR", &SwitchNames, [](const Values& values) { return values.display.hdr ? 0 : 1; },
      [](Values& values, int choice) { values.display.hdr = choice == 0; },

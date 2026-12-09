@@ -835,7 +835,7 @@ public:
         return m_gpu.vblank_frequency.get();
     }
     void SetVblankFrequency(const u32& v, bool is_specific = false) {
-        u32 val = v < 30 ? 30 : v;
+        u32 val = v < 15 ? 15 : v;
         if (is_specific) {
             m_gpu.vblank_frequency.game_specific_value = val;
         } else {
