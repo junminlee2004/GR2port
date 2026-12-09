@@ -202,9 +202,11 @@ enum class LowLatency : u32 {
     Universal,
 };
 
-/// The FSR 3.1 that makes frame generation's frames. FSR 3.1.6 takes derivatives in compute
-/// shaders; where the device lacks them, FSR 3.1.4 runs.
+/// What makes frame generation's frames: Motion Warp, which moves each frame on by its motion for
+/// the frame after it, or FSR 3.1, which makes the frame between each two. FSR 3.1.6 takes
+/// derivatives in compute shaders; where the device lacks them, FSR 3.1.4 runs.
 enum class FrameGenerationVersion : u32 {
+    MotionWarp,
     Fsr314,
     Fsr316,
 };

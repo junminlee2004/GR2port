@@ -853,6 +853,13 @@ bool MakeDevice(Device& d) {
                 extensions.push_back(VK_AMD_ANTI_LAG_EXTENSION_NAME);
             }
         }
+#ifdef __ANDROID__
+        // Android's loader gives it with every driver.
+        if (name == VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME) {
+            d.display_timing = true;
+            extensions.push_back(VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME);
+        }
+#endif
     }
     if (low_latency2 && present_id) {
         vk::PhysicalDevicePresentIdFeaturesKHR supported_id;

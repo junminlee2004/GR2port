@@ -627,8 +627,9 @@ constexpr std::array<const wchar_t*, 5> UpscaleQualityChoices{L"Native AA", L"Qu
 constexpr std::array<const wchar_t*, 3> CrashCatcherChoices{L"Off", L"Lite", L"Max"};
 constexpr std::array<const wchar_t*, 4> LowLatencyChoices{L"Off", L"NVIDIA Reflex",
                                                           L"AMD Anti-Lag 2", L"Universal"};
-// Off, then the FSR 3.1 versions in the order of Settings::FrameGenerationVersion.
-constexpr std::array<const wchar_t*, 3> FrameGenerationChoices{L"Off", L"FSR 3.1.4", L"FSR 3.1.6"};
+// Off, then the versions in the order of Settings::FrameGenerationVersion.
+constexpr std::array<const wchar_t*, 4> FrameGenerationChoices{L"Off", L"Motion Warp", L"FSR 3.1.4",
+                                                               L"FSR 3.1.6"};
 
 // The Graphics tab, after Rise of the Tomb Raider's launcher: the preset at the top, then each
 // pass's choice in one column of rows 26 pixels apart, the switches as check boxes on the right

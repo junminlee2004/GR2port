@@ -79,7 +79,8 @@ bool Swapchain::Create(u32 width, u32 height) {
     // An application may hold as many images at once as the swapchain has beyond the least. Paced,
     // a frame's two images may wait for their presents while the next frame acquires its two.
     const vk::PresentModeKHR mode = PickMode(modes, vsync);
-    const bool pace = two_wanted && d.present_queue && mode == vk::PresentModeKHR::eImmediate;
+    const bool pace = two_wanted && d.present_queue &&
+                      (mode == vk::PresentModeKHR::eImmediate || d.display_timing);
     if (two_wanted) {
         image_count = std::max(image_count, caps.minImageCount + (pace ? 4 : 2));
     }
@@ -146,6 +147,11 @@ bool Swapchain::Create(u32 width, u32 height) {
     images = d.device.getSwapchainImagesKHR(swapchain, dl).value;
     takes_two = two_wanted && images.size() >= caps.minImageCount + 2;
     paced = pace && images.size() >= caps.minImageCount + 4;
+    timed = paced && !immediate;
+    refresh = {};
+    handed = {};
+    leads = {};
+    last_shown = {};
     for (const vk::Image image : images) {
         const vk::ImageViewCreateInfo view_info{
             .image = image,
@@ -158,7 +164,7 @@ bool Swapchain::Create(u32 width, u32 height) {
     }
     LOG_INFO(Render_Vulkan, "GR2port: swapchain {}x{}, {} images, {}, {}{}", extent.width,
              extent.height, images.size(), vk::to_string(info.presentMode), hdr ? "HDR10" : "SDR",
-             paced ? ", paced presents" : "");
+             paced ? (timed ? ", paced timed presents" : ", paced presents") : "");
     Vblank::SetSynced(info.presentMode != vk::PresentModeKHR::eImmediate);
     return true;
 }
@@ -211,20 +217,73 @@ bool Swapchain::Present(u32 index, u64 id) {
     return PresentOn(d.queue, index, id);
 }
 
-bool Swapchain::PresentPaced(u32 index, u64 id) {
+bool Swapchain::PresentPaced(u32 index, u64 id, std::chrono::steady_clock::time_point show_at) {
     bool current = false;
     {
         std::scoped_lock lock{mutex};
-        current = PresentOn(d.present_queue, index, id);
+        current = PresentOn(d.present_queue, index, id, show_at);
     }
     presented.notify_one();
     return current;
 }
 
-bool Swapchain::PresentOn(vk::Queue queue, u32 index, u64 id) {
+std::chrono::steady_clock::time_point Swapchain::NextShown(
+    std::chrono::steady_clock::time_point handed_at) {
+    using std::chrono::nanoseconds;
+    std::scoped_lock lock{mutex};
+    const auto& dl = d.dispatch;
+    const auto [cycle_result, cycle] = d.device.getRefreshCycleDurationGOOGLE(swapchain, dl);
+    if (cycle_result == vk::Result::eSuccess && cycle.refreshDuration != 0) {
+        refresh = nanoseconds{cycle.refreshDuration};
+    }
+    // An image handed over to show as soon as it can shows at the first refresh at least the
+    // shortest of these times after its handing over.
+    const auto [timings_result, timings] = d.device.getPastPresentationTimingGOOGLE(swapchain, dl);
+    if (timings_result == vk::Result::eSuccess) {
+        for (const vk::PastPresentationTimingGOOGLE& timing : timings) {
+            const nanoseconds shown{timing.actualPresentTime};
+            last_shown = std::max(last_shown, shown);
+            auto& [handed_id, handed_time] = handed[timing.presentID % handed.size()];
+            if (handed_id == timing.presentID && shown > handed_time) {
+                leads[next_lead++ % leads.size()] = shown - handed_time;
+                handed_id = 0;
+            }
+        }
+    }
+    nanoseconds lead = refresh;
+    if (next_lead != 0) {
+        lead = *std::min_element(leads.begin(),
+                                 leads.begin() + std::min<size_t>(next_lead, leads.size()));
+    }
+    nanoseconds shown = handed_at.time_since_epoch() + lead;
+    if (last_shown.count() != 0 && refresh.count() != 0 && shown > last_shown) {
+        const auto refreshes = (shown - last_shown + refresh - nanoseconds{1}) / refresh;
+        shown = last_shown + refreshes * refresh;
+    }
+    return std::chrono::steady_clock::time_point{
+        std::chrono::duration_cast<std::chrono::steady_clock::duration>(shown)};
+}
+
+bool Swapchain::PresentOn(vk::Queue queue, u32 index, u64 id,
+                          std::chrono::steady_clock::time_point show_at) {
     const vk::PresentIdKHR present_id{.swapchainCount = 1, .pPresentIds = &id};
-    const vk::PresentInfoKHR info{
+    // Timed, each present carries an id that the times it showed come back with, and a time to
+    // show at where it has one; 0 shows it as soon as it can.
+    const std::chrono::nanoseconds at = show_at.time_since_epoch();
+    const vk::PresentTimeGOOGLE time{.presentID = ++timing_id,
+                                     .desiredPresentTime = static_cast<u64>(at.count())};
+    const vk::PresentTimesInfoGOOGLE times{
         .pNext = id != 0 ? &present_id : nullptr,
+        .swapchainCount = 1,
+        .pTimes = &time,
+    };
+    if (timed && at.count() == 0) {
+        handed[timing_id % handed.size()] = {timing_id,
+                                             std::chrono::steady_clock::now().time_since_epoch()};
+    }
+    const vk::PresentInfoKHR info{
+        .pNext = timed ? static_cast<const void*>(&times)
+                       : (id != 0 ? static_cast<const void*>(&present_id) : nullptr),
         .waitSemaphoreCount = 1,
         .pWaitSemaphores = &rendered[index],
         .swapchainCount = 1,

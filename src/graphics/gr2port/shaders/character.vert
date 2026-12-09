@@ -26,13 +26,17 @@ layout(push_constant) uniform Constants {
     vec2 target_inverse;
 #ifdef CHARACTER_MOTION
     // The frame's clip history, and the last frame's, which holds that frame's positions when
-    // last_clip_valid is not 0.
-    layout(offset = 60) uint last_clip_valid;
+    // last_clip_mode is LastClipKept.
+    layout(offset = 60) uint last_clip_mode;
     layout(offset = 64) ClipHistory clip_history;
     layout(offset = 72) ClipHistory last_clip_history;
 #endif
     // The records the packet's character table has room for.
     layout(offset = 80) uint character_room;
+#ifdef CHARACTER_WARP
+    // Motion Warp's characters: the share of their motion since the last frame they go on by.
+    layout(offset = 84) float share;
+#endif
 };
 
 layout(location = 0) out vec3 view_position;
@@ -82,13 +86,20 @@ vec2 DecalTexcoord(vec3 model, uint index) {
 }
 
 #ifdef CHARACTER_MOTION
+// Where the last frame's clip positions are found (renderer.cpp): in its clip history, else where
+// the camera alone moved them, or where they are.
+const uint LastClipCamera = 0u;
+const uint LastClipKept = 1u;
+const uint LastClipHeld = 2u;
+
 // Keeps the vertex's clip position in the frame's clip history, and finds the last frame's: in that
 // frame's history, where the last frame's matrix and palette of the shape the draw took over from
 // put its unskinned position (ClipSwap), or else where the view position was under the last frame's
-// camera.
+// camera, or with LastClipHeld where it is.
 void KeepClip(vec4 clip, vec3 view, uint character, vec3 unskinned, Address skin,
               Address palette, uint bones) {
     const uint vertex = VERTEX_INDEX;
+#ifndef CHARACTER_WARP
     const uint history = scene_characters.characters[character].clip_history;
     if (history != NoClipHistory) {
         const uint at = 3u * (history + vertex);
@@ -96,18 +107,21 @@ void KeepClip(vec4 clip, vec3 view, uint character, vec3 unskinned, Address skin
         clip_history.values[at + 1u] = clip.y;
         clip_history.values[at + 2u] = clip.w;
     }
+#endif
     current_clip = clip.xyw;
     const uint last = scene_characters.characters[character].last_clip_history;
-    if (last_clip_valid != 0u && last != NoClipHistory && (last & ClipSwap) != 0u) {
+    if (last_clip_mode == LastClipKept && last != NoClipHistory && (last & ClipSwap) != 0u) {
         const Address swapped = AddressAt(palette, last & ~ClipSwap, 16u);
         Rows rows = Rows(swapped);
         const mat4 last_matrix = mat4(rows.rows[0], rows.rows[1], rows.rows[2], rows.rows[3]);
         const vec3 last_model = SkinPosition(unskinned, skin, AddressAt(swapped, 64u), bones);
         last_clip = (last_matrix * vec4(last_model, 1.0)).xyw;
-    } else if (last_clip_valid != 0u && last != NoClipHistory) {
+    } else if (last_clip_mode == LastClipKept && last != NoClipHistory) {
         const uint at = 3u * (last + vertex);
         last_clip = vec3(last_clip_history.values[at], last_clip_history.values[at + 1u],
                          last_clip_history.values[at + 2u]);
+    } else if (last_clip_mode == LastClipHeld) {
+        last_clip = clip.xyw;
     } else {
         last_clip = (light.view_to_previous * vec4(view, 1.0)).xyw;
     }
@@ -152,6 +166,16 @@ void main() {
     // OpenGL depth, -w near to w far, to reverse depth, 1 near to 0 far.
     clip.z = 0.5 * (clip.w - clip.z);
     gl_Position = clip;
+#ifdef CHARACTER_WARP
+    // Motion Warp's frame: the vertex goes on by share of its motion since the last frame, at this
+    // frame's depth.
+    const float w = clip.w + share * (clip.w - last_clip.z);
+    if (last_clip.z > 0.0 && w > 0.0) {
+        const vec2 ndc = clip.xy / clip.w;
+        gl_Position = vec4((ndc + share * (ndc - last_clip.xy / last_clip.z)) * w,
+                           clip.z / clip.w * w, w);
+    }
+#endif
 
     const vec4 transform = draws.draws[DRAW_RECORD].texcoord_transform;
     texcoord = transform.xy + transform.zw * LoadTexcoord(vertices, stride,

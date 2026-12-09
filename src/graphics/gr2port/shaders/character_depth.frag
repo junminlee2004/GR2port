@@ -28,9 +28,21 @@ layout(location = 7) flat in uint draw_index;
 #ifdef CHARACTER_MOTION
 layout(location = 8) in vec3 current_clip;
 layout(location = 9) in vec3 last_clip;
+#ifdef CHARACTER_WARP
+// Motion Warp's characters (FrameGeneration::BeginCharacters): the frame's picture without the HUD
+// and the scene's depth.
+layout(set = 1, binding = 0) uniform sampler2D picture;
+layout(set = 1, binding = 1) uniform sampler2D scene_depth;
+// The colour where this frame shows the pixel's surface, in alpha 1 where the surface shows there
+// and 0 where a nearer one hides it.
+layout(location = 0) out vec4 colour;
+// The surface shows where its depth is at least this share of the scene's.
+const float ShownDepth = 0.995;
+#else
 // The pixel's place in the last frame's clip space less its place in this frame's. A place behind
 // the last frame's camera, or a motion past MaxMotion, is unmeasured.
 layout(location = 0) out vec2 motion;
+#endif
 #endif
 
 vec4 Sample(uint handle, vec2 uv) {
@@ -53,6 +65,13 @@ void Shade(uint draw) {
             discard;
         }
     }
+#ifdef CHARACTER_WARP
+    // The screen door's holes show what is behind in the frame, which the depth below finds.
+    const vec2 ndc = current_clip.xy / current_clip.z;
+    const vec2 shown = vec2(0.5 * ndc.x + 0.5, 0.5 - 0.5 * ndc.y);
+    const bool showing = gl_FragCoord.z >= ShownDepth * textureLod(scene_depth, shown, 0.0).r;
+    colour = vec4(textureLod(picture, shown, 0.0).rgb, showing ? 1.0 : 0.0);
+#else
     const vec2 punch = table.characters[index].punch_through;
     const float seed =
         256.0 * punch.x * (0.0771356 * gl_FragCoord.x + 0.00888381 * gl_FragCoord.y) + 1e-7;
@@ -64,6 +83,7 @@ void Shade(uint draw) {
     motion = last_clip.z > 0.0 && all(lessThan(abs(moved), vec2(MaxMotion)))
                  ? moved
                  : vec2(UnmeasuredMotion);
+#endif
 #endif
 }
 

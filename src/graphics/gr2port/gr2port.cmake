@@ -286,10 +286,16 @@ gr2port_add_shader(character.frag character_frag)
 gr2port_add_shader(character_depth.frag character_depth_frag)
 # The Character list's depth with its motion, for the upscalers and frame generation.
 gr2port_add_shader(character.vert character_motion_vert -DCHARACTER_MOTION)
+# Motion Warp's characters, which draw into its frames (FrameGeneration::BeginCharacters).
+gr2port_add_shader(character.vert character_warp_vert -DCHARACTER_MOTION -DCHARACTER_WARP)
 # The experimental speedups' programs (Settings::Speedups).
 gr2port_add_shader(character.vert character_speedups_vert -DSPEEDUPS)
 gr2port_add_shader(character.vert character_motion_speedups_vert -DCHARACTER_MOTION -DSPEEDUPS)
+gr2port_add_shader(character.vert character_warp_speedups_vert -DCHARACTER_MOTION -DCHARACTER_WARP
+                   -DSPEEDUPS)
 gr2port_add_shader(character_depth.frag character_depth_motion_frag -DCHARACTER_MOTION)
+gr2port_add_shader(character_depth.frag character_depth_warp_frag -DCHARACTER_MOTION
+                   -DCHARACTER_WARP)
 gr2port_add_shader(interior.frag interior_frag)
 gr2port_add_shader(lambert.vert lambert_vert)
 gr2port_add_shader(lambert.vert lambert_speedups_vert -DSPEEDUPS)
@@ -371,6 +377,9 @@ gr2port_add_shader(world_lines.comp world_lines_comp)
 gr2port_add_shader(occlusion.comp occlusion_comp)
 gr2port_add_shader(velocity.comp velocity_comp)
 gr2port_add_shader(frame_generation_depth.comp frame_generation_depth_comp)
+gr2port_add_shader(frame_generation_near.comp frame_generation_near_comp)
+gr2port_add_shader(frame_generation_tiles.comp frame_generation_tiles_comp)
+gr2port_add_shader(frame_generation_warp.comp frame_generation_warp_comp)
 gr2port_add_shader(occlusion_depth.comp occlusion_depth_comp)
 gr2port_add_shader(deferred.frag deferred_frag)
 gr2port_add_shader(deferred.frag deferred_speedups_frag -DSPEEDUPS)

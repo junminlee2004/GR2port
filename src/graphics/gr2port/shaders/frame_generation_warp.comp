@@ -1,0 +1,188 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+
+// Motion Warp: the frame after the game's, which the window shows share of a frame after it: half
+// a frame, or the whole refreshes nearest that. Each pixel of the picture without the HUD goes on
+// for that time at its motion since the last frame. For each pixel of the generated frame the pass
+// finds the place that moves there by iterating the place from the motion at it (Bowles et al.,
+// "Iterative Image Warping", 2012), once from the pixel's own motion and, where it differs, once
+// from the motion of the nearest surface in the tiles around. It keeps the nearer of the places
+// that settle. Where none settles, a moving surface uncovers the pixel, which takes the farther of
+// the last two places. The motion and depth are those of the nearest surface around each pixel
+// (frame_generation_near.comp). Where the frame's picture differs from the one without the HUD,
+// the HUD shows unmoved.
+// With characters set, the Character list drew itself into the generated frame first, at the
+// places its vertices go on to (character.vert and character_depth.frag with CHARACTER_WARP),
+// with alpha 1 where this frame shows the surface drawn and its depth in drawn. Those pixels stay,
+// unless the place the warp finds is a nearer surface of the scene's. Elsewhere a place where this
+// frame shows the Character list is one it left: the pixel takes the farthest of the places tried
+// that it does not show, else the place the farthest surface in the tiles around moves from.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D picture;
+layout(set = 0, binding = 1) uniform sampler2D near;
+layout(set = 0, binding = 2) uniform sampler2D tiles;
+layout(set = 0, binding = 3, rgba8) uniform image2D generated;
+layout(set = 0, binding = 4) uniform sampler2D backs;
+layout(set = 0, binding = 5) uniform sampler2D drawn;
+layout(set = 0, binding = 6) uniform sampler2D scene_depth;
+layout(set = 0, binding = 7) uniform sampler2D character_depth;
+layout(set = 0, binding = 8) uniform sampler2D character_motion;
+layout(set = 1, binding = 0) uniform sampler2D shown;
+
+layout(push_constant) uniform Constants {
+    // The share of the frame's motion the generated frame goes on by.
+    float share;
+    // Whether the Character list drew itself into the generated frame.
+    uint characters;
+};
+
+const int Steps = 3;
+// The least difference of a colour channel that is the HUD's.
+const float HudDifference = 0.5 / 255.0;
+// A measured motion of the Character list is less than this each way (scene.glsl).
+const float MaxMotion = 1024.0;
+// The characters' depth shows where it is at least this share of the scene's.
+const float ShownDepth = 0.999;
+// A surface of the scene's is in front of a character drawn where its depth is more than this
+// share of the character's.
+const float InFront = 1.01;
+
+// The share of a pixel's motion since the last frame, in texture coordinates, which the pixel goes
+// on for until the generated frame shows, from its clip motion: its place in the last frame's clip
+// space less its place in this frame's, y up.
+vec2 MotionAheadOf(vec2 clip_motion) {
+    return 0.5 * share * vec2(-clip_motion.x, clip_motion.y);
+}
+
+// The motion ahead of the scene's pixel at uv.
+vec2 MotionAhead(vec2 uv) {
+    return MotionAheadOf(textureLod(near, uv, 0.0).xy);
+}
+
+struct Place {
+    vec2 at;
+    vec2 before;
+    bool settled;
+};
+
+// The place in this frame that is at uv when the generated frame shows, iterated from first, a
+// place one step in: a place p is there when p plus its motion ahead is uv. It settled when one
+// more step moves it less than half a texel of the scene.
+Place Find(vec2 uv, vec2 first, vec2 texel) {
+    vec2 at = first;
+    vec2 before = first;
+    for (int i = 1; i < Steps; i++) {
+        before = at;
+        at = uv - MotionAhead(at);
+    }
+    const vec2 next = uv - MotionAhead(at);
+    return Place(at, before, all(lessThanEqual(abs(next - at), 0.5 * texel)));
+}
+
+float DepthAt(vec2 uv) {
+    return textureLod(near, uv, 0.0).z;
+}
+
+// The farther of a and b, by the scene's reversed depth.
+vec2 Farther(vec2 a, vec2 b) {
+    return DepthAt(a) <= DepthAt(b) ? a : b;
+}
+
+ivec2 SceneTexel(vec2 uv) {
+    const ivec2 size = textureSize(scene_depth, 0);
+    return clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1);
+}
+
+// Whether this frame shows the Character list at uv.
+bool ShowsCharacter(vec2 uv) {
+    const ivec2 at = SceneTexel(uv);
+    return texelFetch(character_motion, at, 0).x < MaxMotion &&
+           texelFetch(character_depth, at, 0).r >= ShownDepth * texelFetch(scene_depth, at, 0).r;
+}
+
+// Keeps place in left where this frame does not show the Character list there and it is farther
+// than left; found tells whether left holds one.
+void KeepLeft(vec2 place, inout vec2 left, inout bool found) {
+    if (!ShowsCharacter(place) && (!found || DepthAt(place) < DepthAt(left))) {
+        left = place;
+        found = true;
+    }
+}
+
+void main() {
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 size = imageSize(generated);
+    if (any(greaterThanEqual(pixel, size))) {
+        return;
+    }
+    const vec4 final_colour = texelFetch(shown, pixel, 0);
+    if (any(greaterThan(abs(final_colour.rgb - texelFetch(picture, pixel, 0).rgb),
+                        vec3(HudDifference)))) {
+        imageStore(generated, pixel, final_colour);
+        return;
+    }
+    const float drawn_depth = characters != 0u ? texelFetch(drawn, pixel, 0).r : 0.0;
+    const vec2 uv = (vec2(pixel) + 0.5) / vec2(size);
+    const ivec2 scene_size = textureSize(near, 0);
+    const vec2 texel = 1.0 / vec2(scene_size);
+    // The nearest and the farthest surface in the 3 by 3 tiles around the pixel's.
+    const ivec2 tile_count = textureSize(tiles, 0);
+    const ivec2 tile = min(ivec2(uv * vec2(scene_size)) / 8, tile_count - 1);
+    vec3 front = vec3(0.0, 0.0, -1.0);
+    vec3 back = vec3(0.0, 0.0, 2.0);
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            const ivec2 around = clamp(tile + ivec2(x, y), ivec2(0), tile_count - 1);
+            const vec3 nearest = texelFetch(tiles, around, 0).xyz;
+            if (nearest.z > front.z) {
+                front = nearest;
+            }
+            const vec3 farthest = texelFetch(backs, around, 0).xyz;
+            if (farthest.z < back.z) {
+                back = farthest;
+            }
+        }
+    }
+    const vec2 own_ahead = MotionAhead(uv);
+    const vec2 front_ahead = MotionAheadOf(front.xy);
+    const Place own = Find(uv, uv - own_ahead, texel);
+    const bool tried_front = any(greaterThan(abs(front_ahead - own_ahead), 0.5 * texel));
+    Place ahead = own;
+    vec2 at = own.at;
+    if (tried_front) {
+        ahead = Find(uv, uv - front_ahead, texel);
+        if (ahead.settled && (!own.settled || DepthAt(ahead.at) > DepthAt(own.at))) {
+            at = ahead.at;
+        } else if (!own.settled) {
+            at = Farther(own.at, own.before);
+        }
+    } else if (!own.settled) {
+        at = Farther(own.at, own.before);
+    }
+    if (drawn_depth > 0.0) {
+        if (imageLoad(generated, pixel).a > 0.5 &&
+            (ShowsCharacter(at) ||
+             texelFetch(scene_depth, SceneTexel(at), 0).r <= InFront * drawn_depth)) {
+            return;
+        }
+    } else if (characters != 0u && ShowsCharacter(at)) {
+        vec2 left = at;
+        bool found = false;
+        KeepLeft(own.at, left, found);
+        KeepLeft(own.before, left, found);
+        if (tried_front) {
+            KeepLeft(ahead.at, left, found);
+            KeepLeft(ahead.before, left, found);
+        }
+        if (!found) {
+            const Place behind = Find(uv, uv - MotionAheadOf(back.xy), texel);
+            KeepLeft(behind.at, left, found);
+            KeepLeft(behind.before, left, found);
+        }
+        at = left;
+    }
+    imageStore(generated, pixel, textureLod(picture, at, 0.0));
+}

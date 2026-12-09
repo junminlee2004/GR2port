@@ -941,6 +941,10 @@ vk::Image TargetImage(u32 target) {
     return target < g_images.size() ? g_images[target].image : vk::Image{};
 }
 
+vk::ImageView TargetView(u32 target) {
+    return target < g_images.size() ? g_images[target].view : vk::ImageView{};
+}
+
 void CopyTarget(vk::CommandBuffer cmd, u32 target, vk::Buffer buffer) {
     TargetBarrier(cmd, target, vk::ImageLayout::eShaderReadOnlyOptimal,
                   vk::ImageLayout::eTransferSrcOptimal,

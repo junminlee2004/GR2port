@@ -3,8 +3,11 @@
 
 #pragma once
 
+#include <array>
+#include <chrono>
 #include <condition_variable>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 #include "graphics/gr2port/device.h"
@@ -33,8 +36,13 @@ public:
     bool Present(u32 index, u64 id = 0);
 
     /// The thread of the paced presents: presents as Present does, through the device's present
-    /// queue.
-    bool PresentPaced(u32 index, u64 id = 0);
+    /// queue. Where the presents are timed, an image with a show_at shows no sooner than then.
+    bool PresentPaced(u32 index, u64 id = 0, std::chrono::steady_clock::time_point show_at = {});
+
+    /// The thread of the paced presents, where the presents are timed: when an image handed over
+    /// at handed and to show as soon as it can would show, by the times the last ones showed.
+    std::chrono::steady_clock::time_point NextShown(std::chrono::steady_clock::time_point handed);
+
     /// If hdr is true, Create makes an HDR10 swapchain where the surface offers one, whose
     /// metadata tell the display's peak and the picture's paper white.
     void SetHdr(bool hdr, float peak_nits, float paper_white_nits) {
@@ -55,8 +63,10 @@ public:
     }
 
     /// Frame generation's presents go through the device's present queue on a thread of their own
-    /// (PresentPaced), while the next frame acquires its images: without VSync, where there is a
-    /// present queue and room for the images of two frames acquired at once.
+    /// (PresentPaced), while the next frame acquires its images: where there is a present queue and
+    /// room for the images of two frames acquired at once, without VSync or with timed presents
+    /// (Timed). With VSync and untimed, a screen of more than twice the frame rate would show the
+    /// second image a refresh after the first where the GPU makes both later than half a frame.
     bool Paced() const {
         return paced;
     }
@@ -65,6 +75,19 @@ public:
     bool Immediate() const {
         return immediate;
     }
+
+    /// Paced with VSync, the presents carry the time they are to show at (Device::display_timing):
+    /// the thread of the paced presents hands over a frame's two images at once, the second with
+    /// its time, so that the next frame need not wait for its images.
+    bool Timed() const {
+        return timed;
+    }
+
+    /// Where the presents are timed: the screen's refresh period.
+    std::chrono::nanoseconds Refresh() const {
+        return refresh;
+    }
+
     /// The images take HDR10: ST 2084 of BT.2020 light.
     bool Hdr() const {
         return hdr;
@@ -88,7 +111,8 @@ public:
 
 private:
     void Destroy();
-    bool PresentOn(vk::Queue queue, u32 index, u64 id);
+    bool PresentOn(vk::Queue queue, u32 index, u64 id,
+                   std::chrono::steady_clock::time_point show_at = {});
 
     const Device& d;
     // Acquires and presents, which may come from two threads, take the swapchain in turn; a paced
@@ -105,6 +129,16 @@ private:
     bool two_wanted = false;
     bool takes_two = false;
     bool immediate = false;
+    bool timed = false;
+    std::chrono::nanoseconds refresh{};
+    // Timed: the last present's id, the ids of the last presents to show as soon as they could
+    // with the times they were handed over, the times from their handing over to their showing,
+    // the next of these to replace, and the last time an image showed.
+    u32 timing_id = 0;
+    std::array<std::pair<u32, std::chrono::nanoseconds>, 16> handed{};
+    std::array<std::chrono::nanoseconds, 32> leads{};
+    u32 next_lead = 0;
+    std::chrono::nanoseconds last_shown{};
     vk::Extent2D extent;
     std::vector<vk::Image> images;
     std::vector<vk::ImageView> views;

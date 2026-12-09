@@ -1,0 +1,39 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+
+// Motion Warp's nearest surface of each tile of 8 by 8 texels of the nearest surfaces
+// (frame_generation_near.comp): its motion and depth, which the warp tries for the pixels around
+// the tile, and the motion and depth of its farthest surface, which the ground the characters leave
+// takes.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D near;
+layout(set = 0, binding = 1, rgba16f) uniform writeonly image2D tiles;
+layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D backs;
+
+void main() {
+    const ivec2 tile = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(tile, imageSize(tiles)))) {
+        return;
+    }
+    const ivec2 first = tile * 8;
+    const ivec2 last = min(first + 8, textureSize(near, 0));
+    // The depth is reversed: nearer is greater, the far plane 0.
+    vec3 front = vec3(0.0, 0.0, -1.0);
+    vec3 back = vec3(0.0, 0.0, 2.0);
+    for (int y = first.y; y < last.y; y++) {
+        for (int x = first.x; x < last.x; x++) {
+            const vec3 surface = texelFetch(near, ivec2(x, y), 0).xyz;
+            if (surface.z > front.z) {
+                front = surface;
+            }
+            if (surface.z < back.z) {
+                back = surface;
+            }
+        }
+    }
+    imageStore(tiles, tile, vec4(front, 0.0));
+    imageStore(backs, tile, vec4(back, 0.0));
+}

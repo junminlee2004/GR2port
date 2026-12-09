@@ -88,6 +88,7 @@ constexpr std::pair<LowLatency, std::string_view> LowLatencyNames[] = {
 };
 
 constexpr std::pair<FrameGenerationVersion, std::string_view> FrameGenerationVersionNames[] = {
+    {FrameGenerationVersion::MotionWarp, "motion_warp"},
     {FrameGenerationVersion::Fsr314, "fsr_3_1_4"},
     {FrameGenerationVersion::Fsr316, "fsr_3_1_6"},
 };

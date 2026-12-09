@@ -106,6 +106,9 @@ struct Device {
     bool low_latency2 = false;
     /// AMD Anti-Lag 2 (VK_AMD_anti_lag), from the driver or from Mesa's layer.
     bool anti_lag = false;
+    /// On Android: presents carry the time they are to show at, and the times they showed come
+    /// back (VK_GOOGLE_display_timing), which frame generation's paced presents take.
+    bool display_timing = false;
     /// Shaders read a clock that runs the same on the whole GPU (VK_KHR_shader_clock's
     /// shaderDeviceClock): the shadow pass's time budget.
     bool device_clock = false;

@@ -63,6 +63,9 @@ vk::Extent2D WorldExtent(const Scene::Header& header);
 /// A target's image, null when the renderer has none for it.
 vk::Image TargetImage(u32 target);
 
+/// A target's image view, null when the renderer has none for it.
+vk::ImageView TargetView(u32 target);
+
 /// After Record: copies a target's pixels to buffer, rows of 4 bytes per pixel in RGBA order.
 void CopyTarget(vk::CommandBuffer cmd, u32 target, vk::Buffer buffer);
 

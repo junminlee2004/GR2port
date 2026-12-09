@@ -72,11 +72,14 @@
 #include "graphics/gr2port/shaders/character_depth_frag.h"
 #include "graphics/gr2port/shaders/character_depth_motion_catcher_frag.h"
 #include "graphics/gr2port/shaders/character_depth_motion_frag.h"
+#include "graphics/gr2port/shaders/character_depth_warp_frag.h"
 #include "graphics/gr2port/shaders/character_frag.h"
 #include "graphics/gr2port/shaders/character_motion_speedups_vert.h"
 #include "graphics/gr2port/shaders/character_motion_vert.h"
 #include "graphics/gr2port/shaders/character_speedups_vert.h"
 #include "graphics/gr2port/shaders/character_vert.h"
+#include "graphics/gr2port/shaders/character_warp_speedups_vert.h"
+#include "graphics/gr2port/shaders/character_warp_vert.h"
 #include "graphics/gr2port/shaders/interior_frag.h"
 #include "graphics/gr2port/shaders/lambert_frag.h"
 #include "graphics/gr2port/shaders/lambert_speedups_vert.h"
@@ -103,6 +106,14 @@ namespace Gr2Port::Renderer {
 namespace {
 
 constexpr u32 FramesInFlight = 2;
+
+// Where character.vert finds the characters' last clip positions: in the last frame's clip
+// history, which holds that frame's positions, else where the camera alone moved them. Motion
+// Warp's frames hold them where they are instead, as the camera follows Kat: moved with the camera,
+// she jumps whenever a frame skips a game frame.
+constexpr u32 LastClipCamera = 0;
+constexpr u32 LastClipKept = 1;
+constexpr u32 LastClipHeld = 2;
 
 // Waits for fence. The catcher's wait comes back each quarter second: a wait the driver still
 // answers is not a call that never returns.
@@ -224,14 +235,16 @@ struct CharacterPush {
     u64 point_lights;
     u64 light_grid;
     u32 glow_pass;
-    // The characters' motion pass: whether the last frame's clip history holds that frame's
-    // positions, and the device addresses of the frame's history and the last frame's.
-    u32 last_clip_valid;
+    // The characters' motion pass: where it finds their last clip positions (LastClipKept,
+    // LastClipCamera or LastClipHeld), and the device addresses of the frame's history and the last
+    // frame's.
+    u32 last_clip_mode;
     u64 clip_history;
     u64 last_clip_history;
     // The records the packet's character table has room for.
     u32 character_room;
-    u32 padding;
+    // Motion Warp's characters: the share of their motion they go on by.
+    float share;
 };
 
 struct Slot {
@@ -383,7 +396,8 @@ private:
     void DrawCharacters(vk::CommandBuffer cmd, Scene::DrawList list, const Pipeline& pipeline,
                         std::span<const vk::DescriptorSet> sets, const Scene::Header& header,
                         const SceneRing::Packet& packet, vk::Extent2D extent,
-                        bool glow_pass = false);
+                        bool glow_pass = false, std::optional<float> warp_share = std::nullopt);
+    u32 LastClipMode(const SceneRing::Packet& packet) const;
     void MeasureMotion(const SceneRing::Packet& packet);
     void RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& header,
                                const SceneRing::Packet& packet, vk::Extent2D extent);
@@ -429,6 +443,8 @@ private:
     Pipeline character_depth_pipeline;
     // The Character list's depth with its motion (Velocity::CharacterMotion).
     Pipeline character_motion_pipeline;
+    // The Character list in Motion Warp's frame (FrameGeneration::BeginCharacters).
+    Pipeline character_warp_pipeline;
     Pipeline interior_pipeline;
     Pipeline interior_depth_pipeline;
     Pipeline lambert_pipeline;
@@ -447,6 +463,8 @@ private:
     bool camera_drawn = false;
     // The packet frame whose Character list clip positions the clip history holds; 0 for none.
     u64 kept_clip_frame = 0;
+    // Where that frame's motion pass found the last clip positions, as Motion Warp's characters do.
+    u32 kept_clip_mode = LastClipCamera;
     // When the two devices lost before the last were lost, the older first.
     std::array<std::chrono::steady_clock::time_point, 2> earlier_losses{};
     // The game frame of the last packet recorded, and its time in 30 fps frames.
@@ -639,6 +657,23 @@ bool Thread::Make(bool first) {
                                           .set_layouts = depth_set_layouts,
                                       });
     }
+    if (Velocity::CharacterMotion() && FrameGeneration::CharacterSetLayout()) {
+        const std::array warp_set_layouts{Textures::SetLayout(),
+                                          FrameGeneration::CharacterSetLayout()};
+        character_warp_pipeline = CreateGraphicsPipeline(
+            d,
+            {
+                .vertex = Settings::Speedups() ? std::span<const u32>{CHARACTER_WARP_SPEEDUPS_VERT}
+                                               : std::span<const u32>{CHARACTER_WARP_VERT},
+                .fragment = CHARACTER_DEPTH_WARP_FRAG,
+                .color = Ui::TargetFormat,
+                .depth = FrameGeneration::CharacterDepthFormat,
+                .cull = vk::CullModeFlagBits::eBack,
+                .depth_test = true,
+                .push_constant_bytes = character_push,
+                .set_layouts = warp_set_layouts,
+            });
+    }
     interior_pipeline =
         CreateGraphicsPipeline(d, {
                                       .vertex = character_vertex,
@@ -717,7 +752,9 @@ bool Thread::Make(bool first) {
         !interior_pipeline.pipeline || !interior_depth_pipeline.pipeline ||
         !lambert_pipeline.pipeline || !lambert_depth_pipeline.pipeline ||
         !vision_pipeline.pipeline || !character_glow_pipeline.pipeline ||
-        (Velocity::CharacterMotion() && !character_motion_pipeline.pipeline)) {
+        (Velocity::CharacterMotion() && !character_motion_pipeline.pipeline) ||
+        (FrameGeneration::CharacterSetLayout() && Velocity::CharacterMotion() &&
+         !character_warp_pipeline.pipeline)) {
         return false;
     }
     std::array<SceneRing::Memory, SceneRing::Slots> slot_memory;
@@ -954,7 +991,7 @@ bool Thread::ResizeScene(vk::Extent2D output) {
         return false;
     }
     Upscaler::SetInputs(depth.image, depth.view, Velocity::MotionImage(), Velocity::MotionView());
-    FrameGeneration::Resize(extent, output, depth.view);
+    FrameGeneration::Resize(extent, output, depth.view, character_depth.view);
     if (!Look::Resize(extent, output, Ui::TargetFormat, depth.view) ||
         !ShadowTrace::Resize(extent, depth.view) ||
         !MotionBlur::Resize(extent, Velocity::View(), depth.view, character_depth.view,
@@ -999,18 +1036,27 @@ bool Thread::SizeScene(const Scene::Header& header, const u8* packet) {
     return extent != DefaultSceneExtent && ResizeScene(DefaultSceneExtent);
 }
 
+// Where the Character list's motion pass for packet finds the last clip positions.
+u32 Thread::LastClipMode(const SceneRing::Packet& packet) const {
+    return kept_clip_frame != 0 && kept_clip_frame + 1 == packet.frame ? LastClipKept
+           : FrameGeneration::Warps()                                  ? LastClipHeld
+                                                                       : LastClipCamera;
+}
+
 // Inside a rendering at extent: draws the packet's draws of a character list with pipeline, as
-// the bloom's glow draws when glow_pass is set.
+// the bloom's glow draws when glow_pass is set. If warp_share holds a share, the list draws
+// unjittered into Motion Warp's frame, that share of its motion on from this frame's motion pass.
 void Thread::DrawCharacters(vk::CommandBuffer cmd, Scene::DrawList list, const Pipeline& pipeline,
                             std::span<const vk::DescriptorSet> sets, const Scene::Header& header,
-                            const SceneRing::Packet& packet, vk::Extent2D extent, bool glow_pass) {
+                            const SceneRing::Packet& packet, vk::Extent2D extent, bool glow_pass,
+                            std::optional<float> warp_share) {
     const auto& dl = d.dispatch;
     const u32 count = header.draw_commands[static_cast<u32>(list)];
     if (count == 0) {
         return;
     }
     // A negative height keeps the game's y-up clip space.
-    const vk::Viewport viewport = Upscaler::SceneViewport(extent, !glow_pass);
+    const vk::Viewport viewport = Upscaler::SceneViewport(extent, !glow_pass && !warp_share);
     const vk::Rect2D scissor{{0, 0}, extent};
     const CharacterPush push{
         .draws = packet.address + Scene::DrawsOffset,
@@ -1022,10 +1068,11 @@ void Thread::DrawCharacters(vk::CommandBuffer cmd, Scene::DrawList list, const P
         .point_lights = packet.address + Scene::PointLightsOffset,
         .light_grid = PointLights::GridAddress(),
         .glow_pass = glow_pass ? 1u : 0u,
-        .last_clip_valid = kept_clip_frame != 0 && kept_clip_frame + 1 == packet.frame ? 1u : 0u,
+        .last_clip_mode = warp_share ? kept_clip_mode : LastClipMode(packet),
         .clip_history = Velocity::ClipHistory(packet.frame),
         .last_clip_history = Velocity::ClipHistory(packet.frame - 1),
         .character_room = header.room.characters,
+        .share = warp_share.value_or(0.0f),
     };
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, sets, {}, dl);
@@ -1376,6 +1423,7 @@ void Thread::RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& h
                         .pDepthAttachment = &depth},
                        dl);
     const std::array depth_sets{Textures::Set()};
+    kept_clip_mode = LastClipMode(packet);
     DrawCharacters(cmd, Scene::DrawList::Character, character_motion_pipeline, depth_sets, header,
                    packet, extent);
     cmd.endRendering(dl);
@@ -1968,10 +2016,21 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     // where frame generation has none.
     if (generated) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::FrameGeneration);
+        const bool world = header.ui.only == 0 && header.ui.world == header.ui.picture;
+        const vk::Extent2D picture = Ui::TargetExtent(header.ui.picture);
+        // Motion Warp draws the Character list into its frame from this frame's motion pass.
+        if (world && kept_clip_frame == packet.frame && character_warp_pipeline.pipeline) {
+            if (const std::optional<float> share = FrameGeneration::BeginCharacters(
+                    cmd, character_warp_pipeline.layout, picture)) {
+                const std::array warp_sets{Textures::Set()};
+                DrawCharacters(cmd, Scene::DrawList::Character, character_warp_pipeline, warp_sets,
+                               header, packet, picture, false, share);
+                FrameGeneration::EndCharacters(cmd);
+            }
+        }
         const bool made = FrameGeneration::Record(
             cmd, frame, frame - FramesInFlight, depth.image, Velocity::MotionImage(),
-            Ui::TargetImage(header.ui.picture), Ui::TargetExtent(header.ui.picture),
-            header.ui.only == 0 && header.ui.world == header.ui.picture);
+            Ui::TargetImage(header.ui.picture), Ui::TargetView(header.ui.picture), picture, world);
         RecordWindow(cmd, header, *generated, made);
         ImageBarrier(d, cmd, swapchain->Image(*generated), vk::ImageLayout::eColorAttachmentOptimal,
                      vk::ImageLayout::ePresentSrcKHR,
@@ -2186,6 +2245,7 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     std::optional<u32> generated;
     const bool generating = FrameGeneration::Presents(swapchain->Hdr()) && swapchain->TakesTwo();
     Vblank::SetTwoPresents(generating);
+    FrameGeneration::SetTimed(swapchain->Paced() && swapchain->Timed());
     if (Catcher::On) {
         Catcher::Enter(Catcher::Call::Acquire);
     }
@@ -2291,10 +2351,12 @@ void Thread::Frame(const SceneRing::Packet& packet) {
         std::chrono::duration_cast<std::chrono::microseconds>(presenting - last_present).count());
     last_present = presenting;
     stats.frames++;
-    // The generated frame shows half a frame before the frame's own. With VSync the screen gives
-    // each present a refresh of its own. Without it each image shows when it is presented, so the
-    // generated one waits until the GPU has made it; where the swapchain is paced, on the thread
-    // of the paced presents, while this one goes on to the next frame.
+    // FSR 3.1's generated frame shows half a frame before the frame's own, Motion Warp's half a
+    // frame after it (FrameGeneration::GeneratedFirst). Where the swapchain is paced, the thread of
+    // the paced presents waits until the GPU has made both and spaces them, while this one goes on
+    // to the next frame. Otherwise, with VSync the screen gives each present a refresh of its own;
+    // without it each image shows when it is presented, so the first waits until the GPU has made
+    // both.
     if (generated && swapchain->Paced()) {
         FrameGeneration::HandPresents(*swapchain, slot.done, *generated, index, low_latency,
                                       reflex);
@@ -2313,7 +2375,8 @@ void Thread::Frame(const SceneRing::Packet& packet) {
             shown = std::chrono::steady_clock::now();
         }
         LowLatency::BeforePresent(low_latency);
-        if (!swapchain->Present(*generated, reflex ? low_latency : 0)) {
+        if (!swapchain->Present(FrameGeneration::GeneratedFirst() ? *generated : index,
+                                reflex ? low_latency : 0)) {
             needs_swapchain = true;
         }
         LowLatency::AfterPresent(low_latency);
@@ -2321,7 +2384,8 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     } else {
         LowLatency::BeforePresent(low_latency);
     }
-    if (!swapchain->Present(index, !generated && reflex ? low_latency : 0)) {
+    if (!swapchain->Present(generated && !FrameGeneration::GeneratedFirst() ? *generated : index,
+                            !generated && reflex ? low_latency : 0)) {
         needs_swapchain = true;
     }
     if (!generated) {

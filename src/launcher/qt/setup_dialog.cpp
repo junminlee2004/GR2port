@@ -371,8 +371,9 @@ constexpr std::array<std::string_view, 5> UpscaleQualityChoices{"Native AA", "Qu
 constexpr std::array<std::string_view, 3> CrashCatcherChoices{"Off", "Lite", "Max"};
 constexpr std::array<std::string_view, 4> LowLatencyChoices{"Off", "NVIDIA Reflex",
                                                             "AMD Anti-Lag 2", "Universal"};
-// Off, then the FSR 3.1 versions in the order of Settings::FrameGenerationVersion.
-constexpr std::array<std::string_view, 3> FrameGenerationChoices{"Off", "FSR 3.1.4", "FSR 3.1.6"};
+// Off, then the versions in the order of Settings::FrameGenerationVersion.
+constexpr std::array<std::string_view, 4> FrameGenerationChoices{"Off", "Motion Warp", "FSR 3.1.4",
+                                                                 "FSR 3.1.6"};
 
 // The upscalers the Upscaler row lists, in the order of UpscalerChoices: those this build offers,
 // without XeSS, which runs on Windows alone.
