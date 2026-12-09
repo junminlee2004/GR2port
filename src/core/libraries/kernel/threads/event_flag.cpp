@@ -25,7 +25,10 @@ public:
     enum class ThreadMode { Single, Multi };
     enum class QueueMode { Fifo, ThreadPrio };
 
+    // A waiter sleeps on its own lock, so waiters a Set wakes do not take the flag's lock one
+    // after another.
     struct Waiter {
+        std::mutex mutex{};
         std::condition_variable cv{};
 
         u64 bits{};
@@ -51,6 +54,7 @@ public:
         m_deleted = true;
 
         for (auto* w : m_waiters) {
+            std::scoped_lock own{w->mutex};
             w->deleted = true;
             w->cv.notify_one();
         }
@@ -136,22 +140,30 @@ public:
             return waiter.ready || waiter.canceled || waiter.deleted || waiter.timed_out;
         };
 
+        // Set takes a met waiter off the list, so only the other ways out take the flag's lock.
+        lock.unlock();
+        std::unique_lock own{waiter.mutex};
+        bool woken = true;
         if (infinite) {
-            waiter.cv.wait(lock, wake);
+            waiter.cv.wait(own, wake);
         } else {
-            if (!waiter.cv.wait_for(lock, std::chrono::microseconds(timeout), wake)) {
+            woken = waiter.cv.wait_for(own, std::chrono::microseconds(timeout), wake);
+        }
+        own.unlock();
 
+        if (!woken || !waiter.ready) {
+            lock.lock();
+            if (!waiter.ready) {
                 RemoveWaiter(waiter);
+                if (!woken) {
+                    if (result)
+                        *result = m_bits;
 
-                if (result)
-                    *result = m_bits;
-
-                *ptr_micros = 0;
-                return ORBIS_KERNEL_ERROR_ETIMEDOUT;
+                    *ptr_micros = 0;
+                    return ORBIS_KERNEL_ERROR_ETIMEDOUT;
+                }
             }
         }
-
-        RemoveWaiter(waiter);
 
         if (result)
             *result = waiter.result;
@@ -183,18 +195,25 @@ public:
 
         m_bits |= bits;
 
-        for (auto it : m_waiters) {
-            Waiter* waiter = it;
+        for (auto it = m_waiters.begin(); it != m_waiters.end();) {
+            Waiter* waiter = *it;
 
             if (!ConditionMet(*waiter)) {
+                ++it;
                 continue;
             }
 
-            waiter->result = m_bits;
+            const u64 result = m_bits;
             ApplyClear(*waiter);
+            it = m_waiters.erase(it);
 
+            std::scoped_lock own{waiter->mutex};
+            waiter->result = result;
             waiter->ready = true;
             waiter->cv.notify_one();
+        }
+        if (m_deleted && m_waiters.empty()) {
+            m_destroy_cv.notify_one();
         }
     }
 
@@ -212,6 +231,7 @@ public:
         m_bits = pattern;
 
         for (Waiter* waiter : m_waiters) {
+            std::scoped_lock own{waiter->mutex};
             waiter->result = pattern;
             waiter->canceled = true;
             waiter->cv.notify_one();
