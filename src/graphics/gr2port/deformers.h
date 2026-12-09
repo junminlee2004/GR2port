@@ -24,8 +24,6 @@ struct Header;
 // reads or writes; the capture registers an instance the first time it meets it.
 namespace Gr2Port::Deformers {
 
-inline constexpr u32 Capacity = 4096;
-
 /// The renderer's copy of a deformed instance: the device addresses of its vertex data and, when
 /// it has any, of its state. A shape with cloth holds its particles' state there (a u32 the write
 /// pass sets once the particles hold positions, padding to 32 bytes, then a float4 position and
@@ -37,14 +35,23 @@ struct Copy {
 
 /// Capture thread: the renderer's copy of the deformed instance whose vertex buffer object is at
 /// vertex_buffer, a copy of mesh's shape, usable from the frame being captured; zeros when the
-/// buffer has no room or the instance's layout is not its shape's. The capture's frame marks the
-/// instance used. A shape without cloth gets state_bytes of zeroed state with its first copy.
+/// copies have no room for it until Grow makes some, or the instance's layout is not its shape's.
+/// The capture's frame marks the instance used. A shape without cloth gets state_bytes of zeroed
+/// state with its first copy.
 Copy Get(VAddr vertex_buffer, VAddr shape, const Meshes::Mesh& mesh, u64 frame,
          u64 state_bytes = 0);
 
-/// Render thread: creates the deformer pipelines, the buffer the copies share and the effector
+/// Render thread: creates the deformer pipelines, the first block of the copies and the effector
 /// grid.
 bool Start(const Device& device, Memory& memory);
+
+/// Capture thread, once a frame's capture is done: how many of the frame's instances found no
+/// room for their copies.
+u32 TakeRefused();
+
+/// Render thread, before it draws a packet: adds a block for the copies that found no room, as
+/// large as all the blocks before it or as the largest of those copies. frame is the render frame.
+void Grow(u64 frame);
 
 /// Render thread, after the device is lost and before Start runs again on a new one, with the
 /// capture held: drops the outgrown blended vertices unmade, as they vanish with the device, and
@@ -76,8 +83,11 @@ struct Stats {
     /// Instances with a copy, and the bytes of the copies.
     u32 instances;
     u64 resident_bytes;
-    /// Captures of instances that found no room in the buffer the copies share.
+    /// Captures of instances that found no room for their copies, and the bytes and count of the
+    /// blocks the copies share.
     u32 pending;
+    u64 block_bytes;
+    u32 blocks;
     /// Instances whose layout is not their shape's, and copies freed after going unused.
     u32 unsupported;
     u32 retired;

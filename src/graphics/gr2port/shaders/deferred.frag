@@ -410,9 +410,10 @@ void main() {
     // faded over the end of its range, less where the key light is shadowed or faces away or
     // ShadowTrace shadows the pixel, and through thin surfaces toward the eye.
     if (LIGHT.point_lights > 0u) {
+        const uint entries = grid.light_indices[0];
         const uint first =
             GridCellFirst(uv, distance_to_eye,
-                          1.0 / (LIGHT.inverse_projection.w - LIGHT.inverse_projection.z));
+                          1.0 / (LIGHT.inverse_projection.w - LIGHT.inverse_projection.z), entries);
         const float key_reach = 1.0 + LIGHT.shadow_influence * (n_dot_l * visible - 1.0);
         const float view_term = n_dot_v + sqrt(a2 + (1.0 - a2) * n_dot_v * n_dot_v);
         // ShadowTrace's screen-space shadow, which each light takes by its share.
@@ -420,7 +421,7 @@ void main() {
         const float traced = LIGHT.shadow_trace != 0u && grid.light_indices[first] != ~0u
                                  ? texelFetch(traced_shadow, ivec2(gl_FragCoord.xy), 0).x
                                  : 0.0;
-        for (uint i = 0u; i < min(LIGHT.point_lights, LightsPerCell); i++) {
+        for (uint i = 0u; i < min(LIGHT.point_lights, entries); i++) {
             const uint index = grid.light_indices[first + i];
             // ~0 ends the cell's list; an index past the lights ends it too.
             if (index >= MaxPointLights) {

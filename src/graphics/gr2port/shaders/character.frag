@@ -218,13 +218,14 @@ void Shade(uvec4 words) {
     // light does and fades over the end of its range, less where the key light is shadowed or
     // faces away.
     if (light.point_lights > 0u) {
+        const uint entries = grid.light_indices[0];
         const uint first =
             GridCellFirst(gl_FragCoord.xy * abs(target_inverse), -view_position.z,
-                          1.0 / (light.inverse_projection.w - light.inverse_projection.z));
+                          1.0 / (light.inverse_projection.w - light.inverse_projection.z), entries);
         const float key_lit = max(-dot(travel, n), 0.0) * shadow;
         const float key_reach = 1.0 + table.characters[index].shadow_influence * (key_lit - 1.0);
         const float scale = table.characters[index].light_intensity_scale * key_reach;
-        for (uint i = 0u; i < min(light.point_lights, LightsPerCell); i++) {
+        for (uint i = 0u; i < min(light.point_lights, entries); i++) {
             const uint light_index = grid.light_indices[first + i];
             // ~0 ends the cell's list; an index past the lights ends it too.
             if (light_index >= MaxPointLights) {

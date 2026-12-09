@@ -68,9 +68,15 @@ void Refresh(vk::CommandBuffer cmd, u64 frame, std::span<const u32> descriptors)
 /// with its first upload.
 void Reload(std::span<const VAddr> textures);
 
-/// Render thread: handle, one of the handles Start keeps out of use, samples view from now on.
-/// view is in ShaderReadOnlyOptimal layout whenever a shader samples it.
+/// Render thread: handle, one Start keeps out of use or one of TakeExternal's, samples view from
+/// now on. view is in ShaderReadOnlyOptimal layout whenever a shader samples it.
 void SetExternal(u32 handle, vk::ImageView view);
+
+/// A handle for SetExternal, kept from the game's textures until FreeExternal gives it back, or 0
+/// when every handle is in use.
+u32 TakeExternal();
+/// Gives back a handle of TakeExternal's once no frame can sample it.
+void FreeExternal(u32 handle);
 
 /// Render thread: creates the texture array, its sampler and the detile pipelines.
 bool Start(const Device& device, Memory& memory);
@@ -106,6 +112,8 @@ struct Stats {
     u32 failed;
     /// Textures initialised again at the address of one never destroyed.
     u32 missed_destroys;
+    /// The times a texture or an image wanted a handle and none was free.
+    u32 no_handle;
     /// Bytes converted, of the textures' whole data.
     u64 uploaded_bytes;
     u64 uploaded_data_bytes;

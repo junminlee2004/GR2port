@@ -497,11 +497,12 @@ void main() {
     const uint slice = uint(clamp(int(LightUint(floor(log2(view_depth)))), 0, 7));
     const uint row = LightUint(36.0 * screen.y);
     const uint column = LightUint(60.0 * screen.x);
-    const uint first = 48u * (column + 60u * row + 2160u * slice);
+    const uint entries = CellEntries();
+    const uint first = LightGridHeader + entries * (column + 60u * row + 2160u * slice);
     const uint count = floatBitsToUint(WaterConstant(63u));
-    // A cell holds 48 entries, the last after its lights ~0.
-    for (uint k = 0u; k < min(count, 48u); k++) {
-        const uint index = CellLight(first, k);
+    // The last of a cell's entries after its lights is ~0.
+    for (uint k = 0u; k < min(count, entries); k++) {
+        const uint index = CellLight(first, k, entries);
         if (index == 0xffffffffu) {
             break;
         }

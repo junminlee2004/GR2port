@@ -46,6 +46,7 @@ struct Room {
     u32 ui_draws;
     u32 ui_runs;
     u32 ui_dynamic_textures;
+    u32 ui_targets;
     u32 ui_data_bytes;
 };
 /// Each count of a room.
@@ -79,6 +80,7 @@ inline constexpr std::array RoomCounts{
     &Room::ui_draws,
     &Room::ui_runs,
     &Room::ui_dynamic_textures,
+    &Room::ui_targets,
     &Room::ui_data_bytes,
 };
 static_assert(RoomCounts.size() * sizeof(u32) == sizeof(Room));
@@ -114,6 +116,7 @@ inline constexpr Room StartRoom{
     .ui_draws = 4096,
     .ui_runs = 1024,
     .ui_dynamic_textures = 64,
+    .ui_targets = 32,
     .ui_data_bytes = 4u << 20,
 };
 /// The commands of a cascade's caster commands: one per caster, and as many more for the casters
@@ -177,28 +180,24 @@ inline constexpr u32 EnemyAlphaLists = 8;
 inline constexpr u32 CharacterGlassSkinned = 8;
 /// The game's limit on a view's point lights.
 inline constexpr u32 MaxPointLights = 1024;
-/// LightCompute's grid of the view: 60 columns, 36 rows and 8 depth slices, 48 light indices to a
-/// cell, the last after the cell's lights being ~0.
+/// LightCompute's grid of the view: 60 columns, 36 rows and 8 depth slices. Its first
+/// LightGridHeader words hold the light indices to a cell and the most lights a cell had no room
+/// for in the frame; the cells follow, each listing its lights, then ~0.
 inline constexpr u32 LightGridColumns = 60;
 inline constexpr u32 LightGridRows = 36;
 inline constexpr u32 LightGridSlices = 8;
-inline constexpr u32 LightsPerCell = 48;
-/// The effector grid: 6 x 6 x 10 cells of the view, each listing up to 127 spheres and an end
+inline constexpr u32 LightGridHeader = 4;
+/// The effector grid: 6 x 6 x 10 cells of the view, each with room to list every sphere and an end
 /// marker.
 inline constexpr u32 GridCells = 360;
-inline constexpr u32 GridEntries = 128;
-/// The game's targets of the screen drawing that the renderer keeps an image for, at most.
-inline constexpr u32 MaxUiTargets = 32;
+inline constexpr u32 GridEntries = MaxSpheres + 1;
+/// What names no target of the screen drawing.
+inline constexpr u32 NoUiTarget = ~0u;
 /// The inputs of the screen drawing's vertex programs, at most.
 inline constexpr u32 UiAttributes = 6;
-/// The texture handles of the targets: the last MaxUiTargets of the texture array.
-inline constexpr u32 UiTargetHandles = (1u << 15) - MaxUiTargets;
-/// The texture handles of the emulator's ImGui textures: the MaxImGuiTextures below the targets'.
-inline constexpr u32 MaxImGuiTextures = 256;
-inline constexpr u32 ImGuiHandles = UiTargetHandles - MaxImGuiTextures;
-/// The texture handle of the copy of the picture that the photo filter's view reads: the one
-/// below the ImGui textures'.
-inline constexpr u32 UiCopyHandle = ImGuiHandles - 1;
+/// The texture handle of the copy of the picture that the photo filter's view reads: the last of
+/// the texture array.
+inline constexpr u32 UiCopyHandle = (1u << 15) - 1;
 /// The texture handle of frame generation's picture, which the window's present draws: the one
 /// below the picture's copy.
 inline constexpr u32 GeneratedHandle = UiCopyHandle - 1;
@@ -429,8 +428,8 @@ struct UiHeader {
     u32 unknown_textures;
     /// The target the game drew a photo into, plus one; 0 when the frame drew none.
     u32 photo;
-    /// A bit per target other than a back buffer that the frame writes after a while without
-    /// writes, which later frames read as it is.
+    /// The targets other than a back buffer that the frame writes after a while without writes,
+    /// which later frames read as they are.
     u32 fresh_targets;
     /// 1 when the screen drawing over the picture is hidden, by photo mode's R3.
     u32 hidden;
@@ -467,7 +466,7 @@ static_assert(sizeof(BranchTiming) == 16);
 struct Header {
     u64 frame;
     /// The room of the packet's slot, and the items that found none in it, palettes counting their
-    /// rows.
+    /// rows, and the deformed instances whose copies found none.
     Room room;
     u32 past_room;
     /// The length of the game's frames up to this one, in 30 fps frames.
@@ -1532,11 +1531,12 @@ struct UiRun {
     u32 hud;
 };
 
-/// A target of the game's: its address, which names it, and its size.
+/// A target of the game's: its address, which names it, its size and its texture handle.
 struct UiTarget {
     u64 base;
     u32 width;
     u32 height;
+    u32 handle;
 };
 
 /// The indirect command of a draw or a caster, which gives its index as the first instance.
@@ -1605,9 +1605,8 @@ inline constexpr u64 ParticleOwnersOffset =
 inline constexpr u64 ParticleEffectsOffset = ParticleOwnersOffset + MaxParticleOwners * sizeof(u64);
 /// The view's point lights, Light::point_lights of them.
 inline constexpr u64 PointLightsOffset = ParticleEffectsOffset + MaxParticleEffectBytes;
-inline constexpr u64 UiTargetsOffset = PointLightsOffset + MaxPointLights * sizeof(PointLight);
 inline constexpr u64 ShadowTraceOffset =
-    (UiTargetsOffset + MaxUiTargets * sizeof(UiTarget) + 15) & ~u64{15};
+    (PointLightsOffset + MaxPointLights * sizeof(PointLight) + 15) & ~u64{15};
 inline constexpr u64 MotionBlurOffset = ShadowTraceOffset + sizeof(ShadowTrace);
 inline constexpr u64 CameraOffset = MotionBlurOffset + sizeof(MotionBlur);
 /// The arrays that take the packet's room come last, each after the one before at a multiple of
@@ -1772,9 +1771,13 @@ inline u64 UiListCommandsOffset(const Room& room) {
 inline u64 UiDynamicOffset(const Room& room) {
     return Aligned(UiListCommandsOffset(room) + u64{room.ui_draws} * sizeof(VertexCommand));
 }
+/// The targets the screen drawing has met so far.
+inline u64 UiTargetsOffset(const Room& room) {
+    return Aligned(UiDynamicOffset(room) + u64{room.ui_dynamic_textures} * sizeof(u32));
+}
 /// Copies of the game's vertices, indices and constants.
 inline u64 UiDataOffset(const Room& room) {
-    return Aligned(UiDynamicOffset(room) + u64{room.ui_dynamic_textures} * sizeof(u32));
+    return Aligned(UiTargetsOffset(room) + u64{room.ui_targets} * sizeof(UiTarget));
 }
 inline u64 PacketBytes(const Room& room) {
     return UiDataOffset(room) + room.ui_data_bytes;
@@ -1785,7 +1788,7 @@ static_assert(sizeof(Header) <= ShadowsOffset &&
               FogOffset % 16 == 0 && GrassCommandOffset % 16 == 0 && WorldDecalsOffset % 16 == 0 &&
               ParticleSceneOffset % 16 == 0 && ParticleLiveOffset % 16 == 0 &&
               ParticleOwnersOffset % 16 == 0 && ParticleEffectsOffset % 16 == 0 &&
-              PointLightsOffset % 16 == 0 && UiTargetsOffset % 16 == 0 &&
-              ShadowTraceOffset % 16 == 0 && MotionBlurOffset % 16 == 0 && CameraOffset % 16 == 0);
+              PointLightsOffset % 16 == 0 && ShadowTraceOffset % 16 == 0 &&
+              MotionBlurOffset % 16 == 0 && CameraOffset % 16 == 0);
 
 } // namespace Gr2Port::Scene

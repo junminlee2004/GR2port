@@ -412,7 +412,12 @@ vec3 LitColor(BodyConstants body, vec3 color, vec3 s, vec3 view_position) {
     const uint slice = uint(clamp(int(GameUint(floor(log2(depth)))), 0, 7));
     const uint row = GameUint(36.0 * (body.constants[TargetSize + 3u] * gl_FragCoord.y));
     const uint column = GameUint(60.0 * (body.constants[TargetSize + 2u] * gl_FragCoord.x));
-    const uint first = 48u * (column + 60u * row + 2160u * slice);
+    // LightCompute's grid of 60 x 36 x 8 cells: word 0 holds the light indices to a cell, and the
+    // cells follow from word 4.
+    LightWords grid = LightWords(light_grid_address);
+    const uint entries = grid.words[0];
+    const uint grid_end = 4u + 17280u * entries;
+    const uint first = 4u + entries * (column + 60u * row + 2160u * slice);
 
     const float range = body.constants[DirLightRange];
     const float half_range = 0.5 * range;
@@ -424,13 +429,12 @@ vec3 LitColor(BodyConstants body, vec3 color, vec3 s, vec3 view_position) {
     const float back = max(0.0, wrap * -n_dot_l + half_range);
     vec3 diffuse = Triple(body, DirLightColor) * (translucency * max(0.0, n_dot_l) + back);
 
-    LightWords grid = LightWords(light_grid_address);
     LightWords lights = LightWords(point_lights_address);
     const uint count = floatBitsToUint(body.constants[PntLight]);
-    // A cell holds 48 entries, the last after its lights ~0.
-    for (uint k = 0u; k < min(count, 48u); k++) {
+    // The last of a cell's entries after its lights is ~0.
+    for (uint k = 0u; k < min(count, entries); k++) {
         const uint at = (first + k) & 0x3fffffffu;
-        const uint index = at < 829440u ? grid.words[min(at, 829439u)] : 0xffffffffu;
+        const uint index = at < grid_end ? grid.words[min(at, grid_end - 1u)] : 0xffffffffu;
         if (index == 0xffffffffu) {
             break;
         }

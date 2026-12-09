@@ -15,6 +15,15 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Lig
     uint words[];
 };
 
+// LightCompute's grid of 60 x 36 x 8 cells: word 0 holds the light indices to a cell, and the cells
+// follow from word LightGridHeader.
+const uint LightGridHeader = 4u;
+const uint LightGridCells = 60u * 36u * 8u;
+
+uint CellEntries() {
+    return LightGridWords(light_grid_address).words[0];
+}
+
 // How a material shifts the lights' luma by LumaShifted: the directional light's where x is not 0
 // and each point light's where y is not 0, both by y held to -1 to 1.
 const vec2 NoLightShift = vec2(0.0);
@@ -57,7 +66,7 @@ uint LightUint(float value) {
 }
 
 // The first light index of the pixel's cell: the screen's 60x36 tile at the place (0 to 1) in the
-// slice of its view depth past the near plane, 48 indices a cell.
+// slice of its view depth past the near plane, CellEntries() indices a cell.
 uint LightCellFirst(LightConstants light, vec2 place) {
     const float ndc = 2.0 * (1.0 - gl_FragCoord.z) + -1.0;
     const float depth = 1.0 / (light.words[10] * ndc + light.words[11]) -
@@ -65,14 +74,15 @@ uint LightCellFirst(LightConstants light, vec2 place) {
     const uint slice = uint(clamp(int(LightUint(floor(log2(depth)))), 0, 7));
     const uint row = LightUint(36.0 * place.y);
     const uint column = LightUint(60.0 * place.x);
-    return 48u * (column + 60u * row + 2160u * slice);
+    return LightGridHeader + CellEntries() * (column + 60u * row + 2160u * slice);
 }
 
-// Light k of the cell, 0xffffffff past the grid's 829440 words; the cell's list ends at the first
-// 0xffffffff.
-uint CellLight(uint first, uint k) {
+// Light k of the cell, of a grid with entries indices a cell, 0xffffffff past the grid's words;
+// the cell's list ends at the first 0xffffffff.
+uint CellLight(uint first, uint k, uint entries) {
     const uint at = (first + k) & 0x3fffffffu;
-    return at < 829440u ? LightGridWords(light_grid_address).words[min(at, 829439u)] : 0xffffffffu;
+    const uint end = LightGridHeader + LightGridCells * entries;
+    return at < end ? LightGridWords(light_grid_address).words[min(at, end - 1u)] : 0xffffffffu;
 }
 
 // A point light (48 bytes: f3Position, fOuterRadius, f3Color, fInnerRadius, fAttenuation), its
@@ -124,9 +134,10 @@ vec3 PointLightColor(PointLight light, vec2 shift) {
 vec3 SpritePointLights(LightConstants light, uint first, vec3 view_position, vec3 n, vec3 row0,
                        vec3 row1, vec3 row2, vec3 diffuse, vec2 shift) {
     const uint count = floatBitsToUint(light.words[12]);
-    // A cell holds 48 entries, the last after its lights ~0.
-    for (uint k = 0u; k < min(count, 48u); k++) {
-        const uint index = CellLight(first, k);
+    const uint entries = CellEntries();
+    // The last of a cell's entries after its lights is ~0.
+    for (uint k = 0u; k < min(count, entries); k++) {
+        const uint index = CellLight(first, k, entries);
         if (index == 0xffffffffu) {
             break;
         }
@@ -151,9 +162,10 @@ vec3 SpritePointLights(LightConstants light, uint first, vec3 view_position, vec
 vec3 ModelPointLights(LightConstants light, uint first, vec3 view_position, vec3 n, vec3 diffuse,
                       vec2 shift) {
     const uint count = floatBitsToUint(light.words[12]);
-    // A cell holds 48 entries, the last after its lights ~0.
-    for (uint k = 0u; k < min(count, 48u); k++) {
-        const uint index = CellLight(first, k);
+    const uint entries = CellEntries();
+    // The last of a cell's entries after its lights is ~0.
+    for (uint k = 0u; k < min(count, entries); k++) {
+        const uint index = CellLight(first, k, entries);
         if (index == 0xffffffffu) {
             break;
         }

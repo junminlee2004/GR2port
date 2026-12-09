@@ -542,7 +542,9 @@ const uint MaxOccluders = 64u;
 const uint LightGridColumns = 60u;
 const uint LightGridRows = 36u;
 const uint LightGridSlices = 8u;
-const uint LightsPerCell = 48u;
+// LightCompute's grid: its first LightGridHeader words, then the cells.
+const uint LightGridHeader = 4u;
+const uint LightGridCells = LightGridColumns * LightGridRows * LightGridSlices;
 // Scene::MaxPointLights: the point lights the packet holds.
 const uint MaxPointLights = 1024u;
 
@@ -701,7 +703,9 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Po
     PointLight point_lights[];
 };
 
-// LightCompute's grid: LightsPerCell light indices to a cell, the last after its lights ~0.
+// LightCompute's grid: word 0 holds the light indices to a cell, word 1 the most lights a cell had
+// no room for in the frame, and the cells follow from word LightGridHeader, each listing its
+// lights, then ~0.
 layout(buffer_reference, std430, buffer_reference_align = 4) buffer LightGrid {
     uint light_indices[];
 };

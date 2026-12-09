@@ -23,8 +23,6 @@ class Memory;
 // shape holds its handle at +0x184, which no game code reads or writes.
 namespace Gr2Port::Meshes {
 
-inline constexpr u32 Capacity = 1u << 16;
-
 /// The indices of a chunk of a mesh's index data: whole triangles, from a multiple of 3 on.
 inline constexpr u32 ChunkIndices = 384;
 
@@ -104,6 +102,8 @@ struct alignas(64) Mesh {
     u64 constraints = 0;
     u64 particle_map = 0;
     u32 particle_count = 0;
+    /// The handle, last, past what draws read.
+    u32 handle = 0;
 };
 
 /// The grid that the far shadow cascade's simpler copies take their vertices to, in a mesh's own

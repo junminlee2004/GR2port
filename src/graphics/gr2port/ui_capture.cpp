@@ -204,19 +204,22 @@ VAddr g_base = 0;
 bool g_frame_graph = false;
 
 // Kept through the run, as the renderer keeps an image per target.
-std::array<Scene::UiTarget, Scene::MaxUiTargets> g_targets{};
-u32 g_target_count = 0;
+std::vector<Scene::UiTarget> g_targets;
 
 std::vector<Scene::UiRun> g_runs;
-// Per target, the frame that last wrote it, plus one. A write after FreshGap frames without one
-// is fresh: the game keeps what it drew there for later frames.
+// A write to a target after FreshGap frames without one is fresh: the game keeps what it drew
+// there for later frames.
 constexpr u64 FreshGap = 16;
-std::array<u64, Scene::MaxUiTargets> g_written{};
-// The targets the frame wrote so far, and the back buffers seen so far.
-u32 g_frame_writes = 0;
-u32 g_back_buffers = 0;
-// The targets the game's movie program writes, each of which holds a movie's latest frame.
-u32 g_movie_targets = 0;
+// What the capture notes of each target: the frame that last wrote it, plus one; whether the frame
+// wrote it so far; whether a frame showed it as a back buffer; whether the game's movie program
+// writes it, so that it holds a movie's latest frame.
+struct Marks {
+    u64 written = 0;
+    bool frame_write = false;
+    bool back_buffer = false;
+    bool movie = false;
+};
+std::vector<Marks> g_marks;
 std::vector<Scene::VertexCommand> g_commands;
 // The commands as lists of the draws' triangles, for Scene::UiListCommandsOffset.
 std::vector<Scene::VertexCommand> g_list_commands;
@@ -290,18 +293,34 @@ u64 GameAddress(VAddr address) {
 }
 
 u32 FindTarget(u64 base, u32 width, u32 height) {
-    for (u32 i = 0; i < g_target_count; i++) {
+    for (u32 i = 0; i < g_targets.size(); i++) {
         if (g_targets[i].base == base) {
             return i;
         }
     }
-    if (g_target_count == g_targets.size() || base == 0 || width == 0 || height == 0) {
-        return Scene::MaxUiTargets;
+    if (base == 0 || width == 0 || height == 0) {
+        return Scene::NoUiTarget;
     }
-    g_targets[g_target_count] = {.base = base, .width = width, .height = height};
-    LOG_INFO(Render_Vulkan, "GR2port UI: target {} at {:#x}, {}x{}", g_target_count, base, width,
-             height);
-    return g_target_count++;
+    const u32 handle = Textures::TakeExternal();
+    if (handle == 0) {
+        return Scene::NoUiTarget;
+    }
+    const u32 target = static_cast<u32>(g_targets.size());
+    g_targets.push_back({.base = base, .width = width, .height = height, .handle = handle});
+    g_marks.emplace_back();
+    LOG_INFO(Render_Vulkan, "GR2port UI: target {} at {:#x}, {}x{}, texture handle {}", target,
+             base, width, height, handle);
+    return target;
+}
+
+// Whether handle is the texture handle of a target the game's movie program writes.
+bool MovieHandle(u32 handle) {
+    for (u32 i = 0; i < g_targets.size(); i++) {
+        if (g_targets[i].handle == handle) {
+            return g_marks[i].movie;
+        }
+    }
+    return false;
 }
 
 // A target object's target.
@@ -328,7 +347,7 @@ u32 PhotoTarget(const Scene::UiHeader& ui) {
     const u64 base = SharpAddress(sharp.data());
     for (u32 i = 0; i < ui.runs; i++) {
         const u32 target = g_runs[i].target;
-        if (target < g_target_count && g_targets[target].base == base) {
+        if (target < g_targets.size() && g_targets[target].base == base) {
             return target + 1;
         }
     }
@@ -399,6 +418,7 @@ public:
             .ui_draws = ui.draws,
             .ui_runs = ui.runs,
             .ui_dynamic_textures = ui.dynamic,
+            .ui_targets = ui.targets,
             .ui_data_bytes = static_cast<u32>(used),
         };
     }
@@ -549,9 +569,9 @@ u32 Writer::TextureHandle(const u32* sharp, bool* linear) {
     if (base == 0) {
         return 0;
     }
-    for (u32 i = 0; i < g_target_count; i++) {
-        if (g_targets[i].base == base) {
-            return Scene::UiTargetHandles + i;
+    for (const Scene::UiTarget& target : g_targets) {
+        if (target.base == base) {
+            return target.handle;
         }
     }
     bool dynamic = false;
@@ -638,8 +658,8 @@ void Writer::Draw(const UiItems::Draw& item) {
         return;
     }
     const auto [scale_x, offset_x, scale_y, offset_y] = item.viewport;
-    const u32 target = item.target != 0 ? ObjectTarget(item.target) : Scene::MaxUiTargets;
-    if (target == Scene::MaxUiTargets) {
+    const u32 target = item.target != 0 ? ObjectTarget(item.target) : Scene::NoUiTarget;
+    if (target == Scene::NoUiTarget) {
         drop("no target");
         return;
     }
@@ -727,14 +747,12 @@ void Writer::Draw(const UiItems::Draw& item) {
             }
         }
         if (item.pixel == Scene::UiPixelProgram::Movie) {
-            g_movie_targets |= 1u << target;
+            g_marks[target].movie = true;
         }
         // Menus draw movies as sprites; a movie played on the screen is copied over the picture.
-        const u32 source = draw.textures[0] - Scene::UiTargetHandles;
         if (item.vertex == Scene::UiVertexProgram::Master &&
             item.pixel == Scene::UiPixelProgram::Copy && target == ui.picture &&
-            draw.textures[0] >= Scene::UiTargetHandles && source < Scene::MaxUiTargets &&
-            (g_movie_targets >> source & 1) != 0) {
+            MovieHandle(draw.textures[0])) {
             draw.flags |= Scene::UiDrawMovie;
         }
         if (item.vertex == Scene::UiVertexProgram::Transform &&
@@ -782,7 +800,7 @@ void Writer::Draw(const UiItems::Draw& item) {
         Filter(target);
     }
 
-    g_frame_writes |= 1u << target;
+    g_marks[target].frame_write = true;
     // The HUD glow: a fill clears a target, widgets draw their glowing parts into it, passes blur
     // it and a composite draws it over the picture. The composite is the HUD's when only the HUD
     // drew into the glow.
@@ -816,7 +834,7 @@ void Writer::Draw(const UiItems::Draw& item) {
 // photo, so the viewfinder shows what the photo will hold. Leaves room for one more draw.
 void Writer::Filter(u32 target) {
     const u32 filter = PhotoUi::Filter();
-    if (filter >= PhotoUi::Filters || target >= g_target_count) {
+    if (filter >= PhotoUi::Filters || target >= g_targets.size()) {
         return;
     }
     if (ui.draws + 1 >= room.ui_draws || ui.runs + 1 >= room.ui_runs) {
@@ -890,7 +908,7 @@ void Writer::Filter(u32 target) {
 // draws.
 void Writer::Shape(std::span<const float> vertices, u32 target) {
     const u32 count = static_cast<u32>(vertices.size() / ShapeFloats);
-    if (count == 0 || target >= g_target_count) {
+    if (count == 0 || target >= g_targets.size()) {
         return;
     }
     if (ui.draws == room.ui_draws || ui.runs == room.ui_runs) {
@@ -911,7 +929,7 @@ void Writer::Shape(std::span<const float> vertices, u32 target) {
         .address = data + 5 * sizeof(float), .stride = Stride, .format = ShapeColor};
     const float width = static_cast<float>(g_targets[target].width);
     const float height = static_cast<float>(g_targets[target].height);
-    g_frame_writes |= 1u << target;
+    g_marks[target].frame_write = true;
     AddRun({
         .target = target,
         .vertex = static_cast<u32>(Scene::UiVertexProgram::Pass),
@@ -929,9 +947,11 @@ void Writer::Shape(std::span<const float> vertices, u32 target) {
 }
 
 void Writer::Finish() {
-    ui.targets = g_target_count;
-    std::memcpy(packet + Scene::UiTargetsOffset, g_targets.data(),
-                g_target_count * sizeof(Scene::UiTarget));
+    const u32 targets = static_cast<u32>(g_targets.size());
+    ui.targets = std::min(targets, room.ui_targets);
+    past.ui_targets = targets - ui.targets;
+    std::memcpy(packet + Scene::UiTargetsOffset(room), g_targets.data(),
+                ui.targets * sizeof(Scene::UiTarget));
     std::memcpy(packet + Scene::UiRunsOffset(room), g_runs.data(), ui.runs * sizeof(Scene::UiRun));
     std::memcpy(packet + Scene::UiCommandsOffset(room), g_commands.data(),
                 ui.draws * sizeof(Scene::VertexCommand));
@@ -1010,7 +1030,7 @@ void AddScrollBar(Writer& writer, u32 picture) {
         bar = g_bar;
     }
     if (bar.opacity <= 0.0f || bar.bottom <= bar.top || bar.width <= 0.0f ||
-        picture >= g_target_count || g_targets[picture].width == 0 ||
+        picture >= g_targets.size() || g_targets[picture].width == 0 ||
         g_targets[picture].height == 0) {
         return;
     }
@@ -1030,20 +1050,18 @@ void AddScrollBar(Writer& writer, u32 picture) {
     writer.Shape(vertices, picture);
 }
 
-// Marks the targets other than back buffers that the frame writes after a while without writes.
+// Counts the targets other than back buffers that the frame writes after a while without writes.
 void MarkTargets(Scene::Header& header) {
     const u64 frame = header.frame;
     u32 fresh = 0;
-    for (u32 t = 0; t < Scene::MaxUiTargets; t++) {
-        const u32 bit = 1u << t;
-        if ((g_frame_writes & bit) == 0) {
+    for (Marks& marks : g_marks) {
+        if (!marks.frame_write) {
             continue;
         }
-        if ((g_back_buffers & bit) == 0 &&
-            (g_written[t] == 0 || frame - (g_written[t] - 1) > FreshGap)) {
-            fresh |= bit;
+        if (!marks.back_buffer && (marks.written == 0 || frame - (marks.written - 1) > FreshGap)) {
+            fresh++;
         }
-        g_written[t] = frame + 1;
+        marks.written = frame + 1;
     }
     header.ui.fresh_targets = fresh;
 }
@@ -1060,20 +1078,27 @@ void Write(u8* packet, u64 address, Scene::Header& header, VAddr world) {
     Scene::UiHeader& ui = header.ui;
     const u32 picture =
         ObjectTarget(g_base + BackBuffers - Hooks::CodeBase + u64{index} * BackBufferBytes);
-    ui.picture = picture == Scene::MaxUiTargets ? 0 : picture;
+    ui.picture = picture == Scene::NoUiTarget ? 0 : picture;
     const u32 world_target = world != 0 ? ObjectTarget(world) : ui.picture;
-    ui.world = world_target == Scene::MaxUiTargets ? ui.picture : world_target;
+    ui.world = world_target == Scene::NoUiTarget ? ui.picture : world_target;
     // The world's picture goes into its target before the screen drawing.
-    g_frame_writes = ui.only == 0 ? 1u << ui.world : 0;
+    for (Marks& marks : g_marks) {
+        marks.frame_write = false;
+    }
+    if (ui.only == 0 && ui.world < g_marks.size()) {
+        g_marks[ui.world].frame_write = true;
+    }
     g_finder_last = g_finder_frame;
     g_finder_frame = false;
-    g_back_buffers |= picture != Scene::MaxUiTargets ? 1u << picture : 0;
+    if (picture != Scene::NoUiTarget) {
+        g_marks[picture].back_buffer = true;
+    }
     Writer writer{packet, address, ui, header.room};
     for (const UiItems::Draw& item : UiItems::Draws()) {
         writer.Draw(item);
     }
     UiItems::Clear();
-    if (picture != Scene::MaxUiTargets) {
+    if (picture != Scene::NoUiTarget) {
         AddScrollBar(writer, picture);
     }
     writer.Finish();
@@ -1101,7 +1126,7 @@ void Write(u8* packet, u64 address, Scene::Header& header, VAddr world) {
                  static_cast<double>(g_bytes) / Frames,
                  static_cast<double>(g_write_ns) * 1e-3 / Frames,
                  static_cast<double>(g_unknown) / Frames, static_cast<double>(g_unported) / Frames,
-                 static_cast<double>(g_dropped) / Frames, g_world_frames, g_target_count);
+                 static_cast<double>(g_dropped) / Frames, g_world_frames, g_targets.size());
         g_frames = 0;
         g_world_frames = 0;
         g_draws = 0;

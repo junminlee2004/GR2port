@@ -415,7 +415,7 @@ uint EffectLightCell(EffectPixel pixel) {
     const uint slice = uint(clamp(int(LightUint(floor(log2(depth)))), 0, 7));
     const uint row = LightUint(36.0 * (EffectConstant(EffectTargetSize + 3u) * pixel.place.y));
     const uint column = LightUint(60.0 * (EffectConstant(EffectTargetSize + 2u) * pixel.place.x));
-    return 48u * (column + 60u * row + 2160u * slice);
+    return LightGridHeader + CellEntries() * (column + 60u * row + 2160u * slice);
 }
 
 // The light on the pixel: the directional light wrapped by its range on both sides (the far side
@@ -447,9 +447,10 @@ vec4 EffectLight(EffectLayers layers, EffectPixel pixel, vec3 view) {
                        EffectConstant(EffectLightColor + 2u) * sum);
     const uint first = EffectLightCell(pixel);
     const uint count = floatBitsToUint(EffectConstant(EffectPointLights));
-    // A cell holds 48 entries, the last after its lights ~0.
-    for (uint k = 0u; k < min(count, 48u); k++) {
-        const uint index = CellLight(first, k);
+    const uint entries = CellEntries();
+    // The last of a cell's entries after its lights is ~0.
+    for (uint k = 0u; k < min(count, entries); k++) {
+        const uint index = CellLight(first, k, entries);
         if (index == 0xffffffffu) {
             break;
         }

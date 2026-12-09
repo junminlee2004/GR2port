@@ -23,7 +23,6 @@
 #include "graphics/gr2port/imgui_relay.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/pipeline.h"
-#include "graphics/gr2port/scene.h"
 #include "graphics/gr2port/shaders/imgui_relay_frag.h"
 #include "graphics/gr2port/shaders/imgui_relay_hdr_frag.h"
 #include "graphics/gr2port/shaders/imgui_relay_vert.h"
@@ -151,7 +150,6 @@ Pipeline g_pipeline;
 // With an HDR window, its paper white in units of 10000 nits, else 0.
 float g_hdr_white = 0.0f;
 std::unordered_map<u32, Resident> g_resident;
-std::vector<u32> g_free_handles;
 std::vector<Retired> g_retired;
 std::vector<u32> g_retiring;
 std::array<Slot, Slots> g_slots;
@@ -280,12 +278,16 @@ void Upload(vk::CommandBuffer cmd, u64 frame, u32 texture, Pixels& pixels) {
                 {.frame = frame, .image = resident.image, .handle = resident.handle});
             resident = {};
         }
+        const u32 handle = Textures::TakeExternal();
         Image image;
-        if (!g_free_handles.empty()) {
+        if (handle != 0) {
             image = g_memory->CreateTexture(vk::Format::eR8G8B8A8Unorm,
                                             {pixels.width, pixels.height}, 1, {});
         }
         if (!image.image) {
+            if (handle != 0) {
+                Textures::FreeExternal(handle);
+            }
             if (!g_logged_full) {
                 LOG_WARNING(Render_Vulkan,
                             "GR2port: an ImGui texture of {}x{} has no handle or no memory",
@@ -296,8 +298,7 @@ void Upload(vk::CommandBuffer cmd, u64 frame, u32 texture, Pixels& pixels) {
             return;
         }
         resident.image = image;
-        resident.handle = g_free_handles.back();
-        g_free_handles.pop_back();
+        resident.handle = handle;
         resident.generation = pixels.generation;
         Textures::SetExternal(resident.handle, image.view);
     }
@@ -471,9 +472,6 @@ bool WarpBack() {
 bool Start(const Device& device, Memory& memory) {
     g_device = &device;
     g_memory = &memory;
-    for (u32 i = Scene::MaxImGuiTextures; i > 0; i--) {
-        g_free_handles.push_back(Scene::ImGuiHandles + i - 1);
-    }
     for (Slot& slot : g_slots) {
         slot.buffer = memory.CreateBuffer(SlotBytes, SlotUsage, Placement::Upload);
         if (slot.buffer.mapped == nullptr) {
@@ -485,9 +483,19 @@ bool Start(const Device& device, Memory& memory) {
 
 void DeviceGone() {
     g_pipeline = {};
+    // No frame samples the textures any more.
+    for (const auto& [texture, resident] : g_resident) {
+        if (resident.handle != 0) {
+            Textures::FreeExternal(resident.handle);
+        }
+    }
+    for (const Retired& retired : g_retired) {
+        if (retired.handle != 0) {
+            Textures::FreeExternal(retired.handle);
+        }
+    }
     g_resident.clear();
     g_retired.clear();
-    g_free_handles.clear();
     g_slots = {};
 }
 
@@ -516,7 +524,7 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
         g_memory->Destroy(retired.image);
         g_memory->Destroy(retired.buffer);
         if (retired.handle != 0) {
-            g_free_handles.push_back(retired.handle);
+            Textures::FreeExternal(retired.handle);
         }
         return true;
     });

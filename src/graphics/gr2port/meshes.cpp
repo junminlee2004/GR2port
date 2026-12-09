@@ -19,6 +19,7 @@
 
 #include "common/logging/log.h"
 #include "graphics/gr2port/capture_math.h"
+#include "graphics/gr2port/growable_table.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/meshes.h"
@@ -121,7 +122,13 @@ constexpr u8 Rescued = 3;
 
 using Capture::Load;
 
-std::array<Mesh, Capacity> g_meshes;
+// Meshes come in chunks, made as the handles run out. A shape's handle field holds MostHandles
+// when it has none.
+constexpr u32 ChunkMeshes = 4096;
+constexpr u32 MostHandles = 0x80000000u;
+
+// Grown under g_mutex; draws read the meshes without it.
+GrowableTable<Mesh, ChunkMeshes> g_meshes;
 
 // Guards the handle lists and the reads of game memory that unloads free.
 std::mutex g_mutex;
@@ -160,7 +167,7 @@ const Device* g_device = nullptr;
 Memory* g_memory = nullptr;
 Buffer g_index_buffer;
 std::map<u32, u32> g_free_indices;
-std::array<Resident, Capacity> g_resident;
+GrowableTable<Resident, ChunkMeshes> g_resident;
 std::vector<Retiring> g_retiring;
 std::vector<Staging> g_staging;
 Stats g_stats{};
@@ -291,22 +298,25 @@ void PS4_SYSV_ABI OnBuilt(u32, const Hooks::Arguments*, u64 model) {
         // The handle field starts as heap contents, which can be the handle of an earlier
         // shape at this address.
         const u32 earlier = Load<u32>(shape + ShapeHandle);
-        if (earlier < Capacity &&
+        if (earlier < g_meshes.Size() &&
             g_meshes[earlier].shape.load(std::memory_order_relaxed) == shape) {
             g_meshes[earlier].ready.store(false, std::memory_order_relaxed);
             g_meshes[earlier].shape.store(0, std::memory_order_release);
             g_unloaded.push_back(earlier);
             g_missed_unloads++;
         }
-        u32 handle = Capacity;
+        u32 handle = MostHandles;
         if (!g_free.empty()) {
             handle = g_free.back();
             g_free.pop_back();
-        } else if (g_unused < Capacity) {
+        } else if (g_unused < MostHandles) {
             handle = g_unused++;
+            g_resident.Grow(g_unused);
+            g_meshes.Grow(g_unused);
+            g_meshes[handle].handle = handle;
         }
         std::memcpy(reinterpret_cast<void*>(shape + ShapeHandle), &handle, sizeof(handle));
-        if (handle == Capacity) {
+        if (handle == MostHandles) {
             return;
         }
         g_meshes[handle].ready.store(false, std::memory_order_relaxed);
@@ -326,8 +336,9 @@ void PS4_SYSV_ABI OnUnload(u32, const Hooks::Registers* registers, u64) {
     std::scoped_lock lock{g_mutex};
     ForEachShape(model, [](VAddr shape) {
         const u32 handle = Load<u32>(shape + ShapeHandle);
-        if (handle >= Capacity || g_meshes[handle].shape.load(std::memory_order_relaxed) != shape) {
-            g_lost_handles += handle != Capacity;
+        if (handle >= g_meshes.Size() ||
+            g_meshes[handle].shape.load(std::memory_order_relaxed) != shape) {
+            g_lost_handles += handle != MostHandles;
             return;
         }
         g_meshes[handle].ready.store(false, std::memory_order_relaxed);
@@ -783,14 +794,14 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
 }
 
 void CopyVertices(vk::CommandBuffer cmd, const Mesh& mesh, vk::Buffer destination, u64 offset) {
-    const Resident& resident = g_resident[&mesh - g_meshes.data()];
+    const Resident& resident = g_resident[mesh.handle];
     const vk::BufferCopy copy{.dstOffset = offset, .size = mesh.vertex_bytes};
     cmd.copyBuffer(resident.vertices.buffer, destination, copy, g_device->dispatch);
 }
 
 const Mesh* Get(VAddr shape) {
     const u32 handle = Load<u32>(shape + ShapeHandle);
-    if (handle >= Capacity) {
+    if (handle >= g_meshes.Size()) {
         return nullptr;
     }
     Mesh& mesh = g_meshes[handle];
@@ -817,7 +828,7 @@ const Mesh* Get(VAddr shape) {
 
 void Prefetch(VAddr shape) {
     const u32 handle = Load<u32>(shape + ShapeHandle);
-    if (handle < Capacity) {
+    if (handle < g_meshes.Size()) {
         const auto* const mesh = reinterpret_cast<const u8*>(&g_meshes[handle]);
         __builtin_prefetch(mesh);
         __builtin_prefetch(mesh + 64);
@@ -844,8 +855,8 @@ bool Start(const Device& device, Memory& memory) {
 }
 
 void DeviceGone() {
-    for (Resident& resident : g_resident) {
-        resident = {};
+    for (u32 handle = 0; handle < g_resident.Size(); handle++) {
+        g_resident[handle] = {};
     }
     g_staging.clear();
     g_evictions.clear();

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -11,6 +12,7 @@
 #include "common/logging/log.h"
 #include "graphics/gr2port/capture_math.h"
 #include "graphics/gr2port/deformers.h"
+#include "graphics/gr2port/growable_table.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/meshes.h"
 #include "graphics/gr2port/pipeline.h"
@@ -45,10 +47,15 @@ constexpr u64 VertexElementInfo = 0x34;
 constexpr u32 MaxElements = 16;
 // An instance unused for this many game frames loses its copy.
 constexpr u64 RetireFrames = 600;
-// The copies share one buffer the renderer creates at its start, before textures fill the
-// device's memory; a copy starts at a multiple of CopyAlignment.
-constexpr u64 ArenaBytes = 16_MB;
+// The copies share blocks of device memory: the first, which the renderer creates at its start
+// before textures fill the device's memory, then one for each time a copy finds no room, which
+// doubles the room. A copy starts at a multiple of CopyAlignment.
+constexpr u64 FirstBlockBytes = 16_MB;
 constexpr u64 CopyAlignment = 256;
+constexpr vk::BufferUsageFlags BlockUsage =
+    vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst;
+// Render frames after the device had no memory for a block before Grow tries again.
+constexpr u64 GrowRetryFrames = 600;
 // A cloth instance's state follows its vertex data: a header, then a position and previous
 // position per particle.
 constexpr u64 StateHeaderBytes = 32;
@@ -56,7 +63,10 @@ constexpr u64 ParticleStateBytes = 32;
 constexpr u32 GridSlices = 10;
 constexpr u64 GridBytes = u64{Scene::GridCells} * Scene::GridEntries * 4;
 constexpr u32 LoggedInstances = 4;
-static_assert(Capacity <= 0x80000000u);
+// Instances come in chunks, made as the handles run out. A handle is below MostHandles, where the
+// stamps of unsupported instances start.
+constexpr u32 ChunkInstances = 4096;
+constexpr u32 MostHandles = 0x80000000u;
 
 using Capture::Load;
 
@@ -68,7 +78,7 @@ void Stamp(VAddr object, u32 value) {
     std::memcpy(reinterpret_cast<void*>(object + InstanceHandle), &value, sizeof(value));
 }
 
-// The handle field of an instance whose layout is not its shape's: at or above Capacity and
+// The handle field of an instance whose layout is not its shape's: at or above MostHandles and
 // derived from the shape, so that a later instance of another shape at the address is checked.
 u32 UnsupportedStamp(VAddr shape) {
     return 0x80000000u | static_cast<u32>(shape >> 4);
@@ -85,20 +95,32 @@ struct Instance {
 };
 
 struct Range {
+    u32 block = 0;
     u64 offset = 0;
     u64 size = 0;
 };
 
-// Guards the handle lists and the arena's free ranges: offset to size.
+struct Block {
+    Buffer buffer;
+    // Offset to size.
+    std::map<u64, u64> free;
+};
+
+// Guards the handle lists, the chunks' ranges, the blocks and the room the copies want.
 std::mutex g_mutex;
 std::vector<u32> g_free;
 u32 g_unused = 0;
 std::vector<u32> g_pending;
-std::map<u64, u64> g_free_ranges;
-std::array<Instance, Capacity> g_instances;
-std::array<Range, Capacity> g_ranges;
+std::vector<Block> g_blocks;
+u64 g_block_bytes = 0;
+// The largest copy that found no room since Grow last ran.
+u64 g_wanted = 0;
+// Grown by the capture under g_mutex; Get reads the instances without it.
+GrowableTable<Instance, ChunkInstances> g_instances;
+GrowableTable<Range, ChunkInstances> g_ranges;
 std::atomic<u32> g_unsupported{0};
 std::atomic<u32> g_no_room{0};
+std::atomic<u32> g_refused{0};
 
 // Render thread only.
 struct Retiring {
@@ -128,41 +150,46 @@ u64 g_frame = 0;
 Pipeline g_effector;
 Pipeline g_soft_body;
 Pipeline g_soft_body_write;
-Buffer g_arena;
+u64 g_grow_retry = 0;
 Buffer g_grid;
 std::vector<u32> g_live;
 std::vector<Retiring> g_retiring;
 Stats g_stats{};
 u32 g_logged = 0;
 
-bool Allocate(u64 size, u64& offset) {
-    for (auto it = g_free_ranges.begin(); it != g_free_ranges.end(); ++it) {
-        if (it->second < size) {
-            continue;
+bool Allocate(Range& range) {
+    for (u32 block = 0; block < g_blocks.size(); block++) {
+        std::map<u64, u64>& free = g_blocks[block].free;
+        for (auto it = free.begin(); it != free.end(); ++it) {
+            if (it->second < range.size) {
+                continue;
+            }
+            range.block = block;
+            range.offset = it->first;
+            const u64 left = it->second - range.size;
+            free.erase(it);
+            if (left != 0) {
+                free.emplace(range.offset + range.size, left);
+            }
+            return true;
         }
-        offset = it->first;
-        const u64 left = it->second - size;
-        g_free_ranges.erase(it);
-        if (left != 0) {
-            g_free_ranges.emplace(offset + size, left);
-        }
-        return true;
     }
     return false;
 }
 
-void Release(u64 offset, u64 size) {
-    auto [it, inserted] = g_free_ranges.emplace(offset, size);
+void Release(const Range& range) {
+    std::map<u64, u64>& free = g_blocks[range.block].free;
+    auto [it, inserted] = free.emplace(range.offset, range.size);
     const auto next = std::next(it);
-    if (next != g_free_ranges.end() && it->first + it->second == next->first) {
+    if (next != free.end() && it->first + it->second == next->first) {
         it->second += next->second;
-        g_free_ranges.erase(next);
+        free.erase(next);
     }
-    if (it != g_free_ranges.begin()) {
+    if (it != free.begin()) {
         const auto previous = std::prev(it);
         if (previous->first + previous->second == it->first) {
             previous->second += it->second;
-            g_free_ranges.erase(it);
+            free.erase(it);
         }
     }
 }
@@ -207,22 +234,26 @@ Copy Register(VAddr object, VAddr vertex_buffer, VAddr shape, const Meshes::Mesh
     const u64 state_bytes = StateBytes(mesh, extra_state_bytes);
     Range range{.size = vertex_bytes + state_bytes};
     std::scoped_lock lock{g_mutex};
-    if (g_free.empty() && g_unused == Capacity) {
+    if (g_free.empty() && g_unused == MostHandles) {
         return {};
     }
-    if (!Allocate(range.size, range.offset)) {
+    if (!Allocate(range)) {
         g_no_room.fetch_add(1, std::memory_order_relaxed);
+        g_refused.fetch_add(1, std::memory_order_relaxed);
+        g_wanted = std::max(g_wanted, range.size);
         return {};
     }
-    u32 handle = Capacity;
+    u32 handle = MostHandles;
     if (!g_free.empty()) {
         handle = g_free.back();
         g_free.pop_back();
     } else {
         handle = g_unused++;
+        g_ranges.Grow(g_unused);
+        g_instances.Grow(g_unused);
     }
     g_ranges[handle] = range;
-    const u64 address = g_arena.address + range.offset;
+    const u64 address = g_blocks[range.block].buffer.address + range.offset;
     Instance& instance = g_instances[handle];
     instance.mesh = &mesh;
     instance.copy = {
@@ -262,7 +293,7 @@ void Retire(u64 frame, u64 completed, u64 game_frame) {
         Range& range = g_ranges[r.handle];
         g_stats.resident_bytes -= range.size;
         g_stats.instances--;
-        Release(range.offset, range.size);
+        Release(range);
         range = {};
         g_free.push_back(r.handle);
         return true;
@@ -274,7 +305,7 @@ void Retire(u64 frame, u64 completed, u64 game_frame) {
 Copy Get(VAddr vertex_buffer, VAddr shape, const Meshes::Mesh& mesh, u64 frame, u64 state_bytes) {
     const VAddr object = vertex_buffer - InstanceVertexBuffer;
     const u32 handle = Load<u32>(object + InstanceHandle);
-    if (handle < Capacity) {
+    if (handle < g_instances.Size()) {
         Instance& instance = g_instances[handle];
         if (instance.object.load(std::memory_order_acquire) == object &&
             instance.shape.load(std::memory_order_relaxed) == shape) {
@@ -304,14 +335,16 @@ bool Start(const Device& device, Memory& memory) {
     g_effector = CreateComputePipeline(device, EFFECTOR_COMP, 3 * sizeof(u64));
     g_soft_body = CreateComputePipeline(device, SOFT_BODY_COMP, 3 * sizeof(u64));
     g_soft_body_write = CreateComputePipeline(device, SOFT_BODY_WRITE_COMP, 3 * sizeof(u64));
-    g_arena = memory.CreateBuffer(
-        ArenaBytes, vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst,
-        Placement::Device);
+    const Buffer first = memory.CreateBuffer(FirstBlockBytes, BlockUsage, Placement::Device);
+    if (first.buffer) {
+        std::scoped_lock lock{g_mutex};
+        g_blocks.push_back({first, {{0, FirstBlockBytes}}});
+        g_block_bytes = FirstBlockBytes;
+    }
     g_grid =
         memory.CreateBuffer(GridBytes, vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device);
-    g_free_ranges.emplace(0, ArenaBytes);
     return g_skin.pipeline && g_effector.pipeline && g_soft_body.pipeline &&
-           g_soft_body_write.pipeline && g_arena.buffer && g_grid.buffer;
+           g_soft_body_write.pipeline && first.buffer && g_grid.buffer;
 }
 
 void DeviceGone() {
@@ -320,11 +353,15 @@ void DeviceGone() {
         g_free.clear();
         g_unused = 0;
         g_pending.clear();
-        g_free_ranges.clear();
-        for (Instance& instance : g_instances) {
-            instance.object.store(0, std::memory_order_release);
+        g_blocks.clear();
+        g_block_bytes = 0;
+        g_wanted = 0;
+        for (u32 handle = 0; handle < g_instances.Size(); handle++) {
+            g_instances[handle].object.store(0, std::memory_order_release);
         }
     }
+    g_refused.store(0, std::memory_order_relaxed);
+    g_grow_retry = 0;
     g_blended_address.store(0, std::memory_order_release);
     g_old_blended.clear();
     g_blended_named = 0;
@@ -364,6 +401,7 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed, u64 game_frame) {
         Instance& instance = g_instances[handle];
         const Meshes::Mesh& mesh = *instance.mesh;
         const Range range = g_ranges[handle];
+        const vk::Buffer block = g_blocks[range.block].buffer.buffer;
         g_stats.instances++;
         g_stats.resident_bytes += range.size;
         // An instance whose mesh was unloaded since the capture has nothing to copy, and the
@@ -375,11 +413,11 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed, u64 game_frame) {
             g_retiring.push_back({handle, frame + 1});
             continue;
         }
-        Meshes::CopyVertices(cmd, mesh, g_arena.buffer, range.offset);
+        Meshes::CopyVertices(cmd, mesh, block, range.offset);
         const u64 state_bytes = range.size - VertexBytes(mesh);
         if (state_bytes != 0) {
             // No particle holds a position yet: the simulate pass resets them.
-            cmd.fillBuffer(g_arena.buffer, range.offset + VertexBytes(mesh),
+            cmd.fillBuffer(block, range.offset + VertexBytes(mesh),
                            mesh.particle_count != 0 ? StateHeaderBytes : state_bytes, 0, dl);
         }
         if (g_logged < LoggedInstances) {
@@ -513,8 +551,46 @@ bool HoldBlended(u32 vertices) {
     return true;
 }
 
+u32 TakeRefused() {
+    return g_refused.exchange(0, std::memory_order_relaxed);
+}
+
+void Grow(u64 frame) {
+    u64 wanted = 0;
+    u64 bytes = 0;
+    {
+        std::scoped_lock lock{g_mutex};
+        if (g_wanted == 0 || g_blocks.empty() || frame < g_grow_retry) {
+            return;
+        }
+        wanted = g_wanted;
+        bytes = std::max(g_block_bytes, Aligned(wanted));
+    }
+    Buffer block = g_memory->CreateBuffer(bytes, BlockUsage, Placement::Device);
+    if (!block.buffer) {
+        g_memory->Destroy(block);
+        g_grow_retry = frame + GrowRetryFrames;
+        return;
+    }
+    std::scoped_lock lock{g_mutex};
+    g_blocks.push_back({block, {{0, bytes}}});
+    g_block_bytes += bytes;
+    if (g_wanted <= wanted) {
+        g_wanted = 0;
+    }
+    LOG_INFO(Render_Vulkan,
+             "GR2port: the deformed instances' copies grew to {} MB in {} blocks for one of {} "
+             "bytes",
+             g_block_bytes >> 20, g_blocks.size(), wanted);
+}
+
 Stats TakeStats() {
     Stats stats = g_stats;
+    {
+        std::scoped_lock lock{g_mutex};
+        stats.block_bytes = g_block_bytes;
+        stats.blocks = static_cast<u32>(g_blocks.size());
+    }
     stats.unsupported = g_unsupported.exchange(0, std::memory_order_relaxed);
     stats.pending = g_no_room.exchange(0, std::memory_order_relaxed);
     g_stats.retired = 0;

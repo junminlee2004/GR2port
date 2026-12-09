@@ -5107,7 +5107,8 @@ void OnFrame(VAddr frame_graph, VAddr view) {
     writer.CopyCommands();
     writer.EndPart(Scene::CapturePart::Characters);
     Scene::Header header = writer.Header();
-    header.past_room = SceneRing::Want(header.room, writer.Used(), writer.PastRoom());
+    header.past_room =
+        SceneRing::Want(header.room, writer.Used(), writer.PastRoom()) + Deformers::TakeRefused();
     if (g_clip_frame == frame) {
         header.clip_vertices = g_clip_vertices;
         header.past_clip_vertices = g_past_clip_vertices;

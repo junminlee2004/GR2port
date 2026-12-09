@@ -87,9 +87,11 @@ std::array<vk::Sampler, Samplers> g_samplers;
 vk::DescriptorSetLayout g_sampler_layout;
 vk::DescriptorPool g_pool;
 vk::DescriptorSet g_sampler_set;
-std::array<Image, Scene::MaxUiTargets> g_images;
+std::vector<Image> g_images;
 // The size the game gives each target; a target's image is larger where g_screen_scale says.
-std::array<vk::Extent2D, Scene::MaxUiTargets> g_sizes;
+std::vector<vk::Extent2D> g_sizes;
+// Each target's texture handle.
+std::vector<u32> g_handles;
 // How many times wider and taller than the game's picture the images of the targets of its size
 // are: the game's back buffers, where its screen drawing goes, and the targets the screen drawing
 // reads pixel for pixel with them. The world's picture keeps the render size.
@@ -112,7 +114,7 @@ float g_hdr_white = 0.0f;
 // The push descriptor set of the gain image the HDR present reads.
 vk::DescriptorSetLayout g_gain_layout;
 // The gain images of the targets the world went into as the back buffer.
-std::array<Image, Scene::MaxUiTargets> g_gains;
+std::vector<Image> g_gains;
 // The copy of the picture the photo filter's view reads, the size of the picture.
 Image g_copy;
 // This frame's world went into the back buffer with its gain image.
@@ -122,15 +124,15 @@ bool g_world_gain = false;
 Image g_world;
 Image g_stretched;
 // The larger target the open rendering into g_world is for.
-u32 g_world_target = Scene::MaxUiTargets;
-// The larger target this frame's world went into through g_world, or MaxUiTargets.
-u32 g_world_source = Scene::MaxUiTargets;
+u32 g_world_target = Scene::NoUiTarget;
+// The larger target this frame's world went into through g_world, or NoUiTarget.
+u32 g_world_source = Scene::NoUiTarget;
 // This frame's world went into a larger back buffer through g_world: the back buffer's alpha holds
 // the share of the world the screen drawing left, and the present draws that share from g_world.
 bool g_world_direct = false;
 // The present of a back buffer larger than the world's picture.
 Pipeline g_present_world;
-u32 g_open_target = Scene::MaxUiTargets;
+u32 g_open_target = Scene::NoUiTarget;
 
 struct HdrPresentPush {
     u32 picture;
@@ -252,7 +254,7 @@ void EndTarget(vk::CommandBuffer cmd) {
         vk::ImageLayout::eShaderReadOnlyOptimal, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
         vk::AccessFlagBits2::eColorAttachmentWrite, vk::PipelineStageFlagBits2::eFragmentShader,
         vk::AccessFlagBits2::eShaderSampledRead);
-    g_open_target = Scene::MaxUiTargets;
+    g_open_target = Scene::NoUiTarget;
 }
 
 // Outside rendering: begins a rendering into image, which rests in ShaderReadOnlyOptimal where
@@ -302,7 +304,7 @@ bool GainImage(u32 target) {
 }
 
 bool HasImage(const Scene::Header& header, u32 target) {
-    return target < header.ui.targets && g_images[target].image;
+    return target < header.ui.targets && target < g_images.size() && g_images[target].image;
 }
 
 // Whether the world's picture has its image of the game's size and the back buffer's copy of it,
@@ -812,7 +814,7 @@ void Prepare(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packe
     const auto& dl = g_device->dispatch;
     g_world_gain = false;
     g_world_direct = false;
-    g_world_source = Scene::MaxUiTargets;
+    g_world_source = Scene::NoUiTarget;
     static std::vector<u32> dynamic;
     const u32 dynamic_count = std::min(header.ui.dynamic, header.room.ui_dynamic_textures);
     dynamic.resize(dynamic_count);
@@ -820,9 +822,17 @@ void Prepare(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packe
                 dynamic_count * sizeof(u32));
     Textures::Refresh(cmd, frame, std::span{dynamic}.first(dynamic_count));
 
-    std::array<Scene::UiTarget, Scene::MaxUiTargets> targets;
-    const u32 count = std::min(header.ui.targets, Scene::MaxUiTargets);
-    std::memcpy(targets.data(), packet + Scene::UiTargetsOffset, count * sizeof(Scene::UiTarget));
+    static std::vector<Scene::UiTarget> targets;
+    const u32 count = std::min(header.ui.targets, header.room.ui_targets);
+    targets.resize(count);
+    std::memcpy(targets.data(), packet + Scene::UiTargetsOffset(header.room),
+                count * sizeof(Scene::UiTarget));
+    if (g_images.size() < count) {
+        g_images.resize(count);
+        g_sizes.resize(count);
+        g_gains.resize(count);
+        g_handles.resize(count);
+    }
     const u32 picture = header.ui.picture < count ? header.ui.picture : 0;
     for (u32 i = 0; i < count; i++) {
         if (g_images[i].image) {
@@ -856,7 +866,8 @@ void Prepare(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packe
             cmd, i, vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eShaderReadOnlyOptimal,
             vk::PipelineStageFlagBits2::eClear, vk::AccessFlagBits2::eTransferWrite,
             vk::PipelineStageFlagBits2::eFragmentShader, vk::AccessFlagBits2::eShaderSampledRead);
-        Textures::SetExternal(Scene::UiTargetHandles + i, g_images[i].view);
+        g_handles[i] = targets[i].handle;
+        Textures::SetExternal(g_handles[i], g_images[i].view);
     }
 }
 
@@ -902,9 +913,9 @@ vk::Extent2D BeginWorld(vk::CommandBuffer cmd, const Scene::Header& header, bool
 }
 
 void EndWorld(vk::CommandBuffer cmd) {
-    if (g_world_target != Scene::MaxUiTargets) {
+    if (g_world_target != Scene::NoUiTarget) {
         StretchWorld(cmd, g_world_target);
-        g_world_target = Scene::MaxUiTargets;
+        g_world_target = Scene::NoUiTarget;
         return;
     }
     const u32 world = g_open_target;
@@ -1036,8 +1047,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
             .viewport = {run.viewport[0], run.viewport[1], run.viewport[2], run.viewport[3]},
             .pixel_scale = {1.0f / drawn[0], 1.0f / drawn[1]},
             .strip = listed && strip ? 1u : 0u,
-            .stretched_world =
-                g_world_source < Scene::MaxUiTargets ? Scene::UiTargetHandles + g_world_source : 0u,
+            .stretched_world = g_world_source != Scene::NoUiTarget ? g_handles[g_world_source] : 0u,
             .world_picture = Scene::UiWorldHandle,
         };
         cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
@@ -1085,7 +1095,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
         if (pending == 0) {
             return;
         }
-        if (g_open_target != Scene::MaxUiTargets) {
+        if (g_open_target != Scene::NoUiTarget) {
             EndTarget(cmd);
         }
         BeginImage(cmd, *hudless);
@@ -1115,7 +1125,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
             replay();
         }
         if (i + 1 == header.ui.copy) {
-            if (g_open_target != Scene::MaxUiTargets) {
+            if (g_open_target != Scene::NoUiTarget) {
                 EndTarget(cmd);
             }
             if (!CopyPicture(cmd, run.target)) {
@@ -1123,7 +1133,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
             }
         }
         if (g_open_target != run.target) {
-            if (g_open_target != Scene::MaxUiTargets) {
+            if (g_open_target != Scene::NoUiTarget) {
                 EndTarget(cmd);
             }
             BeginTarget(cmd, run.target);
@@ -1134,7 +1144,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
         }
     }
     replay();
-    if (g_open_target != Scene::MaxUiTargets) {
+    if (g_open_target != Scene::NoUiTarget) {
         EndTarget(cmd);
     }
 }
@@ -1145,8 +1155,7 @@ void RecordPresent(vk::CommandBuffer cmd, const Scene::Header& header, vk::Exten
     if (!HasImage(header, header.ui.picture) || extent.width == 0 || extent.height == 0) {
         return;
     }
-    const u32 picture =
-        generated ? Scene::GeneratedHandle : Scene::UiTargetHandles + header.ui.picture;
+    const u32 picture = generated ? Scene::GeneratedHandle : g_handles[header.ui.picture];
     // The back buffer keeps its shape, centred in the window.
     const vk::Extent2D source = g_images[header.ui.picture].extent;
     const float scale =

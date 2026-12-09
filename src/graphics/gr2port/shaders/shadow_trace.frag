@@ -35,10 +35,10 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Tra
 };
 
 // The view's point lights, 48 bytes each (Scene::PointLight), and LightCompute's grid of 60 x 36
-// x 8 cells, each a list of 48 light indices that 0xffffffff ends. Reads outside them give 0 and
-// 0xffffffff.
+// x 8 cells: word 0 holds the light indices to a cell, and the cells follow from word 4, each a
+// list of light indices that 0xffffffff ends. Reads outside them give 0 and 0xffffffff.
 const uint PointLightWords = 1024u * 12u;
-const uint LightGridWords = 60u * 36u * 8u * 48u;
+const uint LightGridCells = 60u * 36u * 8u;
 const uint LightRange = 12u;
 const uint LightFalloffStart = 28u;
 const uint LightFalloffPower = 32u;
@@ -51,9 +51,10 @@ uint LightWord(uint light, uint offset) {
     return word < PointLightWords ? lights.words[min(word, PointLightWords - 1u)] : 0u;
 }
 
-uint GridWord(uint word) {
+uint GridWord(uint word, uint entries) {
     TraceWords grid = TraceWords(light_grid_address);
-    return word < LightGridWords ? grid.words[min(word, LightGridWords - 1u)] : 0xffffffffu;
+    const uint end = 4u + LightGridCells * entries;
+    return word < end ? grid.words[min(word, end - 1u)] : 0xffffffffu;
 }
 
 // The game's conversion to an unsigned integer: NaN gives 0, other values are clamped to the uint
@@ -140,9 +141,10 @@ void main() {
                                -2.0 * (down * height) + height, -distance);
 
     float shadow = 0.0;
-    // A cell holds 48 entries, the last after its lights ~0.
-    for (uint i = 0u; i < min(trace.lights, 48u); i++) {
-        const uint light = GridWord(((48u * cell + i) << 2) >> 2);
+    const uint entries = TraceWords(light_grid_address).words[0];
+    // The last of a cell's entries after its lights is ~0.
+    for (uint i = 0u; i < min(trace.lights, entries); i++) {
+        const uint light = GridWord(((4u + entries * cell + i) << 2) >> 2, entries);
         if (light == 0xffffffffu) {
             break;
         }

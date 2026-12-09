@@ -7,9 +7,11 @@
 #include <cstring>
 #include <mutex>
 #include <string_view>
+#include <vector>
 #include <xbyak/xbyak.h>
 
 #include "common/logging/log.h"
+#include "graphics/gr2port/growable_table.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/script_timers.h"
 #include "graphics/gr2port/settings.h"
@@ -239,12 +241,45 @@ struct CageRide {
 
 VAddr g_base = 0;
 std::mutex g_mutex;
-std::array<Loaded, 8> g_loaded{};
+// Under g_mutex.
+std::vector<Loaded> g_loaded;
 bool g_counts_hooked = false;
 bool g_frame_share = false;
+// Grown under g_mutex; the hooks read them without it.
 std::atomic<u32> g_stepped_count{0};
-std::array<Stepped, 16> g_stepped{};
-std::array<CageRide, 8> g_rides{};
+GrowableTable<Stepped, 16> g_stepped;
+GrowableTable<CageRide, 16> g_rides;
+
+// The stepped function's entry, or null.
+Stepped* FindStepped(u64 function) {
+    for (u32 i = 0; i < g_stepped.Size(); i++) {
+        if (g_stepped[i].function.load(std::memory_order_relaxed) == function) {
+            return &g_stepped[i];
+        }
+    }
+    return nullptr;
+}
+
+// The ride of coroutine, else when take is set a ride not moving, made when there is none.
+CageRide* FindRide(u64 coroutine, bool take) {
+    for (u32 i = 0; i < g_rides.Size(); i++) {
+        if (g_rides[i].coroutine == coroutine) {
+            return &g_rides[i];
+        }
+    }
+    if (!take) {
+        return nullptr;
+    }
+    for (u32 i = 0; i < g_rides.Size(); i++) {
+        if (!g_rides[i].moving) {
+            return &g_rides[i];
+        }
+    }
+    std::scoped_lock lock{g_mutex};
+    const u32 ride = g_rides.Size();
+    g_rides.Grow(ride + 1);
+    return &g_rides[ride];
+}
 
 template <typename T>
 T Read(u64 address) {
@@ -324,17 +359,18 @@ u32 HeldInstruction(u64 function, u32 instruction) {
 
 void AddStepped(u64 function, u32* instruction, u32 counting, u32 held, bool whole_frames) {
     std::scoped_lock lock{g_mutex};
-    for (Stepped& stepped : g_stepped) {
-        if (stepped.function.load(std::memory_order_relaxed) == 0) {
-            stepped.instruction = instruction;
-            stepped.counting = counting;
-            stepped.held = held;
-            stepped.whole_frames = whole_frames;
-            stepped.function.store(function, std::memory_order_relaxed);
-            g_stepped_count.fetch_add(1, std::memory_order_relaxed);
-            return;
-        }
+    Stepped* stepped = FindStepped(0);
+    if (stepped == nullptr) {
+        const u32 entry = g_stepped.Size();
+        g_stepped.Grow(entry + 1);
+        stepped = &g_stepped[entry];
     }
+    stepped->instruction = instruction;
+    stepped->counting = counting;
+    stepped->held = held;
+    stepped->whole_frames = whole_frames;
+    stepped->function.store(function, std::memory_order_relaxed);
+    g_stepped_count.fetch_add(1, std::memory_order_relaxed);
 }
 
 void AddFrameCount(u64 function, u32 first_line, u32 last_line, u32 code_size) {
@@ -383,6 +419,8 @@ void PS4_SYSV_ABI OnLoaded(u32, const Hooks::Arguments* arguments, u64) {
         const auto free = std::ranges::find(g_loaded, u64{0}, &Loaded::function);
         if (free != g_loaded.end()) {
             *free = {function, constant, timer.step};
+        } else {
+            g_loaded.push_back({function, constant, timer.step});
         }
     }
 }
@@ -393,7 +431,8 @@ void PS4_SYSV_ABI OnFree(u32, const Hooks::Registers* registers, u64) {
     if (loaded != g_loaded.end()) {
         *loaded = {};
     }
-    for (Stepped& stepped : g_stepped) {
+    for (u32 i = 0; i < g_stepped.Size(); i++) {
+        Stepped& stepped = g_stepped[i];
         if (stepped.function.load(std::memory_order_relaxed) == registers->rsi) {
             stepped.function.store(0, std::memory_order_relaxed);
             g_stepped_count.fetch_sub(1, std::memory_order_relaxed);
@@ -430,20 +469,16 @@ void PS4_SYSV_ABI OnSetTransform(u32, const Hooks::Registers* registers, u64) {
         return;
     }
     const u64 function = Read<u64>(Read<u64>(Read<u64>(caller)) + ClosureFunction);
-    const bool is_cage = std::ranges::any_of(g_stepped, [function](const Stepped& stepped) {
-        return stepped.instruction == nullptr && !stepped.whole_frames &&
-               stepped.function.load(std::memory_order_relaxed) == function;
-    });
+    bool is_cage = false;
+    for (u32 i = 0; i < g_stepped.Size(); i++) {
+        const Stepped& stepped = g_stepped[i];
+        is_cage |= stepped.instruction == nullptr && !stepped.whole_frames &&
+                   stepped.function.load(std::memory_order_relaxed) == function;
+    }
     if (!is_cage || NextInstruction(caller, function) != CageStepSet) {
         return;
     }
-    auto ride = std::ranges::find(g_rides, state, &CageRide::coroutine);
-    if (ride == g_rides.end()) {
-        ride = std::ranges::find(g_rides, false, &CageRide::moving);
-    }
-    if (ride == g_rides.end()) {
-        return;
-    }
+    CageRide* const ride = FindRide(state, true);
     const u64 userdata = Read<u64>(Read<u64>(native) + FirstArgument);
     const VAddr object = Read<VAddr>(userdata + UserdataObject);
     *ride = {.coroutine = state,
@@ -454,8 +489,8 @@ void PS4_SYSV_ABI OnSetTransform(u32, const Hooks::Registers* registers, u64) {
 
 // A cage's script resumes on a whole frame: its next step starts from the position of its last.
 void PS4_SYSV_ABI OnCageResume(u64 state) {
-    const auto ride = std::ranges::find(g_rides, state, &CageRide::coroutine);
-    if (ride != g_rides.end() && ride->moving) {
+    CageRide* const ride = FindRide(state, false);
+    if (ride != nullptr && ride->moving) {
         WritePosition(ride->object, ride->to);
         ride->moving = false;
     }
@@ -475,7 +510,8 @@ u32 PS4_SYSV_ABI OnWait(u64 state) {
         return 0;
     }
     const u64 function = Read<u64>(Read<u64>(Read<u64>(caller)) + ClosureFunction);
-    for (Stepped& stepped : g_stepped) {
+    for (u32 i = 0; i < g_stepped.Size(); i++) {
+        Stepped& stepped = g_stepped[i];
         if (stepped.function.load(std::memory_order_relaxed) != function) {
             continue;
         }
@@ -490,8 +526,8 @@ u32 PS4_SYSV_ABI OnWait(u64 state) {
             if (NextInstruction(caller, function) != CageStepEnd) {
                 return 0;
             }
-            const auto ride = std::ranges::find(g_rides, state, &CageRide::coroutine);
-            if (ride != g_rides.end()) {
+            CageRide* const ride = FindRide(state, false);
+            if (ride != nullptr) {
                 ride->to = Read<Position>(ride->object + LocalPosition);
                 ride->frame = GameFrame();
                 ride->moving = true;
@@ -585,7 +621,8 @@ void PlaceCages() {
     const bool whole = IsWholeFrame();
     const u32 frame = GameFrame();
     const float share = Read<float>(g_base + FramePhase - Hooks::CodeBase);
-    for (CageRide& ride : g_rides) {
+    for (u32 i = 0; i < g_rides.Size(); i++) {
+        CageRide& ride = g_rides[i];
         if (!ride.moving) {
             continue;
         }

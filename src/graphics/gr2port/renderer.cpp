@@ -211,8 +211,10 @@ constexpr std::array<std::string_view, Scene::RoomCounts.size()> RoomNames{
     "screen draws",
     "screen runs",
     "screen changing textures",
+    "screen targets",
     "screen data bytes",
 };
+static_assert(!RoomNames.back().empty());
 
 // The counts of a room that differ from the start room, for the log.
 std::string RoomText(const Scene::Room& room) {
@@ -596,7 +598,7 @@ bool Thread::Make(bool first) {
         !Glass::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
         !SelfTranslucent::Start(d, *memory) ||
         !Particles::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
-        !PointLights::Start(d, *memory) || !MergedDraws::Start(d, *memory) ||
+        !PointLights::Start(d, *memory, FramesInFlight) || !MergedDraws::Start(d, *memory) ||
         !ShadowTrace::Start(d, *memory) || !MotionBlur::Start(d, *memory, Look::SceneFormat) ||
         !Effects::Start(d, Look::SceneFormat, DepthFormat) ||
         !Enemies::Start(d, Look::SceneFormat, DepthFormat) ||
@@ -1020,9 +1022,11 @@ bool Thread::ResizeScene(vk::Extent2D output) {
 // resolution sets, or keeps its size on frames that name none. False when the scene has no images.
 bool Thread::SizeScene(const Scene::Header& header, const u8* packet) {
     vk::Extent2D extent = scene_extent.width != 0 ? scene_extent : first_extent;
-    if (header.ui.only == 0 && header.ui.world < std::min(header.ui.targets, Scene::MaxUiTargets)) {
+    if (header.ui.only == 0 &&
+        header.ui.world < std::min(header.ui.targets, header.room.ui_targets)) {
         Scene::UiTarget target;
-        std::memcpy(&target, packet + Scene::UiTargetsOffset + header.ui.world * sizeof(target),
+        std::memcpy(&target,
+                    packet + Scene::UiTargetsOffset(header.room) + header.ui.world * sizeof(target),
                     sizeof(target));
         const vk::Extent2D world{target.width, target.height};
         if (world != refused_extent) {
@@ -1500,7 +1504,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                                     packet.address);
         PassTimes::Mark(cmd, PassTimes::Pass::Simulation);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::PointLights);
-        PointLights::Record(cmd, header, packet.address);
+        PointLights::Record(cmd, header, packet.address, frame, frame - FramesInFlight);
         Glass::Prepare(cmd);
         PassTimes::Mark(cmd, PassTimes::Pass::PointLights);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::SelfTranslucent);
@@ -2190,10 +2194,11 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     // One read of the header: the packet is write-combined.
     Scene::Header header;
     std::memcpy(&header, packet.data, sizeof(header));
-    // A frame with items that found no room is not drawn while the slots can grow: the last
-    // picture stays a frame longer instead of one with items missing, and the draw thread's next
-    // frames take the slots GrowSlots gave more room. A kept frame is always drawn, and so is the
-    // frame after as many held back as there are slots, by when each slot was free to grow.
+    // A frame with items that found no room is not drawn while the slots and the deformed
+    // instances' copies can grow: the last picture stays a frame longer instead of one with items
+    // missing, and the draw thread's next frames take the room GrowSlots and Deformers::Grow gave.
+    // A kept frame is always drawn, and so is the frame after as many held back as there are slots,
+    // by when each slot was free to grow.
     if (header.past_room != 0 && !packet.keep && !slots_capped && held_back < SceneRing::Slots) {
         held_back++;
         stats.held_back++;
@@ -2528,14 +2533,14 @@ void Thread::Report() {
         "GR2port textures: per frame {:.0f} draws with a colour texture not converted; {} "
         "textures in {:.1f} MB, {} waiting, {:.1f} MB uploaded of {:.1f} MB of data; not "
         "converted: {} not a single 2D image or cube map, {} tiling or format, {} larger than "
-        "their data, {} no memory; {} missed destroys; {} meshes without texture coordinates, {} "
-        "without normals",
+        "their data, {} no memory; {} missed destroys; {} times no texture handle was free; {} "
+        "meshes without texture coordinates, {} without normals",
         static_cast<double>(stats.untextured) / frames, textures.textures,
         static_cast<double>(textures.resident_bytes) / (1 << 20), textures.pending,
         static_cast<double>(textures.uploaded_bytes) / (1 << 20),
         static_cast<double>(textures.uploaded_data_bytes) / (1 << 20), textures.not_2d,
         textures.unsupported, textures.too_large, textures.failed, textures.missed_destroys,
-        meshes.no_texcoord, meshes.no_normal);
+        textures.no_handle, meshes.no_texcoord, meshes.no_normal);
     LOG_INFO(Render_Vulkan,
              "GR2port texture streaming: quality {}, budget {} MB, {:.1f} MB held, {} textures "
              "read in the last 2 s ({:.1f} MB at full size), {:.1f} MB for all at full size, {} "
@@ -2618,8 +2623,9 @@ void Thread::Report() {
              "GR2port deformers: per frame {:.1f} skin jobs, {:.1f} Skin records not run, {:.1f} "
              "SoftBody jobs, SoftBody records not run: {:.1f} mesh not uploaded, {:.1f} copy not "
              "ready, {:.1f} record mismatch, {:.1f} constants, {:.1f} job cap; {:.1f} effector "
-             "spheres; {} instance copies in {:.2f} MB, {} waiting, {} with a layout not their "
-             "shape's, {} freed unused; {} meshes with cloth, {} with cloth data out of range",
+             "spheres; {} instance copies in {:.2f} of {:.1f} MB in {} blocks, {} without room, {} "
+             "with a layout not their shape's, {} freed unused; {} meshes with cloth, {} with "
+             "cloth data out of range",
              static_cast<double>(stats.skin_jobs) / frames,
              static_cast<double>(stats.dropped_skins) / frames,
              static_cast<double>(stats.soft_body_jobs) / frames,
@@ -2629,8 +2635,10 @@ void Thread::Report() {
              dropped_soft_bodies(Scene::SoftBodyDrop::Constants),
              dropped_soft_bodies(Scene::SoftBodyDrop::JobCap),
              static_cast<double>(stats.spheres) / frames, deformers.instances,
-             static_cast<double>(deformers.resident_bytes) / (1 << 20), deformers.pending,
-             deformers.unsupported, deformers.retired, meshes.cloth, meshes.bad_cloth);
+             static_cast<double>(deformers.resident_bytes) / (1 << 20),
+             static_cast<double>(deformers.block_bytes) / (1 << 20), deformers.blocks,
+             deformers.pending, deformers.unsupported, deformers.retired, meshes.cloth,
+             meshes.bad_cloth);
     LOG_INFO(Render_Vulkan,
              "GR2port memory: device-local {} MB of a {} MB budget used by the process, {} MB by "
              "the renderer",
@@ -2707,6 +2715,7 @@ void Thread::Run() {
         }
         seen = packet.frame;
         GrowSlots();
+        Deformers::Grow(frame);
         // The splash has the queue and the swapchain until the first frame.
         Splash::End();
         Frame(packet);

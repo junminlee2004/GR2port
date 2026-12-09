@@ -46,8 +46,9 @@ constexpr Hooks::Entry BackgroundEntry{0x150aba0, 6, Hooks::FramePrologue};
 constexpr Hooks::Entry ResolveEntry{0x161b3e0, 6, Hooks::FramePrologue};
 constexpr VAddr ColorControlCall = 0x84d6cb;
 
-// Room for the frame's copies: constants, palettes, and the words of targets and textures.
-constexpr u32 ArenaBytes = 2u << 20;
+// Room for the frame's copies: constants, palettes, and the words of targets and textures. A frame
+// that fills its block starts one twice as large, which the next frames keep.
+constexpr u64 FirstArenaBytes = 2_MB;
 // The words of a target object Write reads, its size at + 0x14 and its T# at + 0x30, and a T#'s
 // and an S#'s.
 constexpr u32 TargetWords = 0x50;
@@ -55,8 +56,10 @@ constexpr u32 SharpBytes = 32;
 constexpr u32 SamplerBytes = 16;
 
 std::vector<Draw> g_draws;
-std::unique_ptr<u8[]> g_arena;
-u32 g_arena_used = 0;
+// The last block is the one filling.
+std::vector<std::unique_ptr<u8[]>> g_arenas;
+u64 g_arena_bytes = 0;
+u64 g_arena_used = 0;
 bool g_started = false;
 VAddr g_target = 0;
 bool g_kept = false;
@@ -141,11 +144,16 @@ void Add(Draw draw) {
 }
 
 VAddr Keep(const void* data, u32 bytes) {
-    constexpr u32 Alignment = 16;
-    if (bytes == 0 || g_arena_used + bytes > ArenaBytes) {
+    constexpr u64 Alignment = 16;
+    if (bytes == 0) {
         return 0;
     }
-    u8* const at = g_arena.get() + g_arena_used;
+    if (g_arena_used + bytes > g_arena_bytes) {
+        g_arena_bytes = std::max<u64>(2 * g_arena_bytes, bytes);
+        g_arenas.push_back(std::make_unique<u8[]>(g_arena_bytes));
+        g_arena_used = 0;
+    }
+    u8* const at = g_arenas.back().get() + g_arena_used;
     std::memcpy(at, data, bytes);
     g_arena_used = (g_arena_used + bytes + Alignment - 1) & ~(Alignment - 1);
     return reinterpret_cast<VAddr>(at);
@@ -192,7 +200,8 @@ u32 Blend(s32 mode) {
 
 void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_base = module_base;
-    g_arena = std::make_unique<u8[]>(ArenaBytes);
+    g_arena_bytes = FirstArenaBytes;
+    g_arenas.push_back(std::make_unique<u8[]>(g_arena_bytes));
     g_draws.reserve(Scene::StartRoom.ui_draws);
     for (const auto kinds : {ElementKinds(), TextKinds(), PassKinds()}) {
         g_kinds.insert(g_kinds.end(), kinds.begin(), kinds.end());
@@ -241,6 +250,7 @@ std::span<const Draw> Draws() {
 
 void Clear() {
     g_draws.clear();
+    g_arenas.erase(g_arenas.begin(), g_arenas.end() - 1);
     g_arena_used = 0;
     g_started = false;
 }

@@ -188,11 +188,10 @@ struct Texture {
 // slot, written under g_mutex and read without it.
 constexpr u32 AddressSlots = Capacity * 2;
 constexpr u32 AddressProbes = 16;
-// Textures of a T# alone take handles below the world's two pictures, frame generation's picture,
-// the picture's copy, the ImGui textures' and the targets', which Start keeps out of use.
+// Handles are taken below the world's two pictures, frame generation's picture and the picture's
+// copy, which Start keeps out of use.
 constexpr u32 FirstReserved = Scene::UiStretchedHandle;
-static_assert(Scene::UiTargetHandles + Scene::MaxUiTargets == Capacity);
-static_assert(Scene::ImGuiHandles + Scene::MaxImGuiTextures == Scene::UiTargetHandles);
+static_assert(Scene::UiCopyHandle == Capacity - 1);
 
 // What a texture object holds when it is built: its T# and the end of its GNF data.
 struct Source {
@@ -217,6 +216,7 @@ std::array<u32, Capacity> g_generations{};
 u32 g_not_2d = 0;
 u32 g_unsupported = 0;
 u32 g_missed_destroys = 0;
+u32 g_no_handle = 0;
 u32 g_logged_skips = 0;
 
 // The worker copies texture data from the game's memory into staging buffers, so the render
@@ -550,6 +550,20 @@ void Drop(u32 handle) {
     g_destroyed.push_back(handle);
 }
 
+// Under g_mutex: a free handle, or 0 when all are in use.
+u32 TakeHandle() {
+    if (!g_free.empty()) {
+        const u32 handle = g_free.back();
+        g_free.pop_back();
+        return handle;
+    }
+    if (g_unused < FirstReserved) {
+        return g_unused++;
+    }
+    g_no_handle++;
+    return 0;
+}
+
 // Notes that a capture reads the texture in the current tick.
 void MarkUsed(Sampled& s) {
     const u32 tick = g_tick.load(std::memory_order_relaxed);
@@ -607,11 +621,8 @@ void PS4_SYSV_ABI OnInit(u32, const Hooks::Arguments* arguments, u64) {
     } else if (blob == 0 || !Convertible(sharp)) {
         g_unsupported++;
         LogSkip(texture, sharp, "tiling or format");
-    } else if (!g_free.empty()) {
-        handle = g_free.back();
-        g_free.pop_back();
-    } else if (g_unused < FirstReserved) {
-        handle = g_unused++;
+    } else {
+        handle = TakeHandle();
     }
     std::memcpy(reinterpret_cast<void*>(texture + TextureHandle), &handle, sizeof(handle));
     if (handle == 0) {
@@ -1598,6 +1609,7 @@ void StartNew() {
     g_stats.not_2d = g_not_2d;
     g_stats.unsupported = g_unsupported;
     g_stats.missed_destroys = g_missed_destroys;
+    g_stats.no_handle = g_no_handle;
 }
 
 // Chooses the best quality whose images fit the textures' budget: what the device's budget leaves
@@ -1842,13 +1854,8 @@ u32 GetBySharp(const u32* words, bool& dynamic) {
     if (found != 0 && g_textures[found].sharp_only.load(std::memory_order_relaxed)) {
         Drop(found);
     }
-    u32 handle = 0;
-    if (!g_free.empty()) {
-        handle = g_free.back();
-        g_free.pop_back();
-    } else if (g_unused < FirstReserved) {
-        handle = g_unused++;
-    } else {
+    const u32 handle = TakeHandle();
+    if (handle == 0) {
         return 0;
     }
     g_sources[handle] = {.sharp = sharp, .end = ~VAddr{0}};
@@ -2064,6 +2071,16 @@ void Reload(std::span<const VAddr> textures) {
 
 void SetExternal(u32 handle, vk::ImageView view) {
     WriteDescriptor(handle, view);
+}
+
+u32 TakeExternal() {
+    std::scoped_lock lock{g_mutex};
+    return TakeHandle();
+}
+
+void FreeExternal(u32 handle) {
+    std::scoped_lock lock{g_mutex};
+    g_free.push_back(handle);
 }
 
 bool Start(const Device& device, Memory& memory) {

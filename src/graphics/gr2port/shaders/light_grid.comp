@@ -7,10 +7,12 @@
 #include "scene.glsl"
 
 // The game's LightCompute (0x1c2fea4): a workgroup per cell of the grid lists the point lights
-// whose spheres reach into the cell's part of the view.
+// whose spheres reach into the cell's part of the view, as many as the grid's entries to a cell
+// leave room for besides the end. A cell with more raises word 1 of the grid to its count, for
+// the renderer to give the cells more entries.
 #ifdef SPEEDUPS
 // A thread per cell instead, 8 x 8 cells of a slice to a workgroup: the lights pass through shared
-// memory 64 at a time, and each cell lists its lights in their order, the first LightsPerCell - 1.
+// memory 64 at a time, and each cell lists its lights in their order.
 layout(local_size_x = 8, local_size_y = 8) in;
 #else
 layout(local_size_x = 64) in;
@@ -29,7 +31,6 @@ const float GridEnd = 10000.0;
 shared vec4 spheres[64];
 #else
 shared uint hits;
-shared uint hit_lights[LightsPerCell - 1u];
 #endif
 
 void main() {
@@ -59,13 +60,16 @@ void main() {
     const vec2 lower =
         normalize(vec2(half_grid.y * light.grid_scale.y, half_grid.y - 1.0 - cell_xy.y));
     const vec2 upper = normalize(vec2(-half_grid.y * light.grid_scale.y, cell_xy.y - half_grid.y));
+    const uint entries = grid.light_indices[0];
+    const uint base =
+        LightGridHeader +
+        ((cell.z * LightGridRows + cell.y) * LightGridColumns + cell.x) * entries;
 #ifdef SPEEDUPS
     // A thread past the grid's edge loads lights for the others and lists nothing.
     const bool listed = cell.x < LightGridColumns && cell.y < LightGridRows;
-    const uint base =
-        ((cell.z * LightGridRows + cell.y) * LightGridColumns + cell.x) * LightsPerCell;
     const uint total = min(light.point_lights, MaxPointLights);
     uint count = 0u;
+    uint wanted = 0u;
     for (uint first = 0u; first < total; first += 64u) {
         const uint i = first + gl_LocalInvocationIndex;
         if (i < total) {
@@ -78,15 +82,21 @@ void main() {
             const float across = min(dot(right, p.xz), dot(left, p.xz));
             const float up = min(dot(lower, p.yz), dot(upper, p.yz));
             const float inside = min(min(across, up), min(back + p.z, -front - p.z));
-            if (inside >= -spheres[j].w && count < LightsPerCell - 1u && listed) {
-                grid.light_indices[base + count] = first + j;
-                count++;
+            if (inside >= -spheres[j].w && listed) {
+                if (count < entries - 1u) {
+                    grid.light_indices[base + count] = first + j;
+                    count++;
+                }
+                wanted++;
             }
         }
         barrier();
     }
     if (listed) {
         grid.light_indices[base + count] = ~0u;
+        if (wanted > count) {
+            atomicMax(grid.light_indices[1], wanted);
+        }
     }
 #else
     for (uint i = thread; i < min(light.point_lights, MaxPointLights); i += gl_WorkGroupSize.x) {
@@ -96,18 +106,18 @@ void main() {
         const float inside = min(min(across, up), min(back + p.z, -front - p.z));
         if (inside >= -lights.point_lights[i].range) {
             const uint slot = atomicAdd(hits, 1u);
-            if (slot < LightsPerCell - 1u) {
-                hit_lights[slot] = i;
+            if (slot < entries - 1u) {
+                grid.light_indices[base + slot] = i;
             }
         }
     }
     barrier();
 
-    const uint count = min(hits, LightsPerCell - 1u);
-    const uint base =
-        ((cell.z * LightGridRows + cell.y) * LightGridColumns + cell.x) * LightsPerCell;
-    for (uint s = thread; s <= count; s += gl_WorkGroupSize.x) {
-        grid.light_indices[base + s] = s < count ? hit_lights[s] : ~0u;
+    if (thread == 0u) {
+        grid.light_indices[base + min(hits, entries - 1u)] = ~0u;
+        if (hits >= entries) {
+            atomicMax(grid.light_indices[1], hits);
+        }
     }
 #endif
 }

@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <vector>
 #include <xbyak/xbyak.h>
 
 #include "common/logging/log.h"
@@ -98,7 +99,8 @@ using LocalFromWorldFunction = void PS4_SYSV_ABI (*)(VAddr object);
 LocalFromWorldFunction g_local_from_world = nullptr;
 const float* g_step_time = nullptr;
 const float* g_frame_share = nullptr;
-std::array<Move, 32> g_moves{};
+// The game's script thread only.
+std::vector<Move> g_moves;
 u32 g_moving = 0;
 
 Position ReadPosition(VAddr address) {
@@ -139,11 +141,12 @@ void PS4_SYSV_ABI OnScriptMove(VAddr object) {
             unused = &move;
         }
     }
-    if (unused != nullptr) {
-        const VAddr type = *reinterpret_cast<const VAddr*>(object);
-        *unused = {object, type, position, position, position, position, 0.0f, false};
-        g_moving++;
+    if (unused == nullptr) {
+        unused = &g_moves.emplace_back();
     }
+    const VAddr type = *reinterpret_cast<const VAddr*>(object);
+    *unused = {object, type, position, position, position, position, 0.0f, false};
+    g_moving++;
 }
 
 void PS4_SYSV_ABI OnAfterScripts() {
