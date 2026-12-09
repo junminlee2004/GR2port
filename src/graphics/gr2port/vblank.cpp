@@ -52,9 +52,11 @@ void SetTwoPresents(bool two) {
 u32 FrameRate(u32 frame_rate) {
     // Each of the two presents takes a refresh. A renderer that draws 30 frames a second cannot
     // hold a faster game to them, as the game goes on once it has waited a frame at its own rate:
-    // the frames it makes beyond them are never drawn.
+    // the frames it makes beyond them are never drawn. At its own rate the game flips at every
+    // other vblank, which keeps its rate.
+    static const bool faster = Settings::Get().game.frame_rate > OwnRate;
     const double refresh = g_refresh_rate.load(std::memory_order_relaxed);
-    if (g_synced.load(std::memory_order_relaxed) &&
+    if (faster && g_synced.load(std::memory_order_relaxed) &&
         g_two_presents.load(std::memory_order_relaxed) && refresh > 0.0 &&
         refresh / 2.0 <= OwnRate * (1.0 + Tolerance)) {
         return std::min(frame_rate, OwnRate);
