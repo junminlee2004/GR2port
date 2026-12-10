@@ -11,6 +11,7 @@
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
 #include "graphics/gr2port/hooks.h"
+#include "graphics/gr2port/pool_chunks.h"
 #include "graphics/gr2port/render_entries.h"
 
 namespace Gr2Port::RenderEntries {
@@ -23,6 +24,7 @@ constexpr Hooks::Entry Task{0x17b91a0, 6, Hooks::FramePrologue};
 // FUN_01421f60 queues the 20 tasks ("RenderScene2", `mov ecx, 0x14` at 0x142a233).
 constexpr u32 Tasks = 20;
 constexpr size_t JobSize = 0x38;
+constexpr size_t Scene = 0x08;
 constexpr size_t BinCount = 0x10;
 
 using TaskFunction = void PS4_SYSV_ABI (*)(u64 job, u32 task);
@@ -60,6 +62,8 @@ Batch& Join(u64 job) {
 
 void PS4_SYSV_ABI RunTask(u64 job, u32) {
     Batch& batch = Join(job);
+    // The scene is the view whose pools the entries of the bins take their room from.
+    PoolChunks::Begin(*reinterpret_cast<const u64*>(job + Scene));
     const u32 bins = *reinterpret_cast<const u32*>(job + BinCount);
     // A copy of the job that ends after one bin: the game's task then builds just that bin.
     alignas(16) std::array<u8, JobSize> one;
@@ -70,6 +74,7 @@ void PS4_SYSV_ABI RunTask(u64 job, u32) {
         std::memcpy(one.data() + BinCount, &end, sizeof(end));
         Core::Recompiled::Call(g_original, reinterpret_cast<u64>(one.data()), bin);
     }
+    PoolChunks::End();
     std::scoped_lock lock{g_mutex};
     if (++batch.ended == Tasks) {
         batch.job = 0;

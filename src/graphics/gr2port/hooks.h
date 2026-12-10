@@ -10,7 +10,8 @@
 
 namespace Xbyak {
 class CodeGenerator;
-}
+struct Reg64;
+} // namespace Xbyak
 
 // Observers and replacements of functions of the Gravity Rush 2 executable. An observer puts a
 // jump to a stub at a function's entry, and the function still runs: when the entry holds the
@@ -89,6 +90,10 @@ enum class Result {
 inline bool Hooked(Result result) {
     return result == Result::Hooked || result == Result::Chained;
 }
+
+/// Writes to c the load of the calling thread's block of the game's thread data into block: what
+/// the game's code reads at fs:[0].
+void ThreadBlock(Xbyak::CodeGenerator& c, const Xbyak::Reg64& block);
 
 /// Whether the function at entry holds the instructions the entry expects.
 bool Holds(VAddr module_base, const Entry& entry);

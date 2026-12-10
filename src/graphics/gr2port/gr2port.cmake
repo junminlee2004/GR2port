@@ -155,6 +155,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/crow_circle.h
     ${CMAKE_CURRENT_LIST_DIR}/render_entries.cpp
     ${CMAKE_CURRENT_LIST_DIR}/render_entries.h
+    ${CMAKE_CURRENT_LIST_DIR}/pool_chunks.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/pool_chunks.h
     ${CMAKE_CURRENT_LIST_DIR}/view_split.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view_split.h
     ${CMAKE_CURRENT_LIST_DIR}/tree_walk.cpp

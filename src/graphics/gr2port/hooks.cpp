@@ -7,6 +7,7 @@
 
 #include "common/memory_patcher.h"
 #include "core/recompiled/recompiled.h"
+#include "core/tls.h"
 #include "graphics/gr2port/hooks.h"
 
 namespace Gr2Port::Hooks {
@@ -140,6 +141,44 @@ bool HookRecompiled(VAddr module_base, const Entry& entry, Core::Recompiled::Ent
 }
 
 } // namespace
+
+void ThreadBlock(Xbyak::CodeGenerator& c, const Xbyak::Reg64& block) {
+    // mov block, segment:[offset], with the offset as 32 bits and no base register.
+    const auto load = [&](u8 segment, u32 offset) {
+        c.db(segment);
+        c.db(0x48 | (block.getIdx() & 8) >> 1);
+        c.db(0x8b);
+        c.db(0x04 | (block.getIdx() & 7) << 3);
+        c.db(0x25);
+        c.dd(offset);
+    };
+    constexpr u8 Fs = 0x64;
+    [[maybe_unused]] constexpr u8 Gs = 0x65;
+    // The recompiled C reads the block where the game's instruction does.
+    if (Core::Recompiled::Enabled()) {
+        load(Fs, 0);
+        return;
+    }
+#if defined(_WIN32)
+    // The block is the value of a thread-local slot, which TlsGetValue reads from the thread
+    // environment block at gs: the first 64 slots lie in it, the others in a table it points to.
+    constexpr u32 Slots = 0x1480;
+    constexpr u32 MoreSlots = 0x1780;
+    constexpr u32 SlotsInBlock = 64;
+    const u32 slot = Core::GetTcbKey();
+    if (slot < SlotsInBlock) {
+        load(Gs, Slots + slot * sizeof(u64));
+    } else {
+        load(Gs, MoreSlots);
+        c.mov(block, Xbyak::util::qword[block + (slot - SlotsInBlock) * sizeof(u64)]);
+    }
+#elif defined(__APPLE__)
+    load(Fs, 0);
+#else
+    // The gs base is the block.
+    load(Gs, 0);
+#endif
+}
 
 bool Holds(VAddr module_base, const Entry& entry) {
     return Expected(module_base, entry) != nullptr;

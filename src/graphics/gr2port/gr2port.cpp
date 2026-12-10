@@ -55,6 +55,7 @@
 #include "graphics/gr2port/photo_ui.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/player_control.h"
+#include "graphics/gr2port/pool_chunks.h"
 #include "graphics/gr2port/render_entries.h"
 #include "graphics/gr2port/renderer.h"
 #include "graphics/gr2port/save_slots.h"
@@ -81,7 +82,7 @@ namespace Gr2Port {
 
 namespace {
 
-constexpr u64 StubAreaSize = 16_KB;
+constexpr u64 StubAreaSize = 64_KB;
 // Past the module's 8 MB trampoline area and within reach of a rel32 jump from the executable.
 constexpr u64 StubAreaOffset = 32_MB;
 
@@ -218,6 +219,7 @@ void Install(VAddr module_base) {
     FloatSpin::Install(module_base, c, StubAreaSize);
     CrowCircle::Install(module_base, c, StubAreaSize);
     RenderEntries::Install(module_base, c, StubAreaSize);
+    PoolChunks::Install(module_base, c, StubAreaSize);
     ViewSplit::Install(module_base, c, StubAreaSize);
     TreeWalk::Install(module_base, c, StubAreaSize);
     // At the game's own 30 fps the motions, the hits and the comics keep the stock code.
