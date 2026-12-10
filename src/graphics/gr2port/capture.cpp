@@ -996,6 +996,15 @@ u32 LeafVertices(VAddr hull, u32 control_points) {
 }
 
 std::array<std::vector<Scene::Command>, Scene::Cascades * Scene::CasterLists> g_caster_commands;
+
+// A mesh's own box as a node of its chunk tree. Where the tree's first node holds the same box,
+// the walks read this copy, which is in the mesh's record, and the tree only below its first node.
+Meshes::ChunkBox OwnBox(const Meshes::Mesh& mesh) {
+    Meshes::ChunkBox box;
+    std::memcpy(box.low, mesh.box_low, sizeof(box.low));
+    std::memcpy(box.high, mesh.box_high, sizeof(box.high));
+    return box;
+}
 std::vector<Scene::VertexCommand> g_contour_commands;
 std::vector<Scene::VertexCommand> g_leaf_commands;
 // room.leaves commands per cascade.
@@ -1776,12 +1785,14 @@ public:
         // The view distance of the farthest box corner of the chunks drawn.
         float farthest = -std::numeric_limits<float>::infinity();
         u32 run_count = 0;
+        const Meshes::ChunkBox own = OwnBox(mesh);
         while (depth != 0) {
             const Node node = stack[--depth];
             if (node.high <= first_chunk || node.low >= end_chunk) {
                 continue;
             }
-            const Meshes::ChunkBox& box = mesh.chunk_tree[node.index];
+            const Meshes::ChunkBox& box =
+                node.index == 0 && mesh.tree_starts_at_box ? own : mesh.chunk_tree[node.index];
             std::array<double, 3> centre;
             std::array<double, 3> half;
             for (u32 k = 0; k < 3; k++) {
@@ -3029,12 +3040,14 @@ public:
         stack[depth++] = {0, 0, mesh.chunks};
         std::array<std::array<u32, 2>, MaxRuns> runs;
         u32 run_count = 0;
+        const Meshes::ChunkBox own = OwnBox(mesh);
         while (depth != 0) {
             const Node node = stack[--depth];
             if (node.high <= first_chunk || node.low >= end_chunk) {
                 continue;
             }
-            const Meshes::ChunkBox& box = mesh.chunk_tree[node.index];
+            const Meshes::ChunkBox& box =
+                node.index == 0 && mesh.tree_starts_at_box ? own : mesh.chunk_tree[node.index];
             std::array<double, 3> centre;
             std::array<double, 3> half;
             for (u32 k = 0; k < 3; k++) {

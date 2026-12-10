@@ -1146,8 +1146,13 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
             SetWeightSum(source, mesh);
             std::unique_ptr<ChunkBox[]> chunk_tree = BuildChunks(source, mesh, mesh.chunks);
             mesh.chunk_tree = chunk_tree.get();
+            mesh.tree_starts_at_box =
+                chunk_tree != nullptr &&
+                std::memcmp(chunk_tree[0].low, mesh.box_low, sizeof(mesh.box_low)) == 0 &&
+                std::memcmp(chunk_tree[0].high, mesh.box_high, sizeof(mesh.box_high)) == 0;
             mesh.shadow_first_index = first_index + source.index_bytes / 2;
             mesh.shadow_chunks = shadow.chunks.get();
+            mesh.shadow_indices = shadow_bytes / 2;
             g_stats.shadow_indices += shadow_bytes / 2;
             g_stats.shadow_source_indices += shadow.chunks ? source.index_bytes / 2 : 0;
             mesh.skin = source.skin != 0 ? vertices.address + skin_offset : 0;
@@ -1207,6 +1212,10 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
 
 u32 ShadowIndex(const Mesh& mesh, u32 index) {
     constexpr u32 TrianglesPerChunk = ChunkIndices / 3;
+    // The mesh's two ends need no chunk record, which a caster of the whole mesh would read cold.
+    if (index == 0 || index == mesh.indices) {
+        return index == 0 ? 0 : mesh.shadow_indices;
+    }
     const u32 triangle = index / 3;
     const ShadowChunk& chunk = mesh.shadow_chunks[triangle / TrianglesPerChunk];
     const u32 within = triangle % TrianglesPerChunk;

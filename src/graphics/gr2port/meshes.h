@@ -46,6 +46,8 @@ struct alignas(64) Mesh {
     /// The collector's state: kept, evicting (no new draws, buffers live), evicted (buffers
     /// freed) or wanted again while evicting. Draws that ask for it set used to the second.
     std::atomic<u8> eviction{0};
+    /// Whether the first node of chunk_tree holds the same box as box_low and box_high.
+    bool tree_starts_at_box = false;
     std::atomic<u32> used{0};
     /// The device address of the vertex data.
     u64 vertices = 0;
@@ -92,6 +94,8 @@ struct alignas(64) Mesh {
     u64 skin = 0;
     /// The bytes of the skin stream, 0 when the shape is not skinned.
     u32 skin_bytes = 0;
+    /// The indices of the simpler copy, 0 when the mesh has none.
+    u32 shadow_indices = 0;
     /// The greatest sum of a vertex's four skin weights. Infinity when the shape is not skinned,
     /// or has a weight that is below 0 or not a number.
     double weight_sum = std::numeric_limits<double>::infinity();
