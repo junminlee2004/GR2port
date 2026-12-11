@@ -303,6 +303,10 @@ GR2_FSR3_TRAMPOLINE VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetDeviceProcAddr
     if (std::strcmp(name, "vkCreateComputePipelines") == 0) {
         return reinterpret_cast<PFN_vkVoidFunction>(&vkCreateComputePipelines);
     }
+    // The device notes the pipelines its dispatcher makes until they are destroyed through it.
+    if (std::strcmp(name, "vkDestroyPipeline") == 0) {
+        return reinterpret_cast<PFN_vkVoidFunction>(&vkDestroyPipeline);
+    }
     return Dispatcher().vkGetDeviceProcAddr(device, name);
 }
 static_assert(std::is_same_v<decltype(&vkGetDeviceProcAddr), PFN_vkGetDeviceProcAddr>);
