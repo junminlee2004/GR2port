@@ -38,6 +38,8 @@
     "Aspect Ratio": "อัตราส่วนภาพ",
     "Resolution": "ความละเอียด",
     "{0} - internal": "{0} - ภายใน",
+    "Dynamic Resolution": "ความละเอียดแบบไดนามิก",
+    "{0} FPS Target": "เป้าหมาย {0} FPS",
     "Language": "ภาษา",
     "Volume": "ระดับเสียง",
     "HDR Peak Brightness": "ความสว่างสูงสุด HDR",

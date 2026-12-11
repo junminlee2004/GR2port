@@ -37,7 +37,20 @@ layout(push_constant) uniform Constants {
     float share;
     // Whether the Character list drew itself into the generated frame.
     uint characters;
+    // The texels of the near image the frame's nearest surfaces take, and the frame's size: Dynamic
+    // Resolution draws a frame smaller than the scene's images into their top left.
+    ivec2 near_frame;
+    ivec2 frame;
 };
+
+// Whether the frame is smaller than the scene's images.
+bool g_shrunk;
+
+// A place across the frame in the near image, at most the frame's last texel centre there.
+vec2 NearPlace(vec2 uv) {
+    const vec2 texels = vec2(near_frame);
+    return g_shrunk ? min(uv * texels, texels - 0.5) / vec2(textureSize(near, 0)) : uv;
+}
 
 const int Steps = 3;
 // The least difference of a colour channel that is the HUD's.
@@ -59,7 +72,7 @@ vec2 MotionAheadOf(vec2 clip_motion) {
 
 // The motion ahead of the scene's pixel at uv.
 vec2 MotionAhead(vec2 uv) {
-    return MotionAheadOf(textureLod(near, uv, 0.0).xy);
+    return MotionAheadOf(textureLod(near, NearPlace(uv), 0.0).xy);
 }
 
 struct Place {
@@ -83,7 +96,7 @@ Place Find(vec2 uv, vec2 first, vec2 texel) {
 }
 
 float DepthAt(vec2 uv) {
-    return textureLod(near, uv, 0.0).z;
+    return textureLod(near, NearPlace(uv), 0.0).z;
 }
 
 // The farther of a and b, by the scene's reversed depth.
@@ -92,8 +105,7 @@ vec2 Farther(vec2 a, vec2 b) {
 }
 
 ivec2 SceneTexel(vec2 uv) {
-    const ivec2 size = textureSize(scene_depth, 0);
-    return clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1);
+    return clamp(ivec2(uv * vec2(frame)), ivec2(0), frame - 1);
 }
 
 // Whether this frame shows the Character list at uv.
@@ -118,6 +130,7 @@ void main() {
     if (any(greaterThanEqual(pixel, size))) {
         return;
     }
+    g_shrunk = any(lessThan(frame, textureSize(scene_depth, 0)));
     const vec4 final_colour = texelFetch(shown, pixel, 0);
     if (any(greaterThan(abs(final_colour.rgb - texelFetch(picture, pixel, 0).rgb),
                         vec3(HudDifference)))) {
@@ -126,10 +139,10 @@ void main() {
     }
     const float drawn_depth = characters != 0u ? texelFetch(drawn, pixel, 0).r : 0.0;
     const vec2 uv = (vec2(pixel) + 0.5) / vec2(size);
-    const ivec2 scene_size = textureSize(near, 0);
+    const ivec2 scene_size = near_frame;
     const vec2 texel = 1.0 / vec2(scene_size);
     // The nearest and the farthest surface in the 3 by 3 tiles around the pixel's.
-    const ivec2 tile_count = textureSize(tiles, 0);
+    const ivec2 tile_count = (near_frame + 7) / 8;
     const ivec2 tile = min(ivec2(uv * vec2(scene_size)) / 8, tile_count - 1);
     vec3 front = vec3(0.0, 0.0, -1.0);
     vec3 back = vec3(0.0, 0.0, 2.0);

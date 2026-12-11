@@ -269,6 +269,8 @@ constexpr char EffectsTitle[] = "Effect on performance:";
 constexpr char InternalName[] = "{0} - internal";
 // Monitor Resolution's first choice, with the size it gives.
 constexpr char AutomaticName[] = "Automatic ({0})";
+// A frame rate's name as Dynamic Resolution's target.
+constexpr char TargetName[] = "{0} FPS Target";
 
 using HandleFunction = void PS4_SYSV_ABI (*)(u64 handle);
 using BindFunction = void PS4_SYSV_ABI (*)(u64 bindings, const char* slot, const char* key);
@@ -368,6 +370,7 @@ void ApplyPreset(Values& values, const Settings::Preset& preset) {
         values.game.aspect = std::string(preset.aspect);
         values.game.render_size = std::string(preset.render_size);
         values.game.render_internal = false;
+        values.game.dynamic_resolution = preset.dynamic_resolution;
     }
     if (preset.handheld) {
         values.display.vsync = Settings::VSync::Off;
@@ -785,8 +788,8 @@ const auto Table = std::to_array<Setting>({
      "at full size; Ultra Performance at a third, the fastest and softest.",
      {Effect::Major, Effect::Major, Effect::Minor},
      false,
-     // An internal resolution sets the scene's size itself.
-     [](const Values& values) { return !values.game.render_internal; }},
+     // An internal resolution or Dynamic Resolution sets the scene's size itself.
+     [](const Values& values) { return Settings::UpscaleQualityAvailable(values.game); }},
     {"Upscaler Sharpening",
      [](const Values&) {
          Names names;
@@ -906,6 +909,28 @@ const auto Table = std::to_array<Setting>({
      "internal choices show the game at the screen's resolution and draw the 3D scene at the "
      "chosen one, scaled up or down to the screen.",
      {Effect::Major, Effect::Major, Effect::Minor}},
+    {"Dynamic Resolution",
+     [](const Values&) {
+         // Off, then the target frame rates, whose numbers no language changes.
+         Names names{"Off"};
+         for (const u32 fps : {30u, 60u, 120u, 144u}) {
+             std::string name = Shown(TargetName);
+             name.replace(name.find("{0}"), 3, std::to_string(fps));
+             names.push_back(std::move(name));
+         }
+         return names;
+     },
+     [](const Values& values) { return static_cast<int>(values.game.dynamic_resolution); },
+     [](Values& values, int choice) {
+         values.game.dynamic_resolution = static_cast<Settings::DynamicResolution>(choice);
+     },
+     "Draws the 3D scene at a lower resolution while the graphics card falls behind the target "
+     "frame rate, down to a third of the Resolution, and at the full Resolution while it keeps "
+     "up. With an upscaler on, the upscaler rebuilds the picture at the Resolution.",
+     {Effect::Major, Effect::NoEffect, Effect::NoEffect},
+     false,
+     // An internal resolution sets the scene's size itself.
+     [](const Values& values) { return Settings::DynamicResolutionAvailable(values.game); }},
     {"Display Mode",
      [](const Values&) { return Choices({"Windowed", "Fullscreen", "Exclusive Fullscreen"}); },
      [](const Values& values) {
@@ -1559,6 +1584,7 @@ void CopyPage(const Values& values, Values& stored) {
     stored.game.aspect = values.game.aspect;
     stored.game.render_size = values.game.render_size;
     stored.game.render_internal = values.game.render_internal;
+    stored.game.dynamic_resolution = values.game.dynamic_resolution;
     stored.game.frame_rate = values.game.frame_rate;
     stored.display.vsync = values.display.vsync;
     stored.display.hdr = values.display.hdr;

@@ -136,6 +136,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/marker_fit.h
     ${CMAKE_CURRENT_LIST_DIR}/scripted_moves.cpp
     ${CMAKE_CURRENT_LIST_DIR}/scripted_moves.h
+    ${CMAKE_CURRENT_LIST_DIR}/dynamic_resolution.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/dynamic_resolution.h
     ${CMAKE_CURRENT_LIST_DIR}/frame_generation.cpp
     ${CMAKE_CURRENT_LIST_DIR}/frame_generation.h
     ${CMAKE_CURRENT_LIST_DIR}/frame_windows.cpp

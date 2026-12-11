@@ -25,9 +25,10 @@ void DeviceGone();
 /// depth.
 bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_depth);
 
-/// Outside rendering: a drawn frame, with both depths readable, gets its motion, any other frame
-/// holds still. Compute shaders can then read the image in the general layout.
-void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address);
+/// Outside rendering: a drawn frame, with both depths readable, gets its motion at its extent in
+/// the image's top left (DynamicResolution), any other frame holds still. Compute shaders can then
+/// read the image in the general layout.
+void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address, vk::Extent2D extent);
 /// With CharacterMotion, after Record for a drawn frame whose last frame was drawn just before it:
 /// writes the motion of the packet's Moving list (Scene::DrawList::Moving), that of scene ring
 /// slot slot, into MotionImage where the scene shows its draws. MotionImage stays in the general

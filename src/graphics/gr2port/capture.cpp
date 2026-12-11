@@ -25,6 +25,7 @@
 #include "graphics/gr2port/catcher_note.h"
 #include "graphics/gr2port/catcher_test.h"
 #include "graphics/gr2port/deformers.h"
+#include "graphics/gr2port/dynamic_resolution.h"
 #include "graphics/gr2port/effect_emitter.h"
 #include "graphics/gr2port/frame_stats.h"
 #include "graphics/gr2port/hooks.h"
@@ -812,6 +813,9 @@ std::chrono::steady_clock::time_point g_last_publish;
 // The low word of the frame being captured, which tells what the capture copied this frame from
 // what it copied in an earlier one.
 u32 g_known_frame = 0;
+// The scale the frame being captured draws its scene at (DynamicResolution), which its render
+// size constants take.
+float g_frame_scale = 1.0f;
 
 // The palettes the frame's packet holds, by the game's palette and its bones: an object's casters,
 // draws and outlines name one palette, apart in the lists.
@@ -1133,11 +1137,13 @@ std::array<u32, 16> MeshElements(VAddr vertex_buffer) {
     return elements;
 }
 
-// The size the scene draws at for the game's target size, which the upscaler makes smaller: the
-// width, the height and their inverses.
+// The size the scene draws at for the game's target size, which the upscaler and Dynamic
+// Resolution make smaller: the width, the height and their inverses.
 std::array<float, 4> RenderSize(float width, float height) {
-    const vk::Extent2D render = Upscaler::RenderExtent(
-        {static_cast<u32>(std::lround(width)), static_cast<u32>(std::lround(height))});
+    const vk::Extent2D render = DynamicResolution::FrameExtent(
+        Upscaler::RenderExtent(
+            {static_cast<u32>(std::lround(width)), static_cast<u32>(std::lround(height))}),
+        g_frame_scale);
     const float render_width = static_cast<float>(render.width);
     const float render_height = static_cast<float>(render.height);
     return {render_width, render_height, 1.0f / render_width, 1.0f / render_height};
@@ -4593,9 +4599,10 @@ void WriteMotionBlur(VAddr frame_graph, VAddr view, u8* packet) {
     const float scale = BlurScale(view);
     const auto game_size = Load<std::array<float, 4>>(targets + TargetsSize);
     const std::array<float, 4> size = RenderSize(game_size[0], game_size[1]);
-    const vk::Extent2D compressed =
+    const vk::Extent2D compressed = DynamicResolution::FrameExtent(
         Upscaler::RenderExtent({Load<u16>(targets + TargetsCompressedWidth),
-                                Load<u16>(targets + TargetsCompressedHeight)});
+                                Load<u16>(targets + TargetsCompressedHeight)}),
+        g_frame_scale);
     Scene::MotionBlur blur{
         .velocity_scale = scale,
         .tile_velocity_scale = scale,
@@ -4938,6 +4945,7 @@ void OnFrame(VAddr frame_graph, VAddr view) {
         return;
     }
     LowLatency::Draws(frame);
+    g_frame_scale = DynamicResolution::Scale();
     g_known_frame = static_cast<u32>(frame);
     if (g_known_frame == 0) {
         // The low word came round: the entries of 2^32 frames ago go.
@@ -5132,6 +5140,7 @@ void OnFrame(VAddr frame_graph, VAddr view) {
     header.frame_gap_ns = FrameGap(start);
     header.point_lights = point_lights;
     header.fog = fog.flags;
+    header.scene_scale = g_frame_scale;
     for (u32 i = 0; i < 2; i++) {
         header.fog_maps[i] = fog.maps[i];
         header.fog_darkness[i] = fog.darkness[i];

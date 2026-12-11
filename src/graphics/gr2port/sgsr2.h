@@ -43,7 +43,9 @@ struct Frame {
     /// is set, else an R16G16B16A16_SFLOAT image.
     vk::ImageView output;
     bool srgb = false;
+    /// The size the frame draws at, in the top left of the images of the size Make took.
     vk::Extent2D render;
+    vk::Extent2D images;
     vk::Extent2D output_extent;
     Upscaler::Offset jitter;
     float vertical_fov = 0.0f;

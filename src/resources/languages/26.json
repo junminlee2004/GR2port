@@ -38,6 +38,8 @@
     "Aspect Ratio": "Raport de aspect",
     "Resolution": "Rezoluție",
     "{0} - internal": "{0} - internă",
+    "Dynamic Resolution": "Rezoluție dinamică",
+    "{0} FPS Target": "Țintă {0} FPS",
     "Language": "Limbă",
     "Volume": "Volum",
     "HDR Peak Brightness": "Luminozitate maximă HDR",

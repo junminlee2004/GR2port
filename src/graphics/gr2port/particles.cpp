@@ -350,6 +350,8 @@ bool g_color_backup_due = false;
 // which the move program's constants name; and the program that makes it.
 constexpr vk::Extent2D CollisionExtent{960, 540};
 Pipeline g_collision_backup;
+// A frame's u_f4Size for the collision copy.
+constexpr u64 CollisionSizeBytes = 4 * sizeof(float);
 // The scene's depth and the copy.
 vk::DescriptorSet g_collision_set;
 Image g_collision;
@@ -376,6 +378,18 @@ constexpr u32 HalfDepthMerge = 2;
 Pipeline g_half_downsample;
 Pipeline g_half_composite;
 Pipeline g_half_depth_merge;
+// particle_half's push constants: the pass, and the last texel of the frame its source holds,
+// which Dynamic Resolution draws into the top left of the images.
+struct HalfPush {
+    u32 pass;
+    u32 padding;
+    std::array<s32, 2> last;
+};
+
+// The half target's size for a frame's: half pixel x covers the frame's pixels 2x and 2x + 1.
+vk::Extent2D HalfOf(vk::Extent2D extent) {
+    return {(extent.width + 1) / 2, (extent.height + 1) / 2};
+}
 // As g_half_composite, as the first draw of a rendering of the draws at full size, whose depth it
 // leaves alone.
 Pipeline g_half_composite_in_draws;
@@ -673,7 +687,7 @@ void Build() {
                                          .depth = g_depth_format,
                                          .depth_test = true,
                                          .depth_compare = vk::CompareOp::eAlways,
-                                         .push_constant_bytes = sizeof(u32),
+                                         .push_constant_bytes = sizeof(HalfPush),
                                          .set_layouts = half_sets,
                                      });
         batch.Add(g_half_composite, {
@@ -681,7 +695,7 @@ void Build() {
                                         .fragment = PARTICLE_HALF_FRAG,
                                         .color = g_scene_format,
                                         .blend = &Composite,
-                                        .push_constant_bytes = sizeof(u32),
+                                        .push_constant_bytes = sizeof(HalfPush),
                                         .set_layouts = half_sets,
                                     });
         const std::array merge_sets{g_half_layout, g_half_layout};
@@ -691,7 +705,7 @@ void Build() {
                                           .depth = g_depth_format,
                                           .depth_test = true,
                                           .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                                          .push_constant_bytes = sizeof(u32),
+                                          .push_constant_bytes = sizeof(HalfPush),
                                           .set_layouts = merge_sets,
                                       });
         batch.Add(g_half_composite_in_draws, {
@@ -700,7 +714,7 @@ void Build() {
                                                  .color = g_scene_format,
                                                  .depth = g_depth_format,
                                                  .blend = &Composite,
-                                                 .push_constant_bytes = sizeof(u32),
+                                                 .push_constant_bytes = sizeof(HalfPush),
                                                  .set_layouts = half_sets,
                                              });
     }
@@ -1462,9 +1476,10 @@ void WriteCombinedImage(vk::DescriptorSet set, vk::ImageView view, vk::ImageLayo
     g_device->device.updateDescriptorSets(write, {}, g_device->dispatch);
 }
 
-// Runs one of particle_half's passes at extent, inside a rendering.
+// Runs one of particle_half's passes at extent, inside a rendering, from a source that holds a
+// frame of source texels.
 void DrawHalfPass(vk::CommandBuffer cmd, const Pipeline& pipeline, vk::DescriptorSet set, u32 pass,
-                  vk::Extent2D extent) {
+                  vk::Extent2D extent, vk::Extent2D source) {
     const auto& dl = g_device->dispatch;
     const vk::Viewport viewport{
         .width = static_cast<float>(extent.width),
@@ -1475,15 +1490,19 @@ void DrawHalfPass(vk::CommandBuffer cmd, const Pipeline& pipeline, vk::Descripto
     cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, set, {}, dl);
-    cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(pass),
-                      &pass, dl);
+    const HalfPush push{
+        .pass = pass,
+        .last = {static_cast<s32>(source.width) - 1, static_cast<s32>(source.height) - 1},
+    };
+    cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
+                      &push, dl);
     cmd.draw(3, 1, 0, 0, dl);
 }
 
 // Outside rendering: writes the half depth from the scene's depth, which is readable, or an
 // attachment when attached is set and is left one, and the half depth's copy, which the half draws
 // read while those that write the depth write the half depth; leaves the half depth an attachment.
-void DownsampleDepth(vk::CommandBuffer cmd, const Image& depth, bool attached) {
+void DownsampleDepth(vk::CommandBuffer cmd, const Image& depth, bool attached, vk::Extent2D frame) {
     const auto& dl = g_device->dispatch;
     constexpr auto Fragment = vk::PipelineStageFlagBits2::eFragmentShader;
     constexpr auto Tests = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
@@ -1518,10 +1537,10 @@ void DownsampleDepth(vk::CommandBuffer cmd, const Image& depth, bool attached) {
         .loadOp = vk::AttachmentLoadOp::eDontCare,
         .storeOp = vk::AttachmentStoreOp::eStore,
     };
-    const vk::Extent2D extent = g_half_depth.extent;
+    const vk::Extent2D extent = HalfOf(frame);
     cmd.beginRendering(
         {.renderArea = {{0, 0}, extent}, .layerCount = 1, .pDepthAttachment = &target}, dl);
-    DrawHalfPass(cmd, g_half_downsample, g_downsample_set, HalfDownsample, extent);
+    DrawHalfPass(cmd, g_half_downsample, g_downsample_set, HalfDownsample, extent, frame);
     cmd.endRendering(dl);
     constexpr auto Copy = vk::PipelineStageFlagBits2::eCopy;
     const std::array<vk::ImageMemoryBarrier2, 3> after{{
@@ -1608,7 +1627,7 @@ void MergeHalfDepth(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D exte
         {.renderArea = {{0, 0}, extent}, .layerCount = 1, .pDepthAttachment = &target}, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_half_depth_merge.layout, 1,
                            g_merge_before_set, {}, dl);
-    DrawHalfPass(cmd, g_half_depth_merge, g_merge_set, HalfDepthMerge, extent);
+    DrawHalfPass(cmd, g_half_depth_merge, g_merge_set, HalfDepthMerge, extent, HalfOf(extent));
     cmd.endRendering(dl);
 }
 
@@ -1642,7 +1661,7 @@ void BeginHalf(vk::CommandBuffer cmd, vk::Extent2D extent) {
         .loadOp = vk::AttachmentLoadOp::eLoad,
         .storeOp = vk::AttachmentStoreOp::eStore,
     };
-    const vk::Extent2D half = g_half_color.extent;
+    const vk::Extent2D half = HalfOf(extent);
     cmd.beginRendering({.renderArea = {{0, 0}, half},
                         .layerCount = 1,
                         .colorAttachmentCount = 1,
@@ -1702,7 +1721,7 @@ void CompositeHalf(vk::CommandBuffer cmd, vk::ImageView scene, vk::Extent2D exte
                         .colorAttachmentCount = 1,
                         .pColorAttachments = &color},
                        dl);
-    DrawHalfPass(cmd, g_half_composite, g_composite_set, HalfComposite, extent);
+    DrawHalfPass(cmd, g_half_composite, g_composite_set, HalfComposite, extent, HalfOf(extent));
     cmd.endRendering(dl);
 }
 
@@ -1993,18 +2012,13 @@ bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent) {
                                   vk::ImageUsageFlagBits::eTransferDst,
                               vk::ImageAspectFlagBits::eColor);
     if (!g_collision_size.buffer) {
-        g_collision_size = g_memory->CreateBuffer(
-            4 * sizeof(float), vk::BufferUsageFlagBits::eStorageBuffer, Placement::Upload);
+        g_collision_size =
+            g_memory->CreateBuffer(CollisionSizeBytes * FramesInFlight,
+                                   vk::BufferUsageFlagBits::eStorageBuffer, Placement::Upload);
     }
     if (!g_collision.image || g_collision_size.mapped == nullptr) {
         return false;
     }
-    // u_f4Size: the copy's size, then the depth's pixels to each of the copy's.
-    const std::array<float, 4> collision_size{
-        static_cast<float>(CollisionExtent.width), static_cast<float>(CollisionExtent.height),
-        static_cast<float>(extent.width) / CollisionExtent.width,
-        static_cast<float>(extent.height) / CollisionExtent.height};
-    std::memcpy(g_collision_size.mapped, collision_size.data(), sizeof(collision_size));
     g_collision_cleared = false;
     WriteSampledImage(g_compute_depth_set, 0, g_collision.view, vk::ImageLayout::eGeneral);
     WriteSampledImage(g_collision_set, 0, depth, vk::ImageLayout::eDepthStencilReadOnlyOptimal);
@@ -2388,7 +2402,7 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
     g_compacted_frame = g_frames;
 }
 
-void RecordCollision(vk::CommandBuffer cmd, const Image& depth) {
+void RecordCollision(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D extent) {
     if (!g_ready.load(std::memory_order_acquire) || !g_collision.image) {
         return;
     }
@@ -2423,7 +2437,15 @@ void RecordCollision(vk::CommandBuffer cmd, const Image& depth) {
     // The game's program runs groups of 10 by 10 pixels. Larger groups copy the same pixels in
     // less time: a group has a cost of its own.
     constexpr u32 GroupPixels = 32;
-    const u64 size = g_collision_size.address;
+    // u_f4Size: the copy's size, then the frame's pixels to each of the copy's, in the frame's
+    // own entry, which no frame in flight reads.
+    const std::array<float, 4> collision_size{
+        static_cast<float>(CollisionExtent.width), static_cast<float>(CollisionExtent.height),
+        static_cast<float>(extent.width) / CollisionExtent.width,
+        static_cast<float>(extent.height) / CollisionExtent.height};
+    const u64 entry = CollisionSizeBytes * (g_frames % FramesInFlight);
+    std::memcpy(g_collision_size.mapped + entry, collision_size.data(), sizeof(collision_size));
+    const u64 size = g_collision_size.address + entry;
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_collision_backup.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_collision_backup.layout, 0,
                            g_collision_set, {}, dl);
@@ -2713,7 +2735,7 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
             }
             if (half_depth_stale) {
                 half_depth_stale = false;
-                DownsampleDepth(cmd, depth, writes_depth);
+                DownsampleDepth(cmd, depth, writes_depth, extent);
             }
             half_begun = true;
             BeginHalf(cmd, extent);
@@ -2764,8 +2786,8 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
                                 .pDepthAttachment = &depth_attachment},
                                dl);
             if (composite) {
-                DrawHalfPass(cmd, g_half_composite_in_draws, g_composite_set, HalfComposite,
-                             extent);
+                DrawHalfPass(cmd, g_half_composite_in_draws, g_composite_set, HalfComposite, extent,
+                             HalfOf(extent));
                 bound = ~0u;
             }
             // A negative height keeps the game's y-up clip space.

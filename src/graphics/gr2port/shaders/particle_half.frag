@@ -11,9 +11,12 @@ layout(set = 1, binding = 0) uniform sampler2D before;
 #endif
 
 // The pass: Downsample, Composite or MergeDepth (particles.cpp's HalfDownsample, HalfComposite and
-// HalfDepthMerge).
+// HalfDepthMerge); the last texel of the frame the source holds, which Dynamic Resolution draws
+// into the top left of the images.
 layout(push_constant) uniform Constants {
     uint pass;
+    uint padding;
+    ivec2 last;
 };
 
 layout(location = 0) out vec4 color;
@@ -21,7 +24,6 @@ layout(location = 0) out vec4 color;
 // A half pixel's depth: the farthest of the scene's 2x2 pixels under it, the least in reverse
 // depth, so that a particle in front of any of them draws.
 void Downsample() {
-    const ivec2 last = textureSize(source, 0) - 1;
     const ivec2 corner = 2 * ivec2(gl_FragCoord.xy);
     const float a = texelFetch(source, min(corner, last), 0).r;
     const float b = texelFetch(source, min(corner + ivec2(1, 0), last), 0).r;
@@ -34,7 +36,6 @@ void Downsample() {
 // alpha, filtered by hand from the four texels around the pixel. Where all four still hold the
 // clear value, the pixel keeps the scene's colour and alpha.
 void Composite() {
-    const ivec2 last = textureSize(source, 0) - 1;
     const vec2 at = 0.5 * gl_FragCoord.xy - 0.5;
     const ivec2 base = ivec2(floor(at));
     const vec2 weight = at - vec2(base);

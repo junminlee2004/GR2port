@@ -329,8 +329,8 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
     // What SelfTranslucent drew shows through the skin, by how much skin lies over it.
     const float translucency = table.characters[index].self_translucency;
     if (translucency > 0.0) {
-        // Its images are the scene's size, and a glow draw's target is smaller.
-        const vec2 size = vec2(textureSize(sampler2D(self_translucent_color, clamp_sampler), 0));
+        // It drew the frame's size, and a glow draw's target is smaller.
+        const vec2 size = light.scene_size;
         const ivec2 pixel = ivec2(gl_FragCoord.xy * abs(target_inverse) * size);
         const vec3 inside =
             table.characters[index].self_translucency_scale *

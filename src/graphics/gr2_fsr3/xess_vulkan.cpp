@@ -69,6 +69,9 @@ std::string g_notice;
 // The device create info points at these until vkCreateDevice returns.
 std::vector<const char*> g_device_extensions;
 xess_context_handle_t g_context = nullptr;
+// The velocity scale the context has, which the render size sets.
+float g_velocity_scale_x = 0.0f;
+float g_velocity_scale_y = 0.0f;
 
 // The result's name, or its number when it has none.
 std::string ResultText(xess_result_t result) {
@@ -280,15 +283,46 @@ std::string XessInit(XessQuality quality, vk::Extent2D render_size, vk::Extent2D
         result != XESS_RESULT_SUCCESS) {
         return fmt::format("XeSS rejected the velocity scale: {}", ResultText(result));
     }
+    g_velocity_scale_x = velocity_scale_x;
+    g_velocity_scale_y = velocity_scale_y;
+    return {};
+}
+
+std::string XessInputRange(XessQuality quality, vk::Extent2D output_size, vk::Extent2D& min,
+                           vk::Extent2D& max) {
+    const xess_2d_t output{output_size.width, output_size.height};
+    xess_2d_t optimal{};
+    xess_2d_t least{};
+    xess_2d_t most{};
+    if (const xess_result_t result = g_api.xessGetOptimalInputResolution(
+            g_context, &output, static_cast<xess_quality_settings_t>(quality), &optimal, &least,
+            &most);
+        result != XESS_RESULT_SUCCESS) {
+        return fmt::format("XeSS has no input sizes for {}x{}: {}", output.x, output.y,
+                           ResultText(result));
+    }
+    min = vk::Extent2D{least.x, least.y};
+    max = vk::Extent2D{most.x, most.y};
     return {};
 }
 
 std::string XessExecute(vk::CommandBuffer cmdbuf, const XessExecuteInfo& info) {
+    // The velocity's scale follows the render size, which Dynamic Resolution changes.
+    if (info.velocity_scale_x != g_velocity_scale_x ||
+        info.velocity_scale_y != g_velocity_scale_y) {
+        if (const xess_result_t result =
+                g_api.xessSetVelocityScale(g_context, info.velocity_scale_x, info.velocity_scale_y);
+            result != XESS_RESULT_SUCCESS) {
+            return fmt::format("XeSS rejected the velocity scale: {}", ResultText(result));
+        }
+        g_velocity_scale_x = info.velocity_scale_x;
+        g_velocity_scale_y = info.velocity_scale_y;
+    }
     const Fsr4Images& images = info.images;
     const xess_vk_execute_params_t params{
-        .colorTexture = ViewOf(images.color, ImageFormats[0], info.render_size),
-        .velocityTexture = ViewOf(images.motion_vectors, ImageFormats[1], info.render_size),
-        .depthTexture = ViewOf(images.depth, ImageFormats[2], info.render_size),
+        .colorTexture = ViewOf(images.color, ImageFormats[0], info.image_size),
+        .velocityTexture = ViewOf(images.motion_vectors, ImageFormats[1], info.image_size),
+        .depthTexture = ViewOf(images.depth, ImageFormats[2], info.image_size),
         .outputTexture = ViewOf(images.output, ImageFormats[3], info.output_size),
         .jitterOffsetX = info.jitter_x,
         .jitterOffsetY = info.jitter_y,

@@ -96,8 +96,14 @@ float StepWeight(TraceConstants trace, vec3 point, bool reciprocal_x) {
     const float place_x = reciprocal_x ? fma(x * 0.5, 1.0 / w, 0.5) : 0.5 * (x / w) + 0.5;
     const uvec2 pixel = uvec2(GameUint(trace.target_size[0] * place_x),
                               GameUint(trace.target_size[1] * (0.5 * (y / w) + 0.5)));
+    // A frame smaller than the images (DynamicResolution) reads 0 beyond it, as reads beyond the
+    // images do.
+    const uvec2 frame = uvec2(trace.target_size[0], trace.target_size[1]);
+    const bool beyond = any(lessThan(frame, uvec2(textureSize(scene_depth, 0)))) &&
+                        any(greaterThanEqual(pixel, frame));
     const float scene =
-        1.0 / -(trace.inverse_view[2] * (2.0 * SceneDepth(pixel) + -1.0) + trace.inverse_view[3]);
+        1.0 / -(trace.inverse_view[2] * (2.0 * (beyond ? 1.0 : SceneDepth(pixel)) + -1.0) +
+                trace.inverse_view[3]);
     return min(1.0, abs(5.0 * max(0.0, scene - point.z) + -1.0));
 }
 

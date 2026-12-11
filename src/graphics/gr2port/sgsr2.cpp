@@ -27,6 +27,10 @@ struct Params {
     float pre_exposure;
     float camera_fov_angle_hor;
     u32 reset;
+    u32 padding;
+    std::array<float, 2> image_size_rcp;
+    std::array<float, 2> render_scale;
+    std::array<float, 2> last_render_scale;
 };
 
 constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
@@ -58,6 +62,8 @@ Pipeline g_upscale_srgb;
 // the history of this frame and the last, by turns.
 Image g_ycocg;
 Image g_motion_depth;
+// The size the last frame drew at, which its luma history holds.
+vk::Extent2D g_last_render;
 Image g_motion_clip;
 std::array<Image, 2> g_luma;
 std::array<Image, 2> g_history;
@@ -247,6 +253,10 @@ void Record(vk::CommandBuffer cmd, const Frame& frame) {
     g_turn ^= 1;
     const float width = static_cast<float>(frame.render.width);
     const float height = static_cast<float>(frame.render.height);
+    const float image_width = static_cast<float>(frame.images.width);
+    const float image_height = static_cast<float>(frame.images.height);
+    const vk::Extent2D last_render = reset ? frame.render : g_last_render;
+    g_last_render = frame.render;
     const Params params{
         .render_size = {frame.render.width, frame.render.height},
         .display_size = {frame.output_extent.width, frame.output_extent.height},
@@ -257,6 +267,10 @@ void Record(vk::CommandBuffer cmd, const Frame& frame) {
         .pre_exposure = 1.0f,
         .camera_fov_angle_hor = std::tan(0.5f * frame.vertical_fov) * width / height,
         .reset = reset ? 1u : 0u,
+        .image_size_rcp = {1.0f / image_width, 1.0f / image_height},
+        .render_scale = {width / image_width, height / image_height},
+        .last_render_scale = {static_cast<float>(last_render.width) / image_width,
+                              static_cast<float>(last_render.height) / image_height},
     };
     constexpr auto Read = vk::ImageLayout::eShaderReadOnlyOptimal;
     constexpr auto General = vk::ImageLayout::eGeneral;

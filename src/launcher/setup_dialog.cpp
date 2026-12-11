@@ -99,6 +99,8 @@ enum Control : int {
     IdAspect,
     IdRenderSizeLabel,
     IdRenderSize,
+    IdDynamicResolutionLabel,
+    IdDynamicResolution,
     IdUpscalerLabel,
     IdUpscaler,
     IdUpscaleQualityLabel,
@@ -594,26 +596,27 @@ constexpr std::array Rows{
     Row{IdFrameRateLabel, IdFrameRate, L"FPS Cap", 252},
     Row{IdAspectLabel, IdAspect, L"Aspect Ratio", 280},
     Row{IdRenderSizeLabel, IdRenderSize, L"Resolution", 308},
-    Row{IdUpscalerLabel, IdUpscaler, L"Upscaler", 336},
-    Row{IdUpscaleQualityLabel, IdUpscaleQuality, L"Upscaler Quality", 364},
+    Row{IdDynamicResolutionLabel, IdDynamicResolution, L"Dynamic Resolution", 336},
+    Row{IdUpscalerLabel, IdUpscaler, L"Upscaler", 364},
+    Row{IdUpscaleQualityLabel, IdUpscaleQuality, L"Upscaler Quality", 392},
 };
-constexpr int UpscaleSharpeningTop = 392;
+constexpr int UpscaleSharpeningTop = 420;
 constexpr Row FrameGenerationRow{IdFrameGenerationLabel, IdFrameGeneration, L"Frame Generation",
-                                 440};
-constexpr Row LowLatencyRow{IdLowLatencyLabel, IdLowLatency, L"Low Latency", 468};
-constexpr Row LanguageRow{IdLanguageLabel, IdLanguage, L"Language", 496};
-constexpr int VolumeTop = 524;
-constexpr Row AudioBackendRow{IdAudioBackendLabel, IdAudioBackend, L"Audio Backend", 572};
-constexpr Row HdrRow{IdHdrLabel, IdHdr, L"HDR", 600};
-constexpr int HdrPeakTop = 628;
-constexpr int HdrWhiteTop = 676;
-constexpr Row CrashCatcherRow{IdCrashCatcherLabel, IdCrashCatcher, L"GPU Crash Catcher", 724};
+                                 468};
+constexpr Row LowLatencyRow{IdLowLatencyLabel, IdLowLatency, L"Low Latency", 496};
+constexpr Row LanguageRow{IdLanguageLabel, IdLanguage, L"Language", 524};
+constexpr int VolumeTop = 552;
+constexpr Row AudioBackendRow{IdAudioBackendLabel, IdAudioBackend, L"Audio Backend", 600};
+constexpr Row HdrRow{IdHdrLabel, IdHdr, L"HDR", 628};
+constexpr int HdrPeakTop = 656;
+constexpr int HdrWhiteTop = 704;
+constexpr Row CrashCatcherRow{IdCrashCatcherLabel, IdCrashCatcher, L"GPU Crash Catcher", 752};
 constexpr std::array AudioRows{
-    Row{IdAudioDeviceLabel, IdAudioDevice, L"Audio Device", 752},
-    Row{IdPadSpeakerDeviceLabel, IdPadSpeakerDevice, L"DS4 Speaker Device", 780},
+    Row{IdAudioDeviceLabel, IdAudioDevice, L"Audio Device", 780},
+    Row{IdPadSpeakerDeviceLabel, IdPadSpeakerDevice, L"DS4 Speaker Device", 808},
 };
-constexpr int SpeedupsTop = 810;
-constexpr int DisplayPageBottom = 846;
+constexpr int SpeedupsTop = 838;
+constexpr int DisplayPageBottom = 874;
 
 // In the order of Settings::VSync.
 constexpr std::array VSyncNames{L"Off", L"Double Buffered", L"Triple Buffered"};
@@ -622,6 +625,8 @@ constexpr std::array<const wchar_t*, 7> UpscalerChoices{L"Off",  L"FSR 3.1", L"F
                                                         L"XeSS", L"SGSR 2",  L"FSR 1"};
 constexpr std::array<const wchar_t*, 5> UpscaleQualityChoices{L"Native AA", L"Quality", L"Balanced",
                                                               L"Performance", L"Ultra Performance"};
+// After Off, the target frame rates in the order of Settings::DynamicResolution.
+constexpr std::array<const wchar_t*, 4> DynamicResolutionTargets{L"30", L"60", L"120", L"144"};
 // In the order of Settings::LowLatency.
 // In the order of Settings::CrashCatcher.
 constexpr std::array<const wchar_t*, 3> CrashCatcherChoices{L"Off", L"Lite", L"Max"};
@@ -1694,6 +1699,7 @@ void ShowGame(const Dialog& dialog, const Settings::Game& game) {
            static_cast<int>((size != GamePatches::RenderSizes.end() ? size : own_size) -
                             GamePatches::RenderSizes.begin()) +
                (game.render_internal ? static_cast<int>(GamePatches::RenderSizes.size()) : 0));
+    Select(Item(dialog, IdDynamicResolution), static_cast<int>(game.dynamic_resolution));
     Check(dialog, IdDlc, game.dlc_entitlements);
     Check(dialog, IdHalloween, game.halloween_items);
     Check(dialog, IdScreenshotPopup, !game.screenshot_popup);
@@ -1721,6 +1727,10 @@ Settings::Game ReadGame(const Dialog& dialog) {
     if (size >= 0 && size < 2 * sizes) {
         game.render_size = std::string(GamePatches::RenderSizes[size % sizes].name);
         game.render_internal = size >= sizes;
+    }
+    const int dynamic = Selected(Item(dialog, IdDynamicResolution));
+    if (dynamic >= 0 && dynamic <= static_cast<int>(DynamicResolutionTargets.size())) {
+        game.dynamic_resolution = static_cast<Settings::DynamicResolution>(dynamic);
     }
     game.dlc_entitlements = Checked(dialog, IdDlc);
     game.halloween_items = Checked(dialog, IdHalloween);
@@ -1755,9 +1765,14 @@ void ShowUpscaleSizes(const Dialog& dialog) {
         AddText(combo, std::move(item));
     }
     Select(combo, selected);
-    // An internal resolution sets the scene's size itself and takes the monitor's shape.
-    EnableWindow(Item(dialog, IdUpscaleQualityLabel), !game.render_internal);
-    EnableWindow(combo, !game.render_internal);
+    // An internal resolution sets the scene's size itself and takes the monitor's shape; Dynamic
+    // Resolution sets the size too.
+    const bool quality = Settings::UpscaleQualityAvailable(game);
+    EnableWindow(Item(dialog, IdUpscaleQualityLabel), quality);
+    EnableWindow(combo, quality);
+    const bool dynamic = Settings::DynamicResolutionAvailable(game);
+    EnableWindow(Item(dialog, IdDynamicResolutionLabel), dynamic);
+    EnableWindow(Item(dialog, IdDynamicResolution), dynamic);
     EnableWindow(Item(dialog, IdAspectLabel), !game.render_internal);
     EnableWindow(Item(dialog, IdAspect), !game.render_internal);
     EnableWindow(Item(dialog, IdAntialias), !Settings::ReplacesAntialiasing(upscaler));
@@ -1910,7 +1925,7 @@ void ShowPreset(const Dialog& dialog) {
 void ShowTextureStreaming(const Dialog& dialog, u32 megabytes);
 
 // Shows a preset's passes, texture budget and shadow and object draw distances and, for those
-// that set them, its aspect and render size and its handheld settings.
+// that set them, its aspect, render size and Dynamic Resolution and its handheld settings.
 void ApplyPreset(const Dialog& dialog, int index) {
     if (index < 0 || index >= static_cast<int>(Settings::Presets.size())) {
         return;
@@ -1927,6 +1942,7 @@ void ApplyPreset(const Dialog& dialog, int index) {
     if (size != GamePatches::RenderSizes.end()) {
         Select(Item(dialog, IdRenderSize),
                static_cast<int>(size - GamePatches::RenderSizes.begin()));
+        Select(Item(dialog, IdDynamicResolution), static_cast<int>(preset.dynamic_resolution));
     }
     if (preset.handheld) {
         Select(Item(dialog, IdVSync), static_cast<int>(Settings::VSync::Off));
@@ -2788,6 +2804,10 @@ void Build(HWND window, Dialog& dialog) {
     for (const GamePatches::RenderSize& size : GamePatches::RenderSizes) {
         AddText(Item(dialog, IdRenderSize), Phrase{L"{0} - internal", {Wide(size.name)}});
     }
+    AddText(Item(dialog, IdDynamicResolution), L"Off");
+    for (const wchar_t* fps : DynamicResolutionTargets) {
+        AddText(Item(dialog, IdDynamicResolution), Phrase{L"{0} FPS Target", {fps}});
+    }
     for (const wchar_t* name : UpscalerChoices) {
         AddText(Item(dialog, IdUpscaler), name);
     }
@@ -2900,6 +2920,7 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
     case IdObjectDistance:
     case IdAspect:
     case IdRenderSize:
+    case IdDynamicResolution:
     case IdTextureStreaming:
         if (code == CBN_SELCHANGE) {
             ShowPreset(dialog);

@@ -17,6 +17,9 @@ struct Clips {
     u64 last_history;
     u32 last_clip_mode;
     float share;
+    /// Motion Warp's: the size of the frame's world, which Dynamic Resolution draws into the top
+    /// left of the scene's images.
+    std::array<float, 2> frame{};
 };
 
 /// After Textures::Start, SelfTranslucent::Start, Velocity::Start and FrameGeneration::Start:

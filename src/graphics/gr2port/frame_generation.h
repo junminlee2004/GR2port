@@ -101,6 +101,10 @@ void EndCharacters(vk::CommandBuffer cmd);
 /// Motion Warp's frame goes on by the share of the frame time they are.
 void SetTimed(bool timed);
 
+/// Render thread, with the frame's world, before Record: the world draws at extent, in the top left
+/// of the scene's images (DynamicResolution).
+void SetFrameExtent(vk::Extent2D extent);
+
 /// Outside rendering, after the screen drawing: makes the generated frame from the scene's depth
 /// (in the depth read layout) and motion (in the general layout) and from picture, the back
 /// buffer, with its view picture_view, at the size Resize took. If world is false, the back buffer

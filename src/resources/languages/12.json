@@ -38,6 +38,8 @@
     "Aspect Ratio": "Kuvasuhde",
     "Resolution": "Tarkkuus",
     "{0} - internal": "{0} - sisäinen",
+    "Dynamic Resolution": "Dynaaminen tarkkuus",
+    "{0} FPS Target": "Tavoite {0} FPS",
     "Language": "Kieli",
     "Volume": "Äänenvoimakkuus",
     "HDR Peak Brightness": "HDR-huippukirkkaus",

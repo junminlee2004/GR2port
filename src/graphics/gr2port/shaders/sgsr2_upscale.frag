@@ -75,11 +75,21 @@ void main() {
     Jitteruv.x = clamp(Hruv.x + (InputJitter.x * params.renderSizeRcp.x), 0.0, 1.0);
     Jitteruv.y = clamp(Hruv.y + (InputJitter.y * params.renderSizeRcp.y), 0.0, 1.0);
 
+    // At most the frame's last pixel, which images larger than the frame have more after.
     ivec2 InputPos = ivec2(Jitteruv * InputInfoViewportSize);
+    InputPos = mix(InputPos, min(InputPos, ivec2(params.renderSize) - 1),
+                   lessThan(params.renderScale, vec2(1.0)));
 
     //vec2 Motion = texelFetch(MotionDepthClipAlphaBuffer, InputPos, 0).xy;
     float alphab = texelFetch(MotionDepthClipAlphaBuffer, InputPos, 0).w;
-    highp vec3 mda = textureLod(MotionDepthClipAlphaBuffer, Jitteruv, 0.0).xyz;
+    // In images larger than the frame, at most the frame's last texel centre, as their clamp to
+    // edge gives at the frame's size.
+    highp vec2 Jittertexel =
+        min(Jitteruv * InputInfoViewportSize, InputInfoViewportSize - 0.5) * params.imageSizeRcp;
+    highp vec3 mda = textureLod(MotionDepthClipAlphaBuffer,
+                                mix(Jitteruv, Jittertexel, lessThan(params.renderScale, vec2(1.0))),
+                                0.0)
+                         .xyz;
     highp vec2 Motion = mda.xy;
 
     ///ScreenPosToViewportScale&Bias
@@ -118,14 +128,19 @@ void main() {
     float kernelbias2 = kernelbias * kernelbias;
     vec2 srcpos_srcOutputPos = srcpos - srcOutputPos;
 
-    ivec2 InputPosBtmRight = ivec2(1) + InputPos;
-    highp vec2 gatherCoord = vec2(InputPos) * params.renderSizeRcp;
+    ivec2 InputPosBtmRight = NextTexel(InputPos);
+    highp vec2 gatherCoord = vec2(InputPos) * params.imageSizeRcp;
     uint btmRight = texelFetch(YCoCgColor, InputPosBtmRight, 0).x;
     uvec4 topleft = textureGather(YCoCgColor, gatherCoord);
+    // Past the frame's edge, the texels of the edge's own gather.
     uvec2 topRight =
-        textureGather(YCoCgColor, gatherCoord + vec2(params.renderSizeRcp.x, 0.0)).yz;
+        InputPosBtmRight.x > InputPos.x
+            ? textureGather(YCoCgColor, gatherCoord + vec2(params.imageSizeRcp.x, 0.0)).yz
+            : topleft.yz;
     uvec2 bottomLeft =
-        textureGather(YCoCgColor, gatherCoord + vec2(0.0, params.renderSizeRcp.y)).xy;
+        InputPosBtmRight.y > InputPos.y
+            ? textureGather(YCoCgColor, gatherCoord + vec2(0.0, params.imageSizeRcp.y)).xy
+            : topleft.xy;
 
     vec3 rectboxmin;
     vec3 rectboxmax;

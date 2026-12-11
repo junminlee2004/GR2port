@@ -10,6 +10,7 @@
 #include "surface.glsl"
 
 #include "texture_slots.glsl"
+#include "frame_texel.glsl"
 layout(set = 0, binding = 0) uniform textureCube cubes[];
 layout(set = 0, binding = 2) uniform sampler clamp_sampler;
 layout(set = 1, binding = 0) uniform sampler2DArrayShadow shadow_map;
@@ -54,10 +55,14 @@ float KeyShadow() {
     return textureLod(shadow_map, vec4(coord.xy, float(cascade), coord.z), 0.0);
 }
 
-// Where a ray that refracts at the surface lands on the screen.
+// Where a ray that refracts at the surface lands on the screen, as a coordinate of the copy of
+// the scene behind, whose top left holds the frame (DynamicResolution).
 vec2 Refracted(vec3 ray, vec3 n, float ratio, vec2 projection) {
     const vec3 bent = refract(ray, n, ratio);
-    return vec2(0.5) + vec2(0.5, -0.5) * projection * bent.xy / -bent.z;
+    const vec2 uv = vec2(0.5) + vec2(0.5, -0.5) * projection * bent.xy / -bent.z;
+    const vec2 frame = light.scene_size;
+    const vec2 image = vec2(textureSize(behind_glass, 0));
+    return mix(uv, FrameTexel(uv * frame, frame, image) / image, lessThan(frame, image));
 }
 
 // The game's G2_BG_Glass pixel program (0x1b8712c): the scene behind the pane, refracted through

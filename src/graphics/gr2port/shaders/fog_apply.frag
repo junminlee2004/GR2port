@@ -64,7 +64,8 @@ float HalfNearest(float x) {
 // which medium precision takes for 0.
 void main() {
     const ivec2 pixel = ivec2(gl_FragCoord.xy);
-    const vec2 size = vec2(textureSize(scene_depth, 0));
+    // The frame's size, in the top left of the images (DynamicResolution).
+    const vec2 size = fog.scene_size;
     // Reverse depth to the game's depth.
     const float z = 1.0 - texelFetch(scene_depth, pixel, 0).r;
     const float distance_to_eye = 1.0 / (fog.apply_depth.x * (2.0 * z - 1.0) + fog.apply_depth.y);

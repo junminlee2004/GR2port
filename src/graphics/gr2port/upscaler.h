@@ -92,6 +92,15 @@ void SetColor(vk::Image toned, vk::ImageView view, vk::Format format);
 /// nothing: the renderer's frames up to frame - frames_in_flight have finished on the GPU.
 void SetFrame(u64 frame, u32 frames_in_flight);
 
+/// At the start of each frame of the world's passes, before BeginFrame: the size the frame draws
+/// the scene at in the top left of the render size's images, which only Dynamic Resolution makes
+/// smaller than the render size.
+void SetFrameExtent(vk::Extent2D render);
+
+/// With Dynamic Resolution, after Start: the smallest scale of the render size the upscaler takes,
+/// which DLSS's and XeSS's ranges may raise above Settings::DynamicResolutionLeast.
+float LeastScale();
+
 /// At the start of a frame that draws the scene, after SetFrame: picks the frame's jitter.
 /// packet is the frame's scene packet, which gives the camera.
 void BeginFrame(const u8* packet);

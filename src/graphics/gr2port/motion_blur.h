@@ -31,7 +31,8 @@ bool Resize(vk::Extent2D extent, vk::ImageView velocity, vk::ImageView depth,
             vk::ImageView character_depth, vk::Image scene, vk::ImageView scene_view);
 
 /// Outside rendering, after the bloom, with the scene's colour in the shader read layout: blurs it
-/// with the constants of the packet at address, and leaves it in that layout.
-void Record(vk::CommandBuffer cmd, u64 address);
+/// with the constants of the packet at address, and leaves it in that layout. The frame draws at
+/// extent, in the top left of the images (DynamicResolution).
+void Record(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent);
 
 } // namespace Gr2Port::MotionBlur

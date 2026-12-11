@@ -112,7 +112,7 @@ vk::ImageView View() {
     return g_image.view;
 }
 
-void Record(vk::CommandBuffer cmd, u64 address, bool traced) {
+void Record(vk::CommandBuffer cmd, u64 address, bool traced, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     constexpr auto Readers = vk::PipelineStageFlagBits2::eFragmentShader;
     constexpr auto Read = vk::AccessFlagBits2::eShaderSampledRead;
@@ -144,17 +144,17 @@ void Record(vk::CommandBuffer cmd, u64 address, bool traced) {
         .loadOp = vk::AttachmentLoadOp::eDontCare,
         .storeOp = vk::AttachmentStoreOp::eStore,
     };
-    cmd.beginRendering({.renderArea = {{0, 0}, g_image.extent},
+    cmd.beginRendering({.renderArea = {{0, 0}, extent},
                         .layerCount = 1,
                         .colorAttachmentCount = 1,
                         .pColorAttachments = &color},
                        dl);
     cmd.setViewport(0,
-                    vk::Viewport{.width = static_cast<float>(g_image.extent.width),
-                                 .height = static_cast<float>(g_image.extent.height),
+                    vk::Viewport{.width = static_cast<float>(extent.width),
+                                 .height = static_cast<float>(extent.height),
                                  .maxDepth = 1.0f},
                     dl);
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, g_image.extent}, dl);
+    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
     const Push push{
         .constants = address + Scene::ShadowTraceOffset,
         .point_lights = address + Scene::PointLightsOffset,

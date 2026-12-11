@@ -39,13 +39,15 @@ uint EffectMap(uint map) {
 }
 
 vec3 EffectBackground(vec2 place) {
-    return textureLod(sampler2D(background_texture, curve_sampler), place, 0.0).rgb;
+    return textureLod(sampler2D(background_texture, curve_sampler), BackgroundCoord(place), 0.0)
+        .rgb;
 }
 
 // The game's pixels are scaled to the depth texture's.
 float EffectSceneDepth(ivec2 pixel) {
     ParticleDraw draw = Draw();
-    const vec2 target = vec2(textureSize(sampler2D(depth_texture, depth_sampler), 0));
+    const vec2 target =
+        FrameTarget(light_address, vec2(textureSize(sampler2D(depth_texture, depth_sampler), 0)));
     const vec2 game = vec2(draw.constants[ScreenSize], draw.constants[ScreenSize + 1u]);
     const ivec2 at = ivec2((vec2(pixel) + 0.5) * (target / game));
     return 1.0 - texelFetch(sampler2D(depth_texture, depth_sampler), at, 0).x;

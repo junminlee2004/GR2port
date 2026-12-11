@@ -13,6 +13,7 @@
 #extension GL_EXT_nonuniform_qualifier : require
 #extension GL_EXT_texture_shadow_lod : require
 #include "address.glsl"
+#include "frame_size.glsl"
 
 #include "texture_slots.glsl"
 layout(set = 0, binding = 0) uniform texture2D textures[];
@@ -219,7 +220,8 @@ float WaterSceneDepth(ivec2 pixel, vec2 fetch_scale) {
 
 void main() {
     const vec2 game = vec2(WaterConstant(4u), WaterConstant(5u));
-    const vec2 target = vec2(textureSize(sampler2D(depth_texture, depth_sampler), 0));
+    const vec2 target =
+        FrameTarget(lights_address, vec2(textureSize(sampler2D(depth_texture, depth_sampler), 0)));
     const vec2 fetch_scale = target / game;
     const vec2 place =
         vec2(gl_FragCoord.x * game.x / target.x, gl_FragCoord.y * game.y / target.y);
@@ -533,7 +535,10 @@ void main() {
     // back with its chroma, times the lights' colours (word 44); over the scene behind by the
     // alpha, under the reflection, then into the fog from word 124 to 125.
     const vec4 background =
-        textureLod(sampler2D(background_texture, background_sampler), behind, 0.0);
+        textureLod(sampler2D(background_texture, background_sampler),
+                   FrameCoord(lights_address, behind,
+                              vec2(textureSize(sampler2D(background_texture, background_sampler), 0))),
+                   0.0);
     const float r = attr0.x * clamp(max(0.0, layers.x), 0.0, 1.0);
     const float g = attr0.y * clamp(max(0.0, layers.y), 0.0, 1.0);
     const float b = attr0.z * clamp(max(0.0, layers.z), 0.0, 1.0);

@@ -8,6 +8,7 @@
 #extension GL_KHR_shader_subgroup_ballot : require
 
 #include "catcher.glsl"
+#include "frame_texel.glsl"
 #include "scene.glsl"
 
 #include "texture_slots.glsl"
@@ -69,7 +70,13 @@ void Shade(uint draw) {
     // The screen door's holes show what is behind in the frame, which the depth below finds.
     const vec2 ndc = current_clip.xy / current_clip.z;
     const vec2 shown = vec2(0.5 * ndc.x + 0.5, 0.5 - 0.5 * ndc.y);
-    const bool showing = gl_FragCoord.z >= ShownDepth * textureLod(scene_depth, shown, 0.0).r;
+    // A frame smaller than the scene's images (DynamicResolution) lies in their top left.
+    const vec2 frame = light.scene_size;
+    const vec2 image = vec2(textureSize(scene_depth, 0));
+    const vec2 scene_shown =
+        mix(shown, FrameTexel(shown * frame, frame, image) / image, lessThan(frame, image));
+    const bool showing =
+        gl_FragCoord.z >= ShownDepth * textureLod(scene_depth, scene_shown, 0.0).r;
     colour = vec4(textureLod(picture, shown, 0.0).rgb, showing ? 1.0 : 0.0);
 #else
     const vec2 punch = table.characters[index].punch_through;

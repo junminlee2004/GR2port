@@ -41,6 +41,7 @@ struct DlssRange {
 struct DlssEvaluateInfo {
     Fsr4Images images;
     vk::Extent2D render_size{};
+    vk::Extent2D image_size{}; ///< The inputs' size, whose top left render_size is.
     vk::Extent2D output_size{};
     float jitter_x{}; ///< Render pixels, as the viewport jitter.
     float jitter_y{};

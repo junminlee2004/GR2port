@@ -590,6 +590,9 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Gr
     vec2 bloom_width;
     float bloom_feedback;
     float bloom_padding;
+    vec2 scene_size;
+    uint picture_frame;
+    uint frame_padding;
 };
 
 // The meter's state, which lasts from frame to frame: the frame's sum of log luminance in units of
@@ -634,7 +637,7 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Fo
     uint cumulus_texture;
     vec4 bakes[2][2];
     uint bake_cumulus[2];
-    uint fog_padding[2];
+    vec2 scene_size;
     vec4 sun;
 };
 
@@ -683,7 +686,8 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Li
     float shadow_influence;
     uint shadow_trace;
     uint fine_shadows;
-    uint fine_shadows_padding[3];
+    uint fine_shadows_padding;
+    vec2 scene_size;
     float jitter[2];
     vec4 occluder_spheres[MaxOccluders];
     vec4 sh[7];

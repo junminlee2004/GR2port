@@ -356,10 +356,16 @@ vec3 FinalColor(BodyConstants body, vec3 color, AddLayer added, InnerLayer inner
     color = inner.share * inner.color + color;
     color = normal_alpha * color;
     if (body.constants[SelfTranslucency] > 0.0) {
+        const vec2 inverse = vec2(body.constants[RenderTargetSizeInverse + 2u],
+                                  body.constants[RenderTargetSizeInverse + 3u]);
+        // The constants hold the frame's size, which Dynamic Resolution draws into the top left of
+        // the scene's images: there the pixel's place is over the images' size.
+        const vec2 image =
+            vec2(textureSize(sampler2D(self_translucent_color, clamp_sampler), 0));
+        const vec2 behind_at = mix(vec2(inverse.x * gl_FragCoord.x, inverse.y * gl_FragCoord.y),
+                                   gl_FragCoord.xy / image, lessThan(round(1.0 / inverse), image));
         const vec4 behind =
-            texture(sampler2D(self_translucent_color, clamp_sampler),
-                    vec2(body.constants[RenderTargetSizeInverse + 2u] * gl_FragCoord.x,
-                         body.constants[RenderTargetSizeInverse + 3u] * gl_FragCoord.y));
+            texture(sampler2D(self_translucent_color, clamp_sampler), behind_at);
         const float share = body.constants[SelfTranslucency] * behind.a;
         color = share * (behind.rgb - color) + color;
     }

@@ -38,6 +38,19 @@ enum class CrashCatcher : u32 {
     Max,
 };
 
+/// Dynamic Resolution: the frame rate whose frame time it keeps the GPU's time within, by drawing
+/// the scene smaller while the GPU takes longer, down to DynamicResolutionLeast of its size.
+enum class DynamicResolution : u32 {
+    Off,
+    Fps30,
+    Fps60,
+    Fps120,
+    Fps144,
+};
+
+/// The smallest share of the scene's full width and height Dynamic Resolution draws at.
+inline constexpr float DynamicResolutionLeast = 1.0f / 3.0f;
+
 struct Display {
     bool fullscreen{false};
     /// With fullscreen, switches the monitor to width x height at refresh_rate.
@@ -85,6 +98,9 @@ struct Game {
     /// If render_internal is true, the game's picture takes the window's size
     /// (GamePatches::OutputPicture) and render_size is the size the scene draws at.
     bool render_internal{false};
+    /// The frame rate Dynamic Resolution keeps the GPU's time within. An internal resolution sets
+    /// the scene's size itself, so it runs only without render_internal (DynamicResolutionOn).
+    DynamicResolution dynamic_resolution{DynamicResolution::Off};
     bool dlc_entitlements{true};
     /// The Halloween photo items mod pack. GR2Fork's setting gr2HalloweenItems holds it.
     bool halloween_items{true};
@@ -96,6 +112,23 @@ struct Game {
     /// Extras the player turned on or off, by patch name; the others keep the patch file's flag.
     std::map<std::string, bool> extras;
 };
+
+/// Whether the player can choose Dynamic Resolution: an internal resolution sets the scene's size
+/// itself.
+inline bool DynamicResolutionAvailable(const Game& game) {
+    return !game.render_internal;
+}
+
+/// Whether the scene's size follows the GPU's time.
+inline bool DynamicResolutionOn(const Game& game) {
+    return DynamicResolutionAvailable(game) && game.dynamic_resolution != DynamicResolution::Off;
+}
+
+/// Whether Upscaler Quality sets the scene's size: an internal resolution and Dynamic Resolution
+/// set it in its place.
+inline bool UpscaleQualityAvailable(const Game& game) {
+    return !game.render_internal && !DynamicResolutionOn(game);
+}
 
 /// Mouse look speeds, in percent of the base speed: on foot and while shifting gravity, each
 /// horizontal and vertical.
@@ -456,9 +489,11 @@ struct Preset {
     u32 far_environment_detail{100};
     u32 near_environment_detail{100};
     u32 character_detail{100};
-    /// The aspect and render size the preset also sets, or empty to leave them.
+    /// The aspect and render size the preset also sets, or empty to leave them, and with them its
+    /// Dynamic Resolution.
     std::string_view aspect;
     std::string_view render_size;
+    DynamicResolution dynamic_resolution{DynamicResolution::Off};
     /// Also sets VSync off and the gyro fixes of a device held upright, as GR2fork's Steam Deck
     /// preset does: Swap Gyro Yaw/Roll and Invert Gyro Yaw.
     bool handheld{false};
@@ -521,6 +556,7 @@ inline constexpr std::array Presets{
            .character_detail = 25,
            .aspect = "16:9",
            .render_size = "1080p",
+           .dynamic_resolution = DynamicResolution::Fps30,
            .handheld = true,
            .texture_streaming_mb = 4096,
            .shadow_distance = 50,

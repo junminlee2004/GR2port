@@ -24,7 +24,7 @@ void main() {
     const vec2 place = vec2(position.x * (1.0 / draw.constants[ScreenSize]),
                             position.y * (1.0 / draw.constants[ScreenSize + 1u]));
     const vec3 background =
-        textureLod(sampler2D(background_texture, curve_sampler), place, 0.0).rgb;
+        textureLod(sampler2D(background_texture, curve_sampler), BackgroundCoord(place), 0.0).rgb;
     // The game's program adds the one sample ten times and takes a tenth.
     vec3 sum = vec3(0.0);
     for (uint tap = 0u; tap < 10u; tap++) {

@@ -26,7 +26,8 @@ vec4 FrameMoveTap(vec2 position, vec3 move, vec3 normal, vec3 tangent, vec2 bita
     const float x = move.z * normal.x + (move.y * bitangent.x + (tangent.x * move.x + position.x));
     const float y = move.z * normal.y + (move.y * bitangent.y + tangent.y * move.x);
     return textureLod(sampler2D(background_texture, curve_sampler),
-                      vec2(inverse_size.x * x, inverse_size.y * (position.y - y)), 0.0);
+                      BackgroundCoord(vec2(inverse_size.x * x, inverse_size.y * (position.y - y))),
+                      0.0);
 }
 
 // The scene's colour at the position moved by the direction in the frame, times the step.

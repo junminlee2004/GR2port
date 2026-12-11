@@ -35,7 +35,9 @@ void main() {
     uvec2 InputPos = uvec2(gl_FragCoord.xy);
 
     vec2 ViewportUV = (vec2(uvec2(gl_FragCoord.xy)) + vec2(0.5)) * params.renderSizeRcp;
-    vec2 gatherCoord = ViewportUV + 0.5f * params.renderSizeRcp;
+    // The pixel's lower right corner in the images, which the frame fills the top left of.
+    vec2 gatherCoord = (vec2(uvec2(gl_FragCoord.xy)) + vec2(0.5)) * params.imageSizeRcp +
+                       0.5f * params.imageSizeRcp;
     uint luma_reference32 = textureGather(YCoCgColor, gatherCoord).w;
     float luma_reference = DecodeColorY(luma_reference32);
 
@@ -64,7 +66,8 @@ void main() {
         float Ksep_Kfov_diagonal = Ksep * Kfov * diagonal_length;
         for (int index = 0; index < 4; index += 2) {
             vec4 gPrevdepth =
-                textureGatherOffset(MotionDepthAlphaBuffer, PrevUV, sampleOffset[index], 2);
+                textureGatherOffset(MotionDepthAlphaBuffer, GatherCoord(PrevUV, params.renderScale),
+                                    sampleOffset[index], 2);
             float tdepth1 = min(gPrevdepth.x, gPrevdepth.y);
             float tdepth2 = min(gPrevdepth.z, gPrevdepth.w);
             float fPrevdepth = min(tdepth1, tdepth2);
@@ -74,7 +77,8 @@ void main() {
             Wdepth += clamp(Depthsep / (abs(fPrevdepth - depth) + EPSILON), 0.0, 1.0) * weight;
 
             vec2 gPrevdepth2 =
-                textureGatherOffset(MotionDepthAlphaBuffer, PrevUV, sampleOffset[index + int(1)], 2)
+                textureGatherOffset(MotionDepthAlphaBuffer, GatherCoord(PrevUV, params.renderScale),
+                                    sampleOffset[index + int(1)], 2)
                     .zw;
             fPrevdepth = min(min(gPrevdepth2.x, gPrevdepth2.y), tdepth2);
             Depthsep = Ksep_Kfov_diagonal * (1.0 - min(fPrevdepth, depth));
@@ -85,7 +89,8 @@ void main() {
     }
 
     vec2 current_luma_diff;
-    uint prev_luma_diff_pack = textureGather(PrevLumaHistory, PrevUV, 0).w;
+    uint prev_luma_diff_pack =
+        textureGather(PrevLumaHistory, GatherCoord(PrevUV, params.lastRenderScale), 0).w;
     vec2 prev_luma_diff;
     prev_luma_diff.x = unpackHalf2x16(prev_luma_diff_pack >> 16u).x;
     prev_luma_diff.y = unpackHalf2x16((prev_luma_diff_pack & uint(0xFFFF))).x;

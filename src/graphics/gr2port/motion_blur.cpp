@@ -99,7 +99,7 @@ std::vector<u32> WithConstantTrue(std::span<const u32> code, u32 id) {
 // Draws pipeline with set into target, with the constants of the packet at address: over all of
 // it, or with motion blur Low over the tiles that move, keeping the rest.
 void Draw(vk::CommandBuffer cmd, const Pipeline& pipeline, vk::DescriptorSet set,
-          vk::ImageView target, u64 address, bool low) {
+          vk::ImageView target, u64 address, bool low, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     const vk::RenderingAttachmentInfo color{
         .imageView = target,
@@ -107,7 +107,6 @@ void Draw(vk::CommandBuffer cmd, const Pipeline& pipeline, vk::DescriptorSet set
         .loadOp = low ? vk::AttachmentLoadOp::eLoad : vk::AttachmentLoadOp::eDontCare,
         .storeOp = vk::AttachmentStoreOp::eStore,
     };
-    const vk::Extent2D extent = g_second.extent;
     cmd.beginRendering({.renderArea = {{0, 0}, extent},
                         .layerCount = 1,
                         .colorAttachmentCount = 1,
@@ -316,7 +315,7 @@ bool Resize(vk::Extent2D extent, vk::ImageView velocity, vk::ImageView depth,
     return true;
 }
 
-void Record(vk::CommandBuffer cmd, u64 address) {
+void Record(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
     constexpr auto Fragment = vk::PipelineStageFlagBits2::eFragmentShader;
@@ -345,7 +344,6 @@ void Record(vk::CommandBuffer cmd, u64 address) {
                                g_compress_set, {}, dl);
         cmd.pushConstants(g_compress.layout, vk::ShaderStageFlagBits::eCompute, 0,
                           sizeof(compress_constants), &compress_constants, dl);
-        const vk::Extent2D extent = g_compressed.extent;
         cmd.dispatch((extent.width + GroupPixels - 1) / GroupPixels,
                      (extent.height + GroupPixels - 1) / GroupPixels, 1, dl);
     }
@@ -377,14 +375,14 @@ void Record(vk::CommandBuffer cmd, u64 address) {
     ImageBarrier(*g_device, cmd, g_second.image, vk::ImageLayout::eUndefined, Attachment, Fragment,
                  vk::AccessFlagBits2::eNone, Output, Drawn);
     Draw(cmd, low ? g_blur_low : g_blur, low ? g_low_set : g_blur_sets[0], g_second.view, address,
-         low);
+         low, extent);
     ImageBarrier(*g_device, cmd, g_second.image, Attachment, ShaderRead, Output, AttachmentWrite,
                  Fragment, Read);
     ImageBarrier(*g_device, cmd, g_scene, ShaderRead, Attachment, Fragment | Compute, Read, Output,
                  Drawn);
     // From the second image back into the scene: the game's second reconstruction, or motion blur
     // Low's copy.
-    Draw(cmd, low ? g_copy : g_blur, g_blur_sets[1], g_scene_view, address, low);
+    Draw(cmd, low ? g_copy : g_blur, g_blur_sets[1], g_scene_view, address, low, extent);
     ImageBarrier(*g_device, cmd, g_scene, Attachment, ShaderRead, Output, AttachmentWrite,
                  Fragment | Compute, Read);
 }

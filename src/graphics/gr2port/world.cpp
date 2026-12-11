@@ -69,6 +69,19 @@ struct FramePush {
     s32 frame;
     /// 1 for the lines' comic look's outlines; 0 for the game's lines and the occlusion.
     u32 comic;
+    /// The last frame's size over this frame's, which takes a place in this frame's pixels to the
+    /// last frame's, and the texels of the history the last frame wrote; with Dynamic Resolution
+    /// the images hold more.
+    std::array<float, 2> history_scale;
+    std::array<float, 2> history_size;
+    /// The occlusion: the texels of the first depth level this frame writes.
+    std::array<s32, 2> level_size;
+};
+
+// The depth levels' push constants: the frame's size and the texels of its first level.
+struct LevelPush {
+    std::array<s32, 2> frame_size;
+    std::array<s32, 2> level_size;
 };
 
 // The world's lines and its ambient occlusion: their value, the scaled distance, the samples
@@ -111,6 +124,10 @@ std::array<Image, LineImages> g_occlusion;
 bool g_lines_cleared = false;
 u32 g_lines_image = 0;
 s32 g_lines_frame = 0;
+// The size of the frame each lines and occlusion image holds, in the scene's pixels: Dynamic
+// Resolution draws it into their top left. The scene's whole size after the clear.
+std::array<vk::Extent2D, LineImages> g_lines_drawn;
+std::array<vk::Extent2D, LineImages> g_occlusion_drawn;
 Image g_depth_levels;
 std::array<vk::ImageView, DepthLevels> g_depth_level_views;
 std::array<vk::DescriptorSet, 1> g_depth_level_set;
@@ -247,7 +264,8 @@ Pipeline CreateSurfacePipeline(const Device& d, vk::Format depth_format,
 // The game's Decal pass, with the surfaces drawn so far as attachments and depth readable: the back
 // faces of each decal's box cover its pixels once, and blend the decal into what the box holds.
 void RecordDecals(vk::CommandBuffer cmd, u32 decals, std::span<const u8> fronts, u64 address,
-                  const Image& depth, std::span<const vk::RenderingAttachmentInfo> colors) {
+                  const Image& depth, std::span<const vk::RenderingAttachmentInfo> colors,
+                  vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     const vk::PipelineStageFlags2 depth_tests = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
                                                 vk::PipelineStageFlagBits2::eLateFragmentTests;
@@ -282,7 +300,7 @@ void RecordDecals(vk::CommandBuffer cmd, u32 decals, std::span<const u8> fronts,
         .loadOp = vk::AttachmentLoadOp::eLoad,
         .storeOp = vk::AttachmentStoreOp::eNone,
     };
-    cmd.beginRendering({.renderArea = {{0, 0}, g_extent},
+    cmd.beginRendering({.renderArea = {{0, 0}, extent},
                         .layerCount = 1,
                         .colorAttachmentCount = static_cast<u32>(colors.size()),
                         .pColorAttachments = colors.data(),
@@ -356,6 +374,8 @@ void StartHistories(vk::CommandBuffer cmd) {
             cmd.clearColorImage(image, vk::ImageLayout::eGeneral,
                                 vk::ClearColorValue{.float32 = std::array<float, 4>{}}, range, dl);
         }
+        g_lines_drawn.fill(g_extent);
+        g_occlusion_drawn.fill(g_extent);
         const vk::MemoryBarrier2 cleared{
             .srcStageMask = vk::PipelineStageFlagBits2::eClear,
             .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
@@ -454,7 +474,7 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
                                                  occlusion_sets, &scale_info);
     const std::array depth_level_sets{g_depth_level_layout};
     g_depth_level_pipeline =
-        CreateComputePipeline(device, OCCLUSION_DEPTH_COMP, 0, depth_level_sets);
+        CreateComputePipeline(device, OCCLUSION_DEPTH_COMP, sizeof(LevelPush), depth_level_sets);
     return std::ranges::all_of(g_surface_pipelines,
                                [](const Pipeline& pipeline) { return !!pipeline.pipeline; }) &&
            g_decals.pipeline && g_front_decals.pipeline && g_light.pipeline &&
@@ -620,7 +640,7 @@ vk::ImageView AlbedoView() {
 
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
                     bool drawn, u64 address, vk::Buffer buffer, u64 offset, u32 slot,
-                    const Image& depth) {
+                    const Image& depth, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     if (drawn) {
         StartHistories(cmd);
@@ -659,16 +679,16 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
         .storeOp = vk::AttachmentStoreOp::eStore,
         .clearValue = {.depthStencil = {.depth = 0.0f}},
     };
-    cmd.beginRendering({.renderArea = {{0, 0}, g_extent},
+    cmd.beginRendering({.renderArea = {{0, 0}, extent},
                         .layerCount = 1,
                         .colorAttachmentCount = static_cast<u32>(colors.size()),
                         .pColorAttachments = colors.data(),
                         .pDepthAttachment = &depth_attachment},
                        dl);
     // A negative height keeps the game's y-up clip space.
-    const vk::Viewport viewport = Upscaler::SceneViewport(g_extent);
+    const vk::Viewport viewport = Upscaler::SceneViewport(extent);
     cmd.setViewport(0, viewport, dl);
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, g_extent}, dl);
+    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
     const SurfacePush push{
         .draws = address + Scene::DrawsOffset,
         .materials = address + Scene::MaterialsOffset(header.room),
@@ -693,10 +713,10 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
             color.loadOp = vk::AttachmentLoadOp::eLoad;
         }
         RecordDecals(cmd, header.world_decals, SceneRing::SlotCommands(slot).decal_fronts, address,
-                     depth, colors);
+                     depth, colors, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::WorldDecals);
         depth_attachment.loadOp = vk::AttachmentLoadOp::eLoad;
-        cmd.beginRendering({.renderArea = {{0, 0}, g_extent},
+        cmd.beginRendering({.renderArea = {{0, 0}, extent},
                             .layerCount = 1,
                             .colorAttachmentCount = static_cast<u32>(colors.size()),
                             .pColorAttachments = colors.data(),
@@ -711,9 +731,10 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
             color.loadOp = vk::AttachmentLoadOp::eLoad;
         }
         depth_attachment.loadOp = vk::AttachmentLoadOp::eLoad;
-        Metaballs::RecordSurfaces(cmd, header, address, buffer, offset, colors, depth_attachment);
+        Metaballs::RecordSurfaces(cmd, header, address, buffer, offset, colors, depth_attachment,
+                                  extent);
         PassTimes::Mark(cmd, PassTimes::Pass::Metaballs);
-        cmd.beginRendering({.renderArea = {{0, 0}, g_extent},
+        cmd.beginRendering({.renderArea = {{0, 0}, extent},
                             .layerCount = 1,
                             .colorAttachmentCount = static_cast<u32>(colors.size()),
                             .pColorAttachments = colors.data(),
@@ -725,12 +746,12 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
         PassTimes::Mark(cmd, PassTimes::Pass::Vegetation);
         // The particles collide with the world without the mesh particles and characters.
         cmd.endRendering(dl);
-        Particles::RecordCollision(cmd, depth);
+        Particles::RecordCollision(cmd, depth, extent);
         for (vk::RenderingAttachmentInfo& color : colors) {
             color.loadOp = vk::AttachmentLoadOp::eLoad;
         }
         depth_attachment.loadOp = vk::AttachmentLoadOp::eLoad;
-        cmd.beginRendering({.renderArea = {{0, 0}, g_extent},
+        cmd.beginRendering({.renderArea = {{0, 0}, extent},
                             .layerCount = 1,
                             .colorAttachmentCount = static_cast<u32>(colors.size()),
                             .pColorAttachments = colors.data(),
@@ -753,39 +774,53 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
                           .pImageMemoryBarriers = barriers.data()},
                          dl);
     if (drawn) {
-        Metaballs::RecordBlur(cmd, header, g_surfaces[1]);
+        Metaballs::RecordBlur(cmd, header, g_surfaces[1], extent);
         Particles::RecordEmitterColors(cmd, header, address);
     }
     PassTimes::Mark(cmd, PassTimes::Pass::SurfacesEnd);
 }
 
-void RecordLines(vk::CommandBuffer cmd, u64 address, bool comic) {
+void RecordLines(vk::CommandBuffer cmd, u64 address, bool comic, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
+    const vk::Extent2D history = g_lines_drawn[(g_lines_image + 1) % LineImages];
     const FramePush push{
         .light = address + Scene::LightOffset,
         .frame = g_lines_frame,
         .comic = comic ? 1u : 0u,
+        .history_scale = {static_cast<float>(history.width) / static_cast<float>(extent.width),
+                          static_cast<float>(history.height) / static_cast<float>(extent.height)},
+        .history_size = {static_cast<float>(history.width), static_cast<float>(history.height)},
     };
+    g_lines_drawn[g_lines_image] = extent;
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_lines_pipeline.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_lines_pipeline.layout, 0,
                            g_lines_sets[g_lines_image], {}, dl);
     cmd.pushConstants(g_lines_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push),
                       &push, dl);
-    cmd.dispatch((g_extent.width + LinesGroupPixels - 1) / LinesGroupPixels,
-                 (g_extent.height + LinesGroupPixels - 1) / LinesGroupPixels, 1, dl);
+    cmd.dispatch((extent.width + LinesGroupPixels - 1) / LinesGroupPixels,
+                 (extent.height + LinesGroupPixels - 1) / LinesGroupPixels, 1, dl);
     WrittenBarrier(cmd);
 }
 
-void RecordOcclusion(vk::CommandBuffer cmd, u64 address) {
+void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     const auto groups = [](u32 pixels) {
         return (pixels + LinesGroupPixels - 1) / LinesGroupPixels;
+    };
+    // The texels of the frame's first level, as Resize sizes the levels for the scene's images.
+    const vk::Extent2D level{std::max(extent.width / 2, DepthLevelMinSize),
+                             std::max(extent.height / 2, DepthLevelMinSize)};
+    const LevelPush level_push{
+        .frame_size = {static_cast<s32>(extent.width), static_cast<s32>(extent.height)},
+        .level_size = {static_cast<s32>(level.width), static_cast<s32>(level.height)},
     };
     // A group of the first level's dispatch also writes its texels of the levels above.
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_depth_level_pipeline.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_depth_level_pipeline.layout, 0,
                            g_depth_level_set, {}, dl);
-    cmd.dispatch(groups(g_depth_levels.extent.width), groups(g_depth_levels.extent.height), 1, dl);
+    cmd.pushConstants(g_depth_level_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0,
+                      sizeof(level_push), &level_push, dl);
+    cmd.dispatch(groups(level.width), groups(level.height), 1, dl);
     const vk::MemoryBarrier2 levels_written{
         .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
         .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
@@ -793,27 +828,41 @@ void RecordOcclusion(vk::CommandBuffer cmd, u64 address) {
         .dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead,
     };
     cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &levels_written}, dl);
+    // The occlusion's texels of a frame: half its size rounds up, as Resize sizes the images.
+    const auto texels = [](vk::Extent2D frame) {
+        return g_half_occlusion ? vk::Extent2D{(frame.width + 1) / 2, (frame.height + 1) / 2}
+                                : frame;
+    };
+    const vk::Extent2D occlusion_extent = texels(extent);
+    const vk::Extent2D history = g_occlusion_drawn[(g_lines_image + 1) % LineImages];
+    const vk::Extent2D history_texels = texels(history);
     const FramePush push{
         .light = address + Scene::LightOffset,
         .frame = g_lines_frame,
+        .history_scale = {static_cast<float>(history.width) / static_cast<float>(extent.width),
+                          static_cast<float>(history.height) / static_cast<float>(extent.height)},
+        .history_size = {static_cast<float>(history_texels.width),
+                         static_cast<float>(history_texels.height)},
+        .level_size = level_push.level_size,
     };
+    g_occlusion_drawn[g_lines_image] = extent;
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_occlusion_pipeline.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_occlusion_pipeline.layout, 0,
                            g_occlusion_sets[g_lines_image], {}, dl);
     cmd.pushConstants(g_occlusion_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0,
                       sizeof(push), &push, dl);
-    const vk::Extent2D occlusion_extent = g_occlusion[g_lines_image].extent;
     cmd.dispatch(groups(occlusion_extent.width), groups(occlusion_extent.height), 1, dl);
     WrittenBarrier(cmd);
 }
 
-void RecordLight(vk::CommandBuffer cmd, u64 address, std::span<const float, 3> background) {
+void RecordLight(vk::CommandBuffer cmd, u64 address, std::span<const float, 3> background,
+                 vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     const vk::Viewport viewport{
         .x = 0.0f,
         .y = 0.0f,
-        .width = static_cast<float>(g_extent.width),
-        .height = static_cast<float>(g_extent.height),
+        .width = static_cast<float>(extent.width),
+        .height = static_cast<float>(extent.height),
         .minDepth = 0.0f,
         .maxDepth = 1.0f,
     };
@@ -827,7 +876,7 @@ void RecordLight(vk::CommandBuffer cmd, u64 address, std::span<const float, 3> b
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_light.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_light.layout, 0, sets, {}, dl);
     cmd.setViewport(0, viewport, dl);
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, g_extent}, dl);
+    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
     cmd.pushConstants(g_light.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push), &push,
                       dl);
     cmd.draw(3, 1, 0, 0, dl);

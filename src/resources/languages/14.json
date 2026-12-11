@@ -38,6 +38,8 @@
     "Aspect Ratio": "Billedformat",
     "Resolution": "Opløsning",
     "{0} - internal": "{0} - intern",
+    "Dynamic Resolution": "Dynamisk opløsning",
+    "{0} FPS Target": "Mål {0} FPS",
     "Language": "Sprog",
     "Volume": "Lydstyrke",
     "HDR Peak Brightness": "HDR-spidslysstyrke",

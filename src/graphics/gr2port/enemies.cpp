@@ -50,6 +50,7 @@ struct MotionPush {
     u32 last_clip_mode;
     u32 program;
     float share;
+    std::array<float, 2> frame;
 };
 
 const Device* g_device = nullptr;
@@ -263,6 +264,7 @@ void DrawMotion(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
         .last_history = clips.last_history,
         .last_clip_mode = clips.last_clip_mode,
         .share = clips.share,
+        .frame = clips.frame,
     };
     for (u32 list = 0; list < Scene::EnemySelfTranslucentLists; list++) {
         const u32 count = header.enemy_commands[list];

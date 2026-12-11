@@ -61,6 +61,10 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
 vk::Image SceneImage();
 vk::ImageView SceneView();
 
+/// Before the frame's passes: the frame draws at extent, in the top left of the scene's images
+/// (DynamicResolution). Writes the frame's size into the grade of the packet at packet.
+void SetFrameExtent(vk::Extent2D extent, u8* packet);
+
 /// Inside the scene's rendering, after its opaque draws: draws the sky where nothing is drawn yet.
 void RecordSky(vk::CommandBuffer cmd, u64 packet_address);
 

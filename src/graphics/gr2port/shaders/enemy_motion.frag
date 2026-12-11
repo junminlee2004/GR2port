@@ -6,6 +6,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
+#include "frame_texel.glsl"
 #include "scene.glsl"
 
 layout(location = 8) in vec3 current_clip;
@@ -18,6 +19,12 @@ layout(set = 1, binding = 1) uniform sampler2D scene_depth;
 layout(location = 0) out vec4 colour;
 // The surface shows where its depth is at least this share of the scene's.
 const float ShownDepth = 0.995;
+// After enemy_vertex.glsl's push constants: the size of the frame's world, which Dynamic
+// Resolution draws into the top left of the scene's images.
+layout(push_constant) uniform Push {
+    layout(offset = 36) float frame_width;
+    float frame_height;
+};
 #else
 layout(location = 9) in vec3 last_clip;
 // The pixel's place in the last frame's clip space less its place in this frame's. A place behind
@@ -29,7 +36,13 @@ void main() {
 #ifdef ENEMY_WARP
     const vec2 ndc = current_clip.xy / current_clip.z;
     const vec2 shown = vec2(0.5 * ndc.x + 0.5, 0.5 - 0.5 * ndc.y);
-    const bool showing = gl_FragCoord.z >= ShownDepth * textureLod(scene_depth, shown, 0.0).r;
+    // A frame smaller than the scene's images (DynamicResolution) lies in their top left.
+    const vec2 frame = vec2(frame_width, frame_height);
+    const vec2 image = vec2(textureSize(scene_depth, 0));
+    const vec2 scene_shown =
+        mix(shown, FrameTexel(shown * frame, frame, image) / image, lessThan(frame, image));
+    const bool showing =
+        gl_FragCoord.z >= ShownDepth * textureLod(scene_depth, scene_shown, 0.0).r;
     colour = vec4(textureLod(picture, shown, 0.0).rgb, showing ? 1.0 : 0.0);
 #else
     const vec2 moved = last_clip.xy / last_clip.z - current_clip.xy / current_clip.z;

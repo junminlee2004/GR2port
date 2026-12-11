@@ -21,9 +21,13 @@ const uint ParticleDrawBytes = 1216u;
 layout(set = 1, binding = 2) uniform texture2D depth_texture;
 layout(set = 1, binding = 3) uniform sampler depth_sampler;
 
+// Particles' DrawPush: the draws, and the light's constants in their place.
 layout(push_constant) uniform Constants {
     Address draws_address;
+    layout(offset = 56) Address light_address;
 };
+
+#include "frame_size.glsl"
 
 layout(location = 15) flat in uint draw_index;
 layout(location = 0) in vec4 attr0;
@@ -32,7 +36,8 @@ layout(location = 0) out vec4 color0;
 
 void main() {
     ParticleDraw draw = ParticleDraw(AddressAt(draws_address, draw_index, ParticleDrawBytes));
-    const vec2 target_size = vec2(textureSize(sampler2D(depth_texture, depth_sampler), 0));
+    const vec2 target_size =
+        FrameTarget(light_address, vec2(textureSize(sampler2D(depth_texture, depth_sampler), 0)));
     const vec2 position = vec2(gl_FragCoord.x * draw.constants[64] / target_size.x,
                                gl_FragCoord.y * draw.constants[65] / target_size.y);
     if (DitherNoise(position, 1.0 - gl_FragCoord.z) > attr0.x) {

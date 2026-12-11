@@ -38,6 +38,8 @@
     "Aspect Ratio": "Képarány",
     "Resolution": "Felbontás",
     "{0} - internal": "{0} - belső",
+    "Dynamic Resolution": "Dinamikus felbontás",
+    "{0} FPS Target": "{0} FPS cél",
     "Language": "Nyelv",
     "Volume": "Hangerő",
     "HDR Peak Brightness": "HDR csúcsfényerő",

@@ -22,6 +22,10 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Con
     vec2 inverse_z;
     float velocity_scale;
     layout(offset = 80) vec4 target_size;
+    // The frame's size: Dynamic Resolution draws a frame smaller than the images into their top
+    // left.
+    layout(offset = 100) float frame_width;
+    float frame_height;
 };
 layout(push_constant) uniform Push {
     Constants constants;
@@ -35,6 +39,17 @@ layout(location = 0) in vec4 attr0;
 layout(location = 0) out vec4 color0;
 
 #define COMPRESSED sampler2D(compressed_texture, point_sampler)
+
+// Whether the frame is smaller than the images, its size over theirs, and its last texel centre.
+bool g_shrunk;
+vec2 g_scale;
+vec2 g_last;
+
+// A place across the frame in the images, at most the frame's last texel centre, as the images'
+// edge reads.
+vec2 InImage(vec2 position) {
+    return g_shrunk ? min(position * g_scale, g_last) : position;
+}
 
 // A tap's weight: a cone and a cylinder of its speed and the centre's, at the tap's distance,
 // split by whether the tap lies in front of the centre or behind it.
@@ -70,8 +85,10 @@ vec2 Compress(vec2 velocity, float reversed_depth) {
 
 // The compressed values at a tap.
 vec2 Compressed(vec2 position) {
-    const vec2 read = textureLod(COMPRESSED, position, 0.0).xy;
-    return Low ? Compress(read, textureLod(sampler2D(scene_depth, point_sampler), position, 0.0).x)
+    const vec2 read = textureLod(COMPRESSED, InImage(position), 0.0).xy;
+    return Low ? Compress(read, textureLod(sampler2D(scene_depth, point_sampler),
+                                           InImage(position), 0.0)
+                                    .x)
                : read;
 }
 
@@ -79,6 +96,11 @@ void main() {
     // The game's stencil keeps the characters out of the blur (reference and mask 0x21, not
     // equal): a pixel where the characters' depth is the scene's keeps its colour.
     const ivec2 pixel = ivec2(gl_FragCoord.xy);
+    const vec2 frame = vec2(constants.frame_width, constants.frame_height);
+    const vec2 image = vec2(textureSize(sampler2D(color_texture, point_sampler), 0));
+    g_shrunk = any(lessThan(frame, image));
+    g_scale = frame / image;
+    g_last = (frame - 0.5) / image;
     const float character = texelFetch(sampler2D(character_depth, point_sampler), pixel, 0).r;
     if (character > 0.0 &&
         character >= texelFetch(sampler2D(scene_depth, point_sampler), pixel, 0).r) {
@@ -113,10 +135,14 @@ void main() {
         const vec2 compressed_b = Compressed(tap_b);
         const vec2 compressed_c = Compressed(tap_c);
         const vec2 compressed_d = Compressed(tap_d);
-        const vec4 color_a = textureLod(sampler2D(color_texture, linear_sampler), tap_a, 0.0);
-        const vec4 color_b = textureLod(sampler2D(color_texture, linear_sampler), tap_b, 0.0);
-        const vec4 color_c = textureLod(sampler2D(color_texture, linear_sampler), tap_c, 0.0);
-        const vec4 color_d = textureLod(sampler2D(color_texture, linear_sampler), tap_d, 0.0);
+        const vec4 color_a =
+            textureLod(sampler2D(color_texture, linear_sampler), InImage(tap_a), 0.0);
+        const vec4 color_b =
+            textureLod(sampler2D(color_texture, linear_sampler), InImage(tap_b), 0.0);
+        const vec4 color_c =
+            textureLod(sampler2D(color_texture, linear_sampler), InImage(tap_c), 0.0);
+        const vec4 color_d =
+            textureLod(sampler2D(color_texture, linear_sampler), InImage(tap_d), 0.0);
 
         const float speed = 32.0 * centre.x;
         const float slope = 1.0 / -speed;

@@ -27,7 +27,6 @@ vk::DescriptorSet g_set;
 Image g_color;
 Image g_depth;
 vk::ImageView g_depth_read;
-vk::Extent2D g_extent;
 // Whether the targets are clear and readable, as they stay while no character needs them.
 bool g_clear = false;
 
@@ -122,7 +121,6 @@ bool Resize(vk::Extent2D extent) {
     g_depth_read = view;
     WriteImage(0, g_color.view, vk::ImageLayout::eShaderReadOnlyOptimal);
     WriteImage(1, g_depth_read, vk::ImageLayout::eDepthStencilReadOnlyOptimal);
-    g_extent = extent;
     g_clear = false;
     return true;
 }
@@ -136,7 +134,7 @@ vk::DescriptorSet Set() {
 }
 
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-            vk::Buffer buffer, u64 offset) {
+            vk::Buffer buffer, u64 offset, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     const u32 first_list = static_cast<u32>(Scene::DrawList::SelfTranslucent1);
     u32 bodies = 0;
@@ -180,7 +178,8 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
         .storeOp = vk::AttachmentStoreOp::eStore,
         .clearValue = vk::ClearValue{.depthStencil = vk::ClearDepthStencilValue{0.0f, 0}},
     };
-    cmd.beginRendering({.renderArea = {{0, 0}, g_extent},
+    // A clear without bodies stays for the frames after it, which may draw larger.
+    cmd.beginRendering({.renderArea = {{0, 0}, bodies != 0 ? extent : g_color.extent},
                         .layerCount = 1,
                         .colorAttachmentCount = 1,
                         .pColorAttachments = &color,
@@ -189,9 +188,9 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
                        dl);
     if (bodies != 0) {
         // A negative height keeps the game's y-up clip space.
-        const vk::Viewport viewport = Upscaler::SceneViewport(g_extent);
+        const vk::Viewport viewport = Upscaler::SceneViewport(extent);
         cmd.setViewport(0, viewport, dl);
-        cmd.setScissor(0, vk::Rect2D{{0, 0}, g_extent}, dl);
+        cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
         const u64 draws = address + Scene::DrawsOffset;
         cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_pipeline.pipeline, dl);
         cmd.pushConstants(g_pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
@@ -211,7 +210,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
                                     count, sizeof(Scene::Command), dl);
         }
         Effects::RecordHidden(cmd, header, packet, address, buffer, offset);
-        Enemies::RecordSelfTranslucent(cmd, header, address, buffer, offset, g_extent);
+        Enemies::RecordSelfTranslucent(cmd, header, address, buffer, offset, extent);
         Particles::RecordSelfTranslucent(cmd, header, packet, address, buffer, offset);
     }
     cmd.endRendering(dl);

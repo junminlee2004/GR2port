@@ -31,14 +31,16 @@ void DeviceGone();
 bool Resize(vk::Extent2D extent, vk::ImageView normal);
 
 /// Between renderings of the world's surfaces, with the surfaces' attachments and the depth's set
-/// to load: draws the packet's metaballs into them and marks their pixels.
+/// to load: draws the packet's metaballs into them at the frame's extent, in their top left
+/// (DynamicResolution), and marks their pixels.
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
                     vk::Buffer buffer, u64 offset,
                     std::span<const vk::RenderingAttachmentInfo> colors,
-                    const vk::RenderingAttachmentInfo& depth);
+                    const vk::RenderingAttachmentInfo& depth, vk::Extent2D extent);
 
 /// Outside rendering, with normal readable after the world's surfaces: blurs the metaballs'
-/// normals as the game's SurfaceBlur does, and leaves normal readable.
-void RecordBlur(vk::CommandBuffer cmd, const Scene::Header& header, const Image& normal);
+/// normals of the frame's extent as the game's SurfaceBlur does, and leaves normal readable.
+void RecordBlur(vk::CommandBuffer cmd, const Scene::Header& header, const Image& normal,
+                vk::Extent2D extent);
 
 } // namespace Gr2Port::Metaballs

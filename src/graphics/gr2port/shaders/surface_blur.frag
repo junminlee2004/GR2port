@@ -17,8 +17,10 @@ layout(set = 0, binding = 2) uniform texture2D mask_texture;
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Axis {
     ivec2 step;
 };
+// The axis, and the frame's size in the top left of the images (DynamicResolution).
 layout(push_constant) uniform Push {
     Address axis_address;
+    ivec2 frame;
 };
 layout(location = 0) out vec4 color0;
 
@@ -34,7 +36,12 @@ const float Weight12 = 0.7999999523162842;
 // The z sum's offset, 0xc10ccccc.
 const float ZOffset = -8.799999237060547;
 
+// A frame smaller than the images reads 0 beyond it, as reads beyond the images do.
 vec2 Packed(ivec2 place) {
+    const ivec2 image = textureSize(sampler2D(source_texture, source_sampler), 0);
+    if (any(lessThan(frame, image)) && any(greaterThanEqual(place, frame))) {
+        return vec2(0.0);
+    }
     return texelFetch(sampler2D(source_texture, source_sampler), place, 0).xy;
 }
 

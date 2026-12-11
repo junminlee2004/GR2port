@@ -18,7 +18,12 @@ layout(push_constant) uniform Constants {
     int frame;
     // 1 for the comic look's outlines, 0 for the game's lines.
     uint comic;
+    // The last frame's size over this frame's, and the texels of the history it wrote.
+    vec2 history_scale;
+    vec2 history_size;
 };
+
+#include "frame_texel.glsl"
 
 // The strength of the lines, the length of the samples' walk in pixels, how far a pixel's distance
 // may change before its history is dropped, and the frames the history averages.
@@ -84,8 +89,11 @@ void main() {
     const vec4 inverse_projection = light.inverse_projection;
     const mat4 view_to_previous = light.view_to_previous;
     const float depth_range = light.depth_range;
+    const vec2 frame_size = light.scene_size;
     const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    const ivec2 size = textureSize(scene_depth, 0);
+    // The frame's size, in the top left of the images.
+    const ivec2 size = ivec2(frame_size);
+    const vec2 image = vec2(textureSize(scene_depth, 0));
     if (any(greaterThanEqual(pixel, size))) {
         return;
     }
@@ -95,6 +103,7 @@ void main() {
         return;
     }
     const vec2 inverse_size = 1.0 / vec2(size);
+    const vec2 inverse_image = 1.0 / image;
     const vec2 center = vec2(pixel) + 0.5;
     const vec2 uv = center * inverse_size;
     const vec2 ndc = vec2(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y);
@@ -112,7 +121,12 @@ void main() {
         imageStore(lines, pixel, vec4(edge, scaled_distance, 0.0, 0.0));
         return;
     }
-    const vec3 past = textureLod(history, history_pixel * inverse_size, 0.0).rgb;
+    // The place in the last frame's pixels, in the history's top left.
+    const vec3 past =
+        textureLod(history,
+                   FrameTexel(history_pixel * history_scale, history_size, image) * inverse_image,
+                   0.0)
+            .rgb;
     if (abs(1.0 - scaled_distance / max(past.g, 1e-6)) >= DepthThreshold) {
         imageStore(lines, pixel, vec4(edge, scaled_distance, 0.0, 0.0));
         return;
@@ -128,7 +142,7 @@ void main() {
     const vec2 walk = -WalkPixels * vec2(sin(angle), cos(angle));
     float around = 0.0;
     for (float t = 0.25; t <= 1.0; t += 0.25) {
-        const vec2 sample_uv = (center + t * walk) * inverse_size;
+        const vec2 sample_uv = FrameTexel(center + t * walk, frame_size, image) * inverse_image;
         around += Facing(textureLod(surface_normal, sample_uv, 0.0).rg);
     }
     const float facing = Facing(texelFetch(surface_normal, pixel, 0).rg);

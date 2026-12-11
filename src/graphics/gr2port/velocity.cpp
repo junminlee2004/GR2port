@@ -257,7 +257,7 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
     return true;
 }
 
-void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address) {
+void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
     constexpr auto Clear = vk::PipelineStageFlagBits2::eClear;
@@ -292,8 +292,8 @@ void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address) {
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_pipeline.layout, 0, g_set, {}, dl);
     cmd.pushConstants(g_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(light),
                       &light, dl);
-    cmd.dispatch((g_image.extent.width + GroupPixels - 1) / GroupPixels,
-                 (g_image.extent.height + GroupPixels - 1) / GroupPixels, 1, dl);
+    cmd.dispatch((extent.width + GroupPixels - 1) / GroupPixels,
+                 (extent.height + GroupPixels - 1) / GroupPixels, 1, dl);
     for (const vk::Image image : {g_image.image, g_motion.image}) {
         ImageBarrier(*g_device, cmd, image, vk::ImageLayout::eGeneral, vk::ImageLayout::eGeneral,
                      Compute, vk::AccessFlagBits2::eShaderStorageWrite, Compute, Read);

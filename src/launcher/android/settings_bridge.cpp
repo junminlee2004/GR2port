@@ -48,9 +48,9 @@ using json = nlohmann::json;
 
 // The pause menu's rows the Display page shows, in its order. The Graphics page shows the others
 // but those of a desktop's window.
-constexpr std::array<std::string_view, 9> DisplayRows{
-    "Resolution",       "Aspect Ratio",        "FPS Cap",          "VSync",      "Upscaler",
-    "Upscaler Quality", "Upscaler Sharpening", "Frame Generation", "Low Latency"};
+constexpr std::array<std::string_view, 10> DisplayRows{
+    "Resolution", "Dynamic Resolution", "Aspect Ratio",        "FPS Cap",          "VSync",
+    "Upscaler",   "Upscaler Quality",   "Upscaler Sharpening", "Frame Generation", "Low Latency"};
 constexpr std::array<std::string_view, 2> WindowRows{"Display Mode", "Monitor Resolution"};
 constexpr std::string_view PresetRow = "Preset";
 // The Graphics page's row for an Adreno, which shows what it does below it.
@@ -330,9 +330,9 @@ Page GraphicsPage() {
         }
     }
     page.rows.push_back(
-        {Note("Mobile also sets Aspect Ratio, Resolution and VSync on the Display page, "
-              "and Swap Gyro Yaw/Roll and Invert Gyro Yaw on the Controller page. Changing a "
-              "choice makes the preset Custom."),
+        {Note("Mobile also sets Aspect Ratio, Resolution, Dynamic Resolution and VSync on the "
+              "Display page, and Swap Gyro Yaw/Roll and Invert Gyro Yaw on the Controller page. "
+              "Changing a choice makes the preset Custom."),
          nullptr});
     return page;
 }

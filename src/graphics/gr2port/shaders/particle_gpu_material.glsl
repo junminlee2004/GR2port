@@ -137,7 +137,7 @@ float DepthDistance(ParticleDraw draw, vec2 place, float distance) {
     const float depth =
         draw.constants[MaterialAttr + 1u] == 0.0
             ? 1.0
-            : 1.0 - textureLod(sampler2D(depth_texture, depth_sampler), place, 0.0).x;
+            : 1.0 - textureLod(sampler2D(depth_texture, depth_sampler), SceneCoord(place), 0.0).x;
     const float clip_near = draw.constants[ClipPlane];
     const float clip_far = draw.constants[ClipPlane + 1u];
     const float inverse_range = 1.0 / (clip_far - clip_near);

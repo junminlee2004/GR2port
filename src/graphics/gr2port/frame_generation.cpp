@@ -124,6 +124,9 @@ vk::ImageView g_character_depth;
 // What FSR 3.1.4's context was made with, which each frame is checked against.
 FfxVkPortableFrameGenerationCreateInfo g_create{};
 vk::Extent2D g_render;
+// The size of the frame's world, which Dynamic Resolution draws into the top left of the scene's
+// images.
+vk::Extent2D g_frame;
 vk::Extent2D g_picture;
 // The back buffer without the HUD.
 Image g_hudless;
@@ -152,10 +155,18 @@ Clock::time_point g_last_present{};
 bool g_timed = false;
 Clock::duration g_offset{};
 float g_share = 0.5f;
-// Motion Warp's push constants: the share, and whether the characters drew into the frame.
+// Motion Warp's push constants: the share, whether the characters drew into the frame, and the
+// sizes of the frame's nearest surfaces and of the frame.
 struct WarpPush {
     float share;
     u32 characters;
+    std::array<s32, 2> near_frame;
+    std::array<s32, 2> frame;
+};
+// The nearest surfaces' push constants: g_near_constants and the frame's size.
+struct NearPush {
+    std::array<u32, 2> constants;
+    std::array<s32, 2> frame;
 };
 
 Clock::duration Interval() {
@@ -370,6 +381,7 @@ bool Make(vk::Extent2D render, vk::Extent2D picture) {
         return false;
     }
     g_render = render;
+    g_frame = render;
     g_picture = picture;
     g_reset = true;
     g_copied = false;
@@ -526,10 +538,10 @@ bool MakeWarpPasses(const Device& device) {
     g_near_set = sets[0];
     g_tiles_set = sets[1];
     g_warp_set = sets[2];
-    g_near_pass = CreateComputePipeline(device, FRAME_GENERATION_NEAR_COMP,
-                                        sizeof(g_near_constants), std::array{g_near_layout});
-    g_tiles_pass =
-        CreateComputePipeline(device, FRAME_GENERATION_TILES_COMP, 0, std::array{g_tiles_layout});
+    g_near_pass = CreateComputePipeline(device, FRAME_GENERATION_NEAR_COMP, sizeof(NearPush),
+                                        std::array{g_near_layout});
+    g_tiles_pass = CreateComputePipeline(device, FRAME_GENERATION_TILES_COMP,
+                                         sizeof(std::array<s32, 2>), std::array{g_tiles_layout});
     g_warp_pass = CreateComputePipeline(device, FRAME_GENERATION_WARP_COMP, sizeof(WarpPush),
                                         std::array{g_warp_layout, g_shown_layout});
     return g_near_pass.pipeline && g_tiles_pass.pipeline && g_warp_pass.pipeline;
@@ -638,6 +650,8 @@ bool RecordFsr316(vk::CommandBuffer cmd, vk::Image motion, vk::Image picture,
     constexpr auto Storage = vk::ImageUsageFlagBits::eStorage;
     constexpr vk::ImageUsageFlags Transfer =
         vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst;
+    // The frame's world in the top left of the images, or the still images whole.
+    const vk::Extent2D size = world ? g_frame : g_render;
     if (world) {
         // The last frame's interpolation read the depth.
         ImageBarrier(*g_device, cmd, g_depth.image, vk::ImageLayout::eUndefined, General, Compute,
@@ -645,8 +659,8 @@ bool RecordFsr316(vk::CommandBuffer cmd, vk::Image motion, vk::Image picture,
         cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_depth_pass.pipeline, dl);
         cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_depth_pass.layout, 0, g_set, {},
                                dl);
-        cmd.dispatch((g_render.width + GroupPixels - 1) / GroupPixels,
-                     (g_render.height + GroupPixels - 1) / GroupPixels, 1, dl);
+        cmd.dispatch((g_frame.width + GroupPixels - 1) / GroupPixels,
+                     (g_frame.height + GroupPixels - 1) / GroupPixels, 1, dl);
         ImageBarrier(*g_device, cmd, g_depth.image, General, ReadOnly, Compute,
                      vk::AccessFlagBits2::eShaderStorageWrite, Compute,
                      vk::AccessFlagBits2::eShaderSampledRead);
@@ -673,13 +687,13 @@ bool RecordFsr316(vk::CommandBuffer cmd, vk::Image motion, vk::Image picture,
         .depth = image(world ? g_depth.image : g_still_depth.image, Fsr316DepthFormat, g_render,
                        ReadOnly, Sampled | Storage),
         .motionVectors = image(motion, MotionFormat, g_render, General, Sampled | Storage),
-        .renderWidth = g_render.width,
-        .renderHeight = g_render.height,
+        .renderWidth = size.width,
+        .renderHeight = size.height,
         .jitterOffsetX = jitter.x,
         .jitterOffsetY = jitter.y,
         // The velocity is clip-space motion: half the size in pixels per unit, y up.
-        .motionVectorScaleX = 0.5f * static_cast<float>(g_render.width),
-        .motionVectorScaleY = -0.5f * static_cast<float>(g_render.height),
+        .motionVectorScaleX = 0.5f * static_cast<float>(size.width),
+        .motionVectorScaleY = -0.5f * static_cast<float>(size.height),
         .frameTimeMilliseconds = view.frame_ms,
         .minLuminance = 0.0f,
         .maxLuminance = 1.0f,
@@ -725,9 +739,11 @@ bool RecordFsr316(vk::CommandBuffer cmd, vk::Image motion, vk::Image picture,
     return made;
 }
 
-// FSR 3.1.4's frame generation from depth, motion and picture.
+// FSR 3.1.4's frame generation from depth, motion and picture, of a world of size in their top
+// left.
 bool RecordFsr314(vk::CommandBuffer cmd, vk::Image depth, vk::Image motion, vk::Image picture,
-                  const Upscaler::View& view, Upscaler::Offset jitter, bool reset) {
+                  const Upscaler::View& view, Upscaler::Offset jitter, bool reset,
+                  vk::Extent2D size) {
     constexpr auto Depth = vk::ImageAspectFlagBits::eDepth;
     constexpr auto Color = vk::ImageAspectFlagBits::eColor;
     constexpr auto Sampled = vk::ImageUsageFlagBits::eSampled;
@@ -743,11 +759,11 @@ bool RecordFsr314(vk::CommandBuffer cmd, vk::Image depth, vk::Image motion, vk::
         .motionVectors = PortableImage(motion, MotionFormat, g_render,
                                        Sampled | vk::ImageUsageFlagBits::eStorage, Color,
                                        FFX_VK_PORTABLE_RESOURCE_STATE_GENERIC_READ),
-        .renderSize = {g_render.width, g_render.height},
+        .renderSize = {size.width, size.height},
         .jitterOffset = {jitter.x, jitter.y},
         // The velocity is clip-space motion: half the size in pixels per unit, y up.
-        .motionVectorScale = {0.5f * static_cast<float>(g_render.width),
-                              -0.5f * static_cast<float>(g_render.height)},
+        .motionVectorScale = {0.5f * static_cast<float>(size.width),
+                              -0.5f * static_cast<float>(size.height)},
         .frameTimeMilliseconds = view.frame_ms,
         .cameraNear = view.near_plane,
         .cameraFar = view.far_plane,
@@ -840,9 +856,18 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, boo
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_near_pass.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_near_pass.layout, 0, g_near_set, {},
                            dl);
-    cmd.pushConstants(g_near_pass.layout, vk::ShaderStageFlagBits::eCompute, 0,
-                      sizeof(g_near_constants), g_near_constants.data(), dl);
-    const auto near_groups = groups(g_near.extent);
+    // The frame's world, in the top left of the scene's images, takes the near image's top left.
+    const u32 block = g_near_constants[0];
+    const vk::Extent2D near_frame{(g_frame.width + block - 1) / block,
+                                  (g_frame.height + block - 1) / block};
+    const std::array<s32, 2> frame{static_cast<s32>(g_frame.width),
+                                   static_cast<s32>(g_frame.height)};
+    const std::array<s32, 2> near_size{static_cast<s32>(near_frame.width),
+                                       static_cast<s32>(near_frame.height)};
+    const NearPush near_push{.constants = g_near_constants, .frame = frame};
+    cmd.pushConstants(g_near_pass.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(near_push),
+                      &near_push, dl);
+    const auto near_groups = groups(near_frame);
     cmd.dispatch(near_groups[0], near_groups[1], 1, dl);
     ImageBarrier(*g_device, cmd, g_near.image, General, General, Compute,
                  vk::AccessFlagBits2::eShaderStorageWrite, Compute,
@@ -850,7 +875,10 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, boo
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_tiles_pass.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_tiles_pass.layout, 0, g_tiles_set, {},
                            dl);
-    const auto tile_groups = groups(g_tiles.extent);
+    cmd.pushConstants(g_tiles_pass.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(near_size),
+                      &near_size, dl);
+    const auto tile_groups = groups({(near_frame.width + TileTexels - 1) / TileTexels,
+                                     (near_frame.height + TileTexels - 1) / TileTexels});
     cmd.dispatch(tile_groups[0], tile_groups[1], 1, dl);
     for (const vk::Image image : {g_tiles.image, g_backs.image}) {
         ImageBarrier(*g_device, cmd, image, General, General, Compute,
@@ -860,7 +888,10 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, boo
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_warp_pass.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_warp_pass.layout, 0, g_warp_set, {},
                            dl);
-    const WarpPush push{.share = g_share, .characters = characters ? 1u : 0u};
+    const WarpPush push{.share = g_share,
+                        .characters = characters ? 1u : 0u,
+                        .near_frame = near_size,
+                        .frame = frame};
     cmd.pushConstants(g_warp_pass.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
                       dl);
     const vk::DescriptorImageInfo shown_info{
@@ -1193,6 +1224,10 @@ void SetTimed(bool timed) {
     g_timed = timed;
 }
 
+void SetFrameExtent(vk::Extent2D extent) {
+    g_frame = extent;
+}
+
 bool Record(vk::CommandBuffer cmd, u64 frame, u64 completed, vk::Image depth, vk::Image motion,
             vk::Image picture, vk::ImageView picture_view, vk::Extent2D picture_extent,
             bool world) {
@@ -1257,7 +1292,7 @@ bool Record(vk::CommandBuffer cmd, u64 frame, u64 completed, vk::Image depth, vk
         made = g_context_316 != nullptr
                    ? RecordFsr316(cmd, moved, picture, view, jitter, reset, world)
                    : RecordFsr314(cmd, world ? depth : g_still_depth.image, moved, picture, view,
-                                  jitter, reset);
+                                  jitter, reset, world ? g_frame : g_render);
     }
     if (g_context_316 != nullptr) {
         g_kept.emplace_back(g_frame_id, frame);

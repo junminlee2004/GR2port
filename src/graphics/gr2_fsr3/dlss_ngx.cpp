@@ -541,12 +541,10 @@ std::string DlssEvaluate(vk::CommandBuffer cmdbuf, const DlssEvaluateInfo& info)
         return "DLSS: no feature is made";
     }
     const Fsr4Images& images = info.images;
-    NVSDK_NGX_Resource_VK color =
-        ResourceOf(images.color, ImageFormats[0], info.render_size, false);
+    NVSDK_NGX_Resource_VK color = ResourceOf(images.color, ImageFormats[0], info.image_size, false);
     NVSDK_NGX_Resource_VK motion =
-        ResourceOf(images.motion_vectors, ImageFormats[1], info.render_size, false);
-    NVSDK_NGX_Resource_VK depth =
-        ResourceOf(images.depth, ImageFormats[2], info.render_size, false);
+        ResourceOf(images.motion_vectors, ImageFormats[1], info.image_size, false);
+    NVSDK_NGX_Resource_VK depth = ResourceOf(images.depth, ImageFormats[2], info.image_size, false);
     NVSDK_NGX_Resource_VK output =
         ResourceOf(images.output, ImageFormats[3], info.output_size, true);
     NVSDK_NGX_VK_DLSS_Eval_Params evaluate{};

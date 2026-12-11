@@ -43,8 +43,9 @@ void main() {
     const float distance_to_eye =
         1.0 / (light.inverse_projection.z * (1.0 - 2.0 * depth) + light.inverse_projection.w);
     // The upscaler's jitter moved the surface this depth belongs to by its offset.
-    const vec2 uv_on_screen = (gl_FragCoord.xy - vec2(light.jitter[0], light.jitter[1])) /
-                              vec2(textureSize(scene_depth, 0));
+    // The frame's size, in the top left of the images (DynamicResolution).
+    const vec2 uv_on_screen =
+        (gl_FragCoord.xy - vec2(light.jitter[0], light.jitter[1])) / light.scene_size;
     const vec2 ndc = vec2(2.0 * uv_on_screen.x - 1.0, 1.0 - 2.0 * uv_on_screen.y);
     const vec3 position =
         vec3(light.inverse_projection.xy * distance_to_eye * ndc, -distance_to_eye);

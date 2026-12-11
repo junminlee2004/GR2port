@@ -6,6 +6,7 @@
 
 #extension GL_EXT_buffer_reference : require
 #include "address.glsl"
+#include "frame_size.glsl"
 
 // PfxBufferCommon: c_viewMat at 0, c_projMat at 16, their inverses at 32 and 48, c_screenSize
 // (width, height, width, height) at 64, c_clipPlane (near, far, far - near) at 68,
@@ -27,8 +28,10 @@ layout(set = 1, binding = 3) uniform sampler depth_sampler;
 layout(set = 1, binding = 5) uniform texture2D background_texture;
 // particle_gpu_push.glsl declares the GPU particle programs' longer block in its place.
 #ifndef PARTICLE_GPU_PUSH
+// Particles' DrawPush: the draws, and the light's constants in their place.
 layout(push_constant) uniform Push {
     Address draws_address;
+    layout(offset = 56) Address light_address;
 };
 #endif
 layout(location = 15) flat in uint draw_index;
@@ -39,9 +42,22 @@ ParticleDraw Draw() {
 
 // The pixel's place in the game's render size.
 vec2 GamePosition(ParticleDraw draw) {
-    const vec2 target = vec2(textureSize(sampler2D(depth_texture, depth_sampler), 0));
+    const vec2 target =
+        FrameTarget(light_address, vec2(textureSize(sampler2D(depth_texture, depth_sampler), 0)));
     return vec2(gl_FragCoord.x * draw.constants[ScreenSize] / target.x,
                 gl_FragCoord.y * draw.constants[ScreenSize + 1u] / target.y);
+}
+
+// A place from 0 to 1 across the frame as a coordinate of the scene's depth copy.
+vec2 SceneCoord(vec2 place) {
+    return FrameCoord(light_address, place,
+                      vec2(textureSize(sampler2D(depth_texture, depth_sampler), 0)));
+}
+
+// A place from 0 to 1 across the frame as a coordinate of the scene's colour copy.
+vec2 BackgroundCoord(vec2 place) {
+    return FrameCoord(light_address, place,
+                      vec2(textureSize(sampler2D(background_texture, curve_sampler), 0)));
 }
 
 // How far the scene lies behind the particle, from 0 to 1: the scene's depth at the place turned
@@ -51,7 +67,7 @@ float DepthFade(ParticleDraw draw, vec2 place, float distance) {
     const float depth =
         draw.constants[MaterialAttr + 1u] == 0.0
             ? 1.0
-            : 1.0 - textureLod(sampler2D(depth_texture, depth_sampler), place, 0.0).x;
+            : 1.0 - textureLod(sampler2D(depth_texture, depth_sampler), SceneCoord(place), 0.0).x;
     const float clip_near = draw.constants[ClipPlane];
     const float clip_far = draw.constants[ClipPlane + 1u];
     const float inverse_range = 1.0 / (clip_far - clip_near);

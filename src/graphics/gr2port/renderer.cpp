@@ -37,6 +37,7 @@
 #include "graphics/gr2port/deformers.h"
 #include "graphics/gr2port/device.h"
 #include "graphics/gr2port/device_lost.h"
+#include "graphics/gr2port/dynamic_resolution.h"
 #include "graphics/gr2port/effects.h"
 #include "graphics/gr2port/enemies.h"
 #include "graphics/gr2port/fog.h"
@@ -261,6 +262,11 @@ struct Slot {
     bool timed = false;
     // The frame's image is copied to the snapshot buffer.
     bool snapshot = false;
+    // With Dynamic Resolution: the commands that draw into the swapchain's images, which a batch of
+    // their own waits for them in so the scene's commands do not, and the scale the frame drew its
+    // scene at, 0 when it drew none.
+    vk::CommandBuffer window_commands;
+    float scale = 0.0f;
 };
 
 // The stats at the F10 counter's last publication, which the next one takes the difference to.
@@ -430,6 +436,8 @@ private:
     std::unique_ptr<Swapchain> swapchain;
     std::array<Slot, FramesInFlight> slots;
     vk::QueryPool timestamps;
+    // With Dynamic Resolution: per slot, the GPU clock when the frame's scene commands end.
+    vk::QueryPool scene_ends;
     // The size of the picture the scene's images make, 0 by 0 before they are made, and a size
     // they did not fit at. The scene draws at render_extent, which the upscaler makes smaller.
     vk::Extent2D scene_extent;
@@ -527,9 +535,12 @@ bool Thread::Make(bool first) {
         const vk::CommandBufferAllocateInfo info{
             .commandPool = slot.pool,
             .level = vk::CommandBufferLevel::ePrimary,
-            .commandBufferCount = 1,
+            .commandBufferCount = 2,
         };
-        slot.commands = d.device.allocateCommandBuffers(info, dl).value.front();
+        const std::vector<vk::CommandBuffer> buffers =
+            d.device.allocateCommandBuffers(info, dl).value;
+        slot.commands = buffers[0];
+        slot.window_commands = buffers[1];
         slot.done =
             d.device.createFence({.flags = vk::FenceCreateFlagBits::eSignaled}, nullptr, dl).value;
         slot.acquired = d.device.createSemaphore({}, nullptr, dl).value;
@@ -583,6 +594,18 @@ bool Thread::Make(bool first) {
     first_extent = vk::Extent2D{picture.width, picture.height};
     if (!Upscaler::Start(d, *memory, first_extent)) {
         return false;
+    }
+    const Settings::Game game = Settings::Get().game;
+    DynamicResolution::Start(Settings::DynamicResolutionAvailable(game)
+                                 ? game.dynamic_resolution
+                                 : Settings::DynamicResolution::Off,
+                             Upscaler::LeastScale());
+    if (DynamicResolution::On() && timestamps) {
+        scene_ends = d.device
+                         .createQueryPool(
+                             {.queryType = vk::QueryType::eTimestamp, .queryCount = FramesInFlight},
+                             nullptr, dl)
+                         .value;
     }
     FrameGeneration::Start(d, *memory, Upscaler::RenderExtent(first_extent), first_extent);
     swapchain->SetTwoAcquired(FrameGeneration::Made());
@@ -829,6 +852,7 @@ bool Thread::Rebuild() {
     character_depth = {};
     slots = {};
     timestamps = nullptr;
+    scene_ends = nullptr;
     scene_extent = {};
     render_extent = {};
     refused_extent = {};
@@ -952,6 +976,7 @@ void Thread::TakeSettings() {
     Particles::Choose(now.distortion);
     Fog::Choose(now.fog_shadows);
     MotionBlur::Choose(now.motion_blur == Settings::Quality::Low);
+    DynamicResolution::Retarget(live.game.dynamic_resolution);
     memory->CapBudget(now.texture_streaming_mb);
     if (live.display.vsync != vsync) {
         vsync = live.display.vsync;
@@ -1109,6 +1134,15 @@ void Thread::ReadTimes(u32 slot_index) {
             stats.gpu_min_ms[i] = std::min(stats.gpu_min_ms[i], static_cast<double>(elapsed) * ms);
         }
         stats.timed++;
+        u64 scene_end = 0;
+        if (slot.scale > 0.0f && scene_ends &&
+            d.device.getQueryPoolResults(scene_ends, slot_index, 1, sizeof(scene_end), &scene_end,
+                                         sizeof(u64), vk::QueryResultFlagBits::e64,
+                                         d.dispatch) == vk::Result::eSuccess &&
+            scene_end > ticks[0]) {
+            DynamicResolution::Measure(
+                static_cast<float>(static_cast<double>(scene_end - ticks[0]) * ms), slot.scale);
+        }
     }
 }
 
@@ -1456,7 +1490,9 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                          const SceneRing::Packet& packet, u64 offset, u64 game_frames,
                          float game_step) {
     const auto& dl = d.dispatch;
-    const vk::Extent2D extent = render_extent;
+    // The frame draws the scene at its scale of the scene's images (DynamicResolution), in their
+    // top left.
+    const vk::Extent2D extent = DynamicResolution::FrameExtent(render_extent, header.scene_scale);
     const bool drawn = header.draws != 0 && header.indices <= frame_indices;
     if (header.indices > frame_indices) {
         stats.refused++;
@@ -1469,6 +1505,23 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                  header.indices, frame_indices);
     }
     Upscaler::SetFrame(frame, FramesInFlight);
+    Upscaler::SetFrameExtent(extent);
+    FrameGeneration::SetFrameExtent(extent);
+    Look::SetFrameExtent(extent, packet.data);
+    const std::array<float, 2> scene_size{static_cast<float>(extent.width),
+                                          static_cast<float>(extent.height)};
+    std::memcpy(packet.data + Scene::LightOffset + offsetof(Scene::Light, scene_size),
+                scene_size.data(), sizeof(scene_size));
+    std::memcpy(packet.data + Scene::FogOffset + offsetof(Scene::Fog, scene_size),
+                scene_size.data(), sizeof(scene_size));
+    std::memcpy(packet.data + Scene::MotionBlurOffset + offsetof(Scene::MotionBlur, frame_size),
+                scene_size.data(), sizeof(scene_size));
+    const std::array<float, 4> frame_sizes{scene_size[0], scene_size[1],
+                                           static_cast<float>(render_extent.width),
+                                           static_cast<float>(render_extent.height)};
+    std::memcpy(packet.data + Scene::ParticleFrameSizeOffset, frame_sizes.data(),
+                sizeof(frame_sizes));
+    slots[slot_index].scale = drawn ? header.scene_scale : 0.0f;
     if (drawn) {
         MeasureMotion(packet);
         Upscaler::BeginFrame(packet.data);
@@ -1509,7 +1562,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         PassTimes::Mark(cmd, PassTimes::Pass::PointLights);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::SelfTranslucent);
         SelfTranslucent::Record(cmd, header, packet.data, packet.address,
-                                scene_slots[packet.slot].buffer, offset);
+                                scene_slots[packet.slot].buffer, offset, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::SelfTranslucent);
     }
     if (timestamps) {
@@ -1562,7 +1615,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                   vk::AccessFlagBits2::eNone, depth_tests, depth_writes);
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Surfaces);
     World::RecordSurfaces(cmd, header, packet.data, drawn, packet.address,
-                          scene_slots[packet.slot].buffer, offset, packet.slot, depth);
+                          scene_slots[packet.slot].buffer, offset, packet.slot, depth, extent);
     if (timestamps) {
         cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
                             Timestamps * slot_index + SurfacesTimestamp, dl);
@@ -1575,7 +1628,8 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                   vk::AccessFlagBits2::eShaderSampledRead);
     if (drawn && graphics.outlines != Settings::Outlines::Off) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Lines);
-        World::RecordLines(cmd, packet.address, graphics.outlines == Settings::Outlines::Comic);
+        World::RecordLines(cmd, packet.address, graphics.outlines == Settings::Outlines::Comic,
+                           extent);
     }
     PassTimes::Mark(cmd, PassTimes::Pass::Lines);
     if (timestamps) {
@@ -1632,7 +1686,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Occlusion);
         // Without ambient occlusion its images keep their clear: nothing is occluded.
         if (graphics.ambient_occlusion != Settings::Quality::Off) {
-            World::RecordOcclusion(cmd, packet.address);
+            World::RecordOcclusion(cmd, packet.address, extent);
         }
     }
     PassTimes::Mark(cmd, PassTimes::Pass::Occlusion);
@@ -1641,7 +1695,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     // generation.
     if (graphics.antialiasing || graphics.motion_blur != Settings::Quality::Off ||
         Upscaler::Active() || FrameGeneration::Made()) {
-        Velocity::Record(cmd, drawn, packet.address);
+        Velocity::Record(cmd, drawn, packet.address, extent);
     }
     // The world's draws that moved on their own since the last frame, drawn just before this one,
     // move by their own motion.
@@ -1650,7 +1704,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         Velocity::RecordMovingDraws(cmd, header, packet.address, packet.slot, extent);
     }
     const auto* light = reinterpret_cast<const Scene::Light*>(packet.data + Scene::LightOffset);
-    ShadowTrace::Record(cmd, packet.address, drawn && light->shadow_trace != 0);
+    ShadowTrace::Record(cmd, packet.address, drawn && light->shadow_trace != 0, extent);
     PassTimes::Mark(cmd, PassTimes::Pass::Velocity);
     if (timestamps) {
         cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
@@ -1689,7 +1743,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                         .pColorAttachments = &lit},
                        dl);
     if (drawn) {
-        World::RecordLight(cmd, packet.address, header.background);
+        World::RecordLight(cmd, packet.address, header.background, extent);
     }
     cmd.endRendering(dl);
     PassTimes::Mark(cmd, PassTimes::Pass::Light);
@@ -1929,7 +1983,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     }
 
     if (drawn && graphics.motion_blur != Settings::Quality::Off) {
-        MotionBlur::Record(cmd, packet.address);
+        MotionBlur::Record(cmd, packet.address, extent);
     }
     PassTimes::Mark(cmd, PassTimes::Pass::MotionBlur);
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Antialias);
@@ -1969,7 +2023,7 @@ void Thread::RecordWindow(vk::CommandBuffer cmd, const Scene::Header& header, u3
 
 void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
                     const SceneRing::Packet& packet, const Scene::Header& header) {
-    const vk::CommandBuffer cmd = slot.commands;
+    vk::CommandBuffer cmd = slot.commands;
     const auto& dl = d.dispatch;
     const u32 slot_index = static_cast<u32>(&slot - slots.data());
     (void)cmd.begin({.flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit}, dl);
@@ -1980,6 +2034,24 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
         cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eTopOfPipe, timestamps,
                             Timestamps * slot_index, dl);
     }
+    slot.scale = 0.0f;
+    if (scene_ends) {
+        cmd.resetQueryPool(scene_ends, slot_index, 1, dl);
+    }
+    // With Dynamic Resolution, the commands that draw into the swapchain's images go into a batch
+    // of their own, which alone waits for the images: the scene's GPU time leaves the wait out.
+    const auto to_window = [&] {
+        if (!DynamicResolution::On() || cmd == slot.window_commands) {
+            return;
+        }
+        if (scene_ends) {
+            cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, scene_ends, slot_index,
+                                dl);
+        }
+        (void)cmd.end(dl);
+        cmd = slot.window_commands;
+        (void)cmd.begin({.flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit}, dl);
+    };
     PassTimes::Begin(cmd, slot_index, header);
     memory->Refresh(frame);
     Meshes::Update(cmd, frame, frame - FramesInFlight);
@@ -2054,6 +2126,8 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
             if (const std::optional<float> share = FrameGeneration::BeginCharacters(
                     cmd, character_warp_pipeline.layout, picture)) {
                 const std::array warp_sets{Textures::Set()};
+                const vk::Extent2D warp_frame =
+                    DynamicResolution::FrameExtent(render_extent, header.scene_scale);
                 DrawCharacters(cmd, Scene::DrawList::Character, character_warp_pipeline, warp_sets,
                                header, packet, picture, false, share);
                 Enemies::RecordWarp(cmd, header, packet.address, scene_slots[packet.slot].buffer,
@@ -2063,6 +2137,8 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
                                         .last_history = Velocity::ClipHistory(packet.frame - 1),
                                         .last_clip_mode = kept_clip_mode,
                                         .share = *share,
+                                        .frame = {static_cast<float>(warp_frame.width),
+                                                  static_cast<float>(warp_frame.height)},
                                     });
                 FrameGeneration::EndCharacters(cmd);
             }
@@ -2070,6 +2146,7 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
         const bool made = FrameGeneration::Record(
             cmd, frame, frame - FramesInFlight, depth.image, Velocity::MotionImage(),
             Ui::TargetImage(header.ui.picture), Ui::TargetView(header.ui.picture), picture, world);
+        to_window();
         RecordWindow(cmd, header, *generated, made);
         ImageBarrier(d, cmd, swapchain->Image(*generated), vk::ImageLayout::eColorAttachmentOptimal,
                      vk::ImageLayout::ePresentSrcKHR,
@@ -2078,6 +2155,7 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
                      vk::AccessFlagBits2::eNone);
     }
     const vk::Image image = swapchain->Image(index);
+    to_window();
     RecordWindow(cmd, header, index, false);
     if (snapshot_wanted) {
         snapshot_wanted = false;
@@ -2348,7 +2426,10 @@ void Thread::Frame(const SceneRing::Packet& packet) {
         },
     };
     const u32 images = generated ? 2u : 1u;
-    const vk::CommandBufferSubmitInfo commands{.commandBuffer = slot.commands};
+    const bool split = DynamicResolution::On();
+    const vk::CommandBufferSubmitInfo scene_commands{.commandBuffer = slot.commands};
+    const vk::CommandBufferSubmitInfo commands{.commandBuffer =
+                                                   split ? slot.window_commands : slot.commands};
     // Reflex names the frame's submit and its first present by the frame's low latency number.
     const u64 low_latency = LowLatency::FrameOf(packet.frame);
     const bool reflex = low_latency != 0 && LowLatency::Mode() == Settings::LowLatency::Reflex;
@@ -2365,7 +2446,16 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     if (Catcher::On) {
         Catcher::Enter(Catcher::Call::Submit);
     }
-    const vk::Result submitted = d.queue.submit2(submit, slot.done, dl);
+    const std::array batches{
+        vk::SubmitInfo2{
+            .pNext = reflex ? &latency : nullptr,
+            .commandBufferInfoCount = 1,
+            .pCommandBufferInfos = &scene_commands,
+        },
+        submit,
+    };
+    const vk::Result submitted =
+        split ? d.queue.submit2(batches, slot.done, dl) : d.queue.submit2(submit, slot.done, dl);
     DeviceLost::Check(d, submitted, "the frame's submit");
     if (submitted != vk::Result::eSuccess) {
         LOG_ERROR(Render_Vulkan, "GR2port: the frame submit failed");
@@ -2780,6 +2870,13 @@ Settings::Values Live(const Settings::Values& started, const Settings::Values& w
     live.display.automatic_size = wanted.display.automatic_size;
     live.display.width = wanted.display.width;
     live.display.height = wanted.display.height;
+    // Dynamic Resolution moves between its targets while it runs; turning it on or off makes the
+    // scene's images again.
+    if (Settings::DynamicResolutionAvailable(started.game) &&
+        started.game.dynamic_resolution != Settings::DynamicResolution::Off &&
+        wanted.game.dynamic_resolution != Settings::DynamicResolution::Off) {
+        live.game.dynamic_resolution = wanted.game.dynamic_resolution;
+    }
     return live;
 }
 

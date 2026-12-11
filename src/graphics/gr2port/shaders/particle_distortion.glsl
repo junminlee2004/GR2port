@@ -52,8 +52,8 @@ vec2 DistortionDirection(vec4 map) {
 // The scene's colour at the position moved a step along the direction.
 vec4 SceneTap(vec2 position, vec2 direction, float step, vec2 inverse_size) {
     return textureLod(sampler2D(background_texture, curve_sampler),
-                      vec2(inverse_size.x * (direction.x * step + position.x),
-                           inverse_size.y * (direction.y * step + position.y)),
+                      BackgroundCoord(vec2(inverse_size.x * (direction.x * step + position.x),
+                                           inverse_size.y * (direction.y * step + position.y))),
                       0.0);
 }
 

@@ -41,7 +41,8 @@ vec2 CameraMotion(ivec2 pixel, ivec2 size, float depth) {
 // holds still.
 void main() {
     const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    const ivec2 size = textureSize(scene_depth, 0);
+    // The frame's size, in the top left of the images (DynamicResolution).
+    const ivec2 size = ivec2(light.scene_size);
     if (any(greaterThanEqual(pixel, size))) {
         return;
     }

@@ -31,7 +31,7 @@ vec4 Standard(vec4 reversed) {
 
 void main() {
     mediump float h0 = params.preExposure;
-    vec2 ViewportSizeInverse = params.renderSizeRcp;
+    vec2 ViewportSizeInverse = params.imageSizeRcp;
     uvec2 InputPos = uvec2(gl_FragCoord.xy);
 
     vec2 gatherCoord = vec2(uvec2(gl_FragCoord.xy)) * ViewportSizeInverse;
@@ -39,7 +39,7 @@ void main() {
     // derived from ffx_fsr2_reconstruct_dilated_velocity_and_previous_depth.h
     // FindNearestDepth
 
-    ivec2 InputPosBtmRight = ivec2(1) + ivec2(uvec2(gl_FragCoord.xy));
+    ivec2 InputPosBtmRight = NextTexel(ivec2(uvec2(gl_FragCoord.xy)));
     float NearestZ = 1.0 - texelFetch(InputDepth, InputPosBtmRight, 0).x;
     vec4 topleft = Standard(textureGather(InputDepth, gatherCoord, 0));
 
@@ -49,13 +49,18 @@ void main() {
     NearestZ = min(topleft.w, NearestZ);
 
     vec2 v11 = vec2(ViewportSizeInverse.x, 0.0);
-    vec2 topRight = Standard(textureGather(InputDepth, (gatherCoord + v11), 0)).yz;
+    // Past the frame's edge, the texels of the edge's own gather.
+    vec2 topRight = InputPosBtmRight.x > int(InputPos.x)
+                        ? Standard(textureGather(InputDepth, (gatherCoord + v11), 0)).yz
+                        : topleft.yz;
 
     NearestZ = min(topRight.x, NearestZ);
     NearestZ = min(topRight.y, NearestZ);
 
     vec2 v13 = vec2(0.0, ViewportSizeInverse.y);
-    vec2 bottomLeft = Standard(textureGather(InputDepth, (gatherCoord + v13), 0)).xy;
+    vec2 bottomLeft = InputPosBtmRight.y > int(InputPos.y)
+                          ? Standard(textureGather(InputDepth, (gatherCoord + v13), 0)).xy
+                          : topleft.xy;
 
     NearestZ = min(bottomLeft.x, NearestZ);
     NearestZ = min(bottomLeft.y, NearestZ);

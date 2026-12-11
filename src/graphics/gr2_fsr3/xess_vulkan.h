@@ -25,9 +25,12 @@ enum class XessQuality : u32 {
 struct XessExecuteInfo {
     Fsr4Images images;
     vk::Extent2D render_size{};
+    vk::Extent2D image_size{}; ///< The inputs' size, whose top left render_size is.
     vk::Extent2D output_size{};
     float jitter_x{}; ///< Render pixels, as the viewport jitter.
     float jitter_y{};
+    float velocity_scale_x{}; ///< Gives the velocity in render pixels.
+    float velocity_scale_y{};
     bool reset{};
 };
 
@@ -51,6 +54,11 @@ std::string XessCreate(vk::Instance instance, vk::PhysicalDevice physical_device
 std::string XessInit(XessQuality quality, vk::Extent2D render_size, vk::Extent2D output_size,
                      float velocity_scale_x, float velocity_scale_y);
 
+/// After XessCreate: the smallest and largest render sizes quality takes for output_size in min and
+/// max. Returns why there are none, or an empty string.
+std::string XessInputRange(XessQuality quality, vk::Extent2D output_size, vk::Extent2D& min,
+                           vk::Extent2D& max);
+
 /// Records XeSS into cmdbuf. Returns why it failed, or an empty string.
 std::string XessExecute(vk::CommandBuffer cmdbuf, const XessExecuteInfo& info);
 
@@ -65,6 +73,9 @@ inline std::string XessCreate(vk::Instance, vk::PhysicalDevice, vk::Device, vk::
     return "XeSS needs Windows";
 }
 inline std::string XessInit(XessQuality, vk::Extent2D, vk::Extent2D, float, float) {
+    return "XeSS needs Windows";
+}
+inline std::string XessInputRange(XessQuality, vk::Extent2D, vk::Extent2D&, vk::Extent2D&) {
     return "XeSS needs Windows";
 }
 inline std::string XessExecute(vk::CommandBuffer, const XessExecuteInfo&) {

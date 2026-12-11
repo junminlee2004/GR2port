@@ -43,7 +43,6 @@ std::array<vk::DescriptorSet, 2> g_blur_sets;
 Buffer g_axes;
 Image g_mask;
 Image g_temporary;
-vk::Extent2D g_extent;
 
 // The writes of one rendering into the surfaces and depth, before the next loads them.
 void AttachmentBarrier(vk::CommandBuffer cmd) {
@@ -64,8 +63,16 @@ void AttachmentBarrier(vk::CommandBuffer cmd) {
                          g_device->dispatch);
 }
 
-// Inside the target's own rendering, where the mask is set: one pass of the game's blur.
-void BlurPass(vk::CommandBuffer cmd, vk::ImageView target, vk::DescriptorSet set, u64 axis) {
+// surface_blur's push constants: the axis, and the frame's size in the top left of the images.
+struct BlurPush {
+    u64 axis;
+    std::array<s32, 2> frame;
+};
+
+// Inside the target's own rendering, where the mask is set: one pass of the game's blur over the
+// frame's extent.
+void BlurPass(vk::CommandBuffer cmd, vk::ImageView target, vk::DescriptorSet set, u64 axis,
+              vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     const vk::RenderingAttachmentInfo color{
         .imageView = target,
@@ -73,22 +80,26 @@ void BlurPass(vk::CommandBuffer cmd, vk::ImageView target, vk::DescriptorSet set
         .loadOp = vk::AttachmentLoadOp::eLoad,
         .storeOp = vk::AttachmentStoreOp::eStore,
     };
-    cmd.beginRendering({.renderArea = {{0, 0}, g_extent},
+    cmd.beginRendering({.renderArea = {{0, 0}, extent},
                         .layerCount = 1,
                         .colorAttachmentCount = 1,
                         .pColorAttachments = &color},
                        dl);
     const vk::Viewport viewport{
-        .width = static_cast<float>(g_extent.width),
-        .height = static_cast<float>(g_extent.height),
+        .width = static_cast<float>(extent.width),
+        .height = static_cast<float>(extent.height),
         .maxDepth = 1.0f,
+    };
+    const BlurPush push{
+        .axis = axis,
+        .frame = {static_cast<s32>(extent.width), static_cast<s32>(extent.height)},
     };
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_blur.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_blur.layout, 0, set, {}, dl);
-    cmd.pushConstants(g_blur.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(axis), &axis,
+    cmd.pushConstants(g_blur.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push), &push,
                       dl);
     cmd.setViewport(0, viewport, dl);
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, g_extent}, dl);
+    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
     cmd.draw(3, 1, 0, 0, dl);
     cmd.endRendering(dl);
 }
@@ -160,7 +171,7 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
                                                 .vertex = FULLSCREEN_VERT,
                                                 .fragment = SURFACE_BLUR_FRAG,
                                                 .color = NormalFormat,
-                                                .push_constant_bytes = sizeof(u64),
+                                                .push_constant_bytes = sizeof(BlurPush),
                                                 .set_layouts = blur_sets,
                                             });
     g_axes = memory.CreateBuffer(sizeof(Axes), vk::BufferUsageFlagBits::eStorageBuffer,
@@ -178,7 +189,6 @@ void DeviceGone() {
 }
 
 bool Resize(vk::Extent2D extent, vk::ImageView normal) {
-    g_extent = extent;
     g_memory->Destroy(g_mask);
     g_memory->Destroy(g_temporary);
     g_mask = g_memory->CreateImage(MaskFormat, extent,
@@ -223,7 +233,7 @@ bool Resize(vk::Extent2D extent, vk::ImageView normal) {
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
                     vk::Buffer buffer, u64 offset,
                     std::span<const vk::RenderingAttachmentInfo> colors,
-                    const vk::RenderingAttachmentInfo& depth) {
+                    const vk::RenderingAttachmentInfo& depth, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     if (header.metaballs == 0 || colors.size() != World::SurfaceFormats.size()) {
         return;
@@ -243,16 +253,16 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, u64 addr
         .storeOp = vk::AttachmentStoreOp::eStore,
         .clearValue = {.color = vk::ClearColorValue{.float32 = std::array<float, 4>{}}},
     };
-    cmd.beginRendering({.renderArea = {{0, 0}, g_extent},
+    cmd.beginRendering({.renderArea = {{0, 0}, extent},
                         .layerCount = 1,
                         .colorAttachmentCount = static_cast<u32>(attachments.size()),
                         .pColorAttachments = attachments.data(),
                         .pDepthAttachment = &depth},
                        dl);
     // A negative height keeps the game's y-up clip space.
-    const vk::Viewport viewport = Upscaler::SceneViewport(g_extent);
+    const vk::Viewport viewport = Upscaler::SceneViewport(extent);
     cmd.setViewport(0, viewport, dl);
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, g_extent}, dl);
+    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
     cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
     const u64 draws = address + Scene::MetaballDrawsOffset(header.room);
     for (u32 list = 0; list < g_pipelines.size(); list++) {
@@ -280,7 +290,8 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, u64 addr
         vk::AccessFlagBits2::eShaderSampledRead);
 }
 
-void RecordBlur(vk::CommandBuffer cmd, const Scene::Header& header, const Image& normal) {
+void RecordBlur(vk::CommandBuffer cmd, const Scene::Header& header, const Image& normal,
+                vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     if (header.metaballs == 0) {
         return;
@@ -299,13 +310,13 @@ void RecordBlur(vk::CommandBuffer cmd, const Scene::Header& header, const Image&
                  vk::ImageLayout::eColorAttachmentOptimal, vk::PipelineStageFlagBits2::eClear,
                  vk::AccessFlagBits2::eTransferWrite, Attachment,
                  vk::AccessFlagBits2::eColorAttachmentRead | Written);
-    BlurPass(cmd, g_temporary.view, g_blur_sets[0], g_axes.address);
+    BlurPass(cmd, g_temporary.view, g_blur_sets[0], g_axes.address, extent);
     ImageBarrier(*g_device, cmd, g_temporary.image, vk::ImageLayout::eColorAttachmentOptimal,
                  vk::ImageLayout::eShaderReadOnlyOptimal, Attachment, Written, Fragment, Read);
     ImageBarrier(*g_device, cmd, normal.image, vk::ImageLayout::eShaderReadOnlyOptimal,
                  vk::ImageLayout::eColorAttachmentOptimal, Fragment, Read, Attachment,
                  vk::AccessFlagBits2::eColorAttachmentRead | Written);
-    BlurPass(cmd, normal.view, g_blur_sets[1], g_axes.address + AxisBytes);
+    BlurPass(cmd, normal.view, g_blur_sets[1], g_axes.address + AxisBytes, extent);
     ImageBarrier(*g_device, cmd, normal.image, vk::ImageLayout::eColorAttachmentOptimal,
                  vk::ImageLayout::eShaderReadOnlyOptimal, Attachment, Written,
                  Fragment | vk::PipelineStageFlagBits2::eComputeShader, Read);

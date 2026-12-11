@@ -22,6 +22,12 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Con
     vec2 source_scale;
     float low_frequency;
     float high_frequency;
+    // With Dynamic Resolution, which draws a frame into the top left of the images, size is the
+    // frame's and inverse_size the images': the frame's last texel centre, the history's frame's
+    // size over this one's, and its last texel centre, in texture coordinates.
+    vec2 frame_last;
+    vec2 history_scale;
+    vec2 history_last;
 };
 layout(push_constant) uniform Push {
     Constants constants;
@@ -29,8 +35,17 @@ layout(push_constant) uniform Push {
 
 #define COLOR sampler2D(color_texture, color_sampler)
 
+// Whether the frame is smaller than the images, and its last texel centre.
+bool g_shrunk;
+vec2 g_frame_last;
+
+// A place in the frame, at most its last texel centre, as the images' edge reads.
+vec2 InFrame(vec2 position) {
+    return g_shrunk ? min(position, g_frame_last) : position;
+}
+
 float Luma(vec2 position) {
-    return textureLod(COLOR, position, 0.0).a;
+    return textureLod(COLOR, InFrame(position), 0.0).a;
 }
 
 // FXAA's search moves both ends one step along the edge unless that end has found it.
@@ -56,11 +71,18 @@ void Step(inout vec2 end_n, inout vec2 end_p, inout float luma_n, inout float lu
 void main() {
     const vec2 size = constants.size;
     const vec2 inverse_size = constants.inverse_size;
-    const uvec2 pixel = gl_WorkGroupID.xy * 8u + gl_LocalInvocationID.xy;
+    const uvec2 thread = gl_WorkGroupID.xy * 8u + gl_LocalInvocationID.xy;
     const ivec2 limit = ivec2(size);
-    if (int(pixel.y) >= limit.y || int(pixel.x) >= limit.x) {
+    const ivec2 image = imageSize(output_image);
+    g_shrunk = any(lessThan(limit, image));
+    g_frame_last = constants.frame_last;
+    // A frame smaller than the images also writes two columns and rows past it as its last, as
+    // the images' edge reads, for the readers that filter across its edge.
+    const ivec2 border = g_shrunk ? min(limit + 2, image) : limit;
+    if (int(thread.y) >= border.y || int(thread.x) >= border.x) {
         return;
     }
+    const uvec2 pixel = uvec2(min(ivec2(thread), limit - 1));
 
     // Lumas of the 3x3 neighbourhood: the gathers return (W, M, N, NW) and (S, SE, E, M).
     const vec2 centre = vec2(ivec2(pixel)) + 0.5;
@@ -197,8 +219,8 @@ void main() {
         const float moved_y = length_sign * final_offset + position.y;
         const float moved_x = length_sign * final_offset + position.x;
         color = textureLod(COLOR,
-                           vec2(horizontal ? position.x : moved_x,
-                                horizontal ? moved_y : position.y),
+                           InFrame(vec2(horizontal ? position.x : moved_x,
+                                        horizontal ? moved_y : position.y)),
                            0.0)
                     .rgb;
     }
@@ -219,8 +241,13 @@ void main() {
         const bool inside = 0.0 <= lowest;
         const float moved = half_y * half_y + half_x * half_x;
         if (inside_x && inside_y && inside && 256.0 >= moved) {
-            history = textureLod(sampler2D(history_texture, color_sampler),
-                                 inverse_size * previous, 0.0)
+            // The last frame's place in its own frame, in the history's top left.
+            const vec2 history_place =
+                g_shrunk || constants.history_scale != vec2(1.0)
+                    ? min(inverse_size * (constants.history_scale * previous),
+                          constants.history_last)
+                    : inverse_size * previous;
+            history = textureLod(sampler2D(history_texture, color_sampler), history_place, 0.0)
                           .rgb;
         }
         const ivec2 at = ivec2(pixel);
@@ -248,5 +275,5 @@ void main() {
     const vec3 curve = uintBitsToFloat(0x3f870a3du) * power + uintBitsToFloat(0xbd6147aeu);
     const vec3 line = uintBitsToFloat(0x414eb852u) * color;
     const bvec3 dark = lessThan(color, vec3(uintBitsToFloat(0x3b4d2e1cu)));
-    imageStore(output_image, ivec2(pixel), vec4(mix(curve, line, dark), luma_m));
+    imageStore(output_image, ivec2(thread), vec4(mix(curve, line, dark), luma_m));
 }

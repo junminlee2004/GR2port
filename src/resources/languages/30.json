@@ -38,6 +38,8 @@
     "Aspect Ratio": "Співвідношення сторін",
     "Resolution": "Роздільна здатність",
     "{0} - internal": "{0} - внутрішня",
+    "Dynamic Resolution": "Динамічна роздільна здатність",
+    "{0} FPS Target": "Ціль {0} FPS",
     "Language": "Мова",
     "Volume": "Гучність",
     "HDR Peak Brightness": "Пікова яскравість HDR",

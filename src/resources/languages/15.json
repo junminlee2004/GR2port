@@ -38,6 +38,8 @@
     "Aspect Ratio": "Sideforhold",
     "Resolution": "Oppløsning",
     "{0} - internal": "{0} - intern",
+    "Dynamic Resolution": "Dynamisk oppløsning",
+    "{0} FPS Target": "Mål {0} FPS",
     "Language": "Språk",
     "Volume": "Lydstyrke",
     "HDR Peak Brightness": "HDR-topplysstyrke",

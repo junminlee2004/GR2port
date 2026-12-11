@@ -113,6 +113,9 @@ constexpr Gr2Fsr3::DlssPreset DlssModel = Gr2Fsr3::DlssPreset::E;
 constexpr float CutTranslation = 30.0f;
 constexpr float CutRotationDegrees = 45.0f;
 constexpr float CutFov = 0.35f;
+// With Dynamic Resolution, the quality whose models and modes the upscalers take: the one for the
+// middle of the scales the scene draws at.
+constexpr Settings::UpscaleQuality DynamicQuality = Settings::UpscaleQuality::Balanced;
 
 // The view's projection terms as the upscalers take them.
 struct Camera {
@@ -148,8 +151,15 @@ std::atomic<bool> g_round_up{false};
 // With an internal render size (Settings::Game::render_internal), the picture's height over the
 // chosen lines, which g_ratio keeps whatever the upscaler; else 1.
 float g_internal_ratio = 1.0f;
+// With Dynamic Resolution (Settings::DynamicResolutionOn): the render size is the picture's, and
+// each frame draws the scene at a scale of it; g_least is the smallest scale the upscaler takes.
+bool g_dynamic = false;
+float g_least = 0.0f;
 Image g_output;
 vk::Extent2D g_render;
+// The size the frame draws the scene at, in the top left of g_render's images: g_render but with
+// Dynamic Resolution.
+vk::Extent2D g_frame_render;
 vk::Extent2D g_output_extent;
 vk::Image g_depth;
 vk::ImageView g_depth_view;
@@ -750,10 +760,37 @@ bool CreateFsr4(vk::Extent2D render, vk::Extent2D output) {
 }
 
 bool CreateDlss(vk::Extent2D render, vk::Extent2D output) {
-    const Gr2Fsr3::DlssMode mode = DlssModeOf(g_quality);
+    Gr2Fsr3::DlssMode mode = DlssModeOf(g_quality);
     std::string notice;
-    const std::optional<Gr2Fsr3::DlssRange> range =
+    std::optional<Gr2Fsr3::DlssRange> range =
         Gr2Fsr3::DlssOptimalRange(mode, DlssModel, output, notice);
+    if (g_dynamic) {
+        // The mode whose range reaches up to the render size and down the furthest, the quality's
+        // first.
+        const auto reaches = [render](const std::optional<Gr2Fsr3::DlssRange>& other) {
+            return other && other->max.width >= render.width && other->max.height >= render.height;
+        };
+        for (const Gr2Fsr3::DlssMode other :
+             {Gr2Fsr3::DlssMode::Performance, Gr2Fsr3::DlssMode::Quality,
+              Gr2Fsr3::DlssMode::UltraPerformance, Gr2Fsr3::DlssMode::Dlaa}) {
+            std::string other_notice;
+            const std::optional<Gr2Fsr3::DlssRange> other_range =
+                Gr2Fsr3::DlssOptimalRange(other, DlssModel, output, other_notice);
+            if (reaches(other_range) &&
+                (!reaches(range) || other_range->min.width < range->min.width)) {
+                mode = other;
+                range = other_range;
+            }
+        }
+        if (range) {
+            g_least = std::max({Settings::DynamicResolutionLeast,
+                                static_cast<float>(range->min.width) / render.width,
+                                static_cast<float>(range->min.height) / render.height});
+            LOG_INFO(Render_Vulkan, "GR2port upscaler: DLSS {} takes {}x{} to {}x{}",
+                     Gr2Fsr3::DlssModeName(mode), range->min.width, range->min.height,
+                     range->max.width, range->max.height);
+        }
+    }
     if (!range) {
         TurnOff(notice);
         return false;
@@ -795,9 +832,34 @@ bool CreateDlss(vk::Extent2D render, vk::Extent2D output) {
 }
 
 bool CreateXess(vk::Extent2D render, vk::Extent2D output) {
-    if (const std::string rejected = Gr2Fsr3::XessInit(XessQualityOf(g_quality), render, output,
-                                                       0.5f * static_cast<float>(render.width),
-                                                       -0.5f * static_cast<float>(render.height));
+    Gr2Fsr3::XessQuality quality = XessQualityOf(g_quality);
+    if (g_dynamic) {
+        // As DLSS's mode: the setting whose range reaches up to the render size and down the
+        // furthest, the quality's first.
+        vk::Extent2D least{};
+        bool found = false;
+        for (const Gr2Fsr3::XessQuality other :
+             {quality, Gr2Fsr3::XessQuality::Balanced, Gr2Fsr3::XessQuality::UltraQuality,
+              Gr2Fsr3::XessQuality::UltraPerformance, Gr2Fsr3::XessQuality::Aa}) {
+            vk::Extent2D min;
+            vk::Extent2D max;
+            if (Gr2Fsr3::XessInputRange(other, output, min, max).empty() &&
+                max.width >= render.width && max.height >= render.height &&
+                (!found || min.width < least.width)) {
+                quality = other;
+                least = min;
+                found = true;
+            }
+        }
+        if (found) {
+            g_least = std::max({Settings::DynamicResolutionLeast,
+                                static_cast<float>(least.width) / render.width,
+                                static_cast<float>(least.height) / render.height});
+        }
+    }
+    if (const std::string rejected =
+            Gr2Fsr3::XessInit(quality, render, output, 0.5f * static_cast<float>(render.width),
+                              -0.5f * static_cast<float>(render.height));
         !rejected.empty()) {
         TurnOff(rejected);
         return false;
@@ -861,6 +923,7 @@ bool Make(vk::Extent2D render, vk::Extent2D output) {
         return false;
     }
     g_render = render;
+    g_frame_render = render;
     g_output_extent = output;
     g_phase_count = PhaseCount(render, output);
     g_phase = 0;
@@ -926,7 +989,7 @@ void RecordInputs(vk::CommandBuffer cmd) {
                      vk::AccessFlagBits2::eShaderStorageWrite);
     }
     const InputsPush push{
-        .size = {g_render.width, g_render.height},
+        .size = {g_frame_render.width, g_frame_render.height},
         .flags = g_upscaler == Settings::Upscaler::Fsr4 ? InputsDepthInverted : 0u,
     };
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_inputs.pipeline, dl);
@@ -934,8 +997,8 @@ void RecordInputs(vk::CommandBuffer cmd) {
                            dl);
     cmd.pushConstants(g_inputs.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
                       dl);
-    cmd.dispatch((g_render.width + InputGroupPixels - 1) / InputGroupPixels,
-                 (g_render.height + InputGroupPixels - 1) / InputGroupPixels, 1, dl);
+    cmd.dispatch((g_frame_render.width + InputGroupPixels - 1) / InputGroupPixels,
+                 (g_frame_render.height + InputGroupPixels - 1) / InputGroupPixels, 1, dl);
     for (const Image* image : {&g_input_color, &g_input_motion, &g_input_depth}) {
         ImageBarrier(*g_device, cmd, image->image, vk::ImageLayout::eGeneral,
                      vk::ImageLayout::eGeneral, Compute, vk::AccessFlagBits2::eShaderStorageWrite,
@@ -1019,9 +1082,9 @@ void RecordFsr3(vk::CommandBuffer cmd, vk::Image picture) {
                                 FFX_VK_PORTABLE_RESOURCE_STATE_UNORDERED_ACCESS),
         .jitterOffset = {g_jitter.x, g_jitter.y},
         // The velocity is clip-space motion: half the size in pixels per unit, y up.
-        .motionVectorScale = {0.5f * static_cast<float>(g_render.width),
-                              -0.5f * static_cast<float>(g_render.height)},
-        .renderSize = {g_render.width, g_render.height},
+        .motionVectorScale = {0.5f * static_cast<float>(g_frame_render.width),
+                              -0.5f * static_cast<float>(g_frame_render.height)},
+        .renderSize = {g_frame_render.width, g_frame_render.height},
         .outputSize = {g_output_extent.width, g_output_extent.height},
         .frameTimeMilliseconds = g_frame_ms,
         .preExposure = 1.0f,
@@ -1067,7 +1130,8 @@ void RecordFsr4(vk::CommandBuffer cmd, vk::Image picture, vk::ImageView picture_
             .layout = VK_IMAGE_LAYOUT_GENERAL,
         };
     };
-    // The scene's images are the render size, in the layouts the inputs pass reads them in.
+    // The scene's images are the render size, in the layouts the inputs pass reads them in. The
+    // frame draws into their top left.
     const auto scene = [](vk::Image source, vk::ImageView view, vk::ImageLayout layout) {
         return Gr2Fsr4Image{
             .image = static_cast<VkImage>(source),
@@ -1094,10 +1158,10 @@ void RecordFsr4(vk::CommandBuffer cmd, vk::Image picture, vk::ImageView picture_
                                  : image(g_output),
         .jitter_x = g_jitter.x,
         .jitter_y = g_jitter.y,
-        .motion_vector_scale_x = 0.5f * static_cast<float>(g_render.width),
-        .motion_vector_scale_y = -0.5f * static_cast<float>(g_render.height),
-        .render_width = g_render.width,
-        .render_height = g_render.height,
+        .motion_vector_scale_x = 0.5f * static_cast<float>(g_frame_render.width),
+        .motion_vector_scale_y = -0.5f * static_cast<float>(g_frame_render.height),
+        .render_width = g_frame_render.width,
+        .render_height = g_frame_render.height,
         .output_width = g_output_extent.width,
         .output_height = g_output_extent.height,
         .reset = g_reset ? 1u : 0u,
@@ -1139,13 +1203,14 @@ void RecordDlss(vk::CommandBuffer cmd) {
     MoveInputsToRead(cmd);
     const Gr2Fsr3::DlssEvaluateInfo info{
         .images = InputImages(),
-        .render_size = g_render,
+        .render_size = g_frame_render,
+        .image_size = g_render,
         .output_size = g_output_extent,
         .jitter_x = g_jitter.x,
         .jitter_y = g_jitter.y,
         // NGX takes the motion in render pixels: half the width or height per clip-space unit.
-        .motion_vector_scale_x = 0.5f * static_cast<float>(g_render.width),
-        .motion_vector_scale_y = -0.5f * static_cast<float>(g_render.height),
+        .motion_vector_scale_x = 0.5f * static_cast<float>(g_frame_render.width),
+        .motion_vector_scale_y = -0.5f * static_cast<float>(g_frame_render.height),
         .reset = g_reset,
     };
     if (const std::string failed = Gr2Fsr3::DlssEvaluate(cmd, info); !failed.empty()) {
@@ -1157,10 +1222,13 @@ void RecordXess(vk::CommandBuffer cmd) {
     MoveInputsToRead(cmd);
     const Gr2Fsr3::XessExecuteInfo info{
         .images = InputImages(),
-        .render_size = g_render,
+        .render_size = g_frame_render,
+        .image_size = g_render,
         .output_size = g_output_extent,
         .jitter_x = g_jitter.x,
         .jitter_y = g_jitter.y,
+        .velocity_scale_x = 0.5f * static_cast<float>(g_frame_render.width),
+        .velocity_scale_y = -0.5f * static_cast<float>(g_frame_render.height),
         .reset = g_reset,
     };
     if (const std::string failed = Gr2Fsr3::XessExecute(cmd, info); !failed.empty()) {
@@ -1345,8 +1413,12 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture) {
     g_internal_ratio = internal ? static_cast<float>(picture.height) /
                                       static_cast<float>(GamePatches::InternalLines())
                                 : 1.0f;
+    g_dynamic = Settings::DynamicResolutionOn(Settings::Get().game);
+    g_least = Settings::DynamicResolutionLeast;
     g_upscaler = Settings::Upscaler::Off;
-    g_quality = internal ? NearestQuality(g_internal_ratio) : graphics.upscale_quality;
+    g_quality = internal    ? NearestQuality(g_internal_ratio)
+                : g_dynamic ? DynamicQuality
+                            : graphics.upscale_quality;
     g_sharpened = graphics.upscale_sharpening > 0;
     g_ratio = g_internal_ratio;
     if (graphics.upscaler == Settings::Upscaler::Off) {
@@ -1466,7 +1538,9 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture) {
     }
     g_upscaler = graphics.upscaler;
     g_round_up = !internal && g_upscaler == Settings::Upscaler::Xess;
-    g_ratio = internal ? g_internal_ratio : Settings::UpscaleRatio(graphics.upscale_quality);
+    g_ratio = internal    ? g_internal_ratio
+              : g_dynamic ? 1.0f
+                          : Settings::UpscaleRatio(graphics.upscale_quality);
     LOG_INFO(Render_Vulkan, "GR2port upscaler: {} at {:.2f}x", Name(g_upscaler), g_ratio.load());
     // Made before the game starts for the picture the game will name, so the pipelines go into the
     // pipeline cache and DLSS makes its feature here; the scene's first resize keeps the context.
@@ -1564,6 +1638,22 @@ void SetColor(vk::Image toned, vk::ImageView view, vk::Format format) {
 void SetFrame(u64 frame, u32 frames_in_flight) {
     g_renderer_frame = frame;
     g_frames_in_flight = frames_in_flight;
+}
+
+void SetFrameExtent(vk::Extent2D render) {
+    if (!g_dynamic || render == g_frame_render) {
+        return;
+    }
+    // The jitter sequence's length follows the frame's scale.
+    g_frame_render = render;
+    if (Active() && !Spatial()) {
+        g_phase_count = PhaseCount(render, g_output_extent);
+        g_phase %= g_phase_count;
+    }
+}
+
+float LeastScale() {
+    return g_least;
 }
 
 void BeginFrame(const u8* packet) {
@@ -1665,7 +1755,8 @@ bool Record(vk::CommandBuffer cmd, vk::Image picture, vk::ImageView picture_view
                                .color = g_toned_view,
                                .output = g_sharpened ? g_output.view : picture_view,
                                .srgb = !g_sharpened,
-                               .render = g_render,
+                               .render = g_frame_render,
+                               .images = g_render,
                                .output_extent = g_output_extent,
                                .jitter = g_jitter,
                                .vertical_fov = g_camera.fov,

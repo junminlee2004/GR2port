@@ -19,6 +19,9 @@ layout(set = 0, binding = 3) uniform sampler2D sprites;
 layout(push_constant) uniform Constants {
     int block;
     int reach;
+    // The frame's size: Dynamic Resolution draws a frame smaller than the scene's images into their
+    // top left.
+    ivec2 frame;
 };
 
 // The pixels a gather at the corner between four pixels returns, from the corner's lower one.
@@ -31,6 +34,8 @@ void main() {
     }
     const ivec2 size = textureSize(scene_depth, 0);
     const vec2 inverse = 1.0 / vec2(size);
+    // A smaller frame gathers within itself, as the images' edge does.
+    const bool shrunk = any(lessThan(frame, size));
     const ivec2 first = texel * block - reach;
     const int span = block + 2 * reach;
     // The scene's depth is reversed: nearer is greater, the far plane 0.
@@ -39,7 +44,7 @@ void main() {
     bool sprite = false;
     for (int y = 0; y < span; y += 2) {
         for (int x = 0; x < span; x += 2) {
-            const ivec2 corner = first + ivec2(x, y);
+            const ivec2 corner = shrunk ? min(first + ivec2(x, y), frame - 2) : first + ivec2(x, y);
             const vec2 uv = vec2(corner + 1) * inverse;
             const vec4 depths = textureGather(scene_depth, uv, 0);
             const vec4 sprite_depths = textureGather(sprites, uv, 2);
@@ -53,7 +58,7 @@ void main() {
             }
         }
     }
-    const ivec2 nearest_at = clamp(at, ivec2(0), size - 1);
+    const ivec2 nearest_at = clamp(at, ivec2(0), frame - 1);
     const vec2 moved = sprite ? texelFetch(sprites, nearest_at, 0).xy
                               : texelFetch(motion, nearest_at, 0).xy;
     imageStore(near, texel, vec4(moved, nearest, 0.0));

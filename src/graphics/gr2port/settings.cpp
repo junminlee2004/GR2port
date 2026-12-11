@@ -223,6 +223,12 @@ void ReadGraphics(const json& section, Graphics& graphics) {
     graphics.pass_times = ReadBool(section, "pass_times", graphics.pass_times);
 }
 
+constexpr std::pair<DynamicResolution, std::string_view> DynamicResolutionNames[] = {
+    {DynamicResolution::Off, "off"},    {DynamicResolution::Fps30, "30"},
+    {DynamicResolution::Fps60, "60"},   {DynamicResolution::Fps120, "120"},
+    {DynamicResolution::Fps144, "144"},
+};
+
 constexpr std::pair<VSync, std::string_view> VSyncNames[] = {
     {VSync::Off, "off"},
     {VSync::DoubleBuffered, "double"},
@@ -239,6 +245,8 @@ void ReadGame(const json& section, Game& game) {
         game.render_size = size->get<std::string>();
     }
     game.render_internal = ReadBool(section, "render_internal", game.render_internal);
+    game.dynamic_resolution =
+        ReadName(section, "dynamic_resolution", game.dynamic_resolution, DynamicResolutionNames);
     game.dlc_entitlements = ReadBool(section, "dlc_entitlements", game.dlc_entitlements);
     game.screenshot_popup = ReadBool(section, "screenshot_popup", game.screenshot_popup);
     game.low_energy_alert =
@@ -368,6 +376,7 @@ json ToJson(const Values& values) {
         {"aspect", game.aspect},
         {"render_size", game.render_size},
         {"render_internal", game.render_internal},
+        {"dynamic_resolution", NameOf(game.dynamic_resolution, DynamicResolutionNames)},
         {"dlc_entitlements", game.dlc_entitlements},
         {"screenshot_popup", game.screenshot_popup},
         {"low_energy_alert_volume", game.low_energy_alert},
@@ -513,9 +522,10 @@ std::string_view MatchPreset(const Game& game, const Graphics& graphics) {
             passes.shadow_distance == graphics.shadow_distance &&
             passes.object_distance == graphics.object_distance &&
             passes.texture_streaming_mb == graphics.texture_streaming_mb;
-        const bool same_size = preset.aspect.empty() ||
-                               (preset.aspect == game.aspect &&
-                                preset.render_size == game.render_size && !game.render_internal);
+        const bool same_size =
+            preset.aspect.empty() ||
+            (preset.aspect == game.aspect && preset.render_size == game.render_size &&
+             !game.render_internal && preset.dynamic_resolution == game.dynamic_resolution);
         if (same_passes && same_size) {
             return preset.key;
         }

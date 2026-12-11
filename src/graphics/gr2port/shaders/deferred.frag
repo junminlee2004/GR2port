@@ -8,6 +8,7 @@
 
 #include "scene.glsl"
 #include "point_lights.glsl"
+#include "frame_texel.glsl"
 
 #include "texture_slots.glsl"
 layout(set = 0, binding = 0) uniform textureCube cubes[];
@@ -109,6 +110,7 @@ struct LightValues {
     float shadow_influence;
     uint shadow_trace;
     uint fine_shadows;
+    vec2 scene_size;
     float jitter[2];
 };
 LightValues g_light;
@@ -317,6 +319,7 @@ void main() {
     g_light.shadow_influence = light.shadow_influence;
     g_light.shadow_trace = light.shadow_trace;
     g_light.fine_shadows = light.fine_shadows;
+    g_light.scene_size = light.scene_size;
     g_light.jitter = light.jitter;
 #endif
     const ivec2 pixel = ivec2(gl_FragCoord.xy);
@@ -331,13 +334,14 @@ void main() {
         discard;
 #endif
     }
-    const vec2 uv = gl_FragCoord.xy / vec2(textureSize(scene_depth, 0));
+    // The frame's size, in the top left of the images (DynamicResolution).
+    const vec2 frame_size = LIGHT.scene_size;
+    const vec2 uv = gl_FragCoord.xy / frame_size;
     // Reverse depth to the game's OpenGL depth.
     const float distance_to_eye =
         1.0 / (LIGHT.inverse_projection.z * (1.0 - 2.0 * depth) + LIGHT.inverse_projection.w);
     // The upscaler's jitter moved the surface this depth belongs to by its offset.
-    const vec2 drawn = (gl_FragCoord.xy - vec2(LIGHT.jitter[0], LIGHT.jitter[1])) /
-                       vec2(textureSize(scene_depth, 0));
+    const vec2 drawn = (gl_FragCoord.xy - vec2(LIGHT.jitter[0], LIGHT.jitter[1])) / frame_size;
     const vec2 ndc = vec2(2.0 * drawn.x - 1.0, 1.0 - 2.0 * drawn.y);
     const vec3 position =
         vec3(LIGHT.inverse_projection.xy * distance_to_eye * ndc, -distance_to_eye);
@@ -347,9 +351,18 @@ void main() {
     const vec4 surface = texelFetch(surface_material, pixel, 0);
     const float translucency = surface.b;
     // What the ambient occlusion leaves of the key light, where thin surfaces lose less, and of
-    // the ambient light. At the scene's size its sampler is nearest, at half size linear.
+    // the ambient light. At the scene's size its sampler is nearest, at half size linear. A frame
+    // smaller than the images holds its occlusion in their top left too.
+    const vec2 image = vec2(textureSize(scene_depth, 0));
+    const vec2 occlusion_image = vec2(textureSize(occlusion, 0));
+    const vec2 occlusion_frame =
+        occlusion_image == image ? frame_size : floor((frame_size + 1.0) * 0.5);
+    const vec2 occlusion_uv =
+        mix(uv,
+            FrameTexel(uv * occlusion_frame, occlusion_frame, occlusion_image) / occlusion_image,
+            lessThan(frame_size, image));
     const float occluded =
-        textureLod(occlusion, uv, 0.0).r *
+        textureLod(occlusion, occlusion_uv, 0.0).r *
         (1.0 - clamp((distance_to_eye - OcclusionStart) * OcclusionRange, 0.0, 1.0));
     const float key_open = 1.0 - min(occluded * max(1.0 - 4.0 * translucency, 0.0), 1.0);
     const float ambient_open = 1.0 - min(occluded, 1.0);

@@ -555,6 +555,9 @@ struct Header {
     u32 bloom;
     /// FogShadow when the fog's sun shadow runs.
     u32 fog;
+    /// The scale of the scene's images the frame draws the scene at (DynamicResolution): 1 but
+    /// with Dynamic Resolution.
+    float scene_scale;
     /// Counts of the changes to the inputs of the stratus and region maps, and of their darkness,
     /// which the sun's direction changes as well.
     u32 fog_maps[2];
@@ -1270,8 +1273,13 @@ struct Grade {
     float bloom_width[2];
     float bloom_feedback;
     float bloom_padding;
+    /// The renderer's: the frame's size, which Dynamic Resolution draws into the top left of the
+    /// scene's images, and 1 when the picture the Composite reads holds the frame so too.
+    float scene_size[2];
+    u32 picture_frame;
+    u32 frame_padding;
 };
-static_assert(sizeof(Grade) == 240);
+static_assert(sizeof(Grade) == 256);
 
 /// The volumetric fog, as the game's FogCloud, FogDist, FogCast and FogRender passes read it.
 /// Matrices are as in Draw.
@@ -1324,11 +1332,13 @@ struct Fog {
     float bakes[2][8];
     /// The handles of the cumulus textures the bakes read.
     u32 bake_cumulus[2];
-    u32 padding[2];
+    /// The frame's size, which the renderer writes as Light's scene_size.
+    float scene_size[2];
     /// The sun's direction for the darkness bakes.
     float sun[4];
 };
 static_assert(sizeof(Fog) == 656);
+static_assert(offsetof(Fog, scene_size) % 8 == 0);
 
 /// A point light as the view lists it: its position in view space and its range, its colour, the
 /// distance its falloff starts at, the falloff's power and the share the screen-space shadow takes.
@@ -1363,7 +1373,10 @@ struct MotionBlur {
     float inverse_view[4];
     float blur_target_size[4];
     float blur_velocity_scale;
-    float padding2[3];
+    /// The renderer's: the frame's size, which Dynamic Resolution draws into the top left of the
+    /// scene's images.
+    float frame_size[2];
+    float padding2;
 };
 static_assert(sizeof(MotionBlur) == 112);
 
@@ -1458,7 +1471,10 @@ struct Light {
     /// first two (the game takes one), and each cascade's end blends into the next. The render
     /// thread writes it.
     u32 fine_shadows;
-    u32 fine_shadows_padding[3];
+    u32 fine_shadows_padding;
+    /// The size the frame draws the scene at, in the top left of the scene's images: their size
+    /// but with Dynamic Resolution. The render thread writes it.
+    float scene_size[2];
     /// The upscaler's jitter in the scene's pixels, by which it moves the scene's draws. The render
     /// thread writes it.
     float jitter[2];
@@ -1468,6 +1484,7 @@ struct Light {
     float sh[7][4];
 };
 static_assert(sizeof(Light) % 16 == 0);
+static_assert(offsetof(Light, scene_size) % 8 == 0 && offsetof(Light, jitter) % 16 == 8);
 
 /// An input of a screen draw: its vertices' device address, stride and the V#'s last word, which
 /// holds the format and the components' order. The stride's high 16 bits hold the vertices copied,
@@ -1591,8 +1608,14 @@ inline constexpr u64 WorldDecalsOffset = GrassCommandOffset + 16;
 inline constexpr u64 ParticleSceneOffset = WorldDecalsOffset + MaxWorldDecals * sizeof(WorldDecal);
 /// The light's constants; the zeros after them stand for an empty list of point lights.
 inline constexpr u64 ParticleLightOffset = ParticleSceneOffset + ParticleSceneWords * 4 + 16 * 8;
+/// After them, the frame's size and the scene images' as two float pairs, which the renderer writes
+/// for the programs that read the light's constants (frame_size.glsl): Dynamic Resolution draws a
+/// frame into the top left of the images.
+inline constexpr u64 ParticleFrameSizeOffset = ParticleLightOffset + 240;
 /// The fog's constants, for the fog programs.
 inline constexpr u64 ParticleFogOffset = ParticleLightOffset + 256;
+static_assert(ParticleFrameSizeOffset % 8 == 0 &&
+              ParticleFrameSizeOffset + 16 <= ParticleFogOffset);
 inline constexpr u32 ParticleFogWords = 36;
 /// ExtractEmitterColor's constants as the game's FUN_014a7350 sets them: the view's matrix and
 /// its projection, each transposed, both twice, then the size of the albedo's quarter copy.

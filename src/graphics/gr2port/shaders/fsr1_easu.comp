@@ -59,13 +59,16 @@ void main() {
     AU4 con1;
     AU4 con2;
     AU4 con3;
-    FsrEasuCon(con0, con1, con2, con3, AF1(render.x), AF1(render.y), AF1(render.x), AF1(render.y),
+    // The frame, in the top left of the antialias image (DynamicResolution).
+    const uvec2 image = uvec2(textureSize(sampler2D(antialiased, antialiased_sampler), 0));
+    FsrEasuCon(con0, con1, con2, con3, AF1(render.x), AF1(render.y), AF1(image.x), AF1(image.y),
                AF1(size.x), AF1(size.y));
     AF3 color;
     FsrEasuF(color, pixel, con0, con1, con2, con3);
     // The antialias program keeps the luma in alpha.
     const float alpha = textureLod(sampler2D(antialiased, antialiased_sampler),
-                                   (vec2(pixel) + 0.5) / vec2(size), 0.0)
+                                   (vec2(pixel) + 0.5) / vec2(size) * (vec2(render) / vec2(image)),
+                                   0.0)
                             .a;
 #ifdef LINEAR
     imageStore(picture, ivec2(pixel), vec4(Decoded(color), alpha));

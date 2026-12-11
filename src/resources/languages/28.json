@@ -38,6 +38,8 @@
     "Aspect Ratio": "Tỷ lệ khung hình",
     "Resolution": "Độ phân giải",
     "{0} - internal": "{0} - nội bộ",
+    "Dynamic Resolution": "Độ phân giải động",
+    "{0} FPS Target": "Mục tiêu {0} FPS",
     "Language": "Ngôn ngữ",
     "Volume": "Âm lượng",
     "HDR Peak Brightness": "Độ sáng tối đa HDR",

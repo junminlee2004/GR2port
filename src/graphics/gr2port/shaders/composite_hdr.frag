@@ -69,7 +69,15 @@ void main() {
     if (grade.distorted != 0u) {
         texcoord = Distort(texcoord);
     }
+    // The toned scene holds the frame in its top left; the picture too without an upscaler.
+    const vec2 toned_image = vec2(textureSize(toned, 0));
+    const vec2 toned_coord = any(lessThan(grade.scene_size, toned_image))
+                                 ? FrameCoord(texcoord, toned_image)
+                                 : texcoord;
+    if (grade.picture_frame != 0u) {
+        texcoord = FrameCoord(texcoord, vec2(textureSize(picture, 0)));
+    }
     const vec3 picture_color = texture(picture, texcoord).rgb;
     color = vec4(Composite(picture_color), 1.0);
-    gain = vec4(color.rgb, Gain(texture(toned, texcoord).rgb, picture_color));
+    gain = vec4(color.rgb, Gain(texture(toned, toned_coord).rgb, picture_color));
 }

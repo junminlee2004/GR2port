@@ -342,22 +342,23 @@ constexpr int VSyncTop = 224;
 constexpr int FrameRateTop = 252;
 constexpr int AspectTop = 280;
 constexpr int RenderSizeTop = 308;
-constexpr int UpscalerTop = 336;
-constexpr int UpscaleQualityTop = 364;
-constexpr int UpscaleSharpeningTop = 392;
-constexpr int FrameGenerationTop = 440;
-constexpr int LowLatencyTop = 468;
-constexpr int LanguageTop = 496;
-constexpr int VolumeTop = 524;
-constexpr int AudioBackendTop = 572;
-constexpr int HdrTop = 600;
-constexpr int HdrPeakTop = 628;
-constexpr int HdrWhiteTop = 676;
-constexpr int CrashCatcherTop = 724;
-constexpr int AudioDeviceTop = 752;
-constexpr int PadSpeakerDeviceTop = 780;
-constexpr int SpeedupsTop = 810;
-constexpr int DisplayPageBottom = 846;
+constexpr int DynamicResolutionTop = 336;
+constexpr int UpscalerTop = 364;
+constexpr int UpscaleQualityTop = 392;
+constexpr int UpscaleSharpeningTop = 420;
+constexpr int FrameGenerationTop = 468;
+constexpr int LowLatencyTop = 496;
+constexpr int LanguageTop = 524;
+constexpr int VolumeTop = 552;
+constexpr int AudioBackendTop = 600;
+constexpr int HdrTop = 628;
+constexpr int HdrPeakTop = 656;
+constexpr int HdrWhiteTop = 704;
+constexpr int CrashCatcherTop = 752;
+constexpr int AudioDeviceTop = 780;
+constexpr int PadSpeakerDeviceTop = 808;
+constexpr int SpeedupsTop = 838;
+constexpr int DisplayPageBottom = 874;
 
 // In the order of Settings::VSync.
 constexpr std::array<std::string_view, 3> VSyncNames{"Off", "Double Buffered", "Triple Buffered"};
@@ -366,6 +367,8 @@ constexpr std::array<std::string_view, 7> UpscalerChoices{"Off",  "FSR 3.1", "FS
                                                           "XeSS", "SGSR 2",  "FSR 1"};
 constexpr std::array<std::string_view, 5> UpscaleQualityChoices{"Native AA", "Quality", "Balanced",
                                                                 "Performance", "Ultra Performance"};
+// After Off, the target frame rates in the order of Settings::DynamicResolution.
+constexpr std::array<std::string_view, 4> DynamicResolutionTargets{"30", "60", "120", "144"};
 // In the order of Settings::LowLatency.
 // In the order of Settings::CrashCatcher.
 constexpr std::array<std::string_view, 3> CrashCatcherChoices{"Off", "Lite", "Max"};
@@ -567,6 +570,8 @@ struct Dialog {
     QComboBox* aspect = nullptr;
     QLabel* aspect_label = nullptr;
     QComboBox* render_size = nullptr;
+    QLabel* dynamic_resolution_label = nullptr;
+    QComboBox* dynamic_resolution = nullptr;
     QComboBox* upscaler = nullptr;
     QComboBox* upscale_quality = nullptr;
     QLabel* upscale_quality_label = nullptr;
@@ -1085,6 +1090,7 @@ void ShowGame(const Dialog& dialog, const Settings::Game& game) {
         static_cast<int>((size != GamePatches::RenderSizes.end() ? size : own_size) -
                          GamePatches::RenderSizes.begin()) +
         (game.render_internal ? static_cast<int>(GamePatches::RenderSizes.size()) : 0));
+    dialog.dynamic_resolution->setCurrentIndex(static_cast<int>(game.dynamic_resolution));
     dialog.dlc->setChecked(game.dlc_entitlements);
     dialog.halloween->setChecked(game.halloween_items);
     dialog.screenshot_popup->setChecked(!game.screenshot_popup);
@@ -1111,6 +1117,10 @@ Settings::Game ReadGame(const Dialog& dialog) {
     if (size >= 0 && size < 2 * sizes) {
         game.render_size = std::string(GamePatches::RenderSizes[size % sizes].name);
         game.render_internal = size >= sizes;
+    }
+    const int dynamic = dialog.dynamic_resolution->currentIndex();
+    if (dynamic >= 0 && dynamic <= static_cast<int>(DynamicResolutionTargets.size())) {
+        game.dynamic_resolution = static_cast<Settings::DynamicResolution>(dynamic);
     }
     game.dlc_entitlements = dialog.dlc->isChecked();
     game.halloween_items = dialog.halloween->isChecked();
@@ -1147,9 +1157,14 @@ void ShowUpscaleSizes(Dialog& dialog) {
         AddText(dialog, dialog.upscale_quality, std::move(item));
     }
     dialog.upscale_quality->setCurrentIndex(selected);
-    // An internal resolution sets the scene's size itself and takes the monitor's shape.
-    dialog.upscale_quality_label->setEnabled(!game.render_internal);
-    dialog.upscale_quality->setEnabled(!game.render_internal);
+    // An internal resolution sets the scene's size itself and takes the monitor's shape; Dynamic
+    // Resolution sets the size too.
+    const bool quality = Settings::UpscaleQualityAvailable(game);
+    dialog.upscale_quality_label->setEnabled(quality);
+    dialog.upscale_quality->setEnabled(quality);
+    const bool dynamic = Settings::DynamicResolutionAvailable(game);
+    dialog.dynamic_resolution_label->setEnabled(dynamic);
+    dialog.dynamic_resolution->setEnabled(dynamic);
     dialog.aspect_label->setEnabled(!game.render_internal);
     dialog.aspect->setEnabled(!game.render_internal);
     dialog.antialias->setEnabled(!Settings::ReplacesAntialiasing(upscaler));
@@ -1299,7 +1314,7 @@ void ShowPreset(const Dialog& dialog) {
 void ShowTextureStreaming(const Dialog& dialog, u32 megabytes);
 
 // Shows a preset's passes, texture budget and shadow and object draw distances and, for those
-// that set them, its aspect and render size and its handheld settings.
+// that set them, its aspect, render size and Dynamic Resolution and its handheld settings.
 void ApplyPreset(const Dialog& dialog, int index) {
     if (index < 0 || index >= static_cast<int>(Settings::Presets.size())) {
         return;
@@ -1316,6 +1331,7 @@ void ApplyPreset(const Dialog& dialog, int index) {
     if (size != GamePatches::RenderSizes.end()) {
         dialog.render_size->setCurrentIndex(
             static_cast<int>(size - GamePatches::RenderSizes.begin()));
+        dialog.dynamic_resolution->setCurrentIndex(static_cast<int>(preset.dynamic_resolution));
     }
     if (preset.handheld) {
         dialog.vsync->setCurrentIndex(static_cast<int>(Settings::VSync::Off));
@@ -1655,6 +1671,8 @@ void BuildDisplay(Dialog& dialog, QWidget* page) {
     dialog.frame_rate = MakeRow(dialog, page, "FPS Cap", FrameRateTop);
     dialog.aspect = MakeRow(dialog, page, "Aspect Ratio", AspectTop, &dialog.aspect_label);
     dialog.render_size = MakeRow(dialog, page, "Resolution", RenderSizeTop);
+    dialog.dynamic_resolution = MakeRow(dialog, page, "Dynamic Resolution", DynamicResolutionTop,
+                                        &dialog.dynamic_resolution_label);
     dialog.upscaler = MakeRow(dialog, page, "Upscaler", UpscalerTop);
     dialog.upscale_quality =
         MakeRow(dialog, page, "Upscaler Quality", UpscaleQualityTop, &dialog.upscale_quality_label);
@@ -2426,6 +2444,10 @@ void Build(Dialog& dialog) {
     for (const GamePatches::RenderSize& size : GamePatches::RenderSizes) {
         AddText(dialog, dialog.render_size, Phrase{"{0} - internal", {std::string(size.name)}});
     }
+    AddText(dialog, dialog.dynamic_resolution, "Off");
+    for (const std::string_view fps : DynamicResolutionTargets) {
+        AddText(dialog, dialog.dynamic_resolution, Phrase{"{0} FPS Target", {std::string(fps)}});
+    }
     for (const Settings::Upscaler upscaler : ListedUpscalers()) {
         AddText(dialog, dialog.upscaler, UpscalerChoices[static_cast<std::size_t>(upscaler)]);
     }
@@ -2506,7 +2528,8 @@ void Build(Dialog& dialog) {
         ShowPreset(dialog);
         ShowUpscaleSizes(dialog);
     });
-    for (QComboBox* const combo : {dialog.aspect, dialog.render_size, dialog.upscaler}) {
+    for (QComboBox* const combo :
+         {dialog.aspect, dialog.render_size, dialog.dynamic_resolution, dialog.upscaler}) {
         QObject::connect(combo, &QComboBox::activated, window,
                          [&dialog] { ShowUpscaleSizes(dialog); });
     }
@@ -2518,8 +2541,9 @@ void Build(Dialog& dialog) {
     for (QComboBox* const combo :
          {dialog.shadows, dialog.fog, dialog.occlusion, dialog.motion_blur, dialog.outlines,
           dialog.particles, dialog.anisotropy, dialog.aspect, dialog.render_size,
-          dialog.texture_streaming_list, dialog.far_detail, dialog.near_detail,
-          dialog.character_detail, dialog.shadow_distance, dialog.object_distance}) {
+          dialog.dynamic_resolution, dialog.texture_streaming_list, dialog.far_detail,
+          dialog.near_detail, dialog.character_detail, dialog.shadow_distance,
+          dialog.object_distance}) {
         QObject::connect(combo, &QComboBox::activated, window, [&dialog] { ShowPreset(dialog); });
     }
     QObject::connect(defaults, &QPushButton::clicked, window, [&dialog] { SetDefaults(dialog); });

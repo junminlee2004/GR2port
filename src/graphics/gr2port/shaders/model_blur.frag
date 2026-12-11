@@ -23,8 +23,8 @@ layout(location = 0) out vec4 color0;
 // The scene's colour a step along the direction, the direction's y turned for the texture's.
 vec4 Tap(vec2 position, vec2 direction, float step, vec2 inverse_size) {
     return textureLod(sampler2D(background_texture, curve_sampler),
-                      vec2(inverse_size.x * (direction.x * step + position.x),
-                           inverse_size.y * (-direction.y * step + position.y)),
+                      BackgroundCoord(vec2(inverse_size.x * (direction.x * step + position.x),
+                                           inverse_size.y * (-direction.y * step + position.y))),
                       0.0);
 }
 

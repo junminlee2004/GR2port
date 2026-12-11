@@ -69,9 +69,10 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
                     u64 address, vk::Buffer buffer, u64 offset);
 
 /// Outside rendering, between the world's surfaces and the mesh particles, with depth, the image of
-/// the view Resize was given, an attachment: copies it as the game's BackupCollisionBuffer does for
-/// the next frame's collisions, and leaves it an attachment.
-void RecordCollision(vk::CommandBuffer cmd, const Image& depth);
+/// the view Resize was given, an attachment: copies the frame's extent of it, in its top left
+/// (DynamicResolution), as the game's BackupCollisionBuffer does for the next frame's collisions,
+/// and leaves it an attachment.
+void RecordCollision(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D extent);
 
 /// Outside rendering, after the simulation and with the albedo surface Resize named readable:
 /// tints each object by the albedo under it in the last frame's quarter copy, as the game's

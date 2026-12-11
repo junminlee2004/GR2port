@@ -3,9 +3,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstring>
 
 #include "common/logging/log.h"
+#include "graphics/gr2port/dynamic_resolution.h"
 #include "graphics/gr2port/look.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/merged_draws.h"
@@ -133,7 +135,20 @@ struct AntialiasConstants {
     std::array<float, 2> source_scale;
     float low_frequency;
     float high_frequency;
+    /// With Dynamic Resolution, which draws a frame into the top left of the images, size is the
+    /// frame's and inverse_size the images': the frame's last texel centre, the history's frame's
+    /// size over this one's, and its last texel centre, in texture coordinates.
+    std::array<float, 2> frame_last;
+    std::array<float, 2> history_scale;
+    std::array<float, 2> history_last;
 };
+// The constants of each frame in flight, one after another.
+constexpr u32 AntialiasConstantFrames = 3;
+// Past a frame smaller than the images, the texels its readers filter across, which repeat its
+// last as the images' edge does: one of the toned scene, for the antialias program, and two of
+// the antialias images, for FSR 1's EASU.
+constexpr u32 TonedBorder = 1;
+constexpr u32 AntialiasBorder = 2;
 constexpr float AntialiasLowFrequency = 1.3f;
 constexpr float AntialiasHighFrequency = 0.6f;
 // The sets of the antialias program's layout for each image: the game's antialiasing's, the
@@ -165,6 +180,11 @@ std::array<vk::ImageView, AntialiasImages> g_antialiased_read;
 u32 g_antialiased_image = 0;
 bool g_antialiased_cleared = false;
 vk::Extent2D g_extent;
+// The frame's size, which Dynamic Resolution draws into the top left of the scene's images, and
+// the frame each antialias image holds; the whole image after the clear.
+vk::Extent2D g_frame;
+std::array<vk::Extent2D, AntialiasImages> g_antialias_frames;
+u32 g_antialias_constant_frame = 0;
 vk::Sampler g_scene_sampler;
 vk::Sampler g_depth_sampler;
 vk::DescriptorSetLayout g_scene_layout;
@@ -385,7 +405,7 @@ void WritePair(vk::DescriptorSet set, vk::ImageView first, vk::Sampler first_sam
 // Draws one full-screen pass into target and leaves it for reader's shaders to read.
 void FullscreenPass(vk::CommandBuffer cmd, const Image& target, const Pipeline& pipeline,
                     vk::DescriptorSet set, const void* push, u32 push_bytes,
-                    vk::PipelineStageFlags2 reader) {
+                    vk::PipelineStageFlags2 reader, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     ImageBarrier(*g_device, cmd, target.image, vk::ImageLayout::eUndefined,
                  vk::ImageLayout::eColorAttachmentOptimal, reader, vk::AccessFlagBits2::eNone,
@@ -397,20 +417,20 @@ void FullscreenPass(vk::CommandBuffer cmd, const Image& target, const Pipeline& 
         .loadOp = vk::AttachmentLoadOp::eDontCare,
         .storeOp = vk::AttachmentStoreOp::eStore,
     };
-    cmd.beginRendering({.renderArea = {{0, 0}, target.extent},
+    cmd.beginRendering({.renderArea = {{0, 0}, extent},
                         .layerCount = 1,
                         .colorAttachmentCount = 1,
                         .pColorAttachments = &color},
                        dl);
     const vk::Viewport viewport{
-        .width = static_cast<float>(target.extent.width),
-        .height = static_cast<float>(target.extent.height),
+        .width = static_cast<float>(extent.width),
+        .height = static_cast<float>(extent.height),
         .maxDepth = 1.0f,
     };
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, set, {}, dl);
     cmd.setViewport(0, viewport, dl);
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, target.extent}, dl);
+    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
     cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, push_bytes, push,
                       dl);
     cmd.draw(3, 1, 0, 0, dl);
@@ -426,7 +446,43 @@ void FullscreenPass(vk::CommandBuffer cmd, const Image& target, const Pipeline& 
 void BloomPass(vk::CommandBuffer cmd, const Image& target, const Pipeline& pipeline,
                vk::DescriptorSet set, const void* push, u32 push_bytes) {
     FullscreenPass(cmd, target, pipeline, set, push, push_bytes,
-                   vk::PipelineStageFlagBits2::eFragmentShader);
+                   vk::PipelineStageFlagBits2::eFragmentShader, target.extent);
+}
+
+// Whether the frame is smaller than the scene's images.
+bool Shrunk() {
+    return g_frame != g_extent;
+}
+
+// The frame with border texels past it, within the scene's images.
+vk::Extent2D Bordered(u32 border) {
+    return {std::min(g_frame.width + border, g_extent.width),
+            std::min(g_frame.height + border, g_extent.height)};
+}
+
+// The frame's antialias constants, in an entry no frame in flight reads, with the antialias image
+// history as the program's history: returns their address.
+u64 WriteAntialiasConstants(u32 history) {
+    const float width = static_cast<float>(g_frame.width);
+    const float height = static_cast<float>(g_frame.height);
+    const float image_width = static_cast<float>(g_extent.width);
+    const float image_height = static_cast<float>(g_extent.height);
+    const float last_width = static_cast<float>(g_antialias_frames[history].width);
+    const float last_height = static_cast<float>(g_antialias_frames[history].height);
+    const AntialiasConstants constants{
+        .size = {width, height},
+        .inverse_size = {1.0f / image_width, 1.0f / image_height},
+        .source_scale = {1.0f, 1.0f},
+        .low_frequency = AntialiasLowFrequency,
+        .high_frequency = AntialiasHighFrequency,
+        .frame_last = {(width - 0.5f) / image_width, (height - 0.5f) / image_height},
+        .history_scale = {last_width / width, last_height / height},
+        .history_last = {(last_width - 0.5f) / image_width, (last_height - 0.5f) / image_height},
+    };
+    g_antialias_constant_frame = (g_antialias_constant_frame + 1) % AntialiasConstantFrames;
+    const u64 offset = sizeof(AntialiasConstants) * g_antialias_constant_frame;
+    std::memcpy(g_antialias_constants.mapped + offset, &constants, sizeof(constants));
+    return g_antialias_constants.address + offset;
 }
 
 void MeterBarrier(vk::CommandBuffer cmd, vk::PipelineStageFlags2 src_stage,
@@ -552,6 +608,7 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
                                                            .depth_test = true,
                                                            .depth_compare = vk::CompareOp::eAlways,
                                                            .blend = &NoColor,
+                                                           .push_constant_bytes = sizeof(u64),
                                                            .set_layouts = pair_set,
                                                        });
     g_glow = CreateGraphicsPipeline(
@@ -571,7 +628,8 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
                 });
     const std::array antialias_set{g_antialias_layout};
     g_antialias = CreateComputePipeline(device, ANTIALIAS_COMP, sizeof(u64), antialias_set);
-    g_antialias_off = CreateComputePipeline(device, ANTIALIAS_OFF_COMP, 0, antialias_set);
+    g_antialias_off =
+        CreateComputePipeline(device, ANTIALIAS_OFF_COMP, sizeof(vk::Extent2D), antialias_set);
     g_upscale_sharpen =
         CreateComputePipeline(device, UPSCALE_SHARPEN_COMP, sizeof(g_sharpening), antialias_set);
     g_easu = CreateComputePipeline(device, FSR1_EASU_COMP, sizeof(vk::Extent2D), antialias_set);
@@ -581,8 +639,9 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
     g_resample_down = CreateComputePipeline(device, RESAMPLE_DOWN_COMP, 0, antialias_set);
     const Settings::Graphics& graphics = Settings::Get().graphics;
     Choose(graphics.bloom, graphics.antialiasing, graphics.upscale_sharpening);
-    g_antialias_constants = memory.CreateBuffer(
-        sizeof(AntialiasConstants), vk::BufferUsageFlagBits::eStorageBuffer, Placement::Upload);
+    g_antialias_constants =
+        memory.CreateBuffer(sizeof(AntialiasConstants) * AntialiasConstantFrames,
+                            vk::BufferUsageFlagBits::eStorageBuffer, Placement::Upload);
     return g_sky.pipeline && g_luminance.pipeline && g_exposure.pipeline && g_extract.pipeline &&
            g_blur.pipeline && g_tonemap.pipeline && g_tonemap_encode.pipeline &&
            g_antialias.pipeline && g_antialias_off.pipeline && g_upscale_sharpen.pipeline &&
@@ -669,6 +728,7 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
         return false;
     }
     g_extent = extent;
+    g_frame = extent;
     const vk::DescriptorImageInfo info{
         .imageView = g_scene.view,
         .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
@@ -859,16 +919,6 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
         WritePair(g_picture_sets[i], resampled ? g_resampled_read : g_antialiased_read[i],
                   g_scene_sampler, Read, g_toned.view, g_scene_sampler, Read);
     }
-    const float width = static_cast<float>(extent.width);
-    const float height = static_cast<float>(extent.height);
-    const AntialiasConstants antialias_constants{
-        .size = {width, height},
-        .inverse_size = {1.0f / width, 1.0f / height},
-        .source_scale = {1.0f, 1.0f},
-        .low_frequency = AntialiasLowFrequency,
-        .high_frequency = AntialiasHighFrequency,
-    };
-    std::memcpy(g_antialias_constants.mapped, &antialias_constants, sizeof(antialias_constants));
     WritePair(g_extract_set, g_scene.view, g_scene_sampler, Read, depth, g_depth_sampler,
               vk::ImageLayout::eDepthStencilReadOnlyOptimal);
     for (u32 i = 0; i < BloomImages; i++) {
@@ -943,16 +993,28 @@ vk::ImageView SceneView() {
     return g_scene.view;
 }
 
+void SetFrameExtent(vk::Extent2D extent, u8* packet) {
+    g_frame = extent;
+    const std::array<float, 2> size{static_cast<float>(extent.width),
+                                    static_cast<float>(extent.height)};
+    std::memcpy(packet + Scene::GradeOffset + offsetof(Scene::Grade, scene_size), size.data(),
+                sizeof(size));
+    // Without an upscaler, the antialias program writes the frame into the picture's top left.
+    const u32 picture_frame = Shrunk() && !Upscaler::Active() ? 1u : 0u;
+    std::memcpy(packet + Scene::GradeOffset + offsetof(Scene::Grade, picture_frame), &picture_frame,
+                sizeof(picture_frame));
+}
+
 void RecordSky(vk::CommandBuffer cmd, u64 packet_address) {
     const auto& dl = g_device->dispatch;
     // A negative height keeps the game's y-up clip space, as in the scene's draws.
-    const vk::Viewport viewport = Upscaler::SceneViewport(g_extent);
+    const vk::Viewport viewport = Upscaler::SceneViewport(g_frame);
     const u64 sky = packet_address + Scene::SkyOffset;
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_sky.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_sky.layout, 0, Textures::Set(), {},
                            dl);
     cmd.setViewport(0, viewport, dl);
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, g_extent}, dl);
+    cmd.setScissor(0, vk::Rect2D{{0, 0}, g_frame}, dl);
     cmd.pushConstants(g_sky.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(sky), &sky,
                       dl);
     cmd.draw(3, 1, 0, 0, dl);
@@ -971,7 +1033,7 @@ void RecordMeter(vk::CommandBuffer cmd, u64 packet_address) {
     g_meter_frame = (g_meter_frame + 1) % TileOffsetFrames;
     const LuminancePush luminance{
         .meter = g_meter.address,
-        .size = {g_extent.width, g_extent.height},
+        .size = {g_frame.width, g_frame.height},
         .offset = {TileOffsets[g_meter_frame % TileOffsets.size()],
                    TileOffsets[g_meter_frame / TileOffsets.size()]},
     };
@@ -980,14 +1042,14 @@ void RecordMeter(vk::CommandBuffer cmd, u64 packet_address) {
                            dl);
     cmd.pushConstants(g_luminance.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(luminance),
                       &luminance, dl);
-    cmd.dispatch((g_extent.width + GroupPixels - 1) / GroupPixels,
-                 (g_extent.height + GroupPixels - 1) / GroupPixels, 1, dl);
+    cmd.dispatch((g_frame.width + GroupPixels - 1) / GroupPixels,
+                 (g_frame.height + GroupPixels - 1) / GroupPixels, 1, dl);
     MeterBarrier(
         cmd, vk::PipelineStageFlagBits2::eComputeShader, vk::AccessFlagBits2::eShaderStorageWrite,
         vk::PipelineStageFlagBits2::eComputeShader,
         vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite);
-    const u32 tiles = ((g_extent.width + TilePixels - 1) / TilePixels) *
-                      ((g_extent.height + TilePixels - 1) / TilePixels);
+    const u32 tiles = ((g_frame.width + TilePixels - 1) / TilePixels) *
+                      ((g_frame.height + TilePixels - 1) / TilePixels);
     const ExposurePush exposure{
         .grade = packet_address + Scene::GradeOffset,
         .meter = g_meter.address,
@@ -1059,9 +1121,13 @@ void RecordGlow(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_a
     const float height = static_cast<float>(target.extent.height);
     cmd.setScissor(0, vk::Rect2D{{0, 0}, target.extent}, dl);
     cmd.setViewport(0, vk::Viewport{.width = width, .height = height, .maxDepth = 1.0f}, dl);
+    // The grade holds the frame's size, for its place in the scene's depth.
+    const u64 grade = packet_address + Scene::GradeOffset;
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_glow_depth_copy.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_glow_depth_copy.layout, 0,
                            g_extract_set, {}, dl);
+    cmd.pushConstants(g_glow_depth_copy.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
+                      sizeof(grade), &grade, dl);
     cmd.draw(3, 1, 0, 0, dl);
     if (count != 0) {
         // A negative height keeps the game's y-up clip space.
@@ -1153,7 +1219,7 @@ void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_
 // FSR 1: the game's antialiasing, or its encode without it, at the render size, then EASU to the
 // picture's size: into the current antialias image, which is in the general layout, or with
 // sharpening into the upscaler's output image for the sharpening encode.
-void RecordSpatial(vk::CommandBuffer cmd) {
+void RecordSpatial(vk::CommandBuffer cmd, u64 constants) {
     const auto& dl = g_device->dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
     constexpr auto Write = vk::AccessFlagBits2::eShaderStorageWrite;
@@ -1168,12 +1234,17 @@ void RecordSpatial(vk::CommandBuffer cmd) {
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, antialias.layout, 0,
                            g_spatial_sets[current], {}, dl);
     if (g_antialias_enabled) {
-        const u64 constants = g_antialias_constants.address;
         cmd.pushConstants(antialias.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(constants),
                           &constants, dl);
+    } else {
+        cmd.pushConstants(antialias.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(g_frame),
+                          &g_frame, dl);
     }
-    cmd.dispatch((g_extent.width + AntialiasGroupPixels - 1) / AntialiasGroupPixels,
-                 (g_extent.height + AntialiasGroupPixels - 1) / AntialiasGroupPixels, 1, dl);
+    // With its border for EASU's reads past the frame.
+    const vk::Extent2D antialiased_extent = Bordered(AntialiasBorder);
+    cmd.dispatch((antialiased_extent.width + AntialiasGroupPixels - 1) / AntialiasGroupPixels,
+                 (antialiased_extent.height + AntialiasGroupPixels - 1) / AntialiasGroupPixels, 1,
+                 dl);
     ImageBarrier(*g_device, cmd, antialiased, vk::ImageLayout::eGeneral,
                  vk::ImageLayout::eShaderReadOnlyOptimal, Compute, Write, Compute, Read);
     const bool sharpened = g_sharpening > 0.0f;
@@ -1187,8 +1258,8 @@ void RecordSpatial(vk::CommandBuffer cmd) {
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, easu.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, easu.layout, 0,
                            sharpened ? g_easu_linear_sets[current] : g_easu_sets[current], {}, dl);
-    cmd.pushConstants(easu.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(g_extent),
-                      &g_extent, dl);
+    cmd.pushConstants(easu.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(g_frame), &g_frame,
+                      dl);
     cmd.dispatch((g_picture_extent.width + AntialiasGroupPixels - 1) / AntialiasGroupPixels,
                  (g_picture_extent.height + AntialiasGroupPixels - 1) / AntialiasGroupPixels, 1,
                  dl);
@@ -1274,6 +1345,7 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
                          vk::PipelineStageFlagBits2::eClear, vk::AccessFlagBits2::eTransferWrite,
                          Compute | Fragment, Read);
         }
+        g_antialias_frames.fill(g_extent);
     }
     const CompositePush tonemap{
         .grade = packet_address + Scene::GradeOffset,
@@ -1283,8 +1355,10 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
     // as antialias_off.comp would, which spares writing and reading back the toned scene. It
     // rounds as an Adreno stores the toned scene (0 of 147 million pixels differ); other GPUs may
     // round otherwise.
+    // Dynamic Resolution's frames need the antialias images' border and the picture's scale.
     const bool encoded = !hdr && !Upscaler::Active() && !g_antialias_enabled &&
-                         g_device->driver_id == vk::DriverId::eMesaTurnip;
+                         g_device->driver_id == vk::DriverId::eMesaTurnip &&
+                         !DynamicResolution::On();
     // Where the composite reads each pixel of the picture at its own place, without the lens and
     // at the picture's size, it tones the scene itself, which spares writing and reading back the
     // picture. It matches a composite that fetches each texel of the picture (0 of 157 million
@@ -1296,15 +1370,16 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
         return;
     }
     if (!encoded) {
+        // With its border for the antialias program's reads past the frame.
         FullscreenPass(cmd, g_toned, g_tonemap, g_composite_sets[g_bloom_image], &tonemap,
-                       sizeof(tonemap), Compute);
+                       sizeof(tonemap), Compute, Bordered(TonedBorder));
     }
     g_antialiased_image = (g_antialiased_image + 1) % AntialiasImages;
     if (encoded) {
         // The picture reads the output, and the next frame reads it as its history.
         FullscreenPass(cmd, g_antialiased[g_antialiased_image], g_tonemap_encode,
                        g_composite_sets[g_bloom_image], &tonemap, sizeof(tonemap),
-                       Compute | Fragment);
+                       Compute | Fragment, g_antialiased[g_antialiased_image].extent);
         RecordResample(cmd);
         return;
     }
@@ -1314,11 +1389,13 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
                  Compute, vk::AccessFlagBits2::eNone, Compute,
                  vk::AccessFlagBits2::eShaderStorageWrite);
     const Image& picture = g_antialiased[g_antialiased_image];
+    const u64 constants = WriteAntialiasConstants((g_antialiased_image + 1) % AntialiasImages);
+    g_antialias_frames[g_antialiased_image] = g_frame;
     // The upscaler fills the picture from the toned scene: its sRGB, or an output image that the
     // encode writes the sRGB of. FSR 1 writes the output image only for the sharpening.
     const bool spatial = Upscaler::Spatial();
     if (spatial) {
-        RecordSpatial(cmd);
+        RecordSpatial(cmd, constants);
     }
     if (spatial ? g_sharpening > 0.0f
                 : !Upscaler::Active() || !Upscaler::Record(cmd, picture.image, picture.view)) {
@@ -1330,9 +1407,12 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
             if (g_sharpening > 0.0f) {
                 cmd.pushConstants(encode.layout, vk::ShaderStageFlagBits::eCompute, 0,
                                   sizeof(g_sharpening), &g_sharpening, dl);
+            } else {
+                // The upscaler's output fills the picture.
+                cmd.pushConstants(encode.layout, vk::ShaderStageFlagBits::eCompute, 0,
+                                  sizeof(g_picture_extent), &g_picture_extent, dl);
             }
         } else {
-            const u64 constants = g_antialias_constants.address;
             const Pipeline& pipeline = g_antialias_enabled ? g_antialias : g_antialias_off;
             cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline, dl);
             cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, pipeline.layout, 0,
@@ -1340,11 +1420,16 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
             if (g_antialias_enabled) {
                 cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0,
                                   sizeof(constants), &constants, dl);
+            } else {
+                cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0,
+                                  sizeof(g_frame), &g_frame, dl);
             }
         }
-        cmd.dispatch((g_picture_extent.width + AntialiasGroupPixels - 1) / AntialiasGroupPixels,
-                     (g_picture_extent.height + AntialiasGroupPixels - 1) / AntialiasGroupPixels, 1,
-                     dl);
+        // A smaller frame without an upscaler, with its border, in the picture's top left.
+        const vk::Extent2D dispatched =
+            Shrunk() && !Upscaler::Active() ? Bordered(AntialiasBorder) : g_picture_extent;
+        cmd.dispatch((dispatched.width + AntialiasGroupPixels - 1) / AntialiasGroupPixels,
+                     (dispatched.height + AntialiasGroupPixels - 1) / AntialiasGroupPixels, 1, dl);
     }
     // The picture reads the output, and the next frame reads it as its history.
     ImageBarrier(*g_device, cmd, output, vk::ImageLayout::eGeneral,

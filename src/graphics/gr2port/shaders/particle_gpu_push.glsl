@@ -18,6 +18,10 @@ layout(push_constant) uniform Push {
     Address effect_address;
     Address description_address;
     Address material_address;
+#ifndef PARTICLE_PUSH_LIGHTS
+    // The light's constants, in their place, for the frame's size (frame_size.glsl).
+    layout(offset = 56) Address light_address;
+#endif
 #ifdef PARTICLE_PUSH_LIGHTS
     Address color_address;
     Address light_address;

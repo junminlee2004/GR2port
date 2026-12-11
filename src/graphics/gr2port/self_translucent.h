@@ -32,8 +32,9 @@ vk::DescriptorSetLayout SetLayout();
 vk::DescriptorSet Set();
 
 /// Outside rendering, after the particle simulation, with the scene's last depth readable: draws
-/// the packet at address, which is at offset in buffer, into the targets.
+/// the packet at address, which is at offset in buffer, into the targets, at the frame's extent in
+/// their top left (DynamicResolution).
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-            vk::Buffer buffer, u64 offset);
+            vk::Buffer buffer, u64 offset, vk::Extent2D extent);
 
 } // namespace Gr2Port::SelfTranslucent

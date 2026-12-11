@@ -29,5 +29,8 @@ void main() {
     if (grade.distorted != 0u) {
         texcoord = Distort(texcoord);
     }
+    if (grade.picture_frame != 0u) {
+        texcoord = FrameCoord(texcoord, vec2(textureSize(picture, 0)));
+    }
     color = vec4(Composite(texture(picture, texcoord).rgb), 1.0);
 }

@@ -28,7 +28,8 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth);
 vk::ImageView View();
 
 /// Outside rendering, with the scene's depth readable: draws the shadows of the packet at
-/// address when the game traced them, and leaves the image for the light pass to read.
-void Record(vk::CommandBuffer cmd, u64 address, bool traced);
+/// address when the game traced them, at the frame's extent in the image's top left
+/// (DynamicResolution), and leaves the image for the light pass to read.
+void Record(vk::CommandBuffer cmd, u64 address, bool traced, vk::Extent2D extent);
 
 } // namespace Gr2Port::ShadowTrace

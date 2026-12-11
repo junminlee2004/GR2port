@@ -51,21 +51,23 @@ vk::ImageView AlbedoView();
 /// Outside rendering, with depth ready as an attachment: clears the surfaces and depth and, when
 /// drawn, starts the frame's lines and occlusion images and draws the world's draws and decals of
 /// the packet at address, which is at offset in buffer, in scene ring slot slot. Leaves the
-/// surfaces readable and depth an attachment.
+/// surfaces readable and depth an attachment. This pass and the ones below draw the frame at
+/// extent, in the top left of the scene's images (DynamicResolution).
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
                     bool drawn, u64 address, vk::Buffer buffer, u64 offset, u32 slot,
-                    const Image& depth);
+                    const Image& depth, vk::Extent2D extent);
 
 /// Outside rendering, with the surfaces and depth readable: draws the world's ink lines from them,
 /// with the comic look's outlines if comic is true.
-void RecordLines(vk::CommandBuffer cmd, u64 address, bool comic);
+void RecordLines(vk::CommandBuffer cmd, u64 address, bool comic, vk::Extent2D extent);
 
 /// After RecordSurfaces when drawn, with the characters' depth readable: draws the world's ambient
 /// occlusion from the depths and normals, at the scene's size or below Original at half its size.
-void RecordOcclusion(vk::CommandBuffer cmd, u64 address);
+void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent);
 
 /// Inside a rendering into the scene's colour, after RecordOcclusion: lights the surfaces. With
 /// Speedups it also writes background where no surface lies, so the rendering need not clear.
-void RecordLight(vk::CommandBuffer cmd, u64 address, std::span<const float, 3> background);
+void RecordLight(vk::CommandBuffer cmd, u64 address, std::span<const float, 3> background,
+                 vk::Extent2D extent);
 
 } // namespace Gr2Port::World
