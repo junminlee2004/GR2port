@@ -6,6 +6,7 @@
 // halfway to its overlay with the layer values, the normal packed for the G-buffer, and the
 // surface values times the mask.
 #version 460
+#extension GL_EXT_demote_to_helper_invocation : require
 #extension GL_GOOGLE_include_directive : require
 
 #include "dither.glsl"
@@ -36,14 +37,14 @@ void main() {
     ParticleDraw draw = Draw();
     // The pixel stays where its alpha reaches the game's dither noise.
     if (DitherNoise(GamePosition(draw), 1.0 - gl_FragCoord.z) > attr3.z) {
-        discard;
+        demote;
     }
     ParticleMaterial material = Material();
     const vec2 mesh_place = MeshPlace(material, attr0.xy);
     const vec4 color =
         SampleMap(material, ColorMap, MapPlace(material, ColorTransform, mesh_place));
     if (material.pixel_constants[PunchThrough] > color.a) {
-        discard;
+        demote;
     }
     const vec4 mask =
         SampleMap(material, MaskMap, MapPlace(material, MaskTransform, mesh_place));

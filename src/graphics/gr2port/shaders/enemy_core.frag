@@ -6,6 +6,7 @@
 // under the colour map by its alpha, plus the light's colour times the specular highlight of
 // u_f3LightWorldDir.
 #version 460
+#extension GL_EXT_demote_to_helper_invocation : require
 #extension GL_GOOGLE_include_directive : require
 
 #include "dither.glsl"
@@ -38,7 +39,7 @@ void main() {
     // The pixel stays where u_f2PunchThrough.y reaches the game's dither noise.
     if (DitherNoise(gl_FragCoord.xy, constants.constants[PunchThrough]) >
         constants.constants[PunchThrough + 1u]) {
-        discard;
+        demote;
     }
     const vec2 texcoord = attr2.zw;
     const vec3 normal_map =

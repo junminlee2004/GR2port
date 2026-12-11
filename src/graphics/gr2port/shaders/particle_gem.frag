@@ -5,6 +5,7 @@
 // map turned by its tangent frame, its colour map seen along the view refracted by that normal,
 // and the material's surface values. The program clears the lowest bit of the x of each sample.
 #version 460
+#extension GL_EXT_demote_to_helper_invocation : require
 #extension GL_GOOGLE_include_directive : require
 
 #include "dither.glsl"
@@ -39,7 +40,7 @@ void main() {
     ParticleDraw draw = Draw();
     // The pixel stays where its alpha reaches the game's dither noise.
     if (DitherNoise(GamePosition(draw), 1.0 - gl_FragCoord.z) > attr3.x) {
-        discard;
+        demote;
     }
     ParticleMaterial material = Material();
     const float handedness = float((0.0 < attr0.w ? 1 : 0) - (0.0 > attr0.w ? 1 : 0));

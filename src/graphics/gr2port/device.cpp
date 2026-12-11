@@ -91,6 +91,7 @@ constexpr std::array Needs12{
 constexpr std::array Needs13{
     Need<Features13>{"synchronization2", &Features13::synchronization2},
     Need<Features13>{"dynamicRendering", &Features13::dynamicRendering},
+    Need<Features13>{"shaderDemoteToHelperInvocation", &Features13::shaderDemoteToHelperInvocation},
 };
 // Push descriptors bind the buffers of the texture detile shaders.
 constexpr std::array NeededExtensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME,

@@ -5,6 +5,7 @@
 // particle_surface.frag, with the maps' place moved by parallax through the normal map's heights,
 // and the G-buffer's normal the normal map's turned by the tangent frame.
 #version 460
+#extension GL_EXT_demote_to_helper_invocation : require
 #extension GL_GOOGLE_include_directive : require
 
 #include "dither.glsl"
@@ -26,7 +27,7 @@ void main() {
     ParticleDraw draw = Draw();
     // The pixel stays where its alpha reaches the game's dither noise.
     if (DitherNoise(GamePosition(draw), 1.0 - gl_FragCoord.z) > attr4.z) {
-        discard;
+        demote;
     }
     ParticleMaterial material = Material();
     // Back faces turn the normal by its sign bits.
@@ -38,7 +39,7 @@ void main() {
     const vec4 color =
         SampleMap(material, ColorMap, MapPlace(material, ColorTransform, mesh_place));
     if (material.pixel_constants[PunchThrough] > color.a) {
-        discard;
+        demote;
     }
     const vec4 mask =
         SampleMap(material, MaskMap, MapPlace(material, MaskTransform, mesh_place));

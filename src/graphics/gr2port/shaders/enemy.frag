@@ -7,6 +7,7 @@
 // and point lights when u_nFlags says so; the two add maps; the alpha test; and the colour seen
 // through the body by u_fSelfTranslucency.
 #version 460
+#extension GL_EXT_demote_to_helper_invocation : require
 #extension GL_GOOGLE_include_directive : require
 
 #include "dither.glsl"
@@ -41,7 +42,7 @@ void main() {
     // The pixel stays where u_f2PunchThrough.y reaches the game's dither noise.
     if (body.constants[PunchThrough + 1u] <
         DitherNoise(gl_FragCoord.xy, body.constants[PunchThrough])) {
-        discard;
+        demote;
     }
     const vec2 distortion = Distortion(body, distortion_handle, texcoord3);
     const InnerLayer inner = Inner(body, inner_handle, Normalized(attr1.xyz), attr5.yzw,
@@ -59,7 +60,7 @@ void main() {
                                  texcoord2, texcoord3);
     // The pixel stays where its alpha reaches u_fAlphaRef.
     if (body.constants[AlphaRef] > added.alpha) {
-        discard;
+        demote;
     }
     color = FinalColor(body, color, added, inner, normal_map.a);
     color0 = vec4(unpackHalf2x16(packHalf2x16(color.rg)),
