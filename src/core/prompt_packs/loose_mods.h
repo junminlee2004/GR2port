@@ -12,7 +12,8 @@
 
 // Loose files of the game's -mods overlay that replace single members of its PSARC archives. The
 // file <game>-mods/<folder>/<path> stands for the member <folder>/<path> of every archive that
-// holds it; the archives' other members stay as they are.
+// holds it; the archives' other members stay as they are. A file that no archive holds becomes a
+// new member of one of them.
 namespace PromptPacks::LooseMods {
 
 struct File {
