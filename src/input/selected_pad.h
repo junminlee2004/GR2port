@@ -19,4 +19,8 @@ void Set(std::string guid);
 /// The GUID of a connected pad as a string of 32 hex digits.
 std::string GuidOf(SDL_JoystickID id);
 
+/// The name to show for a connected pad: Sony's product name for a Sony pad, which SDL may call
+/// by its console ("PS4 Controller"), else SDL's name.
+std::string NameOf(SDL_JoystickID id);
+
 } // namespace Input::SelectedPad
