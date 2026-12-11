@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <deque>
 #include <vector>
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_init.h>
 
@@ -143,7 +144,13 @@ void Give(Command command) {
 // Takes the pads' state. New presses give commands only when give is set; otherwise a held
 // direction waits to be let go.
 void Look(bool give) {
+#ifdef __linux__
+    // SDL reads udev's notices of pads plugged in only as it pumps events, which updates the pads
+    // too. This poll runs while any launcher window shows, so every window sees the new pads.
+    SDL_PumpEvents();
+#else
     SDL_UpdateGamepads();
+#endif
     FindPads();
     for (size_t i = 0; i < Buttons.size(); ++i) {
         const bool down = std::ranges::any_of(g_state.pads, [&](SDL_Gamepad* pad) {
