@@ -210,17 +210,8 @@ jobs:
         brew install cmake meson ninja pkgconf llvm spirv-tools spirv-llvm-translator qtbase
         pip3 install --break-system-packages mako packaging pyyaml
 
-    - name: Cache CMake Configuration
-      uses: actions/cache@v5
-      env:
-          cache-name: ${{ runner.os }}-sdl-cache-cmake-configuration
-      with:
-          path: |
-            ${{github.workspace}}/build
-          key: ${{ env.cache-name }}-${{ hashFiles('**/CMakeLists.txt', 'cmake/**') }}
-          restore-keys: |
-            ${{ env.cache-name }}-
-
+    # Only ccache carries over between runs: Meson keeps the Homebrew paths it found in its
+    # build folders, and a newer runner image installs other versions.
     - name: Cache CMake Build
       uses: hendrikmuhs/ccache-action@v1.2.21
       env:
