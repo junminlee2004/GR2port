@@ -1190,6 +1190,8 @@ if (ANDROID)
     endif()
     add_subdirectory("${GR2PORT_ANDROID_ADRENOTOOLS}" adrenotools EXCLUDE_FROM_ALL)
     target_link_libraries(gr2port PRIVATE adrenotools)
+    # The game's sound goes to Android's AAudio from the SDL audio backend (sdl_audio_out.cpp).
+    target_link_libraries(gr2port PRIVATE aaudio)
     add_dependencies(gr2port hook_impl main_hook)
     # The renderer makes its surface itself (device.cpp), from Vulkan's Android declarations.
     target_compile_definitions(gr2port PRIVATE VK_USE_PLATFORM_ANDROID_KHR)

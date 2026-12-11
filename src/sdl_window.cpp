@@ -110,9 +110,6 @@ WindowSDL::WindowSDL(Input::GameControllers* controllers_) : controllers{*contro
     // (OnTouchscreen), and a mouse SDL made of its touches would turn the camera.
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
-    // The sound device takes the game's own period of 256 frames instead of SDL's 20 ms, of which
-    // SDL keeps two queued: on the Retroid Pocket 6, 30 ms less delay.
-    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "256");
     // The game stays in landscape on a phone held upright: without the hint SDL lets a window
     // that can be resized turn with the device.
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
