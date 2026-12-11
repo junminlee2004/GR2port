@@ -13,6 +13,7 @@
 #include <map>
 #include <optional>
 #include <ranges>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -140,6 +141,8 @@ struct Model {
     std::string password;
     // Why the last folder picked for the game is not the game's folder, or empty.
     std::string folder_refusal;
+    // The Cheats & Extras patches whose switches show the ones under them.
+    std::set<std::string> open_extras;
 };
 
 Model g_model;
@@ -611,23 +614,92 @@ Page OnlinePage() {
     return page;
 }
 
+bool ExtraOn(const GamePatches::Extra& extra) {
+    const std::map<std::string, bool>& chosen = g_model.values.game.extras;
+    const auto found = chosen.find(extra.name);
+    return found != chosen.end() ? found->second : extra.listed_on;
+}
+
+void SetExtra(const GamePatches::Extra& extra, bool on) {
+    std::map<std::string, bool>& extras = g_model.values.game.extras;
+    if (on == extra.listed_on) {
+        extras.erase(extra.name);
+    } else {
+        extras[extra.name] = on;
+    }
+}
+
 // The desktop's Cheats & Extras list: a switch for each patch of the patch file that it lists, on
 // as the file has it until the player changes it. The settings keep only the choices that differ.
+// A patch with others under it (their Parent names it) does all they do, as on the desktop: its
+// switch is on while it or all of them are and turns them all, and a button below it shows or
+// hides their switches, with how many are on. One of them turned off while it is on leaves it off
+// and the others on; all of them on turn it on instead.
 Page ExtrasPage() {
     Page page{"Cheats & Extras", {}};
-    const std::map<std::string, bool>& chosen = g_model.values.game.extras;
-    for (const GamePatches::Extra& extra : GamePatches::Extras()) {
-        const auto found = chosen.find(extra.name);
+    const std::vector<GamePatches::Extra> extras = GamePatches::Extras();
+    for (size_t i = 0; i < extras.size(); ++i) {
+        const GamePatches::Extra& extra = extras[i];
+        // A switch under one listed above it shows below that one's button.
+        if (std::ranges::any_of(extras.begin(), extras.begin() + i,
+                                [&extra](const GamePatches::Extra& above) {
+                                    return !extra.parent.empty() && above.name == extra.parent;
+                                })) {
+            continue;
+        }
+        std::vector<GamePatches::Extra> under;
+        for (size_t j = i + 1; j < extras.size(); ++j) {
+            if (extras[j].parent == extra.name) {
+                under.push_back(extras[j]);
+            }
+        }
+        if (under.empty()) {
+            page.rows.push_back(
+                {Switch(extra.name, ExtraOn(extra)),
+                 [extra](const std::string& value) { SetExtra(extra, On(value)); }});
+            continue;
+        }
+        const size_t on = ExtraOn(extra)
+                              ? under.size()
+                              : static_cast<size_t>(std::ranges::count_if(under, ExtraOn));
         page.rows.push_back(
-            {Switch(extra.name, found != chosen.end() ? found->second : extra.listed_on),
-             [extra](const std::string& value) {
-                 std::map<std::string, bool>& extras = g_model.values.game.extras;
-                 if (On(value) == extra.listed_on) {
-                     extras.erase(extra.name);
-                 } else {
-                     extras[extra.name] = On(value);
+            {Switch(extra.name, on == under.size()), [extra, under](const std::string& value) {
+                 SetExtra(extra, On(value));
+                 for (const GamePatches::Extra& one : under) {
+                     SetExtra(one, false);
                  }
              }});
+        const bool open = g_model.open_extras.contains(extra.name);
+        page.rows.push_back({Button((open ? "Hide Each (" : "Show Each (") + std::to_string(on) +
+                                        " of " + std::to_string(under.size()) + " On)",
+                                    ""),
+                             [name = extra.name](const std::string&) {
+                                 if (g_model.open_extras.erase(name) == 0) {
+                                     g_model.open_extras.insert(name);
+                                 }
+                             }});
+        if (!open) {
+            continue;
+        }
+        for (const GamePatches::Extra& one : under) {
+            page.rows.push_back({Switch(one.name, ExtraOn(extra) || ExtraOn(one)),
+                                 [extra, under, one](const std::string& value) {
+                                     if (ExtraOn(extra)) {
+                                         SetExtra(extra, false);
+                                         for (const GamePatches::Extra& other : under) {
+                                             SetExtra(other, other.name != one.name || On(value));
+                                         }
+                                     } else {
+                                         SetExtra(one, On(value));
+                                     }
+                                     if (std::ranges::all_of(under, ExtraOn)) {
+                                         SetExtra(extra, true);
+                                         for (const GamePatches::Extra& other : under) {
+                                             SetExtra(other, false);
+                                         }
+                                     }
+                                 }});
+        }
     }
     return page;
 }

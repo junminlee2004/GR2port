@@ -325,8 +325,10 @@ void InMenu(HWND window, Command command) {
 
 // A dialog of controls takes a command by the control that has the focus. Up and down move
 // between the controls, and left and right too, but change a combo box's choice, a slider, a
-// tab control's tab and a group's radio button. A list moves its row until its first or last.
-// The first direction in a dialog goes to its first control, whichever has the focus as it opens.
+// tab control's tab and a group's radio button. A list moves its row until its first or last; a
+// tree's row with rows under it opens with right and closes with left, and left goes from a row
+// under another up to it. The first direction in a dialog goes to its first control, whichever
+// has the focus as it opens.
 void InDialog(HWND dialog, HWND focus, Command command) {
     const bool horizontal = command == Command::Left || command == Command::Right;
     g_marking = true;
@@ -377,6 +379,28 @@ void InDialog(HWND dialog, HWND focus, Command command) {
         if (command == Command::Accept) {
             if (row >= 0) {
                 DoubleClick(focus, row);
+            }
+            return;
+        }
+    } else if (HasClass(focus, WC_TREEVIEWW)) {
+        const HTREEITEM item = TreeView_GetSelection(focus);
+        if (item != nullptr &&
+            ((command == Command::Up && TreeView_GetPrevVisible(focus, item) != nullptr) ||
+             (command == Command::Down && TreeView_GetNextVisible(focus, item) != nullptr) ||
+             (command == Command::Right && TreeView_GetChild(focus, item) != nullptr) ||
+             (command == Command::Left &&
+              ((TreeView_GetItemState(focus, item, TVIS_EXPANDED) & TVIS_EXPANDED) != 0 ||
+               TreeView_GetParent(focus, item) != nullptr)))) {
+            Press(focus, command == Command::Up     ? VK_UP
+                         : command == Command::Down ? VK_DOWN
+                         : command == Command::Left ? VK_LEFT
+                                                    : VK_RIGHT);
+            return;
+        }
+        if (command == Command::Accept) {
+            // The row's check box turns, as the space bar turns it.
+            if (item != nullptr) {
+                Press(focus, VK_SPACE);
             }
             return;
         }

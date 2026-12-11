@@ -797,6 +797,8 @@ struct Dialog {
     int tallest = 0;
     int page_height = 0;
     std::vector<GamePatches::Extra> extras;
+    // The row of each of extras.
+    std::vector<HTREEITEM> extra_items;
     // The user on controller port 1, who signs in to shadNet; null when there is none.
     User* player = nullptr;
     // A picture chosen and not saved yet, and the preview on the page.
@@ -1062,18 +1064,102 @@ void Check(const Dialog& dialog, int id, bool on) {
     SendMessageW(Item(dialog, id), BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0);
 }
 
-// A list view's check box is its state image: 1 clear, 2 checked.
-void CheckRow(HWND list, int row, bool on) {
-    LVITEMW item{};
-    item.stateMask = LVIS_STATEIMAGEMASK;
-    item.state = INDEXTOSTATEIMAGEMASK(on ? 2 : 1);
-    SendMessageW(list, LVM_SETITEMSTATE, static_cast<WPARAM>(row), reinterpret_cast<LPARAM>(&item));
+// A tree view's check box is its state image: 1 clear, 2 checked, 3 partly checked (a row with
+// rows under it while only some of them are checked).
+enum : UINT { BoxOff = 1, BoxOn = 2, BoxPartly = 3 };
+
+UINT Box(HWND tree, HTREEITEM item) {
+    const auto state = static_cast<UINT>(
+        SendMessageW(tree, TVM_GETITEMSTATE, reinterpret_cast<WPARAM>(item), TVIS_STATEIMAGEMASK));
+    return (state & TVIS_STATEIMAGEMASK) >> 12;
 }
 
-bool RowChecked(HWND list, int row) {
-    const LRESULT state =
-        SendMessageW(list, LVM_GETITEMSTATE, static_cast<WPARAM>(row), LVIS_STATEIMAGEMASK);
-    return (state & LVIS_STATEIMAGEMASK) == INDEXTOSTATEIMAGEMASK(2);
+void SetBox(HWND tree, HTREEITEM item, UINT box) {
+    TVITEMW change{};
+    change.mask = TVIF_STATE;
+    change.hItem = item;
+    change.stateMask = TVIS_STATEIMAGEMASK;
+    change.state = INDEXTOSTATEIMAGEMASK(box);
+    SendMessageW(tree, TVM_SETITEMW, 0, reinterpret_cast<LPARAM>(&change));
+}
+
+// The box of a row with rows under it, from theirs.
+UINT ChildrenBox(HWND tree, HTREEITEM item) {
+    bool on = false;
+    bool off = false;
+    for (HTREEITEM child = TreeView_GetChild(tree, item); child != nullptr;
+         child = TreeView_GetNextSibling(tree, child)) {
+        if (Box(tree, child) == BoxOn) {
+            on = true;
+        } else {
+            off = true;
+        }
+    }
+    return on && off ? BoxPartly : on ? BoxOn : BoxOff;
+}
+
+// A row's box and the boxes of the rows under it.
+void SetBoxes(HWND tree, HTREEITEM item, UINT box) {
+    SetBox(tree, item, box);
+    for (HTREEITEM child = TreeView_GetChild(tree, item); child != nullptr;
+         child = TreeView_GetNextSibling(tree, child)) {
+        SetBox(tree, child, box);
+    }
+}
+
+// A row's box turns on, or off from on, with the boxes of the rows under it; the row above it then
+// shows theirs.
+void TurnBox(HWND tree, HTREEITEM item) {
+    SetBoxes(tree, item, Box(tree, item) == BoxOn ? BoxOff : BoxOn);
+    if (const HTREEITEM above = TreeView_GetParent(tree, item); above != nullptr) {
+        SetBox(tree, above, ChildrenBox(tree, above));
+    }
+}
+
+// The Cheats & Extras tree turns its boxes itself: a click on a box and the space bar go to
+// TurnBox instead of the tree view's own turning, which would step a box to partly checked. The
+// tree leaves the image list of its boxes to its owner to destroy.
+LRESULT CALLBACK ExtrasProc(HWND tree, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR,
+                            DWORD_PTR) {
+    switch (message) {
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONDBLCLK: {
+        TVHITTESTINFO hit{};
+        hit.pt = {static_cast<short>(LOWORD(lparam)), static_cast<short>(HIWORD(lparam))};
+        const auto item = reinterpret_cast<HTREEITEM>(
+            SendMessageW(tree, TVM_HITTEST, 0, reinterpret_cast<LPARAM>(&hit)));
+        if (item != nullptr && (hit.flags & TVHT_ONITEMSTATEICON) != 0) {
+            SetFocus(tree);
+            TreeView_SelectItem(tree, item);
+            TurnBox(tree, item);
+            return 0;
+        }
+        break;
+    }
+    case WM_KEYDOWN:
+        if (wparam == VK_SPACE) {
+            if (const HTREEITEM item = TreeView_GetSelection(tree); item != nullptr) {
+                TurnBox(tree, item);
+            }
+            return 0;
+        }
+        break;
+    case WM_CHAR:
+        // The space that turned a box searches no row.
+        if (wparam == L' ') {
+            return 0;
+        }
+        break;
+    case WM_DESTROY:
+        ImageList_Destroy(TreeView_SetImageList(tree, nullptr, TVSIL_STATE));
+        break;
+    case WM_NCDESTROY:
+        RemoveWindowSubclass(tree, &ExtrasProc, 0);
+        break;
+    default:
+        break;
+    }
+    return DefSubclassProc(tree, message, wparam, lparam);
 }
 
 int Selected(HWND combo) {
@@ -1711,15 +1797,33 @@ void ShowGame(const Dialog& dialog, const Settings::Game& game) {
     Check(dialog, IdDlc, game.dlc_entitlements);
     Check(dialog, IdHalloween, game.halloween_items);
     Check(dialog, IdScreenshotPopup, !game.screenshot_popup);
-    const HWND list = Item(dialog, IdExtras);
-    for (size_t i = 0; i < dialog.extras.size(); ++i) {
+    // A switch with others under it is on, with all of them, while its patch is on, and otherwise
+    // shows theirs: on when all are, partly on when some are.
+    const HWND tree = Item(dialog, IdExtras);
+    const auto on = [&dialog, &game](size_t i) {
         const auto chosen = game.extras.find(dialog.extras[i].name);
-        CheckRow(list, static_cast<int>(i),
-                 chosen != game.extras.end() ? chosen->second : dialog.extras[i].listed_on);
+        return chosen != game.extras.end() ? chosen->second : dialog.extras[i].listed_on;
+    };
+    for (size_t i = 0; i < dialog.extras.size(); ++i) {
+        if (TreeView_GetChild(tree, dialog.extra_items[i]) == nullptr) {
+            SetBox(tree, dialog.extra_items[i], on(i) ? BoxOn : BoxOff);
+        }
+    }
+    for (size_t i = 0; i < dialog.extras.size(); ++i) {
+        const HTREEITEM item = dialog.extra_items[i];
+        if (TreeView_GetChild(tree, item) == nullptr) {
+            continue;
+        }
+        if (on(i)) {
+            SetBoxes(tree, item, BoxOn);
+        } else {
+            SetBox(tree, item, ChildrenBox(tree, item));
+        }
     }
 }
 
-// Extras keep only the choices that differ from the patch file's flags.
+// Extras keep only the choices that differ from the patch file's flags. A switch under one that
+// is on keeps no choice of its own: the patch above does all it does.
 Settings::Game ReadGame(const Dialog& dialog) {
     Settings::Game game = dialog.values.game;
     const int rate = Selected(Item(dialog, IdFrameRate));
@@ -1744,9 +1848,11 @@ Settings::Game ReadGame(const Dialog& dialog) {
     game.halloween_items = Checked(dialog, IdHalloween);
     game.screenshot_popup = !Checked(dialog, IdScreenshotPopup);
     game.extras.clear();
-    const HWND list = Item(dialog, IdExtras);
+    const HWND tree = Item(dialog, IdExtras);
     for (size_t i = 0; i < dialog.extras.size(); ++i) {
-        const bool on = RowChecked(list, static_cast<int>(i));
+        const HTREEITEM above = TreeView_GetParent(tree, dialog.extra_items[i]);
+        const bool on = Box(tree, dialog.extra_items[i]) == BoxOn &&
+                        (above == nullptr || Box(tree, above) != BoxOn);
         if (on != dialog.extras[i].listed_on) {
             game.extras.emplace(dialog.extras[i].name, on);
         }
@@ -2690,28 +2796,37 @@ void Build(HWND window, Dialog& dialog) {
                     IdScreenshotPopup, ScreenshotGroup.left + GroupInset, ScreenshotPopupTop,
                     ScreenshotGroup.right - ScreenshotGroup.left - 2 * GroupInset, CheckHeight);
     const HWND list =
-        MakeControl(dialog, dialog.pages[ExtrasPage], page_origin, WC_LISTVIEWW, L"",
-                    WS_BORDER | WS_TABSTOP | LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SINGLESEL,
+        MakeControl(dialog, dialog.pages[ExtrasPage], page_origin, WC_TREEVIEWW, L"",
+                    WS_BORDER | WS_TABSTOP | TVS_HASBUTTONS | TVS_LINESATROOT | TVS_SHOWSELALWAYS |
+                        TVS_FULLROWSELECT,
                     IdExtras, ExtrasList.left, ExtrasList.top, ExtrasList.right - ExtrasList.left,
                     ExtrasList.bottom - ExtrasList.top);
     KeepTabOrder({screenshot_group, screenshot_popup, list});
-    SendMessageW(list, LVM_SETEXTENDEDLISTVIEWSTYLE, 0,
-                 LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
-    LVCOLUMNW column{};
-    column.mask = LVCF_WIDTH;
-    RECT list_area{};
-    GetWindowRect(list, &list_area);
-    column.cx = list_area.right - list_area.left -
-                GetSystemMetricsForDpi(SM_CXVSCROLL, dialog.dpi) - Scaled(dialog, 4);
-    SendMessageW(list, LVM_INSERTCOLUMNW, 0, reinterpret_cast<LPARAM>(&column));
-    for (size_t i = 0; i < dialog.extras.size(); ++i) {
-        std::wstring name = Wide(dialog.extras[i].name);
-        LVITEMW item{};
-        item.mask = LVIF_TEXT;
-        item.iItem = static_cast<int>(i);
-        item.pszText = name.data();
-        SendMessageW(list, LVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&item));
+    // The check boxes, with the partly checked one, come after the control is made and before its
+    // rows, once. The extended style alone gives them; TVS_CHECKBOXES is not to be set with it.
+    SendMessageW(list, TVM_SETEXTENDEDSTYLE, TVS_EX_PARTIALCHECKBOXES | TVS_EX_DOUBLEBUFFER,
+                 TVS_EX_PARTIALCHECKBOXES | TVS_EX_DOUBLEBUFFER);
+    SetWindowSubclass(list, &ExtrasProc, 0, 0);
+    // A patch's row sits under the one its Parent names, closed, when the list has that one above
+    // it.
+    dialog.extra_items.clear();
+    for (const GamePatches::Extra& extra : dialog.extras) {
+        HTREEITEM above = TVI_ROOT;
+        for (size_t i = 0; i < dialog.extra_items.size() && !extra.parent.empty(); ++i) {
+            if (dialog.extras[i].name == extra.parent) {
+                above = dialog.extra_items[i];
+            }
+        }
+        std::wstring name = Wide(extra.name);
+        TVINSERTSTRUCTW insert{};
+        insert.hParent = above;
+        insert.hInsertAfter = TVI_LAST;
+        insert.item.mask = TVIF_TEXT;
+        insert.item.pszText = name.data();
+        dialog.extra_items.push_back(reinterpret_cast<HTREEITEM>(
+            SendMessageW(list, TVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&insert))));
     }
+    TreeView_SelectItem(list, TreeView_GetRoot(list));
 
     const HWND paths_page = dialog.pages[PathsPage];
     const int paths_left = GameFolderGroup.left + GroupInset;
@@ -3338,9 +3453,9 @@ LRESULT CALLBACK PageProc(HWND page, UINT message, WPARAM wparam, LPARAM lparam)
 } // namespace
 
 bool ShowSetup(HWND owner, const Art& art) {
-    const INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_TAB_CLASSES | ICC_STANDARD_CLASSES |
-                                                              ICC_LISTVIEW_CLASSES |
-                                                              ICC_LINK_CLASS | ICC_BAR_CLASSES};
+    const INITCOMMONCONTROLSEX controls{
+        sizeof(controls), ICC_TAB_CLASSES | ICC_STANDARD_CLASSES | ICC_LISTVIEW_CLASSES |
+                              ICC_TREEVIEW_CLASSES | ICC_LINK_CLASS | ICC_BAR_CLASSES};
     InitCommonControlsEx(&controls);
 
     const HINSTANCE instance = GetModuleHandleW(nullptr);

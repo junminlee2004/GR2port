@@ -946,7 +946,8 @@ std::vector<Extra> Extras() {
             name == DlcPatch || name == LooseFilesPatch || name == GnfCheckPatch) {
             continue;
         }
-        extras.push_back({std::string(name), patch.attribute("isEnabled").as_bool()});
+        extras.push_back({std::string(name), patch.attribute("isEnabled").as_bool(),
+                          patch.attribute("Parent").value()});
     }
     return extras;
 }

@@ -22,7 +22,6 @@
 #include <QGroupBox>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
@@ -33,6 +32,7 @@
 #include <QSlider>
 #include <QTabBar>
 #include <QTimer>
+#include <QTreeWidget>
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_init.h>
 
@@ -646,7 +646,9 @@ struct Dialog {
     // The Online tab's controls for an account, off when there is no user.
     std::vector<QWidget*> account_controls;
     QCheckBox* screenshot_popup = nullptr;
-    QListWidget* extras_list = nullptr;
+    QTreeWidget* extras_list = nullptr;
+    // The row of each of extras.
+    std::vector<QTreeWidgetItem*> extra_items;
     QLineEdit* game_folder = nullptr;
     QRadioButton* portable_folder = nullptr;
     QRadioButton* global_folder = nullptr;
@@ -1070,8 +1072,23 @@ void UpdateEnabled(const Dialog& dialog) {
     dialog.hdr_white_value->setEnabled(hdr);
 }
 
-void CheckRow(const Dialog& dialog, int row, bool on) {
-    dialog.extras_list->item(row)->setCheckState(on ? Qt::Checked : Qt::Unchecked);
+// A switch with others under it is on, with all of them, while its patch is on, and otherwise
+// shows theirs: on when all are, partly on when some are.
+void ShowExtras(const Dialog& dialog, const Settings::Game& game) {
+    const auto on = [&dialog, &game](size_t i) {
+        const auto chosen = game.extras.find(dialog.extras[i].name);
+        return chosen != game.extras.end() ? chosen->second : dialog.extras[i].listed_on;
+    };
+    for (size_t i = 0; i < dialog.extras.size(); ++i) {
+        if (dialog.extra_items[i]->childCount() == 0) {
+            dialog.extra_items[i]->setCheckState(0, on(i) ? Qt::Checked : Qt::Unchecked);
+        }
+    }
+    for (size_t i = 0; i < dialog.extras.size(); ++i) {
+        if (dialog.extra_items[i]->childCount() > 0 && on(i)) {
+            dialog.extra_items[i]->setCheckState(0, Qt::Checked);
+        }
+    }
 }
 
 void ShowGame(const Dialog& dialog, const Settings::Game& game) {
@@ -1100,14 +1117,11 @@ void ShowGame(const Dialog& dialog, const Settings::Game& game) {
     dialog.dlc->setChecked(game.dlc_entitlements);
     dialog.halloween->setChecked(game.halloween_items);
     dialog.screenshot_popup->setChecked(!game.screenshot_popup);
-    for (size_t i = 0; i < dialog.extras.size(); ++i) {
-        const auto chosen = game.extras.find(dialog.extras[i].name);
-        CheckRow(dialog, static_cast<int>(i),
-                 chosen != game.extras.end() ? chosen->second : dialog.extras[i].listed_on);
-    }
+    ShowExtras(dialog, game);
 }
 
-// Extras keep only the choices that differ from the patch file's flags.
+// Extras keep only the choices that differ from the patch file's flags. A switch under one that
+// is on keeps no choice of its own: the patch above does all it does.
 Settings::Game ReadGame(const Dialog& dialog) {
     Settings::Game game = dialog.values.game;
     const int rate = dialog.frame_rate->currentIndex();
@@ -1133,7 +1147,9 @@ Settings::Game ReadGame(const Dialog& dialog) {
     game.screenshot_popup = !dialog.screenshot_popup->isChecked();
     game.extras.clear();
     for (size_t i = 0; i < dialog.extras.size(); ++i) {
-        const bool on = dialog.extras_list->item(static_cast<int>(i))->checkState() == Qt::Checked;
+        const QTreeWidgetItem* const item = dialog.extra_items[i];
+        const bool on = item->checkState(0) == Qt::Checked &&
+                        (item->parent() == nullptr || item->parent()->checkState(0) != Qt::Checked);
         if (on != dialog.extras[i].listed_on) {
             game.extras.emplace(dialog.extras[i].name, on);
         }
@@ -2066,14 +2082,33 @@ void BuildExtras(Dialog& dialog, QWidget* page) {
         dialog, page, "Disable F12 Screenshot Popup",
         Place(page, ScreenshotGroup.left + GroupInset, ScreenshotPopupTop,
               ScreenshotGroup.right - ScreenshotGroup.left - 2 * GroupInset, CheckHeight));
-    dialog.extras_list = new QListWidget{page};
+    dialog.extras_list = new QTreeWidget{page};
     dialog.extras_list->setGeometry(Place(page, ExtrasList));
     dialog.extras_list->setSelectionMode(QAbstractItemView::SingleSelection);
+    dialog.extras_list->setHeaderHidden(true);
+    dialog.extras_list->setUniformRowHeights(true);
+    // A patch's switch sits under the one its Parent names, closed, when the list has that one
+    // above it. A switch with others under it turns them all, and shows partly on while only some
+    // of them are on.
+    dialog.extra_items.clear();
     for (const GamePatches::Extra& extra : dialog.extras) {
+        QTreeWidgetItem* above = nullptr;
+        for (size_t i = 0; i < dialog.extra_items.size() && !extra.parent.empty(); ++i) {
+            if (dialog.extras[i].name == extra.parent) {
+                above = dialog.extra_items[i];
+            }
+        }
         auto* const item =
-            new QListWidgetItem{QString::fromStdString(extra.name), dialog.extras_list};
+            above != nullptr ? new QTreeWidgetItem{above} : new QTreeWidgetItem{dialog.extras_list};
+        item->setText(0, QString::fromStdString(extra.name));
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        item->setCheckState(Qt::Unchecked);
+        item->setCheckState(0, Qt::Unchecked);
+        dialog.extra_items.push_back(item);
+    }
+    for (QTreeWidgetItem* const item : dialog.extra_items) {
+        if (item->childCount() > 0) {
+            item->setFlags(item->flags() | Qt::ItemIsAutoTristate);
+        }
     }
 }
 

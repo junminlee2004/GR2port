@@ -27,7 +27,8 @@ const QColor OffInk{204, 204, 204};
 const QColor PressedFill{204, 228, 247};
 const QColor GroupEdge{220, 220, 220};
 
-// A white box with a dark edge, which shows on the dialogs' white, and its tick.
+// A white box with a dark edge, which shows on the dialogs' white, and its tick, or a square
+// inside it when partly on.
 void DrawCheck(const QStyleOption& option, QPainter& painter) {
     const bool enabled = option.state.testFlag(QStyle::State_Enabled);
     const bool hot = enabled && option.state.testFlag(QStyle::State_MouseOver);
@@ -36,7 +37,9 @@ void DrawCheck(const QStyleOption& option, QPainter& painter) {
     painter.save();
     painter.fillRect(option.rect, ink);
     painter.fillRect(option.rect.adjusted(1, 1, -1, -1), pressed ? PressedFill : QColor{Qt::white});
-    if (option.state.testFlag(QStyle::State_On) || option.state.testFlag(QStyle::State_NoChange)) {
+    if (option.state.testFlag(QStyle::State_NoChange)) {
+        painter.fillRect(option.rect.adjusted(3, 3, -3, -3), ink);
+    } else if (option.state.testFlag(QStyle::State_On)) {
         const QRectF box{option.rect};
         QPainterPath tick;
         tick.moveTo(box.left() + box.width() * 0.22, box.top() + box.height() * 0.52);

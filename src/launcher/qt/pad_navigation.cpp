@@ -19,6 +19,7 @@
 #include <QRadioButton>
 #include <QScrollArea>
 #include <QTabBar>
+#include <QTreeView>
 #include <QWidget>
 
 #include "launcher/pad_commands.h"
@@ -179,8 +180,10 @@ void InPopup(QWidget* focus, Command command) {
 
 // A dialog takes a command by the widget that has the focus. Up and down move between the
 // widgets, and left and right too, but change a combo box's choice, a slider, a tab bar's tab and
-// a group's radio button. A list moves its row until its first or last. The first direction in a
-// dialog goes to its first widget, whichever has the focus as it opens.
+// a group's radio button. A list moves its row until its first or last; a tree's row with rows
+// under it opens with right and closes with left, and left goes from a row under another up to
+// it. The first direction in a dialog goes to its first widget, whichever has the focus as it
+// opens.
 void InDialog(QWidget* window, QWidget* focus, Command command) {
     const bool horizontal = command == Command::Left || command == Command::Right;
     if (!g_marking) {
@@ -215,16 +218,49 @@ void InDialog(QWidget* window, QWidget* focus, Command command) {
         const QModelIndex current = view->currentIndex();
         const int row = current.isValid() ? current.row() : -1;
         const int rows = view->model() != nullptr ? view->model()->rowCount(view->rootIndex()) : 0;
-        if (command == Command::Up && row > 0) {
+        // A tree's rows are the ones it shows, its open rows' own included.
+        auto* const tree = qobject_cast<QTreeView*>(view);
+        const bool above = tree != nullptr ? tree->indexAbove(current).isValid() : row > 0;
+        const bool below = tree != nullptr && current.isValid()
+                               ? tree->indexBelow(current).isValid()
+                               : row + 1 < rows;
+        if (command == Command::Up && above) {
             Press(view, Qt::Key_Up);
             return;
         }
-        if (command == Command::Down && row + 1 < rows) {
+        if (command == Command::Down && below) {
             Press(view, Qt::Key_Down);
             return;
         }
+        // Right then goes into an open row, as a Windows tree's does.
+        if (tree != nullptr && current.isValid() && horizontal) {
+            const bool open = tree->isExpanded(current);
+            if (command == Command::Right && view->model()->hasChildren(current)) {
+                if (open) {
+                    view->setCurrentIndex(view->model()->index(0, 0, current));
+                } else {
+                    tree->expand(current);
+                }
+                return;
+            }
+            if (command == Command::Left && (open || current.parent().isValid())) {
+                if (open) {
+                    tree->collapse(current);
+                } else {
+                    view->setCurrentIndex(current.parent());
+                }
+                return;
+            }
+        }
         if (command == Command::Accept) {
-            // The current row takes a double click, as the mouse gives it.
+            // A row with a check box turns it, as a click on the box does.
+            if (current.isValid() && current.flags().testFlag(Qt::ItemIsUserCheckable)) {
+                const bool on = current.data(Qt::CheckStateRole).toInt() == Qt::Checked;
+                view->model()->setData(current, on ? Qt::Unchecked : Qt::Checked,
+                                       Qt::CheckStateRole);
+                return;
+            }
+            // Another takes a double click, as the mouse gives it.
             if (current.isValid()) {
                 QTimer::singleShot(0, view, [view, clicked = QPersistentModelIndex{current}] {
                     if (clicked.isValid()) {

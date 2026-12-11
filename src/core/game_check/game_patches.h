@@ -117,6 +117,9 @@ struct Extra {
     std::string name;
     /// The patch file's own flag.
     bool listed_on;
+    /// The patch whose switch this one's sits under (its Parent attribute), which does all this one
+    /// does: on, it shows this one on. Empty for a switch of the list's own.
+    std::string parent;
 };
 
 /// The patches the Cheats & extras tab lists, in the patch file's order: all but the frame rate,

@@ -21317,6 +21317,142 @@
             <Line Type="bytes" Address="0x0124d668" Value="48e922ffffff"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock Costume: Work Clothes" Parent="Unlock All Costumes" Category="Cheats and unlocks" Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0049da80" Value="4d85f67444bac59d1c814c89f1440fb6014585c0740e4431c269d29301000148ffc1ebe9488d0d5d0000004531c0423b1481750c42807c0144010f8499f7da0041ffc04183f81172e5488b0d481e8401e916f7da00488d152c00000031ff3b34ba7510807c3a44017509c6402101e99dfada00ffc783ff1172e4c7412801000000e98afada006690955acb720259cb714954cb6e904fcb6b0764cb787e52c8f2b652cb6dc54dc8efe645c8ea5344c8e9324cc8ee7462cb771154c8f39f4ac8ed0c49c8ec3d30c604842bc601"/>
+            <Line Type="bytes" Address="0x0049db4c" Value="01"/>
+            <Line Type="bytes" Address="0x0124d1e4" Value="e9970825ff6690"/>
+            <Line Type="bytes" Address="0x0124d66e" Value="e9620425ff6690"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock Costume: Jazz Singer" Parent="Unlock All Costumes" Category="Cheats and unlocks" Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0049da80" Value="4d85f67444bac59d1c814c89f1440fb6014585c0740e4431c269d29301000148ffc1ebe9488d0d5d0000004531c0423b1481750c42807c0144010f8499f7da0041ffc04183f81172e5488b0d481e8401e916f7da00488d152c00000031ff3b34ba7510807c3a44017509c6402101e99dfada00ffc783ff1172e4c7412801000000e98afada006690955acb720259cb714954cb6e904fcb6b0764cb787e52c8f2b652cb6dc54dc8efe645c8ea5344c8e9324cc8ee7462cb771154c8f39f4ac8ed0c49c8ec3d30c604842bc601"/>
+            <Line Type="bytes" Address="0x0049db4d" Value="01"/>
+            <Line Type="bytes" Address="0x0124d1e4" Value="e9970825ff6690"/>
+            <Line Type="bytes" Address="0x0124d66e" Value="e9620425ff6690"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock Costume: Waitress" Parent="Unlock All Costumes" Category="Cheats and unlocks" Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0049da80" Value="4d85f67444bac59d1c814c89f1440fb6014585c0740e4431c269d29301000148ffc1ebe9488d0d5d0000004531c0423b1481750c42807c0144010f8499f7da0041ffc04183f81172e5488b0d481e8401e916f7da00488d152c00000031ff3b34ba7510807c3a44017509c6402101e99dfada00ffc783ff1172e4c7412801000000e98afada006690955acb720259cb714954cb6e904fcb6b0764cb787e52c8f2b652cb6dc54dc8efe645c8ea5344c8e9324cc8ee7462cb771154c8f39f4ac8ed0c49c8ec3d30c604842bc601"/>
+            <Line Type="bytes" Address="0x0049db4e" Value="01"/>
+            <Line Type="bytes" Address="0x0124d1e4" Value="e9970825ff6690"/>
+            <Line Type="bytes" Address="0x0124d66e" Value="e9620425ff6690"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock Costume: Nurse" Parent="Unlock All Costumes" Category="Cheats and unlocks" Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0049da80" Value="4d85f67444bac59d1c814c89f1440fb6014585c0740e4431c269d29301000148ffc1ebe9488d0d5d0000004531c0423b1481750c42807c0144010f8499f7da0041ffc04183f81172e5488b0d481e8401e916f7da00488d152c00000031ff3b34ba7510807c3a44017509c6402101e99dfada00ffc783ff1172e4c7412801000000e98afada006690955acb720259cb714954cb6e904fcb6b0764cb787e52c8f2b652cb6dc54dc8efe645c8ea5344c8e9324cc8ee7462cb771154c8f39f4ac8ed0c49c8ec3d30c604842bc601"/>
+            <Line Type="bytes" Address="0x0049db4f" Value="01"/>
+            <Line Type="bytes" Address="0x0124d1e4" Value="e9970825ff6690"/>
+            <Line Type="bytes" Address="0x0124d66e" Value="e9620425ff6690"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock Costume: Kali Costume" Parent="Unlock All Costumes" Category="Cheats and unlocks" Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0049da80" Value="4d85f67444bac59d1c814c89f1440fb6014585c0740e4431c269d29301000148ffc1ebe9488d0d5d0000004531c0423b1481750c42807c0144010f8499f7da0041ffc04183f81172e5488b0d481e8401e916f7da00488d152c00000031ff3b34ba7510807c3a44017509c6402101e99dfada00ffc783ff1172e4c7412801000000e98afada006690955acb720259cb714954cb6e904fcb6b0764cb787e52c8f2b652cb6dc54dc8efe645c8ea5344c8e9324cc8ee7462cb771154c8f39f4ac8ed0c49c8ec3d30c604842bc601"/>
+            <Line Type="bytes" Address="0x0049db50" Value="01"/>
+            <Line Type="bytes" Address="0x0124d1e4" Value="e9970825ff6690"/>
+            <Line Type="bytes" Address="0x0124d66e" Value="e9620425ff6690"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock Costume: School Uniform 2.0" Parent="Unlock All Costumes" Category="Cheats and unlocks" Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0049da80" Value="4d85f67444bac59d1c814c89f1440fb6014585c0740e4431c269d29301000148ffc1ebe9488d0d5d0000004531c0423b1481750c42807c0144010f8499f7da0041ffc04183f81172e5488b0d481e8401e916f7da00488d152c00000031ff3b34ba7510807c3a44017509c6402101e99dfada00ffc783ff1172e4c7412801000000e98afada006690955acb720259cb714954cb6e904fcb6b0764cb787e52c8f2b652cb6dc54dc8efe645c8ea5344c8e9324cc8ee7462cb771154c8f39f4ac8ed0c49c8ec3d30c604842bc601"/>
+            <Line Type="bytes" Address="0x0049db51" Value="01"/>
+            <Line Type="bytes" Address="0x0124d1e4" Value="e9970825ff6690"/>
+            <Line Type="bytes" Address="0x0124d66e" Value="e9620425ff6690"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock Costume: Super Star" Parent="Unlock All Costumes" Category="Cheats and unlocks" Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0049da80" Value="4d85f67444bac59d1c814c89f1440fb6014585c0740e4431c269d29301000148ffc1ebe9488d0d5d0000004531c0423b1481750c42807c0144010f8499f7da0041ffc04183f81172e5488b0d481e8401e916f7da00488d152c00000031ff3b34ba7510807c3a44017509c6402101e99dfada00ffc783ff1172e4c7412801000000e98afada006690955acb720259cb714954cb6e904fcb6b0764cb787e52c8f2b652cb6dc54dc8efe645c8ea5344c8e9324cc8ee7462cb771154c8f39f4ac8ed0c49c8ec3d30c604842bc601"/>
+            <Line Type="bytes" Address="0x0049db52" Value="01"/>
+            <Line Type="bytes" Address="0x0124d1e4" Value="e9970825ff6690"/>
+            <Line Type="bytes" Address="0x0124d66e" Value="e9620425ff6690"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock Costume: School Uniform 1.0" Parent="Unlock All Costumes" Category="Cheats and unlocks" Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0049da80" Value="4d85f67444bac59d1c814c89f1440fb6014585c0740e4431c269d29301000148ffc1ebe9488d0d5d0000004531c0423b1481750c42807c0144010f8499f7da0041ffc04183f81172e5488b0d481e8401e916f7da00488d152c00000031ff3b34ba7510807c3a44017509c6402101e99dfada00ffc783ff1172e4c7412801000000e98afada006690955acb720259cb714954cb6e904fcb6b0764cb787e52c8f2b652cb6dc54dc8efe645c8ea5344c8e9324cc8ee7462cb771154c8f39f4ac8ed0c49c8ec3d30c604842bc601"/>
+            <Line Type="bytes" Address="0x0049db53" Value="01"/>
+            <Line Type="bytes" Address="0x0124d1e4" Value="e9970825ff6690"/>
+            <Line Type="bytes" Address="0x0124d66e" Value="e9620425ff6690"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock Costume: Shifter 1.0" Parent="Unlock All Costumes" Category="Cheats and unlocks" Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0049da80" Value="4d85f67444bac59d1c814c89f1440fb6014585c0740e4431c269d29301000148ffc1ebe9488d0d5d0000004531c0423b1481750c42807c0144010f8499f7da0041ffc04183f81172e5488b0d481e8401e916f7da00488d152c00000031ff3b34ba7510807c3a44017509c6402101e99dfada00ffc783ff1172e4c7412801000000e98afada006690955acb720259cb714954cb6e904fcb6b0764cb787e52c8f2b652cb6dc54dc8efe645c8ea5344c8e9324cc8ee7462cb771154c8f39f4ac8ed0c49c8ec3d30c604842bc601"/>
+            <Line Type="bytes" Address="0x0049db54" Value="01"/>
+            <Line Type="bytes" Address="0x0124d1e4" Value="e9970825ff6690"/>
+            <Line Type="bytes" Address="0x0124d66e" Value="e9620425ff6690"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock Costume: Military Uniform" Parent="Unlock All Costumes" Category="Cheats and unlocks" Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0049da80" Value="4d85f67444bac59d1c814c89f1440fb6014585c0740e4431c269d29301000148ffc1ebe9488d0d5d0000004531c0423b1481750c42807c0144010f8499f7da0041ffc04183f81172e5488b0d481e8401e916f7da00488d152c00000031ff3b34ba7510807c3a44017509c6402101e99dfada00ffc783ff1172e4c7412801000000e98afada006690955acb720259cb714954cb6e904fcb6b0764cb787e52c8f2b652cb6dc54dc8efe645c8ea5344c8e9324cc8ee7462cb771154c8f39f4ac8ed0c49c8ec3d30c604842bc601"/>
+            <Line Type="bytes" Address="0x0049db55" Value="01"/>
+            <Line Type="bytes" Address="0x0124d1e4" Value="e9970825ff6690"/>
+            <Line Type="bytes" Address="0x0124d66e" Value="e9620425ff6690"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock Costume: Maid Outfit" Parent="Unlock All Costumes" Category="Cheats and unlocks" Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0049da80" Value="4d85f67444bac59d1c814c89f1440fb6014585c0740e4431c269d29301000148ffc1ebe9488d0d5d0000004531c0423b1481750c42807c0144010f8499f7da0041ffc04183f81172e5488b0d481e8401e916f7da00488d152c00000031ff3b34ba7510807c3a44017509c6402101e99dfada00ffc783ff1172e4c7412801000000e98afada006690955acb720259cb714954cb6e904fcb6b0764cb787e52c8f2b652cb6dc54dc8efe645c8ea5344c8e9324cc8ee7462cb771154c8f39f4ac8ed0c49c8ec3d30c604842bc601"/>
+            <Line Type="bytes" Address="0x0049db56" Value="01"/>
+            <Line Type="bytes" Address="0x0124d1e4" Value="e9970825ff6690"/>
+            <Line Type="bytes" Address="0x0124d66e" Value="e9620425ff6690"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock Costume: Cat Suit" Parent="Unlock All Costumes" Category="Cheats and unlocks" Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0049da80" Value="4d85f67444bac59d1c814c89f1440fb6014585c0740e4431c269d29301000148ffc1ebe9488d0d5d0000004531c0423b1481750c42807c0144010f8499f7da0041ffc04183f81172e5488b0d481e8401e916f7da00488d152c00000031ff3b34ba7510807c3a44017509c6402101e99dfada00ffc783ff1172e4c7412801000000e98afada006690955acb720259cb714954cb6e904fcb6b0764cb787e52c8f2b652cb6dc54dc8efe645c8ea5344c8e9324cc8ee7462cb771154c8f39f4ac8ed0c49c8ec3d30c604842bc601"/>
+            <Line Type="bytes" Address="0x0049db57" Value="01"/>
+            <Line Type="bytes" Address="0x0124d1e4" Value="e9970825ff6690"/>
+            <Line Type="bytes" Address="0x0124d66e" Value="e9620425ff6690"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock Costume: White Kat" Parent="Unlock All Costumes" Category="Cheats and unlocks" Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0049da80" Value="4d85f67444bac59d1c814c89f1440fb6014585c0740e4431c269d29301000148ffc1ebe9488d0d5d0000004531c0423b1481750c42807c0144010f8499f7da0041ffc04183f81172e5488b0d481e8401e916f7da00488d152c00000031ff3b34ba7510807c3a44017509c6402101e99dfada00ffc783ff1172e4c7412801000000e98afada006690955acb720259cb714954cb6e904fcb6b0764cb787e52c8f2b652cb6dc54dc8efe645c8ea5344c8e9324cc8ee7462cb771154c8f39f4ac8ed0c49c8ec3d30c604842bc601"/>
+            <Line Type="bytes" Address="0x0049db58" Value="01"/>
+            <Line Type="bytes" Address="0x0124d1e4" Value="e9970825ff6690"/>
+            <Line Type="bytes" Address="0x0124d66e" Value="e9620425ff6690"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock Costume: Dark Angel" Parent="Unlock All Costumes" Category="Cheats and unlocks" Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0049da80" Value="4d85f67444bac59d1c814c89f1440fb6014585c0740e4431c269d29301000148ffc1ebe9488d0d5d0000004531c0423b1481750c42807c0144010f8499f7da0041ffc04183f81172e5488b0d481e8401e916f7da00488d152c00000031ff3b34ba7510807c3a44017509c6402101e99dfada00ffc783ff1172e4c7412801000000e98afada006690955acb720259cb714954cb6e904fcb6b0764cb787e52c8f2b652cb6dc54dc8efe645c8ea5344c8e9324cc8ee7462cb771154c8f39f4ac8ed0c49c8ec3d30c604842bc601"/>
+            <Line Type="bytes" Address="0x0049db59" Value="01"/>
+            <Line Type="bytes" Address="0x0124d1e4" Value="e9970825ff6690"/>
+            <Line Type="bytes" Address="0x0124d66e" Value="e9620425ff6690"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock Costume: PSO2 Crazy Kitten" Parent="Unlock All Costumes" Category="Cheats and unlocks" Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0049da80" Value="4d85f67444bac59d1c814c89f1440fb6014585c0740e4431c269d29301000148ffc1ebe9488d0d5d0000004531c0423b1481750c42807c0144010f8499f7da0041ffc04183f81172e5488b0d481e8401e916f7da00488d152c00000031ff3b34ba7510807c3a44017509c6402101e99dfada00ffc783ff1172e4c7412801000000e98afada006690955acb720259cb714954cb6e904fcb6b0764cb787e52c8f2b652cb6dc54dc8efe645c8ea5344c8e9324cc8ee7462cb771154c8f39f4ac8ed0c49c8ec3d30c604842bc601"/>
+            <Line Type="bytes" Address="0x0049db5a" Value="01"/>
+            <Line Type="bytes" Address="0x0124d1e4" Value="e9970825ff6690"/>
+            <Line Type="bytes" Address="0x0124d66e" Value="e9620425ff6690"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock Costume: NieR: Automata 2B with Visor" Parent="Unlock All Costumes" Category="Cheats and unlocks" Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0049da80" Value="4d85f67444bac59d1c814c89f1440fb6014585c0740e4431c269d29301000148ffc1ebe9488d0d5d0000004531c0423b1481750c42807c0144010f8499f7da0041ffc04183f81172e5488b0d481e8401e916f7da00488d152c00000031ff3b34ba7510807c3a44017509c6402101e99dfada00ffc783ff1172e4c7412801000000e98afada006690955acb720259cb714954cb6e904fcb6b0764cb787e52c8f2b652cb6dc54dc8efe645c8ea5344c8e9324cc8ee7462cb771154c8f39f4ac8ed0c49c8ec3d30c604842bc601"/>
+            <Line Type="bytes" Address="0x0049db5b" Value="01"/>
+            <Line Type="bytes" Address="0x0124d1e4" Value="e9970825ff6690"/>
+            <Line Type="bytes" Address="0x0124d66e" Value="e9620425ff6690"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock Costume: NieR: Automata 2B without Visor" Parent="Unlock All Costumes" Category="Cheats and unlocks" Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0049da80" Value="4d85f67444bac59d1c814c89f1440fb6014585c0740e4431c269d29301000148ffc1ebe9488d0d5d0000004531c0423b1481750c42807c0144010f8499f7da0041ffc04183f81172e5488b0d481e8401e916f7da00488d152c00000031ff3b34ba7510807c3a44017509c6402101e99dfada00ffc783ff1172e4c7412801000000e98afada006690955acb720259cb714954cb6e904fcb6b0764cb787e52c8f2b652cb6dc54dc8efe645c8ea5344c8e9324cc8ee7462cb771154c8f39f4ac8ed0c49c8ec3d30c604842bc601"/>
+            <Line Type="bytes" Address="0x0049db5c" Value="01"/>
+            <Line Type="bytes" Address="0x0124d1e4" Value="e9970825ff6690"/>
+            <Line Type="bytes" Address="0x0124d66e" Value="e9620425ff6690"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock All Gestures" Category="Cheats and unlocks" Author="illusion" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x017157c8" Value="48b001"/>
