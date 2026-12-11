@@ -221,7 +221,7 @@ void WriteRooms(uint index, uint color_handle, vec3 color_scale, vec3 n) {
 }
 
 // The game's G2_BG_Main pixel programs without their velocity, one program for all their variants.
-void Shade(uvec4 words, vec4 color_scale) {
+void Shade(uvec4 words, vec4 color_scale, vec2 uv_dx, vec2 uv_dy) {
     const float facing_sign = gl_FrontFacing ? 1.0 : -1.0;
     const uint material_index = words.x;
     const uint flags = words.y;
@@ -286,11 +286,15 @@ void Shade(uvec4 words, vec4 color_scale) {
              normal_transform.zw;
     }
 
-    const vec4 color = Sample(color_handle, Transformed(color_transform, uv));
 #ifdef ALPHA_TEST
+    const vec4 color = textureGrad(
+        sampler2D(textures[nonuniformEXT(color_handle & TextureSlotMask)], texture_sampler),
+        Transformed(color_transform, uv), color_transform.zw * uv_dx, color_transform.zw * uv_dy);
     if (color.a < color_scale.w || ScreenDoorShut(punch_through)) {
         discard;
     }
+#else
+    const vec4 color = Sample(color_handle, Transformed(color_transform, uv));
 #endif
 
     const vec4 mask = Sample(mask_map, Transformed(mask_transform, uv));
@@ -343,15 +347,18 @@ void Shade(uvec4 words, vec4 color_scale) {
 // constants and textures load once for the wave, into scalar registers. It takes at most one turn a
 // lane, whatever the driver makes of the turns: a lane no turn reached shades its own draw.
 void main() {
+    // Taken before the turns, where every pixel of each quad runs.
+    const vec2 uv_dx = dFdx(texcoord.xy);
+    const vec2 uv_dy = dFdy(texcoord.xy);
     for (uint turn = 0u; turn < gl_SubgroupSize; turn++) {
         const uint draw = subgroupBroadcastFirst(draw_index);
         const uvec4 words = subgroupBroadcastFirst(draw_words);
         const vec4 color_scale = subgroupBroadcastFirst(draw_color_scale);
         if (draw == draw_index) {
-            Shade(words, color_scale);
+            Shade(words, color_scale, uv_dx, uv_dy);
             return;
         }
     }
     CatcherCountLanes(CountWorldTurns)
-    Shade(draw_words, draw_color_scale);
+    Shade(draw_words, draw_color_scale, uv_dx, uv_dy);
 }
