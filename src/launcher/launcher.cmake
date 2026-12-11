@@ -23,6 +23,10 @@ if (WIN32)
         ${CMAKE_CURRENT_LIST_DIR}/pad_commands.h
         ${CMAKE_CURRENT_LIST_DIR}/pad_navigation.cpp
         ${CMAKE_CURRENT_LIST_DIR}/pad_navigation.h
+        ${CMAKE_CURRENT_LIST_DIR}/pad_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/pad_test.h
+        ${CMAKE_CURRENT_LIST_DIR}/pad_test_dialog.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/pad_test_dialog.h
         ${CMAKE_CURRENT_LIST_DIR}/save_import.cpp
         ${CMAKE_CURRENT_LIST_DIR}/save_import.h
         ${CMAKE_CURRENT_LIST_DIR}/setup_dialog.cpp
@@ -61,6 +65,8 @@ elseif (UNIX AND NOT ANDROID)
         ${CMAKE_CURRENT_LIST_DIR}/launcher.h
         ${CMAKE_CURRENT_LIST_DIR}/pad_commands.cpp
         ${CMAKE_CURRENT_LIST_DIR}/pad_commands.h
+        ${CMAKE_CURRENT_LIST_DIR}/pad_test.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/pad_test.h
         ${CMAKE_CURRENT_LIST_DIR}/qt/art.cpp
         ${CMAKE_CURRENT_LIST_DIR}/qt/art.h
         ${CMAKE_CURRENT_LIST_DIR}/qt/avatar.cpp
@@ -72,6 +78,8 @@ elseif (UNIX AND NOT ANDROID)
         ${CMAKE_CURRENT_LIST_DIR}/qt/launcher.cpp
         ${CMAKE_CURRENT_LIST_DIR}/qt/pad_navigation.cpp
         ${CMAKE_CURRENT_LIST_DIR}/qt/pad_navigation.h
+        ${CMAKE_CURRENT_LIST_DIR}/qt/pad_test_dialog.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/qt/pad_test_dialog.h
         ${CMAKE_CURRENT_LIST_DIR}/qt/recompile.cpp
         ${CMAKE_CURRENT_LIST_DIR}/qt/recompile.h
         ${CMAKE_CURRENT_LIST_DIR}/qt/setup_dialog.cpp

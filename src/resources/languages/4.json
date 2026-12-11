@@ -466,6 +466,25 @@
     "Yes & restart": "Ja und neu starten",
     "Downgrade your graphics driver": "Grafiktreiber herabstufen",
     "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Ihr Intel-Iris-Xe-Grafiktreiber hat die Version {0}. Treiber, die neuer als {1} sind, können in Gravity Rush 2 einen schwarzen Bildschirm zeigen. Kehren Sie zu Version {1} zurück, dem letzten stabilen Treiber, um das zu vermeiden.",
-    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Ihr Intel-Iris-Xe-Grafiktreiber hat die Version {0}. Aktualisieren Sie ihn auf Version {1}, den letzten stabilen Treiber für Gravity Rush 2."
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Ihr Intel-Iris-Xe-Grafiktreiber hat die Version {0}. Aktualisieren Sie ihn auf Version {1}, den letzten stabilen Treiber für Gravity Rush 2.",
+    "Test Controller Input...": "Controller testen...",
+    "Test Controller Input": "Controller-Eingaben testen",
+    "Touch Pad": "Touchpad",
+    "Gyro": "Gyro",
+    "Accelerometer": "Beschleunigung",
+    "Pitch": "Nicken",
+    "Yaw": "Gieren",
+    "Roll": "Rollen",
+    "Rumble": "Vibration",
+    "Large Motor": "Großer Motor",
+    "Small Motor": "Kleiner Motor",
+    "Speaker": "Lautsprecher",
+    "Play Test Sound": "Testton abspielen",
+    "Hold {0} to close.": "Zum Schließen {0} gedrückt halten.",
+    "Playing on the controller's speaker.": "Wiedergabe über den Lautsprecher des Controllers.",
+    "Playing on {0}.": "Wiedergabe über {0}.",
+    "Playing on the default audio device, as the game does for this controller.": "Wiedergabe über das Standardgerät, wie es das Spiel bei diesem Controller tut.",
+    "No sound plays: the DS4 Speaker Device is None.": "Kein Ton: DS4-Lautsprecher ist auf Keiner gestellt.",
+    "The sound could not play: {0}": "Der Ton konnte nicht abgespielt werden: {0}"
   }
 }

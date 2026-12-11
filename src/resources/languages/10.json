@@ -466,6 +466,25 @@
     "Yes & restart": "是，重新啟動",
     "Downgrade your graphics driver": "請降級顯示卡驅動程式",
     "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "目前的 Intel Iris Xe 顯示卡驅動程式版本為 {0}。比 {1} 新的驅動程式可能會讓 Gravity Rush 2 出現黑畫面。若要避免此問題，請降級至最後一個穩定版本 {1}。",
-    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "目前的 Intel Iris Xe 顯示卡驅動程式版本為 {0}。請更新至 Gravity Rush 2 的最後一個穩定版本 {1}。"
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "目前的 Intel Iris Xe 顯示卡驅動程式版本為 {0}。請更新至 Gravity Rush 2 的最後一個穩定版本 {1}。",
+    "Test Controller Input...": "測試控制器...",
+    "Test Controller Input": "測試控制器輸入",
+    "Touch Pad": "觸碰板",
+    "Gyro": "陀螺儀",
+    "Accelerometer": "加速度計",
+    "Pitch": "俯仰",
+    "Yaw": "偏航",
+    "Roll": "翻滾",
+    "Rumble": "震動",
+    "Large Motor": "大馬達",
+    "Small Motor": "小馬達",
+    "Speaker": "揚聲器",
+    "Play Test Sound": "播放測試音效",
+    "Hold {0} to close.": "按住 {0} 即可關閉。",
+    "Playing on the controller's speaker.": "正在控制器的揚聲器上播放。",
+    "Playing on {0}.": "正在 {0} 上播放。",
+    "Playing on the default audio device, as the game does for this controller.": "正在預設音訊裝置上播放，與遊戲對此控制器的做法相同。",
+    "No sound plays: the DS4 Speaker Device is None.": "不會播放聲音：DS4 揚聲器裝置設為「無」。",
+    "The sound could not play: {0}": "無法播放聲音：{0}"
   }
 }

@@ -240,6 +240,13 @@ void RunDualShock4(Lane& lane, const std::stop_token& stop) {
             return;
         }
     }
+    // The loop sees the stop only between ticks, so effects changed after the last tick took
+    // them, such as the test dialog's rumble stop just before Detach, go out now: a DualShock 4
+    // keeps the last rumble it got.
+    std::scoped_lock lock{lane.mutex};
+    if (lane.effects_changed) {
+        writer.Send(DualShock4Control(lane));
+    }
 }
 
 /// Routes the DualSense's audio to its speaker through SDL's effects report.
@@ -431,6 +438,21 @@ bool Output(const Libraries::AudioOut::PortOut& port) {
         Start(*lane);
     }
     Push(*lane, port);
+    return true;
+}
+
+bool Play(SDL_Gamepad* pad, std::span<const float> samples) {
+    auto& registry = GetRegistry();
+    std::scoped_lock lock{registry.mutex};
+    Lane* lane = registry.Find(pad);
+    if (!lane || lane->failed) {
+        return false;
+    }
+    if (!lane->streaming) {
+        Start(*lane);
+    }
+    std::scoped_lock lane_lock{lane->mutex};
+    lane->samples.assign(samples.begin(), samples.end());
     return true;
 }
 

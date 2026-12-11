@@ -387,6 +387,25 @@
     "No": "Hayır",
     "Downgrade your graphics driver": "Grafik sürücünü eski sürüme düşür",
     "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Intel Iris Xe grafik sürücünün sürümü {0}. {1} sürümünden yeni sürücüler Gravity Rush 2'de siyah ekran gösterebilir. Bunu önlemek için son kararlı sürücü olan {1} sürümüne geri dön.",
-    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Intel Iris Xe grafik sürücünün sürümü {0}. Gravity Rush 2 için son kararlı sürücü olan {1} sürümüne güncelle."
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Intel Iris Xe grafik sürücünün sürümü {0}. Gravity Rush 2 için son kararlı sürücü olan {1} sürümüne güncelle.",
+    "Test Controller Input...": "Kumandayı Test Et...",
+    "Test Controller Input": "Kumanda Girişlerini Test Et",
+    "Touch Pad": "Dokunmatik Yüzey",
+    "Gyro": "Jiro",
+    "Accelerometer": "İvmeölçer",
+    "Pitch": "Yunuslama",
+    "Yaw": "Sapma",
+    "Roll": "Yatış",
+    "Rumble": "Titreşim",
+    "Large Motor": "Büyük Motor",
+    "Small Motor": "Küçük Motor",
+    "Speaker": "Hoparlör",
+    "Play Test Sound": "Test Sesi Çal",
+    "Hold {0} to close.": "Kapatmak için {0} basılı tutun.",
+    "Playing on the controller's speaker.": "Kumandanın hoparlöründe çalınıyor.",
+    "Playing on {0}.": "{0} üzerinde çalınıyor.",
+    "Playing on the default audio device, as the game does for this controller.": "Varsayılan ses aygıtında çalınıyor; oyun da bu kumanda için bunu yapar.",
+    "No sound plays: the DS4 Speaker Device is None.": "Ses çalınmaz: DS4 Hoparlörü Yok olarak ayarlı.",
+    "The sound could not play: {0}": "Ses çalınamadı: {0}"
   }
 }

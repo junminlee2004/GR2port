@@ -466,6 +466,25 @@
     "Yes & restart": "Да и перезагрузить",
     "Downgrade your graphics driver": "Откатите графический драйвер",
     "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Версия вашего графического драйвера Intel Iris Xe — {0}. Драйверы новее {1} могут показывать в Gravity Rush 2 чёрный экран. Чтобы избежать этого, вернитесь к версии {1} — последнему стабильному драйверу.",
-    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Версия вашего графического драйвера Intel Iris Xe — {0}. Обновите его до версии {1} — последнего стабильного драйвера для Gravity Rush 2."
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Версия вашего графического драйвера Intel Iris Xe — {0}. Обновите его до версии {1} — последнего стабильного драйвера для Gravity Rush 2.",
+    "Test Controller Input...": "Тест контроллера...",
+    "Test Controller Input": "Тест ввода контроллера",
+    "Touch Pad": "Сенсорная панель",
+    "Gyro": "Гироскоп",
+    "Accelerometer": "Акселерометр",
+    "Pitch": "Тангаж",
+    "Yaw": "Рыскание",
+    "Roll": "Крен",
+    "Rumble": "Вибрация",
+    "Large Motor": "Большой мотор",
+    "Small Motor": "Малый мотор",
+    "Speaker": "Динамик",
+    "Play Test Sound": "Тестовый звук",
+    "Hold {0} to close.": "Удерживайте {0}, чтобы закрыть.",
+    "Playing on the controller's speaker.": "Воспроизведение через динамик контроллера.",
+    "Playing on {0}.": "Воспроизведение: {0}.",
+    "Playing on the default audio device, as the game does for this controller.": "Воспроизведение через аудиоустройство по умолчанию, как в игре для этого контроллера.",
+    "No sound plays: the DS4 Speaker Device is None.": "Звук не воспроизводится: для «Динамик DS4» выбрано «Нет».",
+    "The sound could not play: {0}": "Не удалось воспроизвести звук: {0}"
   }
 }

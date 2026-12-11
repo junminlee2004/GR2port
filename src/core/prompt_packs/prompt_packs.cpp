@@ -2331,6 +2331,11 @@ std::string AutomaticLayout() {
     return ConnectedPadLayout();
 }
 
+std::string PadLayout(SDL_JoystickID id) {
+    const std::string layout = LayoutOfPad(id);
+    return layout.empty() ? "off" : layout;
+}
+
 void OnInput(const SDL_Event& event) {
     const Live* const live = g_live.load(std::memory_order_acquire);
     if (live == nullptr) {

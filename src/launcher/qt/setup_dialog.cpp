@@ -54,6 +54,7 @@
 #include "launcher/qt/avatar.h"
 #include "launcher/qt/displays.h"
 #include "launcher/qt/key_bindings.h"
+#include "launcher/qt/pad_test_dialog.h"
 #include "launcher/qt/setup_dialog.h"
 #include "launcher/qt/style.h"
 #include "launcher/qt/text.h"
@@ -277,7 +278,8 @@ constexpr int TouchSwipeTop = 384;
 constexpr int TouchSwipeNoteTop = 404;
 constexpr Area KeyBindingsButton{18, 444, 178, 467};
 constexpr Area PadBindingsButton{433, 712, 577, 734};
-constexpr int ControllerPageBottom = 742;
+constexpr Area PadTestButton{433, 740, 577, 762};
+constexpr int ControllerPageBottom = 770;
 constexpr int MousePageBottom = 475;
 constexpr int TrophyPopupsTop = 118;
 constexpr Area TrophyViewerButton{18, 146, 178, 169};
@@ -826,13 +828,18 @@ void ShowAutomaticPrompts(Dialog& dialog) {
     }
 }
 
+// The Controller tab's Button Prompts choice: "auto" for Automatic.
+std::string PadPromptsChoice(const Dialog& dialog) {
+    const int chosen = dialog.pad_prompts->currentIndex();
+    return chosen >= 0 && chosen < static_cast<int>(PromptChoices.size())
+               ? std::string(PromptChoices[chosen].second)
+               : std::string("auto");
+}
+
 // The prompts whose names the Button Bindings dialog gives the pad's buttons: the Controller
 // tab's Button Prompts choice, PlayStation for the keyboard's.
 std::string PadNamesLayout(const Dialog& dialog) {
-    const int chosen = dialog.pad_prompts->currentIndex();
-    std::string layout = chosen >= 0 && chosen < static_cast<int>(PromptChoices.size())
-                             ? std::string(PromptChoices[chosen].second)
-                             : std::string("auto");
+    std::string layout = PadPromptsChoice(dialog);
     if (layout == "auto") {
         layout = PromptPacks::AutomaticLayout();
     }
@@ -1845,6 +1852,8 @@ void BuildController(Dialog& dialog, QWidget* page) {
     dialog.pad_prompts = MakeRow(dialog, page, "Button Prompts", PadPromptsTop);
     QPushButton* const pad_bindings =
         MakeButton(dialog, page, "Button Bindings...", PadBindingsButton);
+    QPushButton* const pad_test =
+        MakeButton(dialog, page, "Test Controller Input...", PadTestButton);
 
     QObject::connect(dialog.active_pad, &QComboBox::activated, dialog.window, [&dialog] {
         dialog.pad_picked = true;
@@ -1857,6 +1866,14 @@ void BuildController(Dialog& dialog, QWidget* page) {
                                           PadNamesLayout(dialog))) {
             dialog.pad_bindings = std::move(edited);
         }
+    });
+    // The test starts on the active gamepad, and its sound plays on the Display tab's choices.
+    QObject::connect(pad_test, &QPushButton::clicked, dialog.window, [&dialog] {
+        const int pad = dialog.active_pad->currentIndex();
+        const bool listed = pad >= 0 && pad < static_cast<int>(dialog.pads.size());
+        TestPad(dialog.window, listed ? dialog.pads[pad].guid : std::string{},
+                PadPromptsChoice(dialog), static_cast<u32>(dialog.audio_backend->currentIndex()),
+                dialog.audio_devices[dialog.pad_speaker_device->currentIndex()]);
     });
     QObject::connect(dialog.set_default_pad, &QPushButton::clicked, dialog.window, [&dialog] {
         const int pad = dialog.active_pad->currentIndex();

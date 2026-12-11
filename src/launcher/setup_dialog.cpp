@@ -46,6 +46,7 @@
 #include "launcher/folder_picker.h"
 #include "launcher/input_config.h"
 #include "launcher/key_bindings.h"
+#include "launcher/pad_test_dialog.h"
 #include "launcher/save_import.h"
 #include "launcher/setup_dialog.h"
 #include "launcher/trophy_viewer.h"
@@ -243,6 +244,7 @@ enum Control : int {
     IdTouchSwipeNote,
     IdKeyBindings,
     IdPadBindings,
+    IdPadTest,
     IdScreenshotGroup,
     IdScreenshotPopup,
     IdExtras,
@@ -512,7 +514,8 @@ constexpr int TouchSwipeTop = 384;
 constexpr int TouchSwipeNoteTop = 404;
 constexpr RECT KeyBindingsButton{18, 444, 178, 467};
 constexpr RECT PadBindingsButton{433, 712, 577, 734};
-constexpr int ControllerPageBottom = 742;
+constexpr RECT PadTestButton{433, 740, 577, 762};
+constexpr int ControllerPageBottom = 770;
 constexpr int MousePageBottom = 475;
 constexpr int TrophyPopupsTop = 118;
 constexpr RECT TrophyViewerButton{18, 146, 178, 169};
@@ -1430,13 +1433,18 @@ void ShowAutomaticPrompts(const Dialog& dialog) {
     }
 }
 
+// The Controller tab's Button Prompts choice: "auto" for Automatic.
+std::string PadPromptsChoice(const Dialog& dialog) {
+    const int chosen = Selected(Item(dialog, IdPadPrompts));
+    return chosen >= 0 && chosen < static_cast<int>(PromptChoices.size())
+               ? std::string(PromptChoices[chosen].second)
+               : std::string("auto");
+}
+
 // The prompts whose names the Button Bindings dialog gives the pad's buttons: the Controller
 // tab's Button Prompts choice, PlayStation for the keyboard's.
 std::string PadNamesLayout(const Dialog& dialog) {
-    const int chosen = Selected(Item(dialog, IdPadPrompts));
-    std::string layout = chosen >= 0 && chosen < static_cast<int>(PromptChoices.size())
-                             ? std::string(PromptChoices[chosen].second)
-                             : std::string("auto");
+    std::string layout = PadPromptsChoice(dialog);
     if (layout == "auto") {
         layout = PromptPacks::AutomaticLayout();
     }
@@ -2508,6 +2516,8 @@ void Build(HWND window, Dialog& dialog) {
             {ComboLeft, PadPromptsTop, ComboLeft + ComboWidth, PadPromptsTop + ComboListHeight}));
     controller_order.push_back(add(WC_BUTTONW, L"Button Bindings...", BS_PUSHBUTTON | WS_TABSTOP,
                                    IdPadBindings, PadBindingsButton));
+    controller_order.push_back(add(WC_BUTTONW, L"Test Controller Input...",
+                                   BS_PUSHBUTTON | WS_TABSTOP, IdPadTest, PadTestButton));
     KeepTabOrder(controller_order);
     set_scroll(controller_page, ControllerPageBottom);
 
@@ -3037,6 +3047,17 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
                                               PadNamesLayout(dialog))) {
                 dialog.pad_bindings = std::move(edited);
             }
+        }
+        break;
+    case IdPadTest:
+        // The test starts on the active gamepad, and its sound plays on the Display tab's choices.
+        if (code == BN_CLICKED) {
+            const int pad = Selected(Item(dialog, IdActivePad));
+            const bool listed = pad >= 0 && pad < static_cast<int>(dialog.pads.size());
+            TestPad(window, listed ? dialog.pads[pad].guid : std::string{},
+                    PadPromptsChoice(dialog),
+                    static_cast<u32>(Selected(Item(dialog, IdAudioBackend))),
+                    dialog.audio_devices[Selected(Item(dialog, IdPadSpeakerDevice))]);
         }
         break;
     case IdAvatar:

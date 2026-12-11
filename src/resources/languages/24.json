@@ -387,6 +387,25 @@
     "No": "Nem",
     "Downgrade your graphics driver": "Állítsd vissza a grafikus illesztőprogram régebbi verzióját",
     "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Az Intel Iris Xe grafikus illesztőprogramod verziója {0}. A(z) {1} verziónál újabb illesztőprogramok fekete képernyőt jeleníthetnek meg a Gravity Rush 2-ben. Ennek elkerülésére térj vissza a(z) {1} verzióra, az utolsó stabil illesztőprogramra.",
-    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Az Intel Iris Xe grafikus illesztőprogramod verziója {0}. Frissítsd a(z) {1} verzióra, a Gravity Rush 2 utolsó stabil illesztőprogramjára."
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Az Intel Iris Xe grafikus illesztőprogramod verziója {0}. Frissítsd a(z) {1} verzióra, a Gravity Rush 2 utolsó stabil illesztőprogramjára.",
+    "Test Controller Input...": "Kontroller tesztelése...",
+    "Test Controller Input": "Kontroller bemeneteinek tesztelése",
+    "Touch Pad": "Érintőpad",
+    "Gyro": "Giroszkóp",
+    "Accelerometer": "Gyorsulásmérő",
+    "Pitch": "Bólintás",
+    "Yaw": "Legyezés",
+    "Roll": "Orsózás",
+    "Rumble": "Rezgés",
+    "Large Motor": "Nagy motor",
+    "Small Motor": "Kis motor",
+    "Speaker": "Hangszóró",
+    "Play Test Sound": "Teszthang",
+    "Hold {0} to close.": "A bezáráshoz tartsa lenyomva: {0}.",
+    "Playing on the controller's speaker.": "Lejátszás a kontroller hangszóróján.",
+    "Playing on {0}.": "Lejátszás ezen: {0}.",
+    "Playing on the default audio device, as the game does for this controller.": "Lejátszás az alapértelmezett hangeszközön, ahogy a játék is teszi ennél a kontrollernél.",
+    "No sound plays: the DS4 Speaker Device is None.": "Nem szól hang: a DS4 hangszóró beállítása Nincs.",
+    "The sound could not play: {0}": "A hangot nem sikerült lejátszani: {0}"
   }
 }

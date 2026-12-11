@@ -466,6 +466,25 @@
     "Yes & restart": "Sì e riavvia",
     "Downgrade your graphics driver": "Torna a un driver grafico precedente",
     "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Il tuo driver grafico Intel Iris Xe è alla versione {0}. I driver più recenti della {1} possono mostrare una schermata nera in Gravity Rush 2. Torna alla versione {1}, l'ultimo driver stabile, per evitarlo.",
-    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Il tuo driver grafico Intel Iris Xe è alla versione {0}. Aggiornalo alla versione {1}, l'ultimo driver stabile per Gravity Rush 2."
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Il tuo driver grafico Intel Iris Xe è alla versione {0}. Aggiornalo alla versione {1}, l'ultimo driver stabile per Gravity Rush 2.",
+    "Test Controller Input...": "Prova controller...",
+    "Test Controller Input": "Prova input del controller",
+    "Touch Pad": "Touch pad",
+    "Gyro": "Giroscopio",
+    "Accelerometer": "Accelerometro",
+    "Pitch": "Beccheggio",
+    "Yaw": "Imbardata",
+    "Roll": "Rollio",
+    "Rumble": "Vibrazione",
+    "Large Motor": "Motore grande",
+    "Small Motor": "Motore piccolo",
+    "Speaker": "Altoparlante",
+    "Play Test Sound": "Suono di prova",
+    "Hold {0} to close.": "Tieni premuto {0} per chiudere.",
+    "Playing on the controller's speaker.": "Riproduzione sull'altoparlante del controller.",
+    "Playing on {0}.": "Riproduzione su {0}.",
+    "Playing on the default audio device, as the game does for this controller.": "Riproduzione sul dispositivo audio predefinito, come fa il gioco con questo controller.",
+    "No sound plays: the DS4 Speaker Device is None.": "Nessun suono: Altoparlante DS4 è impostato su Nessuno.",
+    "The sound could not play: {0}": "Impossibile riprodurre il suono: {0}"
   }
 }

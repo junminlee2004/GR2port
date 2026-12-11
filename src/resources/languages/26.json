@@ -387,6 +387,25 @@
     "No": "Nu",
     "Downgrade your graphics driver": "Revino la o versiune mai veche a driverului grafic",
     "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Driverul tău grafic Intel Iris Xe are versiunea {0}. Driverele mai noi decât {1} pot afișa un ecran negru în Gravity Rush 2. Revino la versiunea {1}, ultimul driver stabil, pentru a evita asta.",
-    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Driverul tău grafic Intel Iris Xe are versiunea {0}. Actualizează-l la versiunea {1}, ultimul driver stabil pentru Gravity Rush 2."
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Driverul tău grafic Intel Iris Xe are versiunea {0}. Actualizează-l la versiunea {1}, ultimul driver stabil pentru Gravity Rush 2.",
+    "Test Controller Input...": "Testează controlerul...",
+    "Test Controller Input": "Testarea intrărilor controlerului",
+    "Touch Pad": "Touchpad",
+    "Gyro": "Giroscop",
+    "Accelerometer": "Accelerometru",
+    "Pitch": "Tangaj",
+    "Yaw": "Girație",
+    "Roll": "Ruliu",
+    "Rumble": "Vibrații",
+    "Large Motor": "Motor mare",
+    "Small Motor": "Motor mic",
+    "Speaker": "Difuzor",
+    "Play Test Sound": "Sunet de test",
+    "Hold {0} to close.": "Ține apăsat {0} pentru a închide.",
+    "Playing on the controller's speaker.": "Se redă în difuzorul controlerului.",
+    "Playing on {0}.": "Se redă pe {0}.",
+    "Playing on the default audio device, as the game does for this controller.": "Se redă pe dispozitivul audio implicit, cum face jocul pentru acest controler.",
+    "No sound plays: the DS4 Speaker Device is None.": "Nu se redă niciun sunet: Difuzor DS4 este setat la Niciunul.",
+    "The sound could not play: {0}": "Sunetul nu a putut fi redat: {0}"
   }
 }

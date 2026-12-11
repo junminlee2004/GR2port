@@ -466,6 +466,25 @@
     "Yes & restart": "Tak i uruchom ponownie",
     "Downgrade your graphics driver": "Przywróć starszą wersję sterownika karty graficznej",
     "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Twój sterownik karty graficznej Intel Iris Xe ma wersję {0}. Sterowniki nowsze niż {1} mogą wyświetlać czarny ekran w Gravity Rush 2. Aby tego uniknąć, wróć do wersji {1}, ostatniego stabilnego sterownika.",
-    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Twój sterownik karty graficznej Intel Iris Xe ma wersję {0}. Zaktualizuj go do wersji {1}, ostatniego stabilnego sterownika dla Gravity Rush 2."
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Twój sterownik karty graficznej Intel Iris Xe ma wersję {0}. Zaktualizuj go do wersji {1}, ostatniego stabilnego sterownika dla Gravity Rush 2.",
+    "Test Controller Input...": "Testuj kontroler...",
+    "Test Controller Input": "Test wejść kontrolera",
+    "Touch Pad": "Panel dotykowy",
+    "Gyro": "Żyroskop",
+    "Accelerometer": "Akcelerometr",
+    "Pitch": "Pochylenie",
+    "Yaw": "Odchylenie",
+    "Roll": "Przechylenie",
+    "Rumble": "Wibracje",
+    "Large Motor": "Duży silnik",
+    "Small Motor": "Mały silnik",
+    "Speaker": "Głośnik",
+    "Play Test Sound": "Dźwięk testowy",
+    "Hold {0} to close.": "Przytrzymaj {0}, aby zamknąć.",
+    "Playing on the controller's speaker.": "Odtwarzanie przez głośnik kontrolera.",
+    "Playing on {0}.": "Odtwarzanie na urządzeniu {0}.",
+    "Playing on the default audio device, as the game does for this controller.": "Odtwarzanie na domyślnym urządzeniu audio, tak jak w grze dla tego kontrolera.",
+    "No sound plays: the DS4 Speaker Device is None.": "Dźwięk nie jest odtwarzany: Głośnik DS4 ma ustawienie Brak.",
+    "The sound could not play: {0}": "Nie można odtworzyć dźwięku: {0}"
   }
 }

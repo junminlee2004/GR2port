@@ -254,6 +254,18 @@
     "Yes & restart": "Sim e reiniciar",
     "Downgrade your graphics driver": "Reverta o controlador gráfico para uma versão anterior",
     "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "O seu controlador gráfico Intel Iris Xe está na versão {0}. Controladores mais recentes do que a versão {1} podem mostrar um ecrã preto em Gravity Rush 2. Volte à versão {1}, o último controlador estável, para o evitar.",
-    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "O seu controlador gráfico Intel Iris Xe está na versão {0}. Atualize-o para a versão {1}, o último controlador estável para Gravity Rush 2."
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "O seu controlador gráfico Intel Iris Xe está na versão {0}. Atualize-o para a versão {1}, o último controlador estável para Gravity Rush 2.",
+    "Test Controller Input...": "Testar comando...",
+    "Test Controller Input": "Testar entradas do comando",
+    "Touch Pad": "Painel tátil",
+    "Accelerometer": "Acelerómetro",
+    "Speaker": "Altifalante",
+    "Play Test Sound": "Som de teste",
+    "Hold {0} to close.": "Mantenha {0} premido para fechar.",
+    "Playing on the controller's speaker.": "A reproduzir no altifalante do comando.",
+    "Playing on {0}.": "A reproduzir em {0}.",
+    "Playing on the default audio device, as the game does for this controller.": "A reproduzir no dispositivo de áudio predefinido, como o jogo faz com este comando.",
+    "No sound plays: the DS4 Speaker Device is None.": "Sem som: Altifalante do DS4 está definido como Nenhum.",
+    "The sound could not play: {0}": "Não foi possível reproduzir o som: {0}"
   }
 }

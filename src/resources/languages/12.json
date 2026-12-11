@@ -387,6 +387,25 @@
     "No": "Ei",
     "Downgrade your graphics driver": "Palaa näytönohjaimen ajurin vanhempaan versioon",
     "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Intel Iris Xe -näytönohjaimesi ajurin versio on {0}. Versiota {1} uudemmat ajurit voivat näyttää Gravity Rush 2:ssa mustan ruudun. Vältä se palaamalla versioon {1}, viimeiseen vakaaseen ajuriin.",
-    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Intel Iris Xe -näytönohjaimesi ajurin versio on {0}. Päivitä se versioon {1}, Gravity Rush 2:n viimeiseen vakaaseen ajuriin."
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Intel Iris Xe -näytönohjaimesi ajurin versio on {0}. Päivitä se versioon {1}, Gravity Rush 2:n viimeiseen vakaaseen ajuriin.",
+    "Test Controller Input...": "Testaa ohjainta...",
+    "Test Controller Input": "Ohjaimen syötteiden testaus",
+    "Touch Pad": "Kosketuslevy",
+    "Gyro": "Gyro",
+    "Accelerometer": "Kiihtyvyys",
+    "Pitch": "Nyökkäys",
+    "Yaw": "Kierto",
+    "Roll": "Kallistus",
+    "Rumble": "Värinä",
+    "Large Motor": "Suuri moottori",
+    "Small Motor": "Pieni moottori",
+    "Speaker": "Kaiutin",
+    "Play Test Sound": "Toista testiääni",
+    "Hold {0} to close.": "Sulje pitämällä {0} painettuna.",
+    "Playing on the controller's speaker.": "Toistetaan ohjaimen kaiuttimesta.",
+    "Playing on {0}.": "Toistetaan laitteella {0}.",
+    "Playing on the default audio device, as the game does for this controller.": "Toistetaan oletusäänilaitteella, kuten peli tekee tällä ohjaimella.",
+    "No sound plays: the DS4 Speaker Device is None.": "Ääntä ei toisteta: DS4-kaiutin on Ei mitään.",
+    "The sound could not play: {0}": "Ääntä ei voitu toistaa: {0}"
   }
 }

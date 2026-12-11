@@ -387,6 +387,25 @@
     "No": "Nej",
     "Downgrade your graphics driver": "Nedgradera grafikdrivrutinen",
     "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Din Intel Iris Xe-grafikdrivrutin har version {0}. Drivrutiner som är nyare än {1} kan visa en svart skärm i Gravity Rush 2. Gå tillbaka till version {1}, den senaste stabila drivrutinen, för att undvika det.",
-    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Din Intel Iris Xe-grafikdrivrutin har version {0}. Uppdatera den till version {1}, den senaste stabila drivrutinen för Gravity Rush 2."
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Din Intel Iris Xe-grafikdrivrutin har version {0}. Uppdatera den till version {1}, den senaste stabila drivrutinen för Gravity Rush 2.",
+    "Test Controller Input...": "Testa handkontroll...",
+    "Test Controller Input": "Testa handkontrollens inmatning",
+    "Touch Pad": "Styrplatta",
+    "Gyro": "Gyro",
+    "Accelerometer": "Accelerometer",
+    "Pitch": "Tipp",
+    "Yaw": "Gir",
+    "Roll": "Roll",
+    "Rumble": "Vibration",
+    "Large Motor": "Stor motor",
+    "Small Motor": "Liten motor",
+    "Speaker": "Högtalare",
+    "Play Test Sound": "Spela testljud",
+    "Hold {0} to close.": "Håll in {0} för att stänga.",
+    "Playing on the controller's speaker.": "Spelas upp i handkontrollens högtalare.",
+    "Playing on {0}.": "Spelas upp på {0}.",
+    "Playing on the default audio device, as the game does for this controller.": "Spelas upp på standardljudenheten, som spelet gör för den här handkontrollen.",
+    "No sound plays: the DS4 Speaker Device is None.": "Inget ljud spelas: DS4-högtalare är Ingen.",
+    "The sound could not play: {0}": "Ljudet kunde inte spelas upp: {0}"
   }
 }

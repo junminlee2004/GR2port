@@ -387,6 +387,25 @@
     "No": "Ні",
     "Downgrade your graphics driver": "Поверніть старішу версію графічного драйвера",
     "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Версія вашого графічного драйвера Intel Iris Xe — {0}. Драйвери, новіші за {1}, можуть показувати чорний екран у Gravity Rush 2. Щоб уникнути цього, поверніться до версії {1} — останнього стабільного драйвера.",
-    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Версія вашого графічного драйвера Intel Iris Xe — {0}. Оновіть його до версії {1} — останнього стабільного драйвера для Gravity Rush 2."
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Версія вашого графічного драйвера Intel Iris Xe — {0}. Оновіть його до версії {1} — останнього стабільного драйвера для Gravity Rush 2.",
+    "Test Controller Input...": "Тест контролера...",
+    "Test Controller Input": "Тест введення контролера",
+    "Touch Pad": "Сенсорна панель",
+    "Gyro": "Гіроскоп",
+    "Accelerometer": "Акселерометр",
+    "Pitch": "Тангаж",
+    "Yaw": "Рискання",
+    "Roll": "Крен",
+    "Rumble": "Вібрація",
+    "Large Motor": "Великий мотор",
+    "Small Motor": "Малий мотор",
+    "Speaker": "Динамік",
+    "Play Test Sound": "Тестовий звук",
+    "Hold {0} to close.": "Утримуйте {0}, щоб закрити.",
+    "Playing on the controller's speaker.": "Відтворення через динамік контролера.",
+    "Playing on {0}.": "Відтворення: {0}.",
+    "Playing on the default audio device, as the game does for this controller.": "Відтворення через типовий аудіопристрій, як це робить гра для цього контролера.",
+    "No sound plays: the DS4 Speaker Device is None.": "Звук не відтворюється: для «Динамік DS4» вибрано «Немає».",
+    "The sound could not play: {0}": "Не вдалося відтворити звук: {0}"
   }
 }

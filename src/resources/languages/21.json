@@ -387,6 +387,25 @@
     "No": "‫لا‬",
     "Downgrade your graphics driver": "‫ثبّت إصدارًا أقدم من برنامج تشغيل بطاقة الرسومات‬",
     "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "‫إصدار برنامج تشغيل رسومات Intel Iris Xe لديك هو {0}. قد تعرض برامج التشغيل الأحدث من {1} شاشة سوداء في Gravity Rush 2. لتجنب ذلك، ارجع إلى الإصدار {1}، آخر برنامج تشغيل مستقر.‬",
-    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "‫إصدار برنامج تشغيل رسومات Intel Iris Xe لديك هو {0}. حدّثه إلى الإصدار {1}، آخر برنامج تشغيل مستقر لـ Gravity Rush 2.‬"
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "‫إصدار برنامج تشغيل رسومات Intel Iris Xe لديك هو {0}. حدّثه إلى الإصدار {1}، آخر برنامج تشغيل مستقر لـ Gravity Rush 2.‬",
+    "Test Controller Input...": "‫اختبار يد التحكم...‬",
+    "Test Controller Input": "‫اختبار مدخلات يد التحكم‬",
+    "Touch Pad": "‫لوحة اللمس‬",
+    "Gyro": "‫الجيروسكوب‬",
+    "Accelerometer": "‫مقياس التسارع‬",
+    "Pitch": "‫الميل‬",
+    "Yaw": "‫الانعراج‬",
+    "Roll": "‫الدوران‬",
+    "Rumble": "‫الاهتزاز‬",
+    "Large Motor": "‫المحرك الكبير‬",
+    "Small Motor": "‫المحرك الصغير‬",
+    "Speaker": "‫السماعة‬",
+    "Play Test Sound": "‫تشغيل صوت الاختبار‬",
+    "Hold {0} to close.": "‫اضغط مطولًا على {0} للإغلاق.‬",
+    "Playing on the controller's speaker.": "‫يُشغَّل على سماعة يد التحكم.‬",
+    "Playing on {0}.": "‫يُشغَّل على {0}.‬",
+    "Playing on the default audio device, as the game does for this controller.": "‫يُشغَّل على جهاز الصوت الافتراضي، كما تفعل اللعبة مع يد التحكم هذه.‬",
+    "No sound plays: the DS4 Speaker Device is None.": "‫لا يُشغَّل أي صوت: سماعة DS4 مضبوطة على لا شيء.‬",
+    "The sound could not play: {0}": "‫تعذّر تشغيل الصوت: {0}‬"
   }
 }

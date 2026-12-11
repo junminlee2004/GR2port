@@ -466,6 +466,25 @@
     "Yes & restart": "Oui et redémarrer",
     "Downgrade your graphics driver": "Rétrogradez votre pilote graphique",
     "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Votre pilote graphique Intel Iris Xe est en version {0}. Les pilotes plus récents que la version {1} peuvent afficher un écran noir dans Gravity Rush 2. Revenez à la version {1}, le dernier pilote stable, pour l'éviter.",
-    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Votre pilote graphique Intel Iris Xe est en version {0}. Mettez-le à jour vers la version {1}, le dernier pilote stable pour Gravity Rush 2."
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Votre pilote graphique Intel Iris Xe est en version {0}. Mettez-le à jour vers la version {1}, le dernier pilote stable pour Gravity Rush 2.",
+    "Test Controller Input...": "Tester la manette...",
+    "Test Controller Input": "Tester les entrées de la manette",
+    "Touch Pad": "Pavé tactile",
+    "Gyro": "Gyroscope",
+    "Accelerometer": "Accéléromètre",
+    "Pitch": "Tangage",
+    "Yaw": "Lacet",
+    "Roll": "Roulis",
+    "Rumble": "Vibrations",
+    "Large Motor": "Gros moteur",
+    "Small Motor": "Petit moteur",
+    "Speaker": "Haut-parleur",
+    "Play Test Sound": "Jouer un son test",
+    "Hold {0} to close.": "Maintenez {0} pour fermer.",
+    "Playing on the controller's speaker.": "Lecture sur le haut-parleur de la manette.",
+    "Playing on {0}.": "Lecture sur {0}.",
+    "Playing on the default audio device, as the game does for this controller.": "Lecture sur le périphérique audio par défaut, comme le jeu pour cette manette.",
+    "No sound plays: the DS4 Speaker Device is None.": "Aucun son : Haut-parleur DS4 est réglé sur Aucun.",
+    "The sound could not play: {0}": "Le son n'a pas pu être lu : {0}"
   }
 }
