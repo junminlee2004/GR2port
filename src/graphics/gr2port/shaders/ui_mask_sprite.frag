@@ -6,8 +6,8 @@
 // place scaled by constants 4 and 5; the sprite shows where its red lies above constant 8 and
 // below constant 9. With constant 10 set, its green times constant 10 plus constant 11 fades the
 // sprite and drops it at 0; otherwise the sprite shows where its green reaches constant 11. The
-// program clears the lowest bit of the x of each sprite sample. A dropped pixel skips the sprite
-// and is discarded at the end, as in the game's program.
+// program clears the lowest bit of the x of each sprite sample. Every pixel reads the sprite, as
+// the game's dropped pixels do as their quads' helpers, and is discarded at the end if dropped.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
@@ -37,13 +37,9 @@ void UI_SHADE() {
             shown = !(fade_offset > mask.y);
         }
     }
-    uvec2 packed = uvec2(0u);
-    if (shown) {
-        const vec4 sprite = Sprite(draw, constants, attr0, attr1.xy, XBits);
-        packed = ExportPack(Premultiply(sprite.rgb, sprite.a * fade));
-    }
+    const vec4 sprite = Sprite(draw, constants, attr0, attr1.xy, XBits);
     if (!shown) {
         discard;
     }
-    color0 = ExportUnpack(packed);
+    color0 = ExportUnpack(ExportPack(Premultiply(sprite.rgb, sprite.a * fade)));
 }
