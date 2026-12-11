@@ -127,7 +127,7 @@ constexpr u32 BloomDivisor = 4;
 constexpr u32 AntialiasImages = 2;
 constexpr vk::Format AntialiasFormat = vk::Format::eR8G8B8A8Unorm;
 constexpr vk::Format AntialiasReadFormat = vk::Format::eR8G8B8A8Srgb;
-constexpr std::array AntialiasViewFormats{AntialiasFormat, AntialiasReadFormat};
+constexpr std::array<vk::Format, 0> AntialiasViewFormats{};
 constexpr u32 AntialiasGroupPixels = 8;
 struct AntialiasConstants {
     std::array<float, 2> size;
