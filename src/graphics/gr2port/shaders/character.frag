@@ -110,7 +110,7 @@ vec3 AmbientOn(vec3 n) {
 
 // The game's G2_CH_Main pixel programs, in the order they run: bands of the toon light, ambient
 // light, point lights, camera light, reflection, detail, highlight, rim, self-translucency.
-void Shade(uvec4 words) {
+void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
     Characters table = scene_characters;
     const uint index = words.x - 1u;
     const uint color_handle = words.y;
@@ -196,8 +196,9 @@ void Shade(uvec4 words) {
     const uint decal_index = words.z;
     if (decal_index != 0u) {
         const uint handle = scene_decals.decals[decal_index - 1u].texture;
-        decal = texture(sampler2D(textures[nonuniformEXT(handle & TextureSlotMask)], clamp_sampler),
-                        decal_texcoord);
+        decal = textureGrad(
+            sampler2D(textures[nonuniformEXT(handle & TextureSlotMask)], clamp_sampler),
+            decal_texcoord, decal_dx, decal_dy);
     }
     albedo *= mix(vec3(1.0), mix(decal.rgb, gradation.rgb, gradation.a), decal.a * mask);
 
@@ -360,14 +361,17 @@ void Shade(uvec4 words) {
 // constants and textures load once for the wave, into scalar registers. It takes at most one turn a
 // lane, whatever the driver makes of the turns: a lane no turn reached shades its own draw.
 void main() {
+    // Taken before the turns, where every pixel of each quad runs.
+    const vec2 decal_dx = dFdx(decal_texcoord);
+    const vec2 decal_dy = dFdy(decal_texcoord);
     for (uint turn = 0u; turn < gl_SubgroupSize; turn++) {
         const uint draw = subgroupBroadcastFirst(draw_index);
         const uvec4 words = subgroupBroadcastFirst(draw_words);
         if (draw == draw_index) {
-            Shade(words);
+            Shade(words, decal_dx, decal_dy);
             return;
         }
     }
     CatcherCountLanes(CountCharacterTurns)
-    Shade(draw_words);
+    Shade(draw_words, decal_dx, decal_dy);
 }
