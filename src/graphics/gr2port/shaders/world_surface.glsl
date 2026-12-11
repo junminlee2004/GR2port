@@ -38,6 +38,17 @@ layout(location = 0) out vec4 g_albedo;
 layout(location = 1) out vec2 g_normal;
 layout(location = 2) out vec4 g_surface;
 
+#ifdef ALPHA_TEST
+// With it set, a branch whose pixels are all helpers after a demote returns there: AMD's
+// proprietary compiler runs the rest of such a branch with no lane on, and the GPU hangs in it.
+layout(constant_id = 0) const bool EndHelperBranches = false;
+
+// A vote, whose test AMD's proprietary compiler makes in scalar code, which runs with no lane on.
+bool HelpersOnly() {
+    return EndHelperBranches && subgroupAll(helperInvocationEXT());
+}
+#endif
+
 // Half a hard light of the gradation over the colour.
 vec3 Gradate(vec3 color) {
     const vec3 lighter = 1.0 - 2.0 * (1.0 - gradation) * (1.0 - color);
@@ -84,6 +95,9 @@ void WriteLayers(uint index, uint hatching, vec3 n) {
 #ifdef ALPHA_TEST
     if (ScreenDoorShut(table.layers[index].punch_through)) {
         demote;
+    }
+    if (HelpersOnly()) {
+        return;
     }
 #endif
     vec2 uv = texcoord.xy;
@@ -135,6 +149,9 @@ void WriteGem(uint index, vec3 n) {
     if (ScreenDoorShut(table.gems[index].punch_through)) {
         demote;
     }
+    if (HelpersOnly()) {
+        return;
+    }
 #endif
     const uint normal_map = table.gems[index].normal_map;
     vec3 tangent_normal = vec3(0.0, 0.0, 1.0);
@@ -171,6 +188,9 @@ void WriteRooms(uint index, uint color_handle, vec3 color_scale, vec3 n) {
 #ifdef ALPHA_TEST
     if (ScreenDoorShut(table.rooms[index].punch_through)) {
         demote;
+    }
+    if (HelpersOnly()) {
+        return;
     }
 #endif
     const vec2 uv = texcoord.xy;
@@ -292,6 +312,9 @@ void Shade(uvec4 words, vec4 color_scale, vec2 uv_dx, vec2 uv_dy) {
         Transformed(color_transform, uv), color_transform.zw * uv_dx, color_transform.zw * uv_dy);
     if (color.a < color_scale.w || ScreenDoorShut(punch_through)) {
         demote;
+    }
+    if (HelpersOnly()) {
+        return;
     }
 #else
     const vec4 color = Sample(color_handle, Transformed(color_transform, uv));

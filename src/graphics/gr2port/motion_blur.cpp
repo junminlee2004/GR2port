@@ -67,35 +67,6 @@ vk::ImageView g_scene_view;
 // only, into the second image; those tiles then go back into the scene. An upscaler picks it too.
 bool g_low = false;
 
-// The SPIR-V code with its boolean specialization constant id made true by default, or none when
-// the code has no such constant.
-std::vector<u32> WithConstantTrue(std::span<const u32> code, u32 id) {
-    constexpr size_t HeaderWords = 5;
-    constexpr u32 OpDecorate = 71;
-    constexpr u32 DecorationSpecId = 1;
-    constexpr u32 OpSpecConstantTrue = 48;
-    constexpr u32 OpSpecConstantFalse = 49;
-    std::vector<u32> words(code.begin(), code.end());
-    u32 constant = 0;
-    for (size_t i = HeaderWords; i < words.size();) {
-        const u32 count = words[i] >> 16;
-        const u32 opcode = words[i] & 0xffffu;
-        if (count == 0 || i + count > words.size()) {
-            break;
-        }
-        if (opcode == OpDecorate && count == 4 && words[i + 2] == DecorationSpecId &&
-            words[i + 3] == id) {
-            constant = words[i + 1];
-        } else if (opcode == OpSpecConstantFalse && count == 3 && constant != 0 &&
-                   words[i + 2] == constant) {
-            words[i] = (count << 16) | OpSpecConstantTrue;
-            return words;
-        }
-        i += count;
-    }
-    return {};
-}
-
 // Draws pipeline with set into target, with the constants of the packet at address: over all of
 // it, or with motion blur Low over the tiles that move, keeping the rest.
 void Draw(vk::CommandBuffer cmd, const Pipeline& pipeline, vk::DescriptorSet set,

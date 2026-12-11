@@ -86,6 +86,10 @@ Pipeline CreateComputePipeline(const Device& device, std::span<const u32> code,
                                std::span<const vk::DescriptorSetLayout> set_layouts = {},
                                const vk::SpecializationInfo* specialization = nullptr);
 
+/// The SPIR-V code with its boolean specialization constant id made true by default, or none
+/// when the code has no such constant.
+std::vector<u32> WithConstantTrue(std::span<const u32> code, u32 id);
+
 void DestroyPipeline(const Device& device, Pipeline& pipeline);
 
 /// Pipelines made together on all the CPU's threads: Add notes a pipeline with a copy of its

@@ -411,6 +411,15 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
         opaque = WORLD_CATCHER_FRAG;
         tested = WORLD_ALPHA_CATCHER_FRAG;
     }
+    // world_surface.glsl's EndHelperBranches, on AMD's proprietary driver.
+    std::vector<u32> ending;
+    if (device.driver_id == vk::DriverId::eAmdProprietary) {
+        ending = WithConstantTrue(tested, 0);
+        if (ending.empty()) {
+            return false;
+        }
+        tested = ending;
+    }
     g_surface_pipelines = {CreateSurfacePipeline(device, depth_format, opaque, Back),
                            CreateSurfacePipeline(device, depth_format, opaque, None),
                            CreateSurfacePipeline(device, depth_format, tested, Back),
