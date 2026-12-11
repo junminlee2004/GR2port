@@ -679,8 +679,7 @@ bool Start(const Device& device, Memory& memory) {
         }
     }
     const vk::DescriptorSetLayoutBinding binding{0, vk::DescriptorType::eSampler, Samplers,
-                                                 vk::ShaderStageFlagBits::eFragment,
-                                                 g_samplers.data()};
+                                                 vk::ShaderStageFlagBits::eFragment};
     g_sampler_layout = CreateSetLayout(device, std::span{&binding, 1});
     const vk::DescriptorPoolSize size{vk::DescriptorType::eSampler, Samplers};
     g_pool = device.device
@@ -696,6 +695,17 @@ bool Start(const Device& device, Memory& memory) {
         return false;
     }
     g_sampler_set = sets.front();
+    std::array<vk::DescriptorImageInfo, Samplers> sampler_infos{};
+    for (u32 i = 0; i < Samplers; i++) {
+        sampler_infos[i].sampler = g_samplers[i];
+    }
+    const vk::WriteDescriptorSet sampler_write{
+        .dstSet = g_sampler_set,
+        .descriptorCount = Samplers,
+        .descriptorType = vk::DescriptorType::eSampler,
+        .pImageInfo = sampler_infos.data(),
+    };
+    device.device.updateDescriptorSets(sampler_write, {}, dl);
     const vk::DescriptorSetLayoutBinding gain_binding{0, vk::DescriptorType::eSampledImage, 1,
                                                       vk::ShaderStageFlagBits::eFragment};
     g_gain_layout = device.device
