@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #version 460
+#extension GL_EXT_demote_to_helper_invocation : require
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_nonuniform_qualifier : require
 
@@ -30,7 +31,7 @@ void main() {
     const vec4 color = Sample(instances.instances[instance].color_map, surface.zw);
     if (ScreenDoorShut(instances.instances[instance].punch_through) ||
         color.a <= instances.instances[instance].alpha_reference) {
-        discard;
+        demote;
     }
     const vec3 b = normalize(vec3(along.xy, sqrt(max(0.0, 1.0 - dot(along.xy, along.xy)))));
     const vec3 facing =

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #version 460
+#extension GL_EXT_demote_to_helper_invocation : require
 #extension GL_EXT_nonuniform_qualifier : require
 #extension GL_EXT_texture_shadow_lod : require
 #extension GL_GOOGLE_include_directive : require
@@ -123,7 +124,7 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
             table.characters[index].normal_offset + table.characters[index].normal_repeat * uv;
         const float height = pow(abs(Sample(normal_handle, height_uv).a), 2.2);
         if (table.characters[index].alpha_reference >= height * mask) {
-            discard;
+            demote;
         }
         mask = 1.0;
     }
@@ -132,7 +133,7 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
     const float seed =
         256.0 * punch.x * (0.0771356 * gl_FragCoord.x + 0.00888381 * gl_FragCoord.y) + 1e-7;
     if (punch.y < fract(fract(abs(123456792.0 / seed)) * abs(seed))) {
-        discard;
+        demote;
     }
 
     const vec3 detail =

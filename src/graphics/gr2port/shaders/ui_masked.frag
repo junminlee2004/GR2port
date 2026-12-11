@@ -6,6 +6,7 @@
 // it at 0; otherwise the sprite shows where the mask reaches constant 7. The program clears the
 // lowest bit of the x of each sample.
 #version 460
+#extension GL_EXT_demote_to_helper_invocation : require
 #extension GL_GOOGLE_include_directive : require
 
 #include "ui_sprite.glsl"
@@ -26,12 +27,12 @@ void UI_SHADE() {
     if (fade_scale != 0.0) {
         fade = clamp(fade_scale * mask + fade_offset, 0.0, 1.0);
         if (0.0 == fade) {
-            discard;
+            demote;
         }
     } else {
         fade = 1.0;
         if (fade_offset > mask) {
-            discard;
+            demote;
         }
     }
     const vec4 sprite = Sprite(draw, constants, attr0, attr1.xy, XBits);

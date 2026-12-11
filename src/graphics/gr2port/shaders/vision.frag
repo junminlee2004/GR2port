@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #version 460
+#extension GL_EXT_demote_to_helper_invocation : require
 #extension GL_EXT_nonuniform_qualifier : require
 #extension GL_GOOGLE_include_directive : require
 
@@ -53,7 +54,7 @@ void main() {
     VisionConstants m =
         VisionConstants(AddressAt(Address(scene_characters), index, CharacterBytes));
     if (ScreenDoorShut(m.punch_through)) {
-        discard;
+        demote;
     }
     // A screen whose texture is not ready yet, as a new movie's first frame, shows black.
     const uint screen = scene_draws.draws[draw_index].texture;

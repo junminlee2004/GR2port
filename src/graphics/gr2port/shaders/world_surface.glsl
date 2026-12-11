@@ -83,7 +83,7 @@ void WriteLayers(uint index, uint hatching, vec3 n) {
 #endif
 #ifdef ALPHA_TEST
     if (ScreenDoorShut(table.layers[index].punch_through)) {
-        discard;
+        demote;
     }
 #endif
     vec2 uv = texcoord.xy;
@@ -133,7 +133,7 @@ void WriteGem(uint index, vec3 n) {
     GemMaterials table = GemMaterials(scene_layers);
 #ifdef ALPHA_TEST
     if (ScreenDoorShut(table.gems[index].punch_through)) {
-        discard;
+        demote;
     }
 #endif
     const uint normal_map = table.gems[index].normal_map;
@@ -170,7 +170,7 @@ void WriteRooms(uint index, uint color_handle, vec3 color_scale, vec3 n) {
     RoomMaterials table = RoomMaterials(scene_layers);
 #ifdef ALPHA_TEST
     if (ScreenDoorShut(table.rooms[index].punch_through)) {
-        discard;
+        demote;
     }
 #endif
     const vec2 uv = texcoord.xy;
@@ -291,7 +291,7 @@ void Shade(uvec4 words, vec4 color_scale, vec2 uv_dx, vec2 uv_dy) {
         sampler2D(textures[nonuniformEXT(color_handle & TextureSlotMask)], texture_sampler),
         Transformed(color_transform, uv), color_transform.zw * uv_dx, color_transform.zw * uv_dy);
     if (color.a < color_scale.w || ScreenDoorShut(punch_through)) {
-        discard;
+        demote;
     }
 #else
     const vec4 color = Sample(color_handle, Transformed(color_transform, uv));
@@ -299,12 +299,7 @@ void Shade(uvec4 words, vec4 color_scale, vec2 uv_dx, vec2 uv_dy) {
 
     const vec4 mask = Sample(mask_map, Transformed(mask_transform, uv));
     const vec3 mapped = 2.0 * Sample(normal_map, Transformed(normal_transform, uv)).rgb - 1.0;
-#ifndef ALPHA_TEST
-    // Without the alpha test no pixel stops before the maps are read, so the hatching is read
-    // with them. With it the read stays past the discard, where it takes its level from the
-    // pixels that went on.
     const float hatch = Sample(hatching, uv * repeat).r;
-#endif
     vec3 albedo = color.rgb * color_scale.rgb;
     vec4 surface = mask * constants;
     vec3 tangent_normal = normal_map != 0u ? mapped : vec3(0.0, 0.0, 1.0);
@@ -334,11 +329,7 @@ void Shade(uvec4 words, vec4 color_scale, vec2 uv_dx, vec2 uv_dy) {
     if ((flags & MaterialGradation) != 0u) {
         albedo = Gradate(albedo);
     }
-#ifdef ALPHA_TEST
-    g_albedo = vec4(albedo, Sample(hatching, uv * repeat).r);
-#else
     g_albedo = vec4(albedo, hatch);
-#endif
     g_normal = PackNormal(TurnedNormal(n, tangent_normal));
     g_surface = surface;
 }
