@@ -54,6 +54,8 @@
 // Android's on screen controls (OnScreenControls.java): the pad as it now is, the buttons held in
 // the event's code and the sticks in its data1, a byte each from the left stick's x.
 #define SDL_EVENT_ON_SCREEN_PAD SDL_EVENT_USER + 18
+// Steam's overlay took the input or gave it back (SteamOverlay).
+#define SDL_EVENT_STEAM_OVERLAY SDL_EVENT_USER + 19
 
 #define LEFTJOYSTICK_HALFMODE 0x00010000
 #define RIGHTJOYSTICK_HALFMODE 0x00020000
@@ -695,5 +697,9 @@ public:
 bool UpdatePressedKeys(InputEvent event);
 
 void ActivateOutputsFromInputs();
+
+// Lets go of every pad input as if each were released: the buttons and sticks, the touchpads'
+// fingers and the gyro's turn.
+void ReleasePadInputs();
 
 } // namespace Input

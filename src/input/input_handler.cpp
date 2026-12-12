@@ -1631,4 +1631,21 @@ void ActivateOutputsFromInputs() {
     }
 }
 
+void ReleasePadInputs() {
+    std::erase_if(pressed_keys, [](const std::pair<InputEvent, bool>& entry) {
+        return entry.first.input.type == InputType::Controller ||
+               entry.first.input.type == InputType::Axis;
+    });
+    ActivateOutputsFromInputs();
+    // The touchpads and the gyro reach the pads past the bindings.
+    constexpr float still[3]{};
+    for (size_t i = 0; i < 5; i++) {
+        GameController* const controller = ControllerOutput::controllers[i];
+        controller->Button(Libraries::Pad::OrbisPadButtonDataOffset::TouchPad, false);
+        controller->SetTouchpadState(0, false, 0.0f, 0.0f);
+        controller->SetTouchpadState(1, false, 0.0f, 0.0f);
+        controller->UpdateSensorGyro(still);
+    }
+}
+
 } // namespace Input

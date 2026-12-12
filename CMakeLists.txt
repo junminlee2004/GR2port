@@ -1088,6 +1088,8 @@ set(INPUT src/input/controller.cpp
           src/input/controller.h
           src/input/selected_pad.cpp
           src/input/selected_pad.h
+          src/input/steam_overlay.cpp
+          src/input/steam_overlay.h
           src/input/game_functions.cpp
           src/input/game_functions.h
           src/input/pad_bindings.cpp

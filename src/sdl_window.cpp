@@ -32,6 +32,7 @@
 #include "input/input_handler.h"
 #include "input/input_mouse.h"
 #include "input/light_bar.h"
+#include "input/steam_overlay.h"
 #include "sdl_window.h"
 
 #include "graphics/gr2port/episode_menu.h"
@@ -156,6 +157,7 @@ WindowSDL::WindowSDL(Input::GameControllers* controllers_) : controllers{*contro
     if (EmulatorSettings.IsBackgroundControllerInput()) {
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     }
+    Input::SteamOverlay::Start();
 }
 
 WindowSDL::~WindowSDL() = default;
@@ -352,7 +354,14 @@ void WindowSDL::WaitEvent() {
     case SDL_EVENT_GAMEPAD_TOUCHPAD_UP:
     case SDL_EVENT_GAMEPAD_TOUCHPAD_MOTION:
     case SDL_EVENT_GAMEPAD_SENSOR_UPDATE:
-        OnGamepadEvent(&event);
+        if (!Input::SteamOverlay::HasInput()) {
+            OnGamepadEvent(&event);
+        }
+        break;
+    case SDL_EVENT_STEAM_OVERLAY:
+        if (Input::SteamOverlay::HasInput()) {
+            Input::ReleasePadInputs();
+        }
         break;
 #ifdef __ANDROID__
     case SDL_EVENT_FINGER_DOWN:
