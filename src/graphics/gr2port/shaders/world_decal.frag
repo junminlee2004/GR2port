@@ -85,18 +85,8 @@ void main() {
 }
 
 #ifdef SPEEDUPS
-// A wave can hold the pixels of several decals. It shades one decal's pixels at a time, so the
-// decal's constants and its textures' handles are the same in every lane: they load into scalar
-// registers once for the wave, and a texture read needs no loop over the lanes' handles. It takes
-// at most one turn a lane: a lane no turn reached shades its own decal.
+// Test build: each lane shades its own decal, with no per-decal turns.
 void main() {
-    for (uint turn = 0u; turn < gl_SubgroupSize; turn++) {
-        g_decal = subgroupBroadcastFirst(decal);
-        if (g_decal == decal) {
-            Shade();
-            return;
-        }
-    }
     g_decal = decal;
     Shade();
 }

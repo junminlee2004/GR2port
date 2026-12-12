@@ -36,18 +36,8 @@ uvec3 g_sprite_constants;
 #define UI_SHADE Shade
 void Shade();
 
+// Test build: each lane shades its own draw, with no per-draw turns.
 void main() {
-    for (uint turn = 0u; turn < gl_SubgroupSize; turn++) {
-        g_draw = subgroupBroadcastFirst(draw_index);
-#ifdef UI_SPRITE_VALUES
-        g_sprite_texture = subgroupBroadcastFirst(sprite_texture);
-        g_sprite_constants = subgroupBroadcastFirst(sprite_constants);
-#endif
-        if (g_draw == draw_index) {
-            Shade();
-            return;
-        }
-    }
     g_draw = draw_index;
 #ifdef UI_SPRITE_VALUES
     g_sprite_texture = sprite_texture;

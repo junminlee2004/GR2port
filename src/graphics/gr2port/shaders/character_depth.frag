@@ -94,17 +94,7 @@ void Shade(uint draw) {
 #endif
 }
 
-// A wave can hold the pixels of several draws. It shades one draw's pixels at a time, so the draw's
-// constants and textures load once for the wave, into scalar registers. It takes at most one turn a
-// lane, whatever the driver makes of the turns: a lane no turn reached shades its own draw.
+// Test build: each lane shades its own draw, with no per-draw turns.
 void main() {
-    for (uint turn = 0u; turn < gl_SubgroupSize; turn++) {
-        const uint draw = subgroupBroadcastFirst(draw_index);
-        if (draw == draw_index) {
-            Shade(draw);
-            return;
-        }
-    }
-    CatcherCountLanes(CountCharacterDepthTurns)
     Shade(draw_index);
 }

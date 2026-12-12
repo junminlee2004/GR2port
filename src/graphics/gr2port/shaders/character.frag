@@ -358,21 +358,9 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
     }
 }
 
-// A wave can hold the pixels of several draws. It shades one draw's pixels at a time, so the draw's
-// constants and textures load once for the wave, into scalar registers. It takes at most one turn a
-// lane, whatever the driver makes of the turns: a lane no turn reached shades its own draw.
+// Test build: each lane shades its own draw, with no per-draw turns.
 void main() {
-    // Taken before the turns, where every pixel of each quad runs.
     const vec2 decal_dx = dFdx(decal_texcoord);
     const vec2 decal_dy = dFdy(decal_texcoord);
-    for (uint turn = 0u; turn < gl_SubgroupSize; turn++) {
-        const uint draw = subgroupBroadcastFirst(draw_index);
-        const uvec4 words = subgroupBroadcastFirst(draw_words);
-        if (draw == draw_index) {
-            Shade(words, decal_dx, decal_dy);
-            return;
-        }
-    }
-    CatcherCountLanes(CountCharacterTurns)
     Shade(draw_words, decal_dx, decal_dy);
 }
