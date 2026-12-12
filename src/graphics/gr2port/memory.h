@@ -46,6 +46,8 @@ enum class Placement {
     Staging,
     // Host-cached memory the GPU writes and the CPU reads.
     Readback,
+    // As Upload, in memory of its own, which a large buffer that goes whole leaves with no hole.
+    OwnUpload,
 };
 
 /// The renderer's GPU memory, allocated with its own allocator on its own device.

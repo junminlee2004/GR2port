@@ -584,7 +584,7 @@ bool Thread::Make(bool first) {
              room.materials, room.layer_materials, room.palette_rows, room.characters);
     for (Buffer& slot : scene_slots) {
         slot = memory->CreateBuffer(SceneRing::SlotBytes(room) + SlotTail, SlotUsage,
-                                    Placement::Upload);
+                                    Placement::OwnUpload);
         if (slot.mapped == nullptr) {
             return false;
         }
@@ -1248,7 +1248,7 @@ void Thread::GrowSlots() {
             return;
         }
         Buffer grown = memory->CreateBuffer(SceneRing::SlotBytes(room) + SlotTail, SlotUsage,
-                                            Placement::Upload);
+                                            Placement::OwnUpload);
         if (grown.mapped == nullptr) {
             memory->Destroy(grown);
             no_memory(fmt::format("a slot of {} MB", SceneRing::SlotBytes(room) >> 20), room);
