@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "graphics/gr2port/memory.h"
@@ -104,18 +105,24 @@ struct Segment {
     u32 record;
 };
 
-// A scene ring slot's draws and merged indices, which grow with its frames, and each list's
-// segments in order.
+// A frame slot's draws, which grow with its frames, and each list's segments in order; and the
+// merged indices its frame replaced, freed when the slot comes round again, as its frame and the
+// earlier ones are done then.
 struct Slot {
     Buffer draws;
-    Buffer indices;
+    Buffer retired;
     std::array<std::vector<Segment>, Lists.size()> segments;
 };
 
 const Device* g_device = nullptr;
 Memory* g_memory = nullptr;
 Pipeline g_pipeline;
-std::array<Slot, SceneRing::Slots> g_slots;
+std::vector<Slot> g_slots;
+// The merged indices, which each frame writes anew once the earlier frames' draws have read them:
+// at Max they take 128 MB.
+Buffer g_indices;
+// The frame slot that merged each scene ring slot's packet last.
+std::array<u32, SceneRing::Slots> g_frame_slots{};
 
 // Makes buffer anew, at least twice as large, when it holds less than bytes: the slot's last frame
 // is done with it.
@@ -134,21 +141,25 @@ bool Hold(Buffer& buffer, u64 bytes, vk::BufferUsageFlags usage, Placement place
 
 } // namespace
 
-bool Start(const Device& device, Memory& memory) {
+bool Start(const Device& device, Memory& memory, u32 frames_in_flight) {
     g_device = &device;
     g_memory = &memory;
+    g_slots.resize(frames_in_flight);
     g_pipeline = CreateComputePipeline(device, MERGED_DRAWS_COMP, sizeof(Push));
     return static_cast<bool>(g_pipeline.pipeline);
 }
 
 void DeviceGone() {
-    g_slots = {};
+    g_slots.clear();
+    g_indices = {};
 }
 
 void Record(vk::CommandBuffer cmd, const Scene::Header& header,
-            const SceneRing::Commands& packet_commands, u32 slot_index) {
+            const SceneRing::Commands& packet_commands, u32 slot_index, u32 frame_slot) {
     const auto& dl = g_device->dispatch;
-    Slot& slot = g_slots[slot_index];
+    g_frame_slots[slot_index] = frame_slot;
+    Slot& slot = g_slots[frame_slot];
+    g_memory->Destroy(slot.retired);
     for (std::vector<Segment>& segments : slot.segments) {
         segments.clear();
     }
@@ -169,10 +180,13 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header,
             }
         }
     }
+    if (g_indices.size < indices * sizeof(u32)) {
+        slot.retired = std::exchange(g_indices, {});
+    }
     if (draws != 0 &&
         (!Hold(slot.draws, u64{draws} * sizeof(MergedDraw), vk::BufferUsageFlagBits::eStorageBuffer,
                Placement::Upload) ||
-         !Hold(slot.indices, indices * sizeof(u32),
+         !Hold(g_indices, indices * sizeof(u32),
                vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndexBuffer,
                Placement::Device))) {
         return;
@@ -217,8 +231,14 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header,
     const Push push{
         .mesh_indices = Meshes::IndexAddress(),
         .draws = slot.draws.address,
-        .merged = slot.indices.address,
+        .merged = g_indices.address,
     };
+    // The earlier frames' draws read the merged indices this writes.
+    const vk::MemoryBarrier2 earlier_reads{
+        .srcStageMask = vk::PipelineStageFlagBits2::eIndexInput,
+        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+    };
+    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &earlier_reads}, dl);
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_pipeline.pipeline, dl);
     cmd.pushConstants(g_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
                       dl);
@@ -237,13 +257,13 @@ namespace {
 // Draws list l's segments as merged for scene ring slot slot_index.
 void DrawSegments(vk::CommandBuffer cmd, u32 l, u32 slot_index) {
     const auto& dl = g_device->dispatch;
-    const Slot& slot = g_slots[slot_index];
+    const Slot& slot = g_slots[g_frame_slots[slot_index]];
     std::optional<bool> bound;
     for (const Segment& segment : slot.segments[l]) {
         if (bound != segment.merged) {
             bound = segment.merged;
             if (segment.merged) {
-                cmd.bindIndexBuffer(slot.indices.buffer, 0, vk::IndexType::eUint32, dl);
+                cmd.bindIndexBuffer(g_indices.buffer, 0, vk::IndexType::eUint32, dl);
             } else {
                 cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
             }

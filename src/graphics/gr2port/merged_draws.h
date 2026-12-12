@@ -19,17 +19,18 @@ class Memory;
 // draws took 1.4.
 namespace Gr2Port::MergedDraws {
 
-/// Creates the program that merges the lists.
-bool Start(const Device& device, Memory& memory);
+/// Creates the program that merges the lists, and the draws' slots, one per frame in flight.
+bool Start(const Device& device, Memory& memory, u32 frames_in_flight);
 
 /// Render thread, after the device is lost and before Start runs again on a new one: drops the
 /// slots' buffers unmade, as they vanish with the device, so Record makes them anew.
 void DeviceGone();
 
 /// Outside rendering, before the passes that draw the lists: merges the lists of packet_commands,
-/// those of the packet in scene ring slot slot.
+/// those of the packet in scene ring slot slot, with the draws of frame slot frame_slot, whose
+/// last frame is done.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header,
-            const SceneRing::Commands& packet_commands, u32 slot);
+            const SceneRing::Commands& packet_commands, u32 slot, u32 frame_slot);
 
 /// Inside rendering, with a pipeline of the list's vertex program bound: draws list as merged for
 /// scene ring slot slot.

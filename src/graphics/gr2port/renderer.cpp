@@ -629,8 +629,9 @@ bool Thread::Make(bool first) {
         !Glass::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
         !SelfTranslucent::Start(d, *memory) ||
         !Particles::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
-        !PointLights::Start(d, *memory, FramesInFlight) || !MergedDraws::Start(d, *memory) ||
-        !ShadowTrace::Start(d, *memory) || !MotionBlur::Start(d, *memory, Look::SceneFormat) ||
+        !PointLights::Start(d, *memory, FramesInFlight) ||
+        !MergedDraws::Start(d, *memory, FramesInFlight) || !ShadowTrace::Start(d, *memory) ||
+        !MotionBlur::Start(d, *memory, Look::SceneFormat) ||
         !Effects::Start(d, Look::SceneFormat, DepthFormat) ||
         !Enemies::Start(d, Look::SceneFormat, DepthFormat) ||
         !CharacterGlass::Start(d, Look::SceneFormat, DepthFormat) ||
@@ -2069,7 +2070,7 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     Textures::Update(cmd, frame, frame - FramesInFlight);
     Deformers::Update(cmd, frame, frame - FramesInFlight, header.frame);
     LogScene(header, packet);
-    MergedDraws::Record(cmd, header, SceneRing::SlotCommands(packet.slot), packet.slot);
+    MergedDraws::Record(cmd, header, SceneRing::SlotCommands(packet.slot), packet.slot, slot_index);
     // Each slot is a buffer of its own, where its packet starts.
     const u64 offset = 0;
     Ui::Prepare(cmd, header, packet.data, frame);
