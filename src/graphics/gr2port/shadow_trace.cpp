@@ -15,8 +15,8 @@ namespace Gr2Port::ShadowTrace {
 
 namespace {
 
-// The program exports two half floats; the light pass reads the first.
-constexpr vk::Format Format = vk::Format::eR16G16Sfloat;
+// The program exports two half floats; the light pass reads the first, which the target keeps.
+constexpr vk::Format Format = vk::Format::eR16Sfloat;
 
 struct Push {
     u64 constants;

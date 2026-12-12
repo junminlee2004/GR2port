@@ -5,7 +5,7 @@
 // light of the pixel's cell in LightCompute's grid that has a shadow share, ten jittered steps
 // from the pixel's view position toward the light, each weighed by how far the scene's depth lies
 // behind it; the steps' share, times 1 less the light's falloff, summed over the lights to at most
-// 1, in red and green.
+// 1, in red and green; the target keeps red.
 #version 460
 #extension GL_EXT_buffer_reference : require
 #extension GL_GOOGLE_include_directive : require
