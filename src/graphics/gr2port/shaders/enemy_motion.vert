@@ -13,6 +13,9 @@
 #define ENEMY_MOTION
 #include "enemy_boss.glsl"
 #include "enemy_skin.glsl"
+#ifdef ENEMY_WARP
+#include "warp_edge.glsl"
+#endif
 
 // The push constant's program: the list's kind, then a bit that skins the position.
 const uint ProgramBoss = 1u;
@@ -83,26 +86,22 @@ void main() {
     if (last_clip_mode == LastClipHeld) {
         before = clip.xyw;
     } else if (known) {
-        const uint at = 3u * (last + vertex);
-        before = vec3(last_clip_history.values[at], last_clip_history.values[at + 1u],
-                      last_clip_history.values[at + 2u]);
+        before = last_clip_history.entries[last + vertex].clip;
     }
 #ifdef ENEMY_WARP
     // Motion Warp's frame: the vertex goes on by share of its motion since the last frame, at this
     // frame's depth. It goes on in clip space, before the divide by w: the nevi pass close by the
     // camera, and a vertex just in front of its plane in the last frame had a place on the screen
-    // far outside it, which, carried on, threw the vertex across the screen.
+    // far outside it, which, carried on, threw the vertex across the screen. It goes on as the
+    // frame's edges let it (warp_edge.glsl).
     if (before.z > 0.0) {
-        const vec3 moved = clip.xyw + share * (clip.xyw - before);
+        const vec3 moved = ClipFromEdge(clip.xyw, clip.xyw + share * (clip.xyw - before));
         gl_Position = vec4(moved.xy, clip.z / clip.w * moved.z, moved.z);
     }
 #else
     const uint history = words.words[ClipHistoryWord];
     if (history != NoClipHistory) {
-        const uint at = 3u * (history + vertex);
-        clip_history.values[at] = clip.x;
-        clip_history.values[at + 1u] = clip.y;
-        clip_history.values[at + 2u] = clip.w;
+        clip_history.entries[history + vertex] = ClipEntry(clip.xyw, UnknownMotion);
     }
     last_clip = before;
 #endif

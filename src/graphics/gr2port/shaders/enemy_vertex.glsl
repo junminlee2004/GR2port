@@ -26,10 +26,16 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Ene
     uint words[];
 };
 #ifdef ENEMY_MOTION
-// The clip positions of the vertices of the lists the characters' depth takes: x, y and w of each.
-layout(buffer_reference, std430, buffer_reference_align = 4) buffer ClipHistory {
-    float values[];
+// The clip positions of the vertices of the lists the characters' depth takes, in character.vert's
+// entries: x, y and w of each, and an own motion these programs leave unknown.
+struct ClipEntry {
+    vec3 clip;
+    uint motion;
 };
+layout(buffer_reference, std430, buffer_reference_align = 16) buffer ClipHistory {
+    ClipEntry entries[];
+};
+const uint UnknownMotion = 0xffffffffu;
 #endif
 layout(push_constant) uniform Push {
     Address draws_address;

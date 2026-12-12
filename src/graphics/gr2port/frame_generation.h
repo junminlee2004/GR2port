@@ -96,6 +96,12 @@ void PushCharacterSet(vk::CommandBuffer cmd, vk::PipelineLayout layout);
 /// Ends the rendering BeginCharacters began.
 void EndCharacters(vk::CommandBuffer cmd);
 
+/// Render thread, before the frame's BeginCharacters and Record: how much of the camera's motion
+/// since the last frame Motion Warp carries on, 0 to 1. Its frame of the scene, the Character list
+/// and the enemies goes on by that much of the share.
+void SetCameraSteadiness(float steadiness);
+float CameraSteadiness();
+
 /// Render thread, before Record: whether the frame's presents are timed (Swapchain::Timed). Timed,
 /// the second shows the whole refreshes nearest half the game's frame time after the first, and
 /// Motion Warp's frame goes on by the share of the frame time they are.

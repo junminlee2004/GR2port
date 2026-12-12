@@ -155,6 +155,8 @@ Clock::time_point g_last_present{};
 bool g_timed = false;
 Clock::duration g_offset{};
 float g_share = 0.5f;
+// The frame's SetCameraSteadiness.
+float g_camera_steadiness = 1.0f;
 // Motion Warp's push constants: the share, whether the characters drew into the frame, and the
 // sizes of the frame's nearest surfaces and of the frame.
 struct WarpPush {
@@ -163,10 +165,12 @@ struct WarpPush {
     std::array<s32, 2> near_frame;
     std::array<s32, 2> frame;
 };
-// The nearest surfaces' push constants: g_near_constants and the frame's size.
+// The nearest surfaces' push constants: g_near_constants, the frame's size and whether the
+// characters' motion is measured.
 struct NearPush {
     std::array<u32, 2> constants;
     std::array<s32, 2> frame;
+    u32 measured;
 };
 
 Clock::duration Interval() {
@@ -465,11 +469,13 @@ bool MakeWarpPasses(const Device& device) {
     constexpr auto Compute = vk::ShaderStageFlagBits::eCompute;
     constexpr auto Sampled = vk::DescriptorType::eCombinedImageSampler;
     constexpr auto Storage = vk::DescriptorType::eStorageImage;
-    const std::array<vk::DescriptorSetLayoutBinding, 4> near_bindings{{
+    const std::array<vk::DescriptorSetLayoutBinding, 6> near_bindings{{
         {0, Sampled, 1, Compute, &g_nearest},
         {1, Sampled, 1, Compute, &g_nearest},
         {2, Storage, 1, Compute},
         {3, Sampled, 1, Compute, &g_nearest},
+        {4, Sampled, 1, Compute, &g_nearest},
+        {5, Sampled, 1, Compute, &g_nearest},
     }};
     const std::array<vk::DescriptorSetLayoutBinding, 3> tiles_bindings{{
         {0, Sampled, 1, Compute, &g_nearest},
@@ -513,7 +519,7 @@ bool MakeWarpPasses(const Device& device) {
                 nullptr, dl)
             .value;
     const std::array<vk::DescriptorPoolSize, 2> sizes{{
-        {Sampled, 12},
+        {Sampled, 14},
         {Storage, 4},
     }};
     g_warp_pool = device.device
@@ -588,6 +594,8 @@ void WriteWarpSets(vk::ImageView depth, vk::ImageView character_depth) {
         write(g_near_set, 1, motion_info, Sampled),
         write(g_near_set, 2, near_written, Storage),
         write(g_near_set, 3, sprites_info, Sampled),
+        write(g_near_set, 4, character_depth_info, Sampled),
+        write(g_near_set, 5, character_motion_info, Sampled),
         write(g_tiles_set, 0, near_written, Sampled),
         write(g_tiles_set, 1, tiles_written, Storage),
         write(g_tiles_set, 2, backs_written, Storage),
@@ -864,7 +872,9 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, boo
                                    static_cast<s32>(g_frame.height)};
     const std::array<s32, 2> near_size{static_cast<s32>(near_frame.width),
                                        static_cast<s32>(near_frame.height)};
-    const NearPush near_push{.constants = g_near_constants, .frame = frame};
+    const NearPush near_push{.constants = g_near_constants,
+                             .frame = frame,
+                             .measured = Velocity::CharacterMotion() ? 1u : 0u};
     cmd.pushConstants(g_near_pass.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(near_push),
                       &near_push, dl);
     const auto near_groups = groups(near_frame);
@@ -888,7 +898,7 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, boo
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_warp_pass.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_warp_pass.layout, 0, g_warp_set, {},
                            dl);
-    const WarpPush push{.share = g_share,
+    const WarpPush push{.share = g_share * g_camera_steadiness,
                         .characters = characters ? 1u : 0u,
                         .near_frame = near_size,
                         .frame = frame};
@@ -1202,6 +1212,14 @@ void PushCharacterSet(vk::CommandBuffer cmd, vk::PipelineLayout layout) {
     }
     cmd.pushDescriptorSetKHR(vk::PipelineBindPoint::eGraphics, layout, 1, writes,
                              g_device->dispatch);
+}
+
+void SetCameraSteadiness(float steadiness) {
+    g_camera_steadiness = steadiness;
+}
+
+float CameraSteadiness() {
+    return g_camera_steadiness;
 }
 
 void EndCharacters(vk::CommandBuffer cmd) {

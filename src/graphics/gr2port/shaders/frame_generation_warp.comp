@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #version 460
+#extension GL_GOOGLE_include_directive : require
+
+#include "warp_edge.glsl"
 
 // Motion Warp: the frame after the game's, which the window shows share of a frame after it: half
 // a frame, or the whole refreshes nearest that. Each pixel of the picture without the HUD goes on
@@ -11,8 +14,9 @@
 // from the motion of the nearest surface in the tiles around. It keeps the nearer of the places
 // that settle. Where none settles, a moving surface uncovers the pixel, which takes the farther of
 // the last two places. The motion and depth are those of the nearest surface around each pixel
-// (frame_generation_near.comp). Where the frame's picture differs from the one without the HUD,
-// the HUD shows unmoved.
+// (frame_generation_near.comp). A place near the edge of the frame that its motion comes from goes
+// on by less, and the edge holds (warp_edge.glsl). Where the frame's picture differs from the one
+// without the HUD, the HUD shows unmoved.
 // With characters set, the Character list drew itself into the generated frame first, at the
 // places its vertices go on to (character.vert and character_depth.frag with CHARACTER_WARP),
 // with alpha 1 where this frame shows the surface drawn and its depth in drawn. Those pixels stay,
@@ -70,9 +74,14 @@ vec2 MotionAheadOf(vec2 clip_motion) {
     return 0.5 * share * vec2(-clip_motion.x, clip_motion.y);
 }
 
+// The way a place at uv with clip_motion goes on, as the frame's edges let it.
+vec2 AheadAt(vec2 uv, vec2 clip_motion) {
+    return AheadFromEdge(MotionAheadOf(clip_motion), uv, 1.0 - uv);
+}
+
 // The motion ahead of the scene's pixel at uv.
 vec2 MotionAhead(vec2 uv) {
-    return MotionAheadOf(textureLod(near, NearPlace(uv), 0.0).xy);
+    return AheadAt(uv, textureLod(near, NearPlace(uv), 0.0).xy);
 }
 
 struct Place {
@@ -160,7 +169,7 @@ void main() {
         }
     }
     const vec2 own_ahead = MotionAhead(uv);
-    const vec2 front_ahead = MotionAheadOf(front.xy);
+    const vec2 front_ahead = AheadAt(uv, front.xy);
     const Place own = Find(uv, uv - own_ahead, texel);
     const bool tried_front = any(greaterThan(abs(front_ahead - own_ahead), 0.5 * texel));
     Place ahead = own;
@@ -191,7 +200,7 @@ void main() {
             KeepLeft(ahead.before, left, found);
         }
         if (!found) {
-            const Place behind = Find(uv, uv - MotionAheadOf(back.xy), texel);
+            const Place behind = Find(uv, uv - AheadAt(uv, back.xy), texel);
             KeepLeft(behind.at, left, found);
             KeepLeft(behind.before, left, found);
         }

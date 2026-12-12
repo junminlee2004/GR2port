@@ -40,9 +40,11 @@ layout(location = 0) out vec4 colour;
 // The surface shows where its depth is at least this share of the scene's.
 const float ShownDepth = 0.995;
 #else
-// The pixel's place in the last frame's clip space less its place in this frame's. A place behind
-// the last frame's camera, or a motion past MaxMotion, is unmeasured.
-layout(location = 0) out vec2 motion;
+// The pixel's place in the last frame's clip space less its place in this frame's, and in z how
+// much of that motion Motion Warp carries on (character.vert's Steadiness). A place behind the last
+// frame's camera, or a motion past MaxMotion, is unmeasured.
+layout(location = 11) in float steadiness;
+layout(location = 0) out vec4 motion;
 #endif
 #endif
 
@@ -88,8 +90,8 @@ void Shade(uint draw) {
 #ifdef CHARACTER_MOTION
     const vec2 moved = last_clip.xy / last_clip.z - current_clip.xy / current_clip.z;
     motion = last_clip.z > 0.0 && all(lessThan(abs(moved), vec2(MaxMotion)))
-                 ? moved
-                 : vec2(UnmeasuredMotion);
+                 ? vec4(moved, steadiness, 0.0)
+                 : vec4(vec2(UnmeasuredMotion), 1.0, 0.0);
 #endif
 #endif
 }

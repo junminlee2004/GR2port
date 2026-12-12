@@ -11,12 +11,21 @@
 #define DRAW_RECORD (uint(gl_BaseInstance) + (uint(gl_VertexIndex) >> 16))
 #include "scene.glsl"
 #include "vertex.glsl"
+#ifdef CHARACTER_WARP
+#include "warp_edge.glsl"
+#endif
 
 #ifdef CHARACTER_MOTION
-// The clip positions of the Character list's vertices: x, y and w of each.
-layout(buffer_reference, std430, buffer_reference_align = 4) buffer ClipHistory {
-    float values[];
+// A Character list vertex's place in the clip history: x, y and w of its clip position, and its
+// motion on the screen over the step to it in two halves (ScreenMotion), or UnknownMotion.
+struct ClipEntry {
+    vec3 clip;
+    uint motion;
 };
+layout(buffer_reference, std430, buffer_reference_align = 16) buffer ClipHistory {
+    ClipEntry entries[];
+};
+const uint UnknownMotion = 0xffffffffu;
 #endif
 
 layout(push_constant) uniform Constants {
@@ -57,6 +66,10 @@ layout(location = 10) flat out uvec4 draw_words;
 // The clip position's x, y and w, and the last frame's.
 layout(location = 8) out vec3 current_clip;
 layout(location = 9) out vec3 last_clip;
+#ifndef CHARACTER_WARP
+// How much of the vertex's motion Motion Warp carries on (Steadiness).
+layout(location = 11) out float steadiness;
+#endif
 #endif
 
 // Where a model position falls on a decal, and in z its squared distance from the decal's position.
@@ -93,24 +106,30 @@ const uint LastClipCamera = 0u;
 const uint LastClipKept = 1u;
 const uint LastClipHeld = 2u;
 
-// Keeps the vertex's clip position in the frame's clip history, and finds the last frame's: in that
-// frame's history, where the last frame's matrix and palette of the shape the draw took over from
-// put its unskinned position (ClipSwap), or else where the view position was under the last frame's
-// camera, or with LastClipHeld where it is.
+// The motion the last frame's history keeps with the vertex's place, UnknownMotion for none, and
+// whether the draw found its place in the last frame at all (KeepClip).
+uint last_motion = UnknownMotion;
+bool last_known = false;
+
+// The vertex's motion on the screen, from last, its clip position in the last frame, to now, its
+// clip position in this one; false where either is behind the camera or the motion is past
+// MaxMotion.
+bool ScreenMotion(vec3 last, vec3 now, out vec2 motion) {
+    motion = now.xy / now.z - last.xy / last.z;
+    return last.z > 0.0 && now.z > 0.0 && all(lessThan(abs(motion), vec2(MaxMotion)));
+}
+
+// Finds the last frame's clip position, and keeps the vertex's in the frame's clip history with its
+// motion on the screen since then: the last frame's is in that frame's history, where the last
+// frame's matrix and palette of the shape the draw took over from put its unskinned position
+// (ClipSwap), or else where the view position was under the last frame's camera, or with
+// LastClipHeld where it is. The last two measure no motion.
 void KeepClip(vec4 clip, vec3 view, uint character, vec3 unskinned, Address skin,
               Address palette, uint bones) {
     const uint vertex = VERTEX_INDEX;
-#ifndef CHARACTER_WARP
-    const uint history = scene_characters.characters[character].clip_history;
-    if (history != NoClipHistory) {
-        const uint at = 3u * (history + vertex);
-        clip_history.values[at] = clip.x;
-        clip_history.values[at + 1u] = clip.y;
-        clip_history.values[at + 2u] = clip.w;
-    }
-#endif
     current_clip = clip.xyw;
     const uint last = scene_characters.characters[character].last_clip_history;
+    bool measured = true;
     if (last_clip_mode == LastClipKept && last != NoClipHistory && (last & ClipSwap) != 0u) {
         const Address swapped = AddressAt(palette, last & ~ClipSwap, 16u);
         Rows rows = Rows(swapped);
@@ -118,14 +137,56 @@ void KeepClip(vec4 clip, vec3 view, uint character, vec3 unskinned, Address skin
         const vec3 last_model = SkinPosition(unskinned, skin, AddressAt(swapped, 64u), bones);
         last_clip = (last_matrix * vec4(last_model, 1.0)).xyw;
     } else if (last_clip_mode == LastClipKept && last != NoClipHistory) {
-        const uint at = 3u * (last + vertex);
-        last_clip = vec3(last_clip_history.values[at], last_clip_history.values[at + 1u],
-                         last_clip_history.values[at + 2u]);
+        const ClipEntry entry = last_clip_history.entries[last + vertex];
+        last_clip = entry.clip;
+        last_motion = entry.motion;
     } else if (last_clip_mode == LastClipHeld) {
         last_clip = clip.xyw;
+        measured = false;
     } else {
         last_clip = (light.view_to_previous * vec4(view, 1.0)).xyw;
+        measured = false;
     }
+    last_known = measured;
+#ifndef CHARACTER_WARP
+    const uint history = scene_characters.characters[character].clip_history;
+    if (history != NoClipHistory) {
+        vec2 motion;
+        measured = measured && ScreenMotion(last_clip, clip.xyw, motion);
+        clip_history.entries[history + vertex] =
+            ClipEntry(clip.xyw, measured ? packHalf2x16(motion) : UnknownMotion);
+    }
+#endif
+}
+
+// A change of motion that carried on by half a frame moves a place less than about 3 pixels of a
+// 1080-line screen, in normalized device coordinates (renderer.cpp's UnseenChange).
+const float UnseenChange = 0.0125;
+
+// How much of the vertex's motion since the last frame Motion Warp carries on, 0 to 1: as much as
+// it matches the vertex's motion on the screen over the step before. A kick's limbs start, stop and
+// turn from one frame to the next, and a jump throws the whole body up at once; such a motion
+// carried on put the body where it never is, so it stays where the frame shows it. The motion on
+// the screen counts, the camera's and the body's together: a camera that follows Kat cancels much
+// of her motion, and the two parts carried on by different shares parted her body from itself. A
+// change too small to see carried on counts as none. Without the step before, the motion goes on
+// whole. A draw that did not find itself in the last frame, as when the game changes a character's
+// model, has no motion measured at all: where the camera alone would have moved it is no guide
+// while the camera follows it, and carried on it threw the body across the screen, so it stays
+// where the frame shows it. The motion pass keeps this with the pixel's motion
+// (character_depth.frag), so that Motion Warp moves what is drawn over a character, as her outline
+// and her glass, as far as it moves her.
+float Steadiness() {
+    if (!last_known) {
+        return 0.0;
+    }
+    vec2 motion;
+    if (last_motion == UnknownMotion || !ScreenMotion(last_clip, current_clip, motion)) {
+        return 1.0;
+    }
+    const float size = length(motion);
+    const float change = max(length(motion - unpackHalf2x16(last_motion)) - UnseenChange, 0.0);
+    return size > 0.0 ? clamp(1.0 - change / size, 0.0, 1.0) : 1.0;
 }
 #endif
 
@@ -163,6 +224,9 @@ void main() {
 #ifdef CHARACTER_MOTION
     KeepClip(clip, view_position, draws.draws[DRAW_RECORD].material - 1u, unskinned, skin,
              palette, bones);
+#ifndef CHARACTER_WARP
+    steadiness = Steadiness();
+#endif
 #endif
     // OpenGL depth, -w near to w far, to reverse depth, 1 near to 0 far.
     clip.z = 0.5 * (clip.w - clip.z);
@@ -171,9 +235,11 @@ void main() {
     // Motion Warp's frame: the vertex goes on by share of its motion since the last frame, at this
     // frame's depth. It goes on in clip space, before the divide by w: a vertex just in front of
     // the camera's plane in the last frame had a place on the screen far outside it, which, carried
-    // on, threw the vertex across the screen.
+    // on, threw the vertex across the screen. The motion goes on as far as it held steady, and as
+    // the frame's edges let it (warp_edge.glsl).
     if (last_clip.z > 0.0) {
-        const vec3 moved = clip.xyw + share * (clip.xyw - last_clip);
+        const vec3 moved = ClipFromEdge(
+            clip.xyw, clip.xyw + share * Steadiness() * (clip.xyw - last_clip));
         gl_Position = vec4(moved.xy, clip.z / clip.w * moved.z, moved.z);
     }
 #endif

@@ -55,8 +55,8 @@ u64 g_clip_retry = 0;
 constexpr u64 ClipRetryFrames = 600;
 // Outgrown histories, and the frame after the last that reads each.
 std::vector<std::pair<Buffer, u64>> g_old_clip_histories;
-// x, y and w of a clip position.
-constexpr u64 ClipBytes = 3 * sizeof(float);
+// x, y and w of a clip position, and the vertex's own motion in two halves (character.vert).
+constexpr u64 ClipBytes = 4 * sizeof(float);
 
 } // namespace
 

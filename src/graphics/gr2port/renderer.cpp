@@ -5,6 +5,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <memory>
@@ -471,9 +472,12 @@ private:
     // The number of the next frame to submit; frames up to frame - FramesInFlight are done once
     // the frame's slot is free.
     u64 frame = FramesInFlight;
-    // The camera of the last frame whose world was drawn, which the histories hold.
+    // The camera of the last frame whose world was drawn, which the histories hold, and of the one
+    // drawn before it, if that one's was too.
     Scene::Camera last_camera;
     bool camera_drawn = false;
+    Scene::Camera earlier_camera;
+    bool earlier_camera_drawn = false;
     // The packet frame whose Character list clip positions the clip history holds; 0 for none.
     u64 kept_clip_frame = 0;
     // Where that frame's motion pass found the last clip positions, as Motion Warp's characters do.
@@ -1407,6 +1411,53 @@ void Thread::LogShadows(const Scene::Header& header, const SceneRing::Packet& pa
     }
 }
 
+// How much of the camera's motion since the last frame Motion Warp carries on, 0 to 1, from how
+// much it changed since the step before, on the screen, at points ahead of the camera from 2 to 20
+// metres. A camera that snaps, as when the game pulls it in past a wall, or that starts from rest,
+// changes by as much as it moves, and then stays where the frame shows it, as character.vert keeps
+// a vertex whose motion turned. A camera that speeds up, slows down or turns smoothly, as one that
+// follows Kat or the right stick, changes by at most half as much, and goes on whole. A change too
+// small to see carried on, as a shaking camera's, counts as none.
+float CameraSteadiness(const Scene::Camera& camera, const Scene::Camera& last,
+                       const Scene::Camera& earlier) {
+    // A change of motion that carried on by half a frame moves a place less than about 3 pixels of
+    // a 1080-line screen, in normalized device coordinates (character.vert's UnseenChange).
+    constexpr float UnseenChange = 0.0125f;
+    // A row vector's transform by a matrix of the game's layout.
+    const auto transform = [](const std::array<float, 4>& p, const float* m) {
+        std::array<float, 4> out;
+        for (u32 j = 0; j < 4; j++) {
+            out[j] = p[0] * m[j] + p[1] * m[4 + j] + p[2] * m[8 + j] + p[3] * m[12 + j];
+        }
+        return out;
+    };
+    float change = 0.0f;
+    float size = 0.0f;
+    for (const float depth : {2.0f, 6.0f, 20.0f}) {
+        for (const float x : {-0.5f, 0.0f, 0.5f}) {
+            for (const float y : {-0.3f, 0.0f, 0.3f}) {
+                // The camera looks down -z.
+                const std::array<float, 4> world =
+                    transform({x * depth, y * depth, -depth, 1.0f}, camera.inverse_view);
+                const std::array<float, 4> now = transform(world, camera.world_to_clip);
+                const std::array<float, 4> then = transform(world, last.world_to_clip);
+                const std::array<float, 4> before = transform(world, earlier.world_to_clip);
+                if (!(now[3] > 0.0f) || !(then[3] > 0.0f) || !(before[3] > 0.0f)) {
+                    continue;
+                }
+                const float step_x = now[0] / now[3] - then[0] / then[3];
+                const float step_y = now[1] / now[3] - then[1] / then[3];
+                const float last_x = then[0] / then[3] - before[0] / before[3];
+                const float last_y = then[1] / then[3] - before[1] / before[3];
+                change +=
+                    std::max(std::hypot(step_x - last_x, step_y - last_y) - UnseenChange, 0.0f);
+                size += std::hypot(step_x, step_y);
+            }
+        }
+    }
+    return size > 0.0f ? std::clamp(2.0f - 2.0f * change / size, 0.0f, 1.0f) : 1.0f;
+}
+
 // The game measures a frame's motion against the frame before it, which the render thread may not
 // have drawn: the histories then hold an older frame. Before a frame's world draws, writes the
 // packet's view_to_previous against the last frame drawn. MotionBlur blurs by the motion of the
@@ -1436,6 +1487,11 @@ void Thread::MeasureMotion(const SceneRing::Packet& packet) {
             }
         }
     }
+    FrameGeneration::SetCameraSteadiness(camera_drawn && earlier_camera_drawn
+                                             ? CameraSteadiness(camera, last_camera, earlier_camera)
+                                             : 1.0f);
+    earlier_camera = last_camera;
+    earlier_camera_drawn = camera_drawn;
     last_camera = camera;
     camera_drawn = true;
 }
@@ -1468,7 +1524,7 @@ void Thread::RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& h
         .loadOp = vk::AttachmentLoadOp::eClear,
         .storeOp = vk::AttachmentStoreOp::eStore,
         .clearValue = {.color = {.float32 = std::array{Velocity::UnmeasuredMotion,
-                                                       Velocity::UnmeasuredMotion, 0.0f, 0.0f}}},
+                                                       Velocity::UnmeasuredMotion, 1.0f, 0.0f}}},
     };
     const vk::RenderingAttachmentInfo depth{
         .imageView = character_depth.view,
@@ -2145,15 +2201,18 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
                 const std::array warp_sets{Textures::Set()};
                 const vk::Extent2D warp_frame =
                     DynamicResolution::FrameExtent(render_extent, header.scene_scale);
+                // The characters and the enemies go on by as much of the share as the scene's
+                // pixels do (FrameGeneration::SetCameraSteadiness).
+                const float ahead = *share * FrameGeneration::CameraSteadiness();
                 DrawCharacters(cmd, Scene::DrawList::Character, character_warp_pipeline, warp_sets,
-                               header, packet, picture, false, share);
+                               header, packet, picture, false, ahead);
                 Enemies::RecordWarp(cmd, header, packet.address, scene_slots[packet.slot].buffer,
                                     offset, picture,
                                     {
                                         .history = Velocity::ClipHistory(packet.frame),
                                         .last_history = Velocity::ClipHistory(packet.frame - 1),
                                         .last_clip_mode = kept_clip_mode,
-                                        .share = *share,
+                                        .share = ahead,
                                         .frame = {static_cast<float>(warp_frame.width),
                                                   static_cast<float>(warp_frame.height)},
                                     });

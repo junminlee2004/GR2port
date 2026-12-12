@@ -7,7 +7,10 @@
 // the scene's pixels: the motion and depth of the nearest surface in the block and reach pixels
 // around it. The characters' outlines draw over what is behind them and keep its depth and motion,
 // and so move with the characters. A sprite that moves with its emitter is a surface where it is
-// nearer than the scene (sprite_motion.frag).
+// nearer than the scene (sprite_motion.frag). A surface of the characters' depth takes only as much
+// of its motion as the Character list's vertices go on by in the frame they draw of themselves
+// (character.vert's Steadiness), so that what moves with a character moves as far as it does; one
+// whose motion is unmeasured holds.
 layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(set = 0, binding = 0) uniform sampler2D scene_depth;
@@ -15,6 +18,9 @@ layout(set = 0, binding = 1) uniform sampler2D motion;
 layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D near;
 // The sprites' motion in x and y and reversed depth in z, 0 where none is.
 layout(set = 0, binding = 3) uniform sampler2D sprites;
+// The characters' depth, and their measured motion with how much of it goes on in z.
+layout(set = 0, binding = 4) uniform sampler2D character_depth;
+layout(set = 0, binding = 5) uniform sampler2D character_motion;
 
 layout(push_constant) uniform Constants {
     int block;
@@ -22,7 +28,14 @@ layout(push_constant) uniform Constants {
     // The frame's size: Dynamic Resolution draws a frame smaller than the scene's images into their
     // top left.
     ivec2 frame;
+    // Whether the characters' motion is measured.
+    uint measured;
 };
+
+// A measured motion of the Character list is less than this each way (scene.glsl).
+const float MaxMotion = 1024.0;
+// The characters' depth shows where it is at least this share of the scene's.
+const float ShownDepth = 0.999;
 
 // The pixels a gather at the corner between four pixels returns, from the corner's lower one.
 const ivec2 Gathered[4] = ivec2[4](ivec2(0, 1), ivec2(1, 1), ivec2(1, 0), ivec2(0, 0));
@@ -59,7 +72,13 @@ void main() {
         }
     }
     const ivec2 nearest_at = clamp(at, ivec2(0), frame - 1);
-    const vec2 moved = sprite ? texelFetch(sprites, nearest_at, 0).xy
-                              : texelFetch(motion, nearest_at, 0).xy;
+    vec2 moved = sprite ? texelFetch(sprites, nearest_at, 0).xy
+                        : texelFetch(motion, nearest_at, 0).xy;
+    if (!sprite && measured != 0u) {
+        const vec4 character = texelFetch(character_motion, nearest_at, 0);
+        if (texelFetch(character_depth, nearest_at, 0).r >= ShownDepth * nearest) {
+            moved = character.x < MaxMotion ? moved * character.z : vec2(0.0);
+        }
+    }
     imageStore(near, texel, vec4(moved, nearest, 0.0));
 }

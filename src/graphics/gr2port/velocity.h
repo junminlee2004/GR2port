@@ -47,8 +47,9 @@ vk::ImageView MotionView();
 /// the characters' depth pass measures the Character list's own motion for MotionImage.
 bool CharacterMotion();
 /// The image of that motion, in CharacterMotionFormat at the scene's size, which the pass clears to
-/// UnmeasuredMotion and leaves in the shader read-only layout for Record.
-inline constexpr vk::Format CharacterMotionFormat = vk::Format::eR16G16Sfloat;
+/// UnmeasuredMotion and leaves in the shader read-only layout for Record: the motion in x and y,
+/// and in z how much of it Motion Warp carries on (character.vert's Steadiness).
+inline constexpr vk::Format CharacterMotionFormat = vk::Format::eR16G16B16A16Sfloat;
 inline constexpr float UnmeasuredMotion = 4096.0f;
 vk::Image CharacterMotionImage();
 vk::ImageView CharacterMotionView();
