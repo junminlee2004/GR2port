@@ -29,14 +29,12 @@ uint draw_index;
 layout(location = 15) flat out uint draw_index;
 #endif
 
-// Record sizes in bytes: the draw, a particle, an emitter, a description, an effect and a
-// material.
+// Record sizes in bytes: the draw, a particle, an emitter, a description and an effect.
 const uint ParticleDrawBytes = 1216u;
 const uint ParticleBytes = 64u;
 const uint EmitterBytes = 128u;
 const uint DescriptionBytes = 256u;
 const uint EffectBytes = 192u;
-const uint MaterialBytes = 560u;
 
 // The draw's words (PfxBufferCommon: c_viewMat at 0, c_projMat at 16, c_clipPlane at 68,
 // c_materialAttr at 72, c_index.x (the first particle) at 80, c_gpufxUsed.w (the first
@@ -117,7 +115,8 @@ uint EffectWord(uint effect, uint word) {
 }
 
 uint MaterialWord(uint material, uint word) {
-    return TableWord(material_address, material, MaterialCount, MaterialBytes, word);
+    const uint value = RecordWords(MaterialRecord(material)).words[word];
+    return material < MaterialCount ? value : 0u;
 }
 
 float MaterialFloat(uint material, uint word) {
@@ -125,7 +124,8 @@ float MaterialFloat(uint material, uint word) {
 }
 
 vec4 MaterialVector(uint material, uint word) {
-    return TableVector(material_address, material, MaterialCount, MaterialBytes, word);
+    const uvec4 value = RecordRow(AddressAt(MaterialRecord(material), 4u * word)).row;
+    return uintBitsToFloat(material < MaterialCount ? value : uvec4(0u));
 }
 
 // The game's conversion to an unsigned integer: NaN gives 0, other values are clamped.

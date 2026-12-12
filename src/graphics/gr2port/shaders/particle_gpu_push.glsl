@@ -53,3 +53,15 @@ layout(push_constant) uniform Push {
 };
 
 #include "particle_pools.glsl"
+
+// The material table (particles.cpp): the byte offset of each material's record in it, then the
+// records, one of zeros for every material the game left zero.
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer MaterialOffsets {
+    uint offsets[];
+};
+
+// The record of material; past the table, that of the last material, which the readers take as 0.
+Address MaterialRecord(uint material) {
+    return AddressAt(material_address,
+                     MaterialOffsets(material_address).offsets[min(material, MaterialCount - 1u)]);
+}

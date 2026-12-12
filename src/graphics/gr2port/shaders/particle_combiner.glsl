@@ -31,9 +31,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Com
 // programs do.
 float MoveStrength(uint material, uint row, uint column) {
     // A material past the table reads 0, as the game's buffer load past it gives.
-    const float strength =
-        CombinerMaterials(AddressAt(material_address, min(material, MaterialCount - 1u) * 560u))
-            .words[4u * row + column];
+    const float strength = CombinerMaterials(MaterialRecord(material)).words[4u * row + column];
     return material < MaterialCount ? strength : 0.0;
 }
 

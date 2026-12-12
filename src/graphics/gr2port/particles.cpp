@@ -119,7 +119,16 @@ constexpr u32 GroupThreads = 64;
 constexpr u32 ActiveListWord = 4;
 // The library's buffers: gpuDescription and gpuMaterials.
 constexpr u64 DescriptionBytes = u64{0x8000} * 0x100;
-constexpr u64 MaterialBytes = u64{0x10000} * 0x230;
+constexpr u32 MaterialRecords = 0x10000;
+constexpr u64 MaterialRecordBytes = 0x230;
+// The materials as the programs read them (particle_gpu_push.glsl): each material's record offset,
+// a record of zeros for every material the game left zero, then the others' records, a small part
+// of the game's buffer. The table holds room for InitialMaterials records at first, and doubles.
+constexpr u64 MaterialOffsetBytes = u64{MaterialRecords} * sizeof(u32);
+constexpr u64 InitialMaterials = 2048;
+constexpr u64 MaterialTableBytes(u64 records) {
+    return MaterialOffsetBytes + (records + 1) * MaterialRecordBytes;
+}
 constexpr u64 ColorStride = 16;
 constexpr u64 NoiseBytes = 0x2200;
 // The curve atlas, whose last rows the game writes from the CPU.
@@ -135,7 +144,8 @@ constexpr u32 CurveRows = 0x40;
 constexpr u32 CurveBlockColumns = 0x800;
 constexpr u32 CurveBlocks = 0x10;
 constexpr u64 CurveStagingBytes = u64{CurveExtent.width} * CurveExtent.height * CurveTexelBytes;
-constexpr u64 StagingBytes = DescriptionBytes + MaterialBytes + CurveCpuBytes + NoiseBytes;
+constexpr u64 StagingBytes =
+    DescriptionBytes + MaterialTableBytes(MaterialRecords) + CurveCpuBytes + NoiseBytes;
 // Frames the staging buffer stays in use after a copy, and that depth stays unready after a resize.
 constexpr u32 FramesInFlight = 3;
 constexpr u32 ProgramCount = static_cast<u32>(Scene::ParticleProgram::Count);
@@ -414,6 +424,10 @@ Buffer g_instances;
 Buffer g_staging;
 Buffer g_description;
 Buffer g_material;
+// The records g_material holds room for, and the tables outgrown, with the frame of their
+// last use.
+u64 g_material_records = 0;
+std::vector<std::pair<Buffer, u64>> g_outgrown;
 Buffer g_noise;
 Buffer g_colors;
 std::array<Buffer, 2> g_particles;
@@ -954,6 +968,12 @@ bool CreatePool(vk::CommandBuffer cmd, const Scene::ParticleHeader& frame) {
     for (u32 i = 0; i < capacity; i++) {
         std::memcpy(g_instances.mapped + u64{i} * sizeof(u32), &i, sizeof(u32));
     }
+    // Until the library's first copy, every material names the record of zeros.
+    if (g_generation == 0) {
+        cmd.fillBuffer(g_material.buffer, 0, MaterialOffsetBytes,
+                       static_cast<u32>(MaterialOffsetBytes), dl);
+        cmd.fillBuffer(g_material.buffer, MaterialOffsetBytes, MaterialRecordBytes, 0, dl);
+    }
     LOG_INFO(Render_Vulkan, "GR2port particles: pool {} bytes for {}, objects {} bytes for {}",
              frame.particle_bytes, frame.particles, frame.object_bytes, frame.objects);
     return true;
@@ -995,6 +1015,13 @@ void CheckAlive(vk::CommandBuffer cmd, const Scene::ParticleHeader& frame, const
 // Copies what the game changed in its library, when the staging buffer is free.
 void CopyLibrary(vk::CommandBuffer cmd, const Scene::ParticleHeader& frame) {
     const auto& dl = g_device->dispatch;
+    std::erase_if(g_outgrown, [](std::pair<Buffer, u64>& outgrown) {
+        if (g_frames < outgrown.second + FramesInFlight) {
+            return false;
+        }
+        g_memory->Destroy(outgrown.first);
+        return true;
+    });
     if (frame.generation == g_generation || g_frames < g_copied_frame + FramesInFlight ||
         frame.description_source == 0 || frame.material_source == 0) {
         return;
@@ -1003,12 +1030,50 @@ void CopyLibrary(vk::CommandBuffer cmd, const Scene::ParticleHeader& frame) {
     g_copied_frame = g_frames;
     std::memcpy(g_staging.mapped, reinterpret_cast<const void*>(frame.description_source),
                 DescriptionBytes);
-    std::memcpy(g_staging.mapped + DescriptionBytes,
-                reinterpret_cast<const void*>(frame.material_source), MaterialBytes);
+    // Each material the game filled gets its record past the record of zeros, which the others
+    // name.
+    static constexpr std::array<u8, MaterialRecordBytes> zeros{};
+    u8* const table = g_staging.mapped + DescriptionBytes;
+    std::memset(table + MaterialOffsetBytes, 0, MaterialRecordBytes);
+    u64 records = 0;
+    for (u32 i = 0; i < MaterialRecords; i++) {
+        const auto* const record =
+            reinterpret_cast<const u8*>(frame.material_source) + i * MaterialRecordBytes;
+        u32 at = MaterialOffsetBytes;
+        if (std::memcmp(record, zeros.data(), MaterialRecordBytes) != 0) {
+            records++;
+            at = static_cast<u32>(MaterialOffsetBytes + records * MaterialRecordBytes);
+            std::memcpy(table + at, record, MaterialRecordBytes);
+        }
+        std::memcpy(table + i * sizeof(u32), &at, sizeof(u32));
+    }
+    if (records > g_material_records) {
+        u64 room = g_material_records;
+        while (room < records) {
+            room *= 2;
+        }
+        const Buffer grown = CreateStorage(MaterialTableBytes(room));
+        if (!grown.buffer) {
+            // The frames keep the last library, and a later frame tries again.
+            LOG_ERROR(Render_Vulkan, "GR2port particles: no memory for {} materials", records);
+            g_generation = 0;
+            return;
+        }
+        g_outgrown.emplace_back(g_material, g_frames);
+        g_material = grown;
+        g_material_records = room;
+    }
     cmd.copyBuffer(g_staging.buffer, g_description.buffer, vk::BufferCopy{.size = DescriptionBytes},
                    dl);
-    cmd.copyBuffer(g_staging.buffer, g_material.buffer,
-                   vk::BufferCopy{.srcOffset = DescriptionBytes, .size = MaterialBytes}, dl);
+    // The frames still drawing read the table that the copy rewrites in another order.
+    const vk::MemoryBarrier2 after_reads{
+        .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+        .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
+    };
+    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &after_reads}, dl);
+    cmd.copyBuffer(
+        g_staging.buffer, g_material.buffer,
+        vk::BufferCopy{.srcOffset = DescriptionBytes, .size = MaterialTableBytes(records)}, dl);
     // CopyLiveDescriptions overwrites some of these descriptions next.
     const vk::MemoryBarrier2 before_live{
         .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
@@ -1018,7 +1083,7 @@ void CopyLibrary(vk::CommandBuffer cmd, const Scene::ParticleHeader& frame) {
     };
     cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &before_live}, dl);
     if (frame.curve_source != 0) {
-        const u64 at = DescriptionBytes + MaterialBytes;
+        const u64 at = DescriptionBytes + MaterialTableBytes(MaterialRecords);
         std::memcpy(g_staging.mapped + at, reinterpret_cast<const void*>(frame.curve_source),
                     CurveCpuBytes);
         const vk::BufferImageCopy region{
@@ -1838,7 +1903,8 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
     g_staging = memory.CreateBuffer(StagingBytes, vk::BufferUsageFlagBits::eTransferSrc,
                                     Placement::Staging);
     g_description = CreateStorage(DescriptionBytes);
-    g_material = CreateStorage(MaterialBytes);
+    g_material = CreateStorage(MaterialTableBytes(InitialMaterials));
+    g_material_records = InitialMaterials;
     g_noise = CreateStorage(NoiseBytes);
     if (!g_curves.image || !g_staging.buffer || !g_curve_staging.buffer || !g_description.buffer ||
         !g_material.buffer || !g_noise.buffer) {
@@ -1892,6 +1958,7 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
 
 void DeviceGone() {
     g_ready.store(false, std::memory_order_relaxed);
+    g_outgrown.clear();
     g_background = {};
     g_depth_copy = {};
     g_half_color = {};
