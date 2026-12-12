@@ -88,9 +88,9 @@ void DeviceGone();
 
 /// Render thread, before the frame's draws: records into cmd the conversions of new textures and
 /// the level changes streaming chose, and frees images once the frames that may sample them are
-/// done. Frames up to completed are done on the GPU. Never waits: a worker thread copies the
-/// textures' data.
-void Update(vk::CommandBuffer cmd, u64 frame, u64 completed);
+/// done. Frames up to completed are done on the GPU; world tells whether this frame draws the
+/// world. Never waits: a worker thread copies the textures' data.
+void Update(vk::CommandBuffer cmd, u64 frame, u64 completed, bool world);
 
 /// The set with the texture array at binding 0, a repeating sampler at binding 1 and a clamping one
 /// at binding 2, for fragment shaders.

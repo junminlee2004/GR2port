@@ -2072,7 +2072,7 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     PassTimes::Begin(cmd, slot_index, header);
     memory->Refresh(frame);
     Meshes::Update(cmd, frame, frame - FramesInFlight);
-    Textures::Update(cmd, frame, frame - FramesInFlight);
+    Textures::Update(cmd, frame, frame - FramesInFlight, header.draws != 0);
     Deformers::Update(cmd, frame, frame - FramesInFlight, header.frame);
     LogScene(header, packet);
     MergedDraws::Record(cmd, header, SceneRing::SlotCommands(packet.slot), packet.slot, slot_index);

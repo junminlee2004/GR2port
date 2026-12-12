@@ -219,6 +219,11 @@ std::array<Sampled, Capacity> g_sampled;
 std::array<Source, Capacity> g_sources;
 std::array<std::atomic<u32>, AddressSlots + AddressProbes> g_by_address{};
 std::atomic<u32> g_tick{1u << 16};
+// The clock skips a tick with no world drawn and no texture made: a menu leaves the world's
+// textures in use, and a load still ages them.
+std::atomic<u64> g_made{0};
+u64 g_made_at_tick = 0;
+bool g_world_drawn = false;
 
 // Guards the handle lists, the sources and the reads of texture data that destroys free.
 std::mutex g_mutex;
@@ -657,6 +662,7 @@ void PS4_SYSV_ABI OnInit(u32, const Hooks::Arguments* arguments, u64) {
     g_sampled[handle].object.store(texture, std::memory_order_release);
     AddAddress(handle, sharp.Address());
     g_pending.push_back(handle);
+    g_made.fetch_add(1, std::memory_order_relaxed);
 }
 
 void PS4_SYSV_ABI OnTextJob(u32, const Hooks::Arguments* arguments, u64) {
@@ -2247,16 +2253,22 @@ void Compact(vk::CommandBuffer cmd, u64 frame) {
     }
 }
 
-void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
+void Update(vk::CommandBuffer cmd, u64 frame, u64 completed, bool world) {
     if (!g_white_cleared) {
         g_white_cleared = true;
         ClearWhite(cmd);
     }
     const auto now = std::chrono::steady_clock::now();
     const bool ticked = now - g_tick_time >= TickPeriod;
+    g_world_drawn |= world;
     if (ticked) {
         g_tick_time = now;
-        g_tick.fetch_add(1, std::memory_order_relaxed);
+        const u64 made = g_made.load(std::memory_order_relaxed);
+        if (g_world_drawn || made != g_made_at_tick) {
+            g_tick.fetch_add(1, std::memory_order_relaxed);
+        }
+        g_world_drawn = false;
+        g_made_at_tick = made;
     }
     Retire(frame, completed);
     FinishUploads(cmd, frame);
