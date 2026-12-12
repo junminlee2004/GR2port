@@ -14,6 +14,7 @@
 
 VK_DEFINE_HANDLE(VmaAllocator)
 VK_DEFINE_HANDLE(VmaAllocation)
+VK_DEFINE_HANDLE(VmaPool)
 
 namespace Gr2Port {
 
@@ -127,6 +128,9 @@ private:
 
     const Device& d;
     VmaAllocator allocator = nullptr;
+    /// The staging buffers' blocks of host memory, which stay: making one takes the driver up to
+    /// 60 ms. None when that memory is the device's.
+    VmaPool staging_pool = VK_NULL_HANDLE;
     u64 forced_budget = ~u64{0};
     bool integrated = false;
     /// The largest heap, and the memory types of an integrated GPU's other heaps.

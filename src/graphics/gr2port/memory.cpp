@@ -37,6 +37,8 @@ constexpr u64 HeadroomBytes = 64_MB;
 constexpr u64 MaxBarHeap = 512_MB;
 // Small blocks keep the memory the allocator holds close to what the renderer uses.
 constexpr u64 BlockSize = 32_MB;
+// The staging pool's blocks that stay, enough for the uploads in flight and the copies beside them.
+constexpr size_t StagingBlocks = 4;
 // Device-local allocations at least this large are logged with the code that made them.
 constexpr u64 LoggedBytes = 8_MB;
 // The allocator makes a block in a heap while the heap's budget has room for it, and a block is
@@ -84,6 +86,38 @@ u64 ImageBytes(const VkImageCreateInfo& info) {
     return info.mipLevels > 1 ? bytes * 4 / 3 : bytes;
 }
 
+// A pool of host memory for the staging buffers that keeps StagingBlocks blocks: the driver takes
+// up to 60 ms to make one. None when that memory is the device's.
+VmaPool CreateStagingPool(VmaAllocator allocator) {
+    const VkBufferCreateInfo buffer{
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .size = 1_MB,
+        .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                 VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+    };
+    const VmaAllocationCreateInfo allocation{
+        .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                 VMA_ALLOCATION_CREATE_MAPPED_BIT,
+        .usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
+        .requiredFlags = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+    };
+    u32 type = 0;
+    const VkPhysicalDeviceMemoryProperties* properties = nullptr;
+    vmaGetMemoryProperties(allocator, &properties);
+    if (vmaFindMemoryTypeIndexForBufferInfo(allocator, &buffer, &allocation, &type) != VK_SUCCESS ||
+        (properties->memoryHeaps[properties->memoryTypes[type].heapIndex].flags &
+         VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0) {
+        return VK_NULL_HANDLE;
+    }
+    const VmaPoolCreateInfo info{
+        .memoryTypeIndex = type,
+        .blockSize = BlockSize,
+        .minBlockCount = StagingBlocks,
+    };
+    VmaPool pool = VK_NULL_HANDLE;
+    return vmaCreatePool(allocator, &info, &pool) == VK_SUCCESS ? pool : VK_NULL_HANDLE;
+}
+
 } // namespace
 
 bool Memory::Create() {
@@ -105,6 +139,7 @@ bool Memory::Create() {
         LOG_ERROR(Render_Vulkan, "GR2port: no memory allocator");
         return false;
     }
+    staging_pool = CreateStagingPool(allocator);
     const vk::PhysicalDeviceProperties gpu = d.gpu.getProperties(d.dispatch);
     integrated = gpu.deviceType == vk::PhysicalDeviceType::eIntegratedGpu;
     allocation_limit = gpu.limits.maxMemoryAllocationCount;
@@ -161,6 +196,7 @@ Buffer Memory::CreateBuffer(u64 size, vk::BufferUsageFlags usage, Placement plac
     };
     VmaAllocationCreateInfo allocation_info{.usage = VMA_MEMORY_USAGE_AUTO};
     if (placement == Placement::Staging) {
+        allocation_info.pool = staging_pool;
         allocation_info.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
         allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
                                 VMA_ALLOCATION_CREATE_MAPPED_BIT;
@@ -183,6 +219,12 @@ Buffer Memory::CreateBuffer(u64 size, vk::BufferUsageFlags usage, Placement plac
     VmaAllocationInfo result{};
     VkResult made = vmaCreateBuffer(allocator, &buffer_info, &allocation_info, &handle,
                                     &buffer.allocation, &result);
+    if (made != VK_SUCCESS && allocation_info.pool != VK_NULL_HANDLE) {
+        // A buffer the pool's memory type does not take.
+        allocation_info.pool = VK_NULL_HANDLE;
+        made = vmaCreateBuffer(allocator, &buffer_info, &allocation_info, &handle,
+                               &buffer.allocation, &result);
+    }
     if (made != VK_SUCCESS && allocation_info.memoryTypeBits != 0) {
         // No memory type of a heap with room takes this buffer.
         allocation_info.memoryTypeBits = 0;
@@ -481,6 +523,10 @@ void Memory::DestroyAll() {
         }
     }
     live.clear();
+    if (staging_pool != VK_NULL_HANDLE) {
+        vmaDestroyPool(allocator, staging_pool);
+        staging_pool = VK_NULL_HANDLE;
+    }
     vmaDestroyAllocator(allocator);
     allocator = nullptr;
 }
