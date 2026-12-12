@@ -4,13 +4,16 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstring>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <stop_token>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -103,6 +106,37 @@ std::optional<Model> WirelessSonyModel(SDL_Gamepad* pad) {
         return std::nullopt;
     }
 }
+
+#if defined(__linux__) && !defined(__ANDROID__)
+/// The physical path of the pad behind a hidraw node, as the node's uevent names it.
+std::optional<std::string> PhysicalPath(std::string_view path) {
+    const std::string node{path.substr(path.rfind('/') + 1)};
+    std::ifstream uevent{"/sys/class/hidraw/" + node + "/device/uevent"};
+    for (std::string line; std::getline(uevent, line);) {
+        if (line.starts_with("HID_PHYS=")) {
+            return line.substr(9);
+        }
+    }
+    return std::nullopt;
+}
+
+/// The kernel's Bluetooth HID and BlueZ name a Bluetooth pad's physical path after the adapter's
+/// address. A pad another program makes, as Handheld Daemon's DualSense, may take Bluetooth's bus
+/// without one: it has no speaker, and it rejects the audio reports.
+bool IsBluetoothAddress(std::string_view phys) {
+    constexpr size_t Length = 17; // 6 bytes in hexadecimal, a colon between each
+    if (phys.size() < Length) {
+        return false;
+    }
+    for (size_t i = 0; i < Length; ++i) {
+        const auto c = static_cast<unsigned char>(phys[i]);
+        if (i % 3 == 2 ? c != ':' : std::isxdigit(c) == 0) {
+            return false;
+        }
+    }
+    return true;
+}
+#endif
 
 /// The pad speaker port plays on the pad while its output device is the default one.
 bool PlaysOnPad() {
@@ -391,6 +425,14 @@ void Attach(SDL_Gamepad* pad) {
         return;
     }
     const char* path = SDL_GetGamepadPath(pad);
+#if defined(__linux__) && !defined(__ANDROID__)
+    if (const auto phys = path ? PhysicalPath(path) : std::nullopt;
+        phys && !IsBluetoothAddress(*phys)) {
+        LOG_INFO(Input, "No pad speaker stream for {}: it is not on a Bluetooth adapter ({})",
+                 SDL_GetGamepadName(pad), *phys);
+        return;
+    }
+#endif
     SDL_hid_device* hid = path ? SDL_hid_open_path(path) : nullptr;
     if (!hid) {
         LOG_WARNING(Input, "No pad speaker stream for {}: {}", SDL_GetGamepadName(pad),
