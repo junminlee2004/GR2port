@@ -5,8 +5,6 @@
 // constants, the effect objects, the descriptions and the particles they read, the game's integer
 // conversions, the turn by the object's rotation and the vertex's normal.
 
-#include "particle_pools.glsl"
-
 layout(buffer_reference, std430, buffer_reference_align = 4) buffer Words {
     uint words[];
 };
@@ -20,6 +18,9 @@ layout(push_constant) uniform Push {
     Address weights_address;
     Address palette_address;
 };
+
+#define POOL_DESCRIPTIONS description_address
+#include "particle_pools.glsl"
 
 // Scene::ParticleSample's constants: the mesh's 3x4 matrix in rows, its vertex count, its stride
 // and its skin stream's, where in a vertex its position and normal lie and in the skin stream its

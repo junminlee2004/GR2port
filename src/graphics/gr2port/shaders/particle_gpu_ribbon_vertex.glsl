@@ -77,7 +77,7 @@ RibbonChain RibbonStart() {
     uint particle = DrawWords().words[80] + instance;
     if (DrawFloat(75u) >= uintBitsToFloat(0x3f7ffffeu)) {
         // The list holds a word a particle of the pool; past it, particle 0.
-        particle = TableWord(instance_address, particle, ParticleCount, 4u, 0u);
+        particle = TableWord(instance_address, particle, PoolParticles(), 4u, 0u);
     }
     chain.particle = particle;
     const float left = ParticleFloat(particle, 7u);

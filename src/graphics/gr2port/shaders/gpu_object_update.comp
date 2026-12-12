@@ -41,6 +41,7 @@ layout(push_constant) uniform Push {
     Address active_address;
 };
 
+#define POOL_DESCRIPTIONS description_address
 #include "particle_pools.glsl"
 
 const uint ObjectBytes = 128u;
@@ -93,7 +94,7 @@ void main() {
         object = listing.words[4u + object];
     }
     // An object past the pool is not run.
-    if (object >= EmitterCount) {
+    if (object >= PoolEmitters()) {
         return;
     }
     const Address in_address = emitter_in_address;

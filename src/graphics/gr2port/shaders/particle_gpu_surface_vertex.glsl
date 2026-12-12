@@ -141,7 +141,7 @@ vec2 ParallaxShift(vec3 view, vec3 normal, vec4 tangent) {
 vec4 ListedColor(uint emitter, vec4 color) {
     if (DrawFloat(76u) >= uintBitsToFloat(0x3f7ffffeu)) {
         // Past the list, which holds an entry an emitter of the pool, the entry reads 0.
-        const vec3 listed = TableVector(color_address, emitter, EmitterCount, 16u, 0u).xyz;
+        const vec3 listed = TableVector(color_address, emitter, PoolEmitters(), 16u, 0u).xyz;
         color.rgb = listed * color.rgb;
     }
     return color;

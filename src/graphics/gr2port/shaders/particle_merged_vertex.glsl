@@ -194,7 +194,7 @@ DebrisSurface LoadDebrisSurface(ParticleModelPoint point) {
     surface.flags = MaterialWord(point.material, 120u);
     surface.first_frame = MaterialFloat(point.material, 44u);
     surface.rate = MaterialFloat(point.material, 48u);
-    surface.listed = TableVector(color_address, point.emitter, EmitterCount, 16u, 0u).xyz;
+    surface.listed = TableVector(color_address, point.emitter, PoolEmitters(), 16u, 0u).xyz;
     return surface;
 }
 

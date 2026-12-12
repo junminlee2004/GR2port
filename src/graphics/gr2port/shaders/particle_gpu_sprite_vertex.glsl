@@ -168,7 +168,7 @@ vec4 ParticleSpriteVertex() {
         const vec4 emitter_place = EmitterVector(emitter, 0u);
         const vec4 emitter_turn = EmitterVector(emitter, 4u);
         const float model_scale = EmitterFloat(emitter, 25u);
-        const vec3 listed = TableVector(color_address, emitter, EmitterCount, 16u, 0u).xyz;
+        const vec3 listed = TableVector(color_address, emitter, PoolEmitters(), 16u, 0u).xyz;
         const float shortest = DescriptionFloat(description, 39u);
         const float longest = DescriptionFloat(description, 43u);
         const uint mode = DescriptionWord(description, 49u) & 0xffu;

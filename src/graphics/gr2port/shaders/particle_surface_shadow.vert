@@ -31,7 +31,7 @@ void main() {
     uint particle = DrawWords().words[80] + instance;
     if (DrawFloat(75u) >= uintBitsToFloat(0x3f7ffffeu)) {
         // The list holds a word a particle of the pool; past it, particle 0.
-        particle = TableWord(instance_address, particle, ParticleCount, 4u, 0u);
+        particle = TableWord(instance_address, particle, PoolParticles(), 4u, 0u);
     }
     const ParticleModelPoint point = ParticleModel(particle, instance, mesh_position);
     gl_Position = ShadowBudgeted(VulkanClip(ModelClip(point)), shadow_budget_address);

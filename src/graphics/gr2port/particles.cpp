@@ -119,6 +119,9 @@ constexpr u32 GroupThreads = 64;
 constexpr u32 ActiveListWord = 4;
 // The library's buffers: gpuDescription and gpuMaterials.
 constexpr u64 DescriptionBytes = u64{0x8000} * 0x100;
+// Past the descriptions, the records of the particle and emitter pools, which the programs read
+// (shaders/particle_pools.glsl).
+constexpr u64 PoolRecordsBytes = 2 * sizeof(u32);
 constexpr u32 MaterialRecords = 0x10000;
 constexpr u64 MaterialRecordBytes = 0x230;
 // The materials as the programs read them (particle_gpu_push.glsl): each material's record offset,
@@ -232,6 +235,13 @@ struct SpriteMotionPush {
     DrawPush draw;
     u64 last_emitter;
     u64 view_to_previous;
+};
+
+// gpu_particle_clear.comp's: the pool copy and its records.
+struct ClearPush {
+    u64 particles;
+    u32 count;
+    u32 padding;
 };
 
 struct UpdatePush {
@@ -424,8 +434,8 @@ Buffer g_instances;
 Buffer g_staging;
 Buffer g_description;
 Buffer g_material;
-// The records g_material holds room for, and the tables outgrown, with the frame of their
-// last use.
+// The records g_material holds room for, and the tables and pools outgrown, with the frame of
+// their last use.
 u64 g_material_records = 0;
 std::vector<std::pair<Buffer, u64>> g_outgrown;
 Buffer g_noise;
@@ -556,7 +566,7 @@ void Build() {
     batch.Add(g_compact, PARTICLE_COMPACT_COMP, sizeof(CompactPush), compact_sets);
     batch.Add(g_merge, PARTICLE_MERGE_COMP, sizeof(MergePush));
     batch.Add(g_step_pipeline, PARTICLE_STEP_COMP, sizeof(StepPush));
-    batch.Add(g_clear, GPU_PARTICLE_CLEAR_COMP, sizeof(u64));
+    batch.Add(g_clear, GPU_PARTICLE_CLEAR_COMP, sizeof(ClearPush));
     batch.Add(g_move, GPU_PARTICLE_MOVE_COMP, sizeof(MovePush), compute_sets);
     // The catcher's build counts the spawns its limits cut.
     static_assert(sizeof(SpawnPush) <= Catcher::Counts::Offset);
@@ -914,68 +924,108 @@ Buffer CreateStorage(u64 bytes) {
                                   Placement::Device);
 }
 
-// Makes the pool at the sizes the game chose, at least Scene::ParticlePoolParticles and
-// Scene::ParticlePoolObjects records, zeroed as the game's are.
-bool CreatePool(vk::CommandBuffer cmd, const Scene::ParticleHeader& frame) {
+// The records of the pools the game made, up to the most the programs read.
+u32 PoolParticles(const Scene::ParticleHeader& frame) {
+    return static_cast<u32>(
+        std::min(frame.particle_bytes / Scene::ParticleBytes, u64{Scene::ParticlePoolParticles}));
+}
+
+u32 PoolObjects(const Scene::ParticleHeader& frame) {
+    return static_cast<u32>(
+        std::min(frame.object_bytes / Scene::ParticleObjectBytes, u64{Scene::ParticlePoolObjects}));
+}
+
+// Makes the pool to hold particles and objects records, or grows it: each buffer keeps what the
+// outgrown one held and starts the rest as the game's start, and the outgrown buffers stay with
+// the frames still drawing with them. False, with the pool as it was, when the memory is not there.
+bool CreatePool(vk::CommandBuffer cmd, u32 particles, u32 objects) {
     const auto& dl = g_device->dispatch;
-    const u64 particle_bytes =
-        std::max(frame.particle_bytes, u64{Scene::ParticlePoolParticles} * Scene::ParticleBytes);
-    const u64 object_bytes =
-        std::max(frame.object_bytes, u64{Scene::ParticlePoolObjects} * Scene::ParticleObjectBytes);
-    for (u32 i = 0; i < 2; i++) {
-        g_particles[i] = CreateStorage(particle_bytes);
-        g_objects[i] = CreateStorage(object_bytes);
-        if (!g_particles[i].buffer || !g_objects[i].buffer) {
-            return false;
+    particles = std::max(particles, g_pool_particles);
+    objects = std::max(objects, g_pool_objects);
+    const u64 particle_bytes = u64{particles} * Scene::ParticleBytes;
+    const u64 object_bytes = u64{objects} * Scene::ParticleObjectBytes;
+    std::array<Buffer, 2> particle_copies{CreateStorage(particle_bytes),
+                                          CreateStorage(particle_bytes)};
+    std::array<Buffer, 2> object_copies{CreateStorage(object_bytes), CreateStorage(object_bytes)};
+    Buffer steps = CreateStorage(u64{objects} * sizeof(u32));
+    Buffer active = g_memory->CreateBuffer(
+        ActiveListWord * sizeof(u32) + u64{objects} * sizeof(u32),
+        vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndirectBuffer |
+            vk::BufferUsageFlagBits::eTransferDst,
+        Placement::Device);
+    Buffer colors = CreateStorage(u64{objects} * ColorStride);
+    Buffer alive_copy = g_memory->CreateBuffer(
+        particle_bytes, vk::BufferUsageFlagBits::eTransferDst, Placement::Readback);
+    Buffer instances = g_memory->CreateBuffer(
+        u64{particles} * sizeof(u32), vk::BufferUsageFlagBits::eStorageBuffer, Placement::Upload);
+    if (!particle_copies[0].buffer || !particle_copies[1].buffer || !object_copies[0].buffer ||
+        !object_copies[1].buffer || !steps.buffer || !active.buffer || !colors.buffer ||
+        !alive_copy.buffer || !instances.buffer) {
+        for (Buffer* buffer :
+             {&particle_copies[0], &particle_copies[1], &object_copies[0], &object_copies[1],
+              &steps, &active, &colors, &alive_copy, &instances}) {
+            g_memory->Destroy(*buffer);
         }
-        cmd.fillBuffer(g_particles[i].buffer, 0, VK_WHOLE_SIZE, 0, dl);
-        cmd.fillBuffer(g_objects[i].buffer, 0, VK_WHOLE_SIZE, 0, dl);
-    }
-    const u64 objects = object_bytes / Scene::ParticleObjectBytes;
-    g_pool_particles = static_cast<u32>(particle_bytes / Scene::ParticleBytes);
-    g_pool_objects = static_cast<u32>(objects);
-    g_steps = CreateStorage(objects * sizeof(u32));
-    g_active = g_memory->CreateBuffer(ActiveListWord * sizeof(u32) + objects * sizeof(u32),
-                                      vk::BufferUsageFlagBits::eStorageBuffer |
-                                          vk::BufferUsageFlagBits::eIndirectBuffer |
-                                          vk::BufferUsageFlagBits::eTransferDst,
-                                      Placement::Device);
-    if (!g_steps.buffer || !g_active.buffer) {
-        return false;
-    }
-    cmd.fillBuffer(g_steps.buffer, 0, VK_WHOLE_SIZE, 0, dl);
-    g_colors = CreateStorage(objects * ColorStride);
-    if (!g_colors.buffer) {
-        return false;
-    }
-    // Emitters stay white until the first frame takes their colour from the albedo.
-    const float one = 1.0f;
-    u32 bits;
-    std::memcpy(&bits, &one, sizeof(bits));
-    cmd.fillBuffer(g_colors.buffer, 0, VK_WHOLE_SIZE, bits, dl);
-    g_alive_copy = g_memory->CreateBuffer(particle_bytes, vk::BufferUsageFlagBits::eTransferDst,
-                                          Placement::Readback);
-    if (!g_alive_copy.buffer) {
         return false;
     }
     // Ribbons can read their particles through a list, here in the pool's order.
-    const u32 capacity = static_cast<u32>(particle_bytes / Scene::ParticleBytes);
-    g_instances = g_memory->CreateBuffer(
-        capacity * sizeof(u32), vk::BufferUsageFlagBits::eStorageBuffer, Placement::Upload);
-    if (!g_instances.buffer) {
-        return false;
+    for (u32 i = 0; i < particles; i++) {
+        std::memcpy(instances.mapped + u64{i} * sizeof(u32), &i, sizeof(u32));
     }
-    for (u32 i = 0; i < capacity; i++) {
-        std::memcpy(g_instances.mapped + u64{i} * sizeof(u32), &i, sizeof(u32));
+    // Earlier frames wrote the outgrown buffers, and the frames still drawing read the records.
+    const vk::MemoryBarrier2 before{
+        .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+        .srcAccessMask = vk::AccessFlagBits2::eMemoryWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eAllTransfer,
+        .dstAccessMask = vk::AccessFlagBits2::eTransferRead | vk::AccessFlagBits2::eTransferWrite,
+    };
+    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &before}, dl);
+    const auto keep = [&](Buffer& buffer, Buffer& grown, u64 kept, u64 bytes, u32 fill) {
+        if (kept != 0) {
+            cmd.copyBuffer(buffer.buffer, grown.buffer, vk::BufferCopy{.size = kept}, dl);
+        }
+        if (kept < bytes) {
+            cmd.fillBuffer(grown.buffer, kept, bytes - kept, fill, dl);
+        }
+        if (buffer.buffer) {
+            g_outgrown.emplace_back(buffer, g_frames);
+        }
+        buffer = grown;
+    };
+    for (u32 i = 0; i < 2; i++) {
+        keep(g_particles[i], particle_copies[i], u64{g_pool_particles} * Scene::ParticleBytes,
+             particle_bytes, 0);
+        keep(g_objects[i], object_copies[i], u64{g_pool_objects} * Scene::ParticleObjectBytes,
+             object_bytes, 0);
     }
+    keep(g_steps, steps, u64{g_pool_objects} * sizeof(u32), u64{objects} * sizeof(u32), 0);
+    // Emitters stay white until the first frame takes their colour from the albedo.
+    const float one = 1.0f;
+    u32 white;
+    std::memcpy(&white, &one, sizeof(white));
+    keep(g_colors, colors, u64{g_pool_objects} * ColorStride, u64{objects} * ColorStride, white);
+    // The simulation starts the active list anew each frame.
+    for (Buffer* buffer : {&g_active, &g_alive_copy, &g_instances}) {
+        if (buffer->buffer) {
+            g_outgrown.emplace_back(*buffer, g_frames);
+        }
+    }
+    g_active = active;
+    g_alive_copy = alive_copy;
+    g_instances = instances;
+    g_alive_frame = 0;
+    g_pool_particles = particles;
+    g_pool_objects = objects;
     // Until the library's first copy, every material names the record of zeros.
     if (g_generation == 0) {
         cmd.fillBuffer(g_material.buffer, 0, MaterialOffsetBytes,
                        static_cast<u32>(MaterialOffsetBytes), dl);
         cmd.fillBuffer(g_material.buffer, MaterialOffsetBytes, MaterialRecordBytes, 0, dl);
     }
+    const std::array<u32, 2> records{g_pool_particles, g_pool_objects};
+    cmd.updateBuffer(g_description.buffer, DescriptionBytes, sizeof(records), records.data(), dl);
     LOG_INFO(Render_Vulkan, "GR2port particles: pool {} bytes for {}, objects {} bytes for {}",
-             frame.particle_bytes, frame.particles, frame.object_bytes, frame.objects);
+             particle_bytes, particles, object_bytes, objects);
     return true;
 }
 
@@ -1902,7 +1952,7 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
                                           Placement::Staging);
     g_staging = memory.CreateBuffer(StagingBytes, vk::BufferUsageFlagBits::eTransferSrc,
                                     Placement::Staging);
-    g_description = CreateStorage(DescriptionBytes);
+    g_description = CreateStorage(DescriptionBytes + PoolRecordsBytes);
     g_material = CreateStorage(MaterialTableBytes(InitialMaterials));
     g_material_records = InitialMaterials;
     g_noise = CreateStorage(NoiseBytes);
@@ -1971,6 +2021,16 @@ void DeviceGone() {
     g_collision_size = {};
     g_compactions = {};
     g_lists = {};
+    // CreatePool keeps the records of the pool before it, which the device took with it.
+    g_particles = {};
+    g_objects = {};
+    g_steps = {};
+    g_active = {};
+    g_colors = {};
+    g_alive_copy = {};
+    g_instances = {};
+    g_pool_particles = 0;
+    g_pool_objects = 0;
     g_pool_ready = false;
     g_curves_ready = false;
     g_noise_copied = false;
@@ -2161,10 +2221,16 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         }
         FullBarrier(cmd);
     }
-    if (!g_pool_ready) {
-        if (!CreatePool(cmd, frame)) {
+    // The pool holds the game's pools, and grows to the most the programs read when the game moves
+    // more particles than its own pool holds: no particle the game moves goes without a record.
+    const u32 pool_particles = frame.particles > PoolParticles(frame) ? Scene::ParticlePoolParticles
+                                                                      : PoolParticles(frame);
+    if (!g_pool_ready || pool_particles > g_pool_particles || PoolObjects(frame) > g_pool_objects) {
+        if (!CreatePool(cmd, pool_particles, PoolObjects(frame))) {
             LOG_ERROR(Render_Vulkan, "GR2port particles: no memory for the pool");
-            return;
+            if (!g_pool_ready) {
+                return;
+            }
         }
         g_pool_ready = true;
     }
@@ -2241,10 +2307,13 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
     FullBarrier(cmd);
     PassTimes::Mark(cmd, PassTimes::Pass::SimUpdate);
 
-    const u64 clear_out = g_particles[next].address;
+    const ClearPush clear{
+        .particles = g_particles[next].address,
+        .count = g_pool_particles,
+    };
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_clear.pipeline, dl);
-    cmd.pushConstants(g_clear.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(clear_out),
-                      &clear_out, dl);
+    cmd.pushConstants(g_clear.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(clear), &clear,
+                      dl);
     cmd.dispatch(particle_groups, 1, 1, dl);
     FullBarrier(cmd);
     PassTimes::Mark(cmd, PassTimes::Pass::SimClear);

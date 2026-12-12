@@ -79,7 +79,7 @@ vec4 TableVector(Address address, uint index, uint count, uint size, uint word) 
 }
 
 uint ParticleWord(uint particle, uint word) {
-    return TableWord(particle_address, particle, ParticleCount, ParticleBytes, word);
+    return TableWord(particle_address, particle, PoolParticles(), ParticleBytes, word);
 }
 
 float ParticleFloat(uint particle, uint word) {
@@ -87,11 +87,11 @@ float ParticleFloat(uint particle, uint word) {
 }
 
 vec4 ParticleVector(uint particle, uint word) {
-    return TableVector(particle_address, particle, ParticleCount, ParticleBytes, word);
+    return TableVector(particle_address, particle, PoolParticles(), ParticleBytes, word);
 }
 
 uint EmitterWord(uint emitter, uint word) {
-    return TableWord(emitter_address, emitter, EmitterCount, EmitterBytes, word);
+    return TableWord(emitter_address, emitter, PoolEmitters(), EmitterBytes, word);
 }
 
 float EmitterFloat(uint emitter, uint word) {
@@ -99,7 +99,7 @@ float EmitterFloat(uint emitter, uint word) {
 }
 
 vec4 EmitterVector(uint emitter, uint word) {
-    return TableVector(emitter_address, emitter, EmitterCount, EmitterBytes, word);
+    return TableVector(emitter_address, emitter, PoolEmitters(), EmitterBytes, word);
 }
 
 uint DescriptionWord(uint description, uint word) {

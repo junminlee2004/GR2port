@@ -51,8 +51,8 @@ void main() {
     const uvec4 owner = uvec4(EmitterWord(emitter, 8u), EmitterWord(emitter, 9u),
                               EmitterWord(emitter, 14u), 0u);
     const uvec2 last_owner =
-        uvec2(TableWord(last_emitter_address, emitter, EmitterCount, EmitterBytes, 8u),
-              TableWord(last_emitter_address, emitter, EmitterCount, EmitterBytes, 9u));
+        uvec2(TableWord(last_emitter_address, emitter, PoolEmitters(), EmitterBytes, 8u),
+              TableWord(last_emitter_address, emitter, PoolEmitters(), EmitterBytes, 9u));
     if (DescriptionWord(owner.x, 18u) != 1u || owner.y == 0u || owner.z == ChangedMark ||
         last_owner != owner.xy) {
         return;
@@ -60,8 +60,9 @@ void main() {
     const vec4 place = EmitterVector(emitter, 0u);
     const vec4 turn = EmitterVector(emitter, 4u);
     const vec4 last_place =
-        TableVector(last_emitter_address, emitter, EmitterCount, EmitterBytes, 0u);
-    const vec4 last_turn = TableVector(last_emitter_address, emitter, EmitterCount, EmitterBytes, 4u);
+        TableVector(last_emitter_address, emitter, PoolEmitters(), EmitterBytes, 0u);
+    const vec4 last_turn =
+        TableVector(last_emitter_address, emitter, PoolEmitters(), EmitterBytes, 4u);
     const vec3 local = ParticleVector(particle, 0u).xyz;
     const vec3 now = fma(vec3(place.w), Turned(turn, local), place.xyz);
     const vec3 before = fma(vec3(last_place.w), Turned(last_turn, local), last_place.xyz);

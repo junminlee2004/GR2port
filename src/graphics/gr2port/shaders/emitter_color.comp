@@ -41,10 +41,11 @@ layout(push_constant) uniform Push {
 #endif
 };
 
-// An effect object (128 bytes): its position, its description, a mark of a dead object, its time,
-// its random seed, and a word that holds the tint back.
+#define POOL_DESCRIPTIONS descriptions_address
 #include "particle_pools.glsl"
 
+// An effect object (128 bytes): its position, its description, a mark of a dead object, its time,
+// its random seed, and a word that holds the tint back.
 const uint ObjectBytes = 128u;
 const uint ObjectPosition = 0u;
 const uint ObjectDescription = 32u;
@@ -103,7 +104,7 @@ void main() {
     }
     const uint index = listing.words[4u + slot];
     // An emitter past the pool, and its colour, are not touched.
-    if (index >= EmitterCount) {
+    if (index >= PoolEmitters()) {
         return;
     }
     Words objects = Words(objects_address);

@@ -155,8 +155,9 @@ inline constexpr u64 ParticleBytes = 0x40;
 /// The game's tables of effects and of their emitters' owners: as many as its simulation makes.
 inline constexpr u64 MaxParticleEffectBytes = 0x600 * ParticleEffectBytes;
 inline constexpr u32 MaxParticleOwners = 0x18000;
-/// The records of the GPU particle pools the game makes. Particles makes the pools at least this
-/// large, draws and dispatches stay within them, and shaders/particle_pools.glsl reads up to them.
+/// The records of the largest GPU particle pools the game makes, at full particle density.
+/// Particles makes its pools at the game's sizes up to these, and draws and dispatches stay within
+/// them.
 inline constexpr u32 ParticlePoolParticles = 163840;
 inline constexpr u32 ParticlePoolObjects = 98304;
 /// Descriptions the game rewrites each frame, at most, and the bytes of one.

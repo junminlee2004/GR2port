@@ -61,7 +61,7 @@ void main() {
     // A count past the pool is cut at its size, which keeps the loop short on bad data. The
     // particles placed in turn from the cursor wrap at the pool's size: a placing past the pool
     // comes round to a particle again, which the same thread then places once more, in order.
-    const uint placings = min(count, ParticleCount);
+    const uint placings = min(count, PoolParticles());
     const uint round_length = pool == 0u ? placings : min(pool, placings);
     const uint second = GameRemainder(cursor_start + 1u, pool);
     for (uint start = gl_LocalInvocationIndex; start < round_length; start += gl_WorkGroupSize.x) {

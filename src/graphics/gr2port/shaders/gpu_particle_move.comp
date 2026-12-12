@@ -46,6 +46,7 @@ layout(push_constant) uniform Push {
     Address noise_address;
 };
 
+#define POOL_DESCRIPTIONS description_address
 #include "particle_pools.glsl"
 
 // The emitter's mark of a ring to clear.
@@ -100,9 +101,10 @@ float DescriptionFloat(uint description, uint word) {
 }
 
 uint EmitterWord(uint emitter, uint word) {
+    const uint emitters = PoolEmitters();
     const uint value =
-        Words(AddressAt(emitter_in_address, min(emitter, EmitterCount - 1u) * 128u)).words[word];
-    return emitter < EmitterCount ? value : 0u;
+        Words(AddressAt(emitter_in_address, min(emitter, emitters - 1u) * 128u)).words[word];
+    return emitter < emitters ? value : 0u;
 }
 
 float EmitterFloat(uint emitter, uint word) {
@@ -110,15 +112,17 @@ float EmitterFloat(uint emitter, uint word) {
 }
 
 vec4 EmitterVector(uint emitter, uint word) {
-    const Address record = AddressAt(emitter_in_address, min(emitter, EmitterCount - 1u) * 128u);
+    const uint emitters = PoolEmitters();
+    const Address record = AddressAt(emitter_in_address, min(emitter, emitters - 1u) * 128u);
     const uvec4 words = Row(AddressAt(record, 4u * word)).row;
-    return uintBitsToFloat(emitter < EmitterCount ? words : uvec4(0u));
+    return uintBitsToFloat(emitter < emitters ? words : uvec4(0u));
 }
 
 uvec4 ParticleWords(uint particle, uint word) {
-    const Address record = AddressAt(particle_in_address, min(particle, ParticleCount - 1u) * 64u);
+    const uint particles = PoolParticles();
+    const Address record = AddressAt(particle_in_address, min(particle, particles - 1u) * 64u);
     const uvec4 words = Row(AddressAt(record, 4u * word)).row;
-    return particle < ParticleCount ? words : uvec4(0u);
+    return particle < particles ? words : uvec4(0u);
 }
 
 vec4 ParticleVector(uint particle, uint word) {
@@ -126,7 +130,7 @@ vec4 ParticleVector(uint particle, uint word) {
 }
 
 void SetOutWords(uint particle, uint word, uvec4 value) {
-    if (particle >= ParticleCount) {
+    if (particle >= PoolParticles()) {
         return;
     }
     OutRow(AddressAt(AddressAt(particle_out_address, particle * 64u), 4u * word)).row = value;

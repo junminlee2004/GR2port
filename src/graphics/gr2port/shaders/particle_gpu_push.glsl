@@ -52,6 +52,7 @@ layout(push_constant) uniform Push {
 #endif
 };
 
+#define POOL_DESCRIPTIONS description_address
 #include "particle_pools.glsl"
 
 // The material table (particles.cpp): the byte offset of each material's record in it, then the

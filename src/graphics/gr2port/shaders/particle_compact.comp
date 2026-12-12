@@ -101,7 +101,7 @@ void main() {
         if (instance < job.instances) {
             uint particle = DrawWords().words[80] + instance;
             if (job.listed != 0u && DrawFloat(75u) >= uintBitsToFloat(0x3f7ffffeu)) {
-                particle = TableWord(instance_address, particle, ParticleCount, 4u, 0u);
+                particle = TableWord(instance_address, particle, PoolParticles(), 4u, 0u);
             }
             // The particle is set up once for its corners.
             const ParticleModelSetup setup =

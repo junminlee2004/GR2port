@@ -14,14 +14,16 @@ layout(local_size_x = 64) in;
 layout(buffer_reference, std430, buffer_reference_align = 16) writeonly buffer Particles {
     uvec4 quarters[];
 };
+// The pool copy, and its records.
 layout(push_constant) uniform Push {
     Particles particles;
+    uint count;
 };
 
 void main() {
     const uint particle = gl_WorkGroupID.x * 64u + gl_LocalInvocationID.x;
     // A particle past the pool is not written.
-    if (particle >= ParticleCount) {
+    if (particle >= min(count, ParticleCount)) {
         return;
     }
     const uint first = particle * 4u;
