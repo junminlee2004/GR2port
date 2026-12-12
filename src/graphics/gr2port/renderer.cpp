@@ -2743,8 +2743,8 @@ void Thread::Report() {
              meshes.bad_cloth);
     LOG_INFO(Render_Vulkan,
              "GR2port memory: device-local {} MB of a {} MB budget used by the process, {} MB by "
-             "the renderer",
-             budget.usage >> 20, budget.budget >> 20, budget.own >> 20);
+             "the renderer, {} MB of it in buffers and images",
+             budget.usage >> 20, budget.budget >> 20, budget.own >> 20, budget.allocated >> 20);
     // An overlay can enter the process after the renderer started.
     KeepOverlayOffOtherAdapters(gpu_vendor, gpu_device);
     const auto log_gaps = [&](const char* what, std::array<u32, ReportFrames>& gaps) {

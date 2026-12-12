@@ -23,6 +23,7 @@
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/meshes.h"
+#include "graphics/gr2port/scene_ring.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/textures.h"
 
@@ -114,6 +115,20 @@ constexpr u64 SmallBudget = 3_GB;
 constexpr u32 EvictSeconds = 60;
 constexpr u64 ScanFrames = 64;
 constexpr u32 EvictsPerScan = 256;
+// The meshes in the block the memory drains move to its other blocks, at most MovedBytes a frame,
+// found ScannedMeshes handles a frame; frames captured with a mesh's old addresses draw from its
+// old copy for MovedFrames, as long as a texture's old image lives.
+constexpr u64 MovedBytes = 1_MB;
+constexpr u32 ScannedMeshes = 1024;
+constexpr u64 MovedFrames = SceneRing::Slots + 2;
+// While textures are held below their best, the meshes whose indices lie above where the held
+// indices would end packed, plus IndexSlack, move them down, MovedBytes a frame; the shared index
+// buffer then shrinks to its highest held index plus IndexSlack when that frees IndexShrink.
+constexpr u32 IndexSlack = 2u << 20;
+constexpr u32 IndexShrink = 8u << 20;
+constexpr vk::BufferUsageFlags VertexUsage = vk::BufferUsageFlagBits::eStorageBuffer |
+                                             vk::BufferUsageFlagBits::eTransferSrc |
+                                             vk::BufferUsageFlagBits::eTransferDst;
 // Mesh::eviction.
 constexpr u8 Kept = 0;
 constexpr u8 Evicting = 1;
@@ -157,6 +172,12 @@ struct Staging {
     Buffer buffer;
     u64 frame;
 };
+// A range of the shared index buffer that a move left, freed once no frame can draw from it.
+struct IndexRetiring {
+    u32 first;
+    u32 count;
+    u64 frame;
+};
 struct Eviction {
     u32 handle;
     // The last frame that can draw the mesh, and the memory it held then.
@@ -172,6 +193,17 @@ std::vector<Retiring> g_retiring;
 std::vector<Staging> g_staging;
 Stats g_stats{};
 std::vector<Eviction> g_evictions;
+// The drain the moving meshes are of, those not moved yet, and the next handle to look at for
+// more, up to the handles the drain began with.
+u32 g_drains = 0;
+std::vector<u32> g_moving;
+u32 g_scanned = 0;
+u32 g_scan_end = 0;
+// The meshes whose indices move down, highest last, and the ranges the moves left.
+std::vector<u32> g_index_moving;
+std::vector<IndexRetiring> g_index_retiring;
+// The shared index buffer's first size, which a shrunk buffer grows back to first.
+u64 g_first_capacity = 0;
 // Seconds since the start, which draws stamp into the meshes they ask for.
 std::atomic<u32> g_seconds{0};
 const auto g_start = std::chrono::steady_clock::now();
@@ -229,7 +261,9 @@ Buffer CreateIndexBuffer(u64 capacity) {
 // cmd; the old buffer goes once this frame has run. False while device memory has no room for it.
 bool GrowIndices(vk::CommandBuffer cmd, u64 frame, u32 count) {
     const u64 old_capacity = g_stats.index_capacity;
-    const u64 capacity = std::max(2 * old_capacity, old_capacity + count);
+    const u64 capacity =
+        std::max(old_capacity < g_first_capacity ? g_first_capacity : 2 * old_capacity,
+                 old_capacity + count);
     if (capacity > std::numeric_limits<u32>::max() || !g_memory->Reserve(2 * capacity)) {
         return false;
     }
@@ -777,6 +811,13 @@ void Retire(u64 frame, u64 completed) {
         g_memory->Destroy(s.buffer);
         return true;
     });
+    std::erase_if(g_index_retiring, [completed](const IndexRetiring& r) {
+        if (r.frame > completed) {
+            return false;
+        }
+        FreeIndices(r.first, r.count);
+        return true;
+    });
 }
 
 } // namespace
@@ -851,6 +892,7 @@ bool Start(const Device& device, Memory& memory) {
     }
     g_free_indices.emplace(0u, static_cast<u32>(capacity));
     g_stats.index_capacity = capacity;
+    g_first_capacity = capacity;
     return true;
 }
 
@@ -861,6 +903,8 @@ void DeviceGone() {
     g_staging.clear();
     g_evictions.clear();
     g_free_indices.clear();
+    g_index_moving.clear();
+    g_index_retiring.clear();
     g_stats = {};
     std::scoped_lock lock{g_mutex};
     for (const Retiring& r : g_retiring) {
@@ -974,6 +1018,196 @@ ShadowCopy BuildShadowCopy(const Source& source, u32 vertex_count) {
     return copy;
 }
 
+// Moves meshes of the block the memory drains to its other blocks; a mesh that finds no room
+// elsewhere ends the drain. A mesh being evicted or unloaded stays.
+void Compact(vk::CommandBuffer cmd, u64 frame) {
+    if (g_memory->Drains() != g_drains) {
+        g_drains = g_memory->Drains();
+        g_moving.clear();
+        g_scanned = 0;
+        g_scan_end = [] {
+            std::scoped_lock lock{g_mutex};
+            return g_unused;
+        }();
+    }
+    for (const u32 end = std::min(g_scan_end, g_scanned + ScannedMeshes); g_scanned < end;
+         g_scanned++) {
+        const Buffer& vertices = g_resident[g_scanned].vertices;
+        if (vertices.allocation != nullptr && g_memory->Drained(vertices.allocation)) {
+            g_moving.push_back(g_scanned);
+        }
+    }
+    u64 bytes = 0;
+    while (!g_moving.empty() && bytes < MovedBytes) {
+        const u32 handle = g_moving.back();
+        g_moving.pop_back();
+        Mesh& mesh = g_meshes[handle];
+        Resident& resident = g_resident[handle];
+        if (!mesh.ready.load(std::memory_order_acquire) ||
+            mesh.eviction.load(std::memory_order_acquire) != Kept ||
+            resident.vertices.allocation == nullptr ||
+            !g_memory->Drained(resident.vertices.allocation)) {
+            continue;
+        }
+        const Buffer moved =
+            g_memory->CreateBuffer(resident.vertices.size, VertexUsage, Placement::Moved);
+        if (!moved.buffer) {
+            g_moving.clear();
+            g_scanned = g_scan_end;
+            break;
+        }
+        g_memory->Movable(moved.allocation);
+        cmd.copyBuffer(resident.vertices.buffer, moved.buffer,
+                       vk::BufferCopy{.size = resident.vertices.size}, g_device->dispatch);
+        const auto rebase = [&](u64 address) {
+            return address != 0 ? moved.address + (address - resident.vertices.address) : 0;
+        };
+        mesh.vertices = rebase(mesh.vertices);
+        mesh.skin = rebase(mesh.skin);
+        mesh.particles = rebase(mesh.particles);
+        mesh.constraints = rebase(mesh.constraints);
+        mesh.particle_map = rebase(mesh.particle_map);
+        g_staging.push_back({.buffer = resident.vertices, .frame = frame + MovedFrames});
+        resident.vertices = moved;
+        bytes += moved.size;
+    }
+    if (bytes == 0) {
+        return;
+    }
+    const vk::MemoryBarrier2 barrier{
+        .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
+        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eVertexShader |
+                        vk::PipelineStageFlagBits2::eComputeShader |
+                        vk::PipelineStageFlagBits2::eCopy,
+        .dstAccessMask =
+            vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eTransferRead,
+    };
+    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &barrier},
+                         g_device->dispatch);
+}
+
+// The copies into the shared index buffer, of this frame and the frames before, land before a
+// copy reads or writes it.
+void IndexCopiesLand(vk::CommandBuffer cmd) {
+    const vk::MemoryBarrier2 written{
+        .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
+        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
+        .dstAccessMask = vk::AccessFlagBits2::eTransferRead | vk::AccessFlagBits2::eTransferWrite,
+    };
+    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &written},
+                         g_device->dispatch);
+}
+
+// A copy into the shared index buffer lands before later copies, draws and programs read it.
+void IndexCopyLands(vk::CommandBuffer cmd) {
+    const vk::MemoryBarrier2 copied{
+        .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
+        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+        .dstStageMask =
+            vk::PipelineStageFlagBits2::eCopy | vk::PipelineStageFlagBits2::eIndexInput |
+            vk::PipelineStageFlagBits2::eVertexShader | vk::PipelineStageFlagBits2::eComputeShader,
+        .dstAccessMask = vk::AccessFlagBits2::eTransferWrite | vk::AccessFlagBits2::eIndexRead |
+                         vk::AccessFlagBits2::eShaderStorageRead,
+    };
+    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &copied}, g_device->dispatch);
+}
+
+// Moves the indices of the meshes held above where the held indices would end packed into the
+// lowest free ranges. Older frames draw from the old ranges for MovedFrames; then the shared index
+// buffer shrinks to its highest held index plus slack.
+void CompactIndices(vk::CommandBuffer cmd, u64 frame) {
+    const auto& dl = g_device->dispatch;
+    const u64 capacity = g_stats.index_capacity;
+    const u64 packed = g_stats.indices_held + IndexSlack;
+    if (packed + IndexShrink > capacity) {
+        g_index_moving.clear();
+        return;
+    }
+    if (g_index_moving.empty() && g_index_retiring.empty() && frame % ScanFrames == 0) {
+        const u32 high = [] {
+            std::scoped_lock lock{g_mutex};
+            return g_unused;
+        }();
+        for (u32 handle = 0; handle < high; handle++) {
+            const Resident& resident = g_resident[handle];
+            if (resident.vertices.allocation != nullptr && resident.indices != 0 &&
+                resident.first_index + resident.indices > packed) {
+                g_index_moving.push_back(handle);
+            }
+        }
+        std::ranges::sort(g_index_moving, {},
+                          [](u32 handle) { return g_resident[handle].first_index; });
+    }
+    u64 bytes = 0;
+    while (!g_index_moving.empty() && bytes < MovedBytes) {
+        const u32 handle = g_index_moving.back();
+        g_index_moving.pop_back();
+        Mesh& mesh = g_meshes[handle];
+        Resident& resident = g_resident[handle];
+        if (!mesh.ready.load(std::memory_order_acquire) ||
+            mesh.eviction.load(std::memory_order_acquire) != Kept ||
+            resident.vertices.allocation == nullptr || resident.indices == 0) {
+            continue;
+        }
+        u32 first = 0;
+        if (!AllocateIndices(resident.indices, first)) {
+            g_index_moving.clear();
+            break;
+        }
+        if (first >= resident.first_index) {
+            FreeIndices(first, resident.indices);
+            g_index_moving.clear();
+            break;
+        }
+        if (bytes == 0) {
+            IndexCopiesLand(cmd);
+        }
+        cmd.copyBuffer(g_index_buffer.buffer, g_index_buffer.buffer,
+                       vk::BufferCopy{.srcOffset = 2ull * resident.first_index,
+                                      .dstOffset = 2ull * first,
+                                      .size = 2ull * resident.indices},
+                       dl);
+        g_index_retiring.push_back({resident.first_index, resident.indices, frame + MovedFrames});
+        mesh.shadow_first_index = first + (mesh.shadow_first_index - mesh.first_index);
+        mesh.first_index = first;
+        resident.first_index = first;
+        bytes += 2ull * resident.indices;
+    }
+    if (bytes != 0) {
+        IndexCopyLands(cmd);
+        return;
+    }
+    if (!g_index_moving.empty() || !g_index_retiring.empty() || g_free_indices.empty()) {
+        return;
+    }
+    const auto last = std::prev(g_free_indices.end());
+    if (last->first + last->second != capacity) {
+        return;
+    }
+    const u32 end = last->first;
+    const u64 shrunk = (u64{end} + IndexSlack + (1u << 20) - 1) & ~u64{(1u << 20) - 1};
+    if (shrunk + IndexShrink > capacity || !g_memory->Reserve(2 * shrunk)) {
+        return;
+    }
+    Buffer shrunk_buffer = CreateIndexBuffer(shrunk);
+    if (!shrunk_buffer.buffer) {
+        return;
+    }
+    IndexCopiesLand(cmd);
+    cmd.copyBuffer(g_index_buffer.buffer, shrunk_buffer.buffer, vk::BufferCopy{.size = 2ull * end},
+                   dl);
+    IndexCopyLands(cmd);
+    g_staging.push_back({.buffer = g_index_buffer, .frame = frame});
+    g_index_buffer = shrunk_buffer;
+    g_free_indices.erase(last);
+    g_free_indices.emplace(end, static_cast<u32>(shrunk - end));
+    g_stats.index_capacity = shrunk;
+    LOG_INFO(Render_Vulkan, "GR2port: the shared index buffer shrank to {} million indices",
+             shrunk >> 20);
+}
+
 void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
     Retire(frame, completed);
     const u32 seconds = static_cast<u32>(
@@ -1000,6 +1234,10 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
             g_evictions.push_back({handle, frame + 1, resident.vertices.allocation});
             evicts++;
         }
+    }
+    Compact(cmd, frame);
+    if (Textures::Reduced()) {
+        CompactIndices(cmd, frame);
     }
 
     std::vector<u32> uploaded;
@@ -1064,11 +1302,7 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
                                                  Placement::Staging),
                 .frame = frame,
             };
-            Buffer vertices = g_memory->CreateBuffer(vertex_region,
-                                                     vk::BufferUsageFlagBits::eStorageBuffer |
-                                                         vk::BufferUsageFlagBits::eTransferSrc |
-                                                         vk::BufferUsageFlagBits::eTransferDst,
-                                                     Placement::Device);
+            Buffer vertices = g_memory->CreateBuffer(vertex_region, VertexUsage, Placement::Device);
             if (staging.buffer.mapped == nullptr || !vertices.buffer) {
                 FreeIndices(first_index, held_indices);
                 g_memory->Destroy(staging.buffer);
@@ -1172,6 +1406,7 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
             g_stats.no_normal += source.normal == 0;
             g_stats.skinned += source.skin != 0;
             g_stats.cloth += valid_cloth;
+            g_memory->Movable(vertices.allocation);
             g_resident[handle] = {
                 .vertices = vertices,
                 .first_index = first_index,

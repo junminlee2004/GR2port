@@ -281,8 +281,9 @@ void Upload(vk::CommandBuffer cmd, u64 frame, u32 texture, Pixels& pixels) {
         const u32 handle = Textures::TakeExternal();
         Image image;
         if (handle != 0) {
-            image = g_memory->CreateTexture(vk::Format::eR8G8B8A8Unorm,
-                                            {pixels.width, pixels.height}, 1, {});
+            image =
+                g_memory->CreateTexture(vk::Format::eR8G8B8A8Unorm, {pixels.width, pixels.height},
+                                        1, {}, false, false, false, true);
         }
         if (!image.image) {
             if (handle != 0) {

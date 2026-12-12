@@ -133,6 +133,10 @@ constexpr std::array<Quality, 9> Qualities{{
 // the room a better quality must leave besides; the least budget the textures get.
 constexpr u64 SpareBytes = 128_MB;
 constexpr u64 RaiseMargin = 64_MB;
+// A better quality must also leave room for the free room in the allocator's blocks to come back
+// to its most of the last HoleTicks: the drains give back what the textures' changes leave free
+// there, and a quality raised into that room would drop again once the changes leave more.
+constexpr u32 HoleTicks = 240;
 constexpr u64 LeastBudget = 64_MB;
 // Per frame at most: shrinks recorded, new textures looked at, grows started and bytes of copied
 // uploads recorded. The data the worker holds for uploads not yet recorded stays within
@@ -152,6 +156,12 @@ constexpr u64 ChunkBytes = 256_KB;
 // Frames from a swap until no frame samples the replaced image: the packets the ring holds and the
 // one the capture is writing.
 constexpr u64 RetireFrames = SceneRing::Slots + 2;
+// While textures are held below their best, the memory drains a block every DrainFrames frames:
+// the textures in it move to other blocks, at most MovedBytes a frame, found ScannedTextures
+// handles a frame.
+constexpr u64 DrainFrames = 32;
+constexpr u64 MovedBytes = 1_MB;
+constexpr u32 ScannedTextures = 1024;
 // Images at least this large get device memory of their own, which a shrink returns at once.
 constexpr u64 DedicatedBytes = 1_MB;
 
@@ -376,7 +386,13 @@ Stats g_stats{};
 bool g_streaming = false;
 u32 g_high = 1;
 u32 g_quality = 0;
+// The drain the moving textures are of, those not moved yet, and the next handle to look at for
+// more (0 when all are found).
+u32 g_drains = 0;
+std::vector<u32> g_moving;
+u32 g_scanned = 0;
 u64 g_limit = ~u64{0};
+std::array<u64, HoleTicks> g_holes{};
 u64 g_allocated = 0;
 u64 g_in_flight = 0;
 double g_scale = 1.0;
@@ -1238,10 +1254,12 @@ Begun StartUpload(u32 handle, const Source& source, u32 generation, u32 first, b
                                                            vk::BufferUsageFlagBits::eTransferSrc,
                                                        Placement::Device);
     }
+    // A frame's refresh writes a linear texture of a T# alone in place: it keeps its image.
+    const bool movable = streams || !g_textures[handle].linear.load(std::memory_order_relaxed);
     if (!in_place) {
         upload.image = g_memory->CreateTexture(layout.format, layout.image_extent, layout.levels,
                                                layout.mapping, layout.layers != 1,
-                                               layout.bytes >= DedicatedBytes);
+                                               layout.bytes >= DedicatedBytes, false, !movable);
     }
     if (upload.staging.buffer.mapped == nullptr || (tiled && !upload.scratch.buffer.buffer) ||
         (!in_place && !upload.image.image)) {
@@ -1250,6 +1268,9 @@ Begun StartUpload(u32 handle, const Source& source, u32 generation, u32 first, b
         g_memory->Destroy(upload.image);
         g_stats.failed++;
         return Begun::Skip;
+    }
+    if (!in_place && movable) {
+        g_memory->Movable(upload.image.allocation);
     }
     Residency& r = g_residency[handle];
     if (fresh) {
@@ -1432,7 +1453,8 @@ void FinishUploads(vk::CommandBuffer cmd, u64 frame) {
 }
 
 // Records copies of the levels each texture keeps into a smaller image, and puts those in use.
-void RecordShrinks(vk::CommandBuffer cmd, u64 frame, std::span<const Change> changes) {
+void RecordShrinks(vk::CommandBuffer cmd, u64 frame, std::span<const Change> changes,
+                   bool moved = false) {
     if (changes.empty()) {
         return;
     }
@@ -1449,12 +1471,13 @@ void RecordShrinks(vk::CommandBuffer cmd, u64 frame, std::span<const Change> cha
         if (i != 0 && std::chrono::steady_clock::now() - started > ShrinkTime) {
             break;
         }
-        images[i] = g_memory->CreateTexture(r.format, ExtentFrom(r.extent, first),
-                                            LevelsFrom(r.extent, r.data_levels, first), r.mapping,
-                                            r.layers != 1, r.bytes_from[first] >= DedicatedBytes);
+        images[i] = g_memory->CreateTexture(
+            r.format, ExtentFrom(r.extent, first), LevelsFrom(r.extent, r.data_levels, first),
+            r.mapping, r.layers != 1, r.bytes_from[first] >= DedicatedBytes, moved);
         if (!images[i].image) {
             continue;
         }
+        g_memory->Movable(images[i].allocation);
         barriers.push_back({
             .srcStageMask = Samplers,
             .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
@@ -1522,7 +1545,7 @@ void RecordShrinks(vk::CommandBuffer cmd, u64 frame, std::span<const Change> cha
             continue;
         }
         g_allocated += images[i].size;
-        g_stats.shrinks++;
+        g_stats.shrinks += !moved;
         PutInUse(changes[i].handle, images[i], changes[i].first, frame);
     }
 }
@@ -1639,6 +1662,9 @@ void Plan() {
     const u64 kept = other + g_memory->Headroom() + SpareBytes;
     g_limit = std::max(budget.budget > kept ? budget.budget - kept : 0, LeastBudget);
     const u32 tick = g_tick.load(std::memory_order_relaxed);
+    const u64 holes = budget.own - budget.allocated;
+    g_holes[tick % HoleTicks] = holes;
+    const u64 more_holes = std::ranges::max(g_holes) - holes;
     std::array<u64, Qualities.size()> wanted{};
     u64 estimated = 0;
     u32 used_textures = 0;
@@ -1675,7 +1701,7 @@ void Plan() {
                   : 1.0;
     u32 quality = Qualities.size() - 1;
     for (u32 q = 0; q < Qualities.size(); q++) {
-        const u64 margin = q < g_quality ? RaiseMargin : 0;
+        const u64 margin = q < g_quality ? RaiseMargin + more_holes : 0;
         if (static_cast<double>(wanted[q]) * g_scale + static_cast<double>(margin) <=
             static_cast<double>(g_limit)) {
             quality = q;
@@ -2108,7 +2134,8 @@ bool Start(const Device& device, Memory& memory) {
         LOG_ERROR(Render_Vulkan, "GR2port: the texture array or the detile pipelines failed");
         return false;
     }
-    g_white = memory.CreateTexture(vk::Format::eR8G8B8A8Unorm, {1, 1}, 1, {});
+    g_white =
+        memory.CreateTexture(vk::Format::eR8G8B8A8Unorm, {1, 1}, 1, {}, false, false, false, true);
     if (!g_white.image) {
         return false;
     }
@@ -2168,6 +2195,58 @@ void DeviceGone() {
     }
 }
 
+// Moves the textures of the block the memory drains to its other blocks, each as a shrink to the
+// levels it has; a texture that finds no room elsewhere ends the drain.
+void Compact(vk::CommandBuffer cmd, u64 frame) {
+    if (!g_streaming) {
+        return;
+    }
+    if (g_quality != 0 && frame % DrainFrames == 0) {
+        g_memory->ChooseDrained();
+    }
+    if (g_memory->Drains() != g_drains) {
+        g_drains = g_memory->Drains();
+        g_moving.clear();
+        g_scanned = 1;
+    }
+    if (g_scanned != 0) {
+        for (const u32 end = std::min(g_high, g_scanned + ScannedTextures); g_scanned < end;
+             g_scanned++) {
+            if (g_resident[g_scanned].image &&
+                g_memory->Drained(g_resident[g_scanned].allocation)) {
+                g_moving.push_back(g_scanned);
+            }
+        }
+        if (g_scanned >= g_high) {
+            g_scanned = 0;
+        }
+    }
+    static std::vector<Change> moves;
+    moves.clear();
+    u64 bytes = 0;
+    while (!g_moving.empty() && bytes < MovedBytes) {
+        const u32 handle = g_moving.back();
+        g_moving.pop_back();
+        const Residency& r = g_residency[handle];
+        const Image& image = g_resident[handle];
+        if ((!r.streams && g_textures[handle].linear.load(std::memory_order_relaxed)) ||
+            r.uploading || r.old.image || r.installed_frame == frame || !image.image ||
+            g_sampled[handle].object.load(std::memory_order_relaxed) == 0 ||
+            !g_memory->Drained(image.allocation)) {
+            continue;
+        }
+        moves.push_back({handle, r.first, 0});
+        bytes += image.size;
+    }
+    RecordShrinks(cmd, frame, moves, true);
+    if (std::ranges::any_of(moves, [](const Change& move) {
+            return g_memory->Drained(g_resident[move.handle].allocation);
+        })) {
+        g_moving.clear();
+        g_scanned = 0;
+    }
+}
+
 void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
     if (!g_white_cleared) {
         g_white_cleared = true;
@@ -2187,6 +2266,7 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
     }
     StartNew();
     Converge(cmd, frame);
+    Compact(cmd, frame);
 }
 
 vk::DescriptorSetLayout SetLayout() {
@@ -2213,6 +2293,10 @@ Stats TakeStats() {
 
 bool Squeezed() {
     return g_streaming && Qualities[g_quality].used != 0;
+}
+
+bool Reduced() {
+    return g_streaming && g_quality != 0;
 }
 
 } // namespace Gr2Port::Textures

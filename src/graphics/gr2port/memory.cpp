@@ -39,6 +39,8 @@ constexpr u64 MaxBarHeap = 512_MB;
 constexpr u64 BlockSize = 32_MB;
 // The staging pool's blocks that stay, enough for the uploads in flight and the copies beside them.
 constexpr size_t StagingBlocks = 4;
+// The fixed textures take a few MB: smaller blocks leave less of them empty.
+constexpr u64 FixedBlockSize = 8_MB;
 // Device-local allocations at least this large are logged with the code that made them.
 constexpr u64 LoggedBytes = 8_MB;
 // The allocator makes a block in a heap while the heap's budget has room for it, and a block is
@@ -118,6 +120,34 @@ VmaPool CreateStagingPool(VmaAllocator allocator) {
     return vmaCreatePool(allocator, &info, &pool) == VK_SUCCESS ? pool : VK_NULL_HANDLE;
 }
 
+// A pool of device memory for the textures that never move. Among the movable ones, each would
+// keep its block from draining.
+VmaPool CreateFixedPool(VmaAllocator allocator) {
+    const VkImageCreateInfo image{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .imageType = VK_IMAGE_TYPE_2D,
+        .format = VK_FORMAT_R8G8B8A8_UNORM,
+        .extent = {64, 64, 1},
+        .mipLevels = 1,
+        .arrayLayers = 1,
+        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                 VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+    };
+    const VmaAllocationCreateInfo allocation{.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+    u32 type = 0;
+    if (vmaFindMemoryTypeIndexForImageInfo(allocator, &image, &allocation, &type) != VK_SUCCESS) {
+        return VK_NULL_HANDLE;
+    }
+    const VmaPoolCreateInfo info{
+        .memoryTypeIndex = type,
+        .blockSize = FixedBlockSize,
+    };
+    VmaPool pool = VK_NULL_HANDLE;
+    return vmaCreatePool(allocator, &info, &pool) == VK_SUCCESS ? pool : VK_NULL_HANDLE;
+}
+
 } // namespace
 
 bool Memory::Create() {
@@ -142,6 +172,10 @@ bool Memory::Create() {
     staging_pool = CreateStagingPool(allocator);
     const vk::PhysicalDeviceProperties gpu = d.gpu.getProperties(d.dispatch);
     integrated = gpu.deviceType == vk::PhysicalDeviceType::eIntegratedGpu;
+    // An integrated GPU's allocations choose a heap with room each time.
+    if (!integrated) {
+        fixed_pool = CreateFixedPool(allocator);
+    }
     allocation_limit = gpu.limits.maxMemoryAllocationCount;
     const VkPhysicalDeviceMemoryProperties* properties = nullptr;
     vmaGetMemoryProperties(allocator, &properties);
@@ -195,7 +229,9 @@ Buffer Memory::CreateBuffer(u64 size, vk::BufferUsageFlags usage, Placement plac
             static_cast<VkBufferUsageFlags>(usage | vk::BufferUsageFlagBits::eShaderDeviceAddress),
     };
     VmaAllocationCreateInfo allocation_info{.usage = VMA_MEMORY_USAGE_AUTO};
-    if (placement == Placement::Staging) {
+    if (placement == Placement::Moved) {
+        allocation_info.flags = VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT;
+    } else if (placement == Placement::Staging) {
         allocation_info.pool = staging_pool;
         allocation_info.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
         allocation_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
@@ -228,6 +264,13 @@ Buffer Memory::CreateBuffer(u64 size, vk::BufferUsageFlags usage, Placement plac
     VmaAllocationInfo result{};
     VkResult made = vmaCreateBuffer(allocator, &buffer_info, &allocation_info, &handle,
                                     &buffer.allocation, &result);
+    if (placement == Placement::Moved && made == VK_SUCCESS && Drained(buffer.allocation)) {
+        vmaDestroyBuffer(allocator, handle, buffer.allocation);
+        made = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    }
+    if (placement == Placement::Moved && made != VK_SUCCESS) {
+        return {};
+    }
     if (made != VK_SUCCESS && allocation_info.pool != VK_NULL_HANDLE) {
         // A buffer the pool's memory type does not take.
         allocation_info.pool = VK_NULL_HANDLE;
@@ -329,11 +372,13 @@ void Memory::Refresh(u64 frame) {
         if (!integrated && i != main_heap && heap.size <= MaxBarHeap &&
             main.usage >= main.statistics.blockBytes + budgets[i].statistics.blockBytes) {
             device_budget.own += budgets[i].statistics.blockBytes;
+            device_budget.allocated += budgets[i].statistics.allocationBytes;
             continue;
         }
         device_budget.usage += budgets[i].usage;
         device_budget.budget += budgets[i].budget;
         device_budget.own += budgets[i].statistics.blockBytes;
+        device_budget.allocated += budgets[i].statistics.allocationBytes;
     }
     device_budget.budget = std::min(device_budget.budget, forced_budget);
     reserved = 0;
@@ -360,8 +405,7 @@ bool Memory::Reserve(u64 bytes) {
 void Memory::Destroy(Buffer& buffer) {
     if (buffer.allocation != nullptr) {
         DeviceLost::RemoveBuffer(buffer.address);
-        std::scoped_lock lock{live_mutex};
-        live.erase(buffer.allocation);
+        Forget(buffer.allocation);
         vmaDestroyBuffer(allocator, buffer.buffer, buffer.allocation);
     }
     buffer = {};
@@ -444,7 +488,8 @@ Image Memory::CreateVolume(vk::Format format, vk::Extent3D extent, vk::ImageUsag
 }
 
 Image Memory::CreateTexture(vk::Format format, vk::Extent2D extent, u32 levels,
-                            vk::ComponentMapping mapping, bool cube, bool dedicated) {
+                            vk::ComponentMapping mapping, bool cube, bool dedicated, bool moved,
+                            bool fixed) {
     const u32 layers = cube ? 6 : 1;
     const VkImageCreateInfo image_info{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
@@ -462,7 +507,8 @@ Image Memory::CreateTexture(vk::Format format, vk::Extent2D extent, u32 levels,
     };
     // Thousands of small textures share the allocator's blocks.
     Image image{.format = format, .extent = extent};
-    if (!AllocateImage(image_info, dedicated, image)) {
+    bool pooled = fixed && !dedicated;
+    if (!AllocateImage(image_info, dedicated, image, moved, &pooled)) {
         return {};
     }
     const vk::ImageViewCreateInfo view_info{
@@ -473,20 +519,42 @@ Image Memory::CreateTexture(vk::Format format, vk::Extent2D extent, u32 levels,
         .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, levels, 0, layers},
     };
     image.view = d.device.createImageView(view_info, nullptr, d.dispatch).value;
-    Track(image.allocation, {.image = image.image, .view = image.view});
+    Track(image.allocation, {.image = image.image, .view = image.view, .fixed_pool = pooled});
     return image;
 }
 
-bool Memory::AllocateImage(const VkImageCreateInfo& image_info, bool dedicated, Image& image) {
+bool Memory::AllocateImage(const VkImageCreateInfo& image_info, bool dedicated, Image& image,
+                           bool moved, bool* fixed) {
     VmaAllocationCreateInfo allocation_info{
-        .flags = dedicated ? VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT : 0u,
+        .flags = dedicated ? VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT
+                 : moved   ? VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT
+                           : 0u,
         .usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE,
         .memoryTypeBits = TypesWithRoom(ImageBytes(image_info)),
     };
+    if (fixed != nullptr && *fixed) {
+        allocation_info.pool = fixed_pool;
+    }
     VkImage handle = VK_NULL_HANDLE;
     VmaAllocationInfo result{};
     VkResult made = vmaCreateImage(allocator, &image_info, &allocation_info, &handle,
                                    &image.allocation, &result);
+    if (made != VK_SUCCESS && allocation_info.pool != VK_NULL_HANDLE) {
+        // An image the pool's memory type does not take.
+        allocation_info.pool = VK_NULL_HANDLE;
+        made = vmaCreateImage(allocator, &image_info, &allocation_info, &handle, &image.allocation,
+                              &result);
+    }
+    if (fixed != nullptr) {
+        *fixed = allocation_info.pool != VK_NULL_HANDLE;
+    }
+    if (moved && made == VK_SUCCESS && Drained(image.allocation)) {
+        vmaDestroyImage(allocator, handle, image.allocation);
+        made = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    }
+    if (moved && made != VK_SUCCESS) {
+        return false;
+    }
     if (made != VK_SUCCESS && allocation_info.memoryTypeBits != 0) {
         // No memory type of a heap with room takes this image.
         allocation_info.memoryTypeBits = 0;
@@ -507,16 +575,99 @@ void Memory::Destroy(Image& image) {
         d.device.destroyImageView(image.view, nullptr, d.dispatch);
     }
     if (image.allocation != nullptr) {
-        std::scoped_lock lock{live_mutex};
-        live.erase(image.allocation);
+        Forget(image.allocation);
         vmaDestroyImage(allocator, image.image, image.allocation);
     }
     image = {};
 }
 
-void Memory::Track(VmaAllocation allocation, const Live& made) {
+void Memory::Track(VmaAllocation allocation, Live made) {
+    VmaAllocationInfo2 info{};
+    vmaGetAllocationInfo2(allocator, allocation, &info);
+    if (!info.dedicatedMemory) {
+        made.block = info.allocationInfo.deviceMemory;
+        made.bytes = info.allocationInfo.size;
+    }
     std::scoped_lock lock{live_mutex};
     live.emplace(allocation, made);
+    if (made.block != VK_NULL_HANDLE) {
+        BlockUse& use = blocks[made.block];
+        use.bytes += made.bytes;
+        use.size = info.blockSize;
+        use.fixed += !made.movable;
+        use.type = info.allocationInfo.memoryType;
+        use.fixed_pool = made.fixed_pool;
+    }
+}
+
+void Memory::Forget(VmaAllocation allocation) {
+    std::scoped_lock lock{live_mutex};
+    const auto it = live.find(allocation);
+    if (it == live.end()) {
+        return;
+    }
+    const Live& made = it->second;
+    if (const auto block = blocks.find(made.block); block != blocks.end()) {
+        block->second.bytes -= made.bytes;
+        block->second.fixed -= !made.movable;
+        if (block->second.bytes == 0) {
+            blocks.erase(block);
+        }
+    }
+    live.erase(it);
+}
+
+void Memory::Movable(VmaAllocation allocation) {
+    std::scoped_lock lock{live_mutex};
+    if (const auto it = live.find(allocation); it != live.end() && !it->second.movable) {
+        it->second.movable = true;
+        if (const auto block = blocks.find(it->second.block); block != blocks.end()) {
+            block->second.fixed--;
+        }
+    }
+}
+
+bool Memory::ChooseDrained() {
+    std::scoped_lock lock{live_mutex};
+    // A block drained before that held as much since passes for one that may empty.
+    std::erase_if(stuck, [&](const auto& block) {
+        const auto it = blocks.find(block.first);
+        return it == blocks.end() || it->second.bytes < block.second;
+    });
+    if (const auto it = blocks.find(drained); it != blocks.end()) {
+        stuck.emplace_back(drained, it->second.bytes);
+    }
+    // The free room of the other blocks of its memory type must hold what the drained one does.
+    std::array<u64, VK_MAX_MEMORY_TYPES> room{};
+    for (const auto& [memory, use] : blocks) {
+        room[use.type] += use.fixed_pool ? 0 : use.size - use.bytes;
+    }
+    drained = VK_NULL_HANDLE;
+    u64 least = ~u64{0};
+    for (const auto& [memory, use] : blocks) {
+        const bool passed =
+            std::ranges::any_of(stuck, [&](const auto& block) { return block.first == memory; });
+        if (use.fixed == 0 && !passed && use.bytes <= use.size / 8 * 7 &&
+            use.bytes <= room[use.type] - (use.size - use.bytes) && use.bytes < least) {
+            drained = memory;
+            least = use.bytes;
+        }
+    }
+    if (drained == VK_NULL_HANDLE) {
+        stuck.clear();
+        return false;
+    }
+    drains++;
+    return true;
+}
+
+bool Memory::Drained(VmaAllocation allocation) const {
+    if (drained == VK_NULL_HANDLE) {
+        return false;
+    }
+    VmaAllocationInfo info{};
+    vmaGetAllocationInfo(allocator, allocation, &info);
+    return info.deviceMemory == drained;
 }
 
 void Memory::DestroyAll() {
@@ -532,9 +683,14 @@ void Memory::DestroyAll() {
         }
     }
     live.clear();
+    blocks.clear();
     if (staging_pool != VK_NULL_HANDLE) {
         vmaDestroyPool(allocator, staging_pool);
         staging_pool = VK_NULL_HANDLE;
+    }
+    if (fixed_pool != VK_NULL_HANDLE) {
+        vmaDestroyPool(allocator, fixed_pool);
+        fixed_pool = VK_NULL_HANDLE;
     }
     vmaDestroyAllocator(allocator);
     allocator = nullptr;

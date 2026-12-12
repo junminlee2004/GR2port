@@ -139,4 +139,7 @@ Stats TakeStats();
 /// budget's sake.
 bool Squeezed();
 
+/// Render thread: whether any texture has fewer levels than it holds, for the memory budget's sake.
+bool Reduced();
+
 } // namespace Gr2Port::Textures
