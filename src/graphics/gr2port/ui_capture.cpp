@@ -388,9 +388,11 @@ bool KeepsCanvasShape(const std::array<float, 16>& m) {
 
 class Writer {
 public:
-    Writer(u8* packet_, u64 address_, Scene::UiHeader& ui_, const Scene::Room& room_)
+    Writer(u8* packet_, u64 address_, Scene::UiHeader& ui_, const Scene::Room& room_,
+           const SceneRing::Memory& memory)
         : packet{packet_}, address{address_}, ui{ui_}, room{room_},
-          draws_offset{Scene::UiDrawsOffset(room)}, data_offset{Scene::UiDataOffset(room)} {
+          draws_offset{Scene::UiDrawsOffset(room)}, data_offset{Scene::UiDataOffset(room)},
+          spill{memory.spill}, spill_address{memory.spill_address} {
         g_shared_generation++;
         const auto hold = [](auto& list, size_t count) {
             if (list.size() < count) {
@@ -409,17 +411,18 @@ public:
     void Finish();
 
     u64 Used() const {
-        return used;
+        return used + spilled;
     }
 
     // The counts of the packet's room the screen drawing took, and those it found no room for.
+    // The data in the spill counts as taken, so that the slots grow to hold it.
     Scene::Room UsedRoom() const {
         return {
             .ui_draws = ui.draws,
             .ui_runs = ui.runs,
             .ui_dynamic_textures = ui.dynamic,
             .ui_targets = ui.targets,
-            .ui_data_bytes = static_cast<u32>(used),
+            .ui_data_bytes = static_cast<u32>(used + spilled),
         };
     }
     const Scene::Room& PastRoom() const {
@@ -427,6 +430,7 @@ public:
     }
 
 private:
+    u8* Take(u64 bytes, u64& gpu);
     u64 Copy(VAddr from, u64 bytes);
     u64 CopyShared(VAddr from, u64 bytes);
     u64 CopyIndices(VAddr from, u32 first, u32 count, u32 bits, u32& lowest, u32& highest);
@@ -441,8 +445,11 @@ private:
     const Scene::Room& room;
     u64 draws_offset;
     u64 data_offset;
+    u8* spill;
+    u64 spill_address;
     Scene::Room past{};
     u64 used = 0;
+    u64 spilled = 0;
     bool filtered = false;
     // The targets the HUD glow's fills cleared this frame, and whether the HUD's draws and other
     // draws went into them after.
@@ -451,19 +458,36 @@ private:
     bool glow_other = false;
 };
 
-u64 Writer::Copy(VAddr from, u64 bytes) {
+// Room for bytes of data, at gpu on the GPU: after the packet's data, or past its room in the
+// slot's spill. Null when neither has room: the bytes count past the room.
+u8* Writer::Take(u64 bytes, u64& gpu) {
     constexpr u64 Alignment = 16;
+    if (used + bytes <= room.ui_data_bytes) {
+        gpu = address + data_offset + used;
+        u8* const out = packet + data_offset + used;
+        used = (used + bytes + Alignment - 1) & ~(Alignment - 1);
+        return out;
+    }
+    if (spill != nullptr && spilled + bytes <= SceneRing::SpillBytes) {
+        gpu = spill_address + spilled;
+        u8* const out = spill + spilled;
+        spilled = (spilled + bytes + Alignment - 1) & ~(Alignment - 1);
+        return out;
+    }
+    past.ui_data_bytes += static_cast<u32>(bytes);
+    return nullptr;
+}
+
+u64 Writer::Copy(VAddr from, u64 bytes) {
     if (from == 0 || bytes == 0) {
         return 0;
     }
-    if (used + bytes > room.ui_data_bytes) {
-        past.ui_data_bytes += static_cast<u32>(bytes);
-        return 0;
+    u64 to = 0;
+    u8* const out = Take(bytes, to);
+    if (out != nullptr) {
+        std::memcpy(out, reinterpret_cast<const void*>(from), bytes);
     }
-    const u64 at = used;
-    std::memcpy(packet + data_offset + at, reinterpret_cast<const void*>(from), bytes);
-    used = (used + bytes + Alignment - 1) & ~(Alignment - 1);
-    return address + data_offset + at;
+    return to;
 }
 
 u64 Writer::CopyShared(VAddr from, u64 bytes) {
@@ -488,14 +512,14 @@ u64 Writer::CopyShared(VAddr from, u64 bytes) {
 // large vertex buffer. A draw's indices are copied from its first one, less the lowest, so only
 // the vertices from the lowest to the highest are copied.
 u64 Writer::CopyIndices(VAddr from, u32 first, u32 count, u32 bits, u32& lowest, u32& highest) {
-    constexpr u64 Alignment = 16;
     const u64 size = bits / 8;
     const u64 bytes = u64{count} * size;
     if (from == 0 || count == 0) {
         return 0;
     }
-    if (used + bytes > room.ui_data_bytes) {
-        past.ui_data_bytes += static_cast<u32>(bytes);
+    u64 to = 0;
+    u8* const out = Take(bytes, to);
+    if (out == nullptr) {
         return 0;
     }
     lowest = ~0u;
@@ -506,7 +530,6 @@ u64 Writer::CopyIndices(VAddr from, u32 first, u32 count, u32 bits, u32& lowest,
         lowest = std::min(lowest, index);
         highest = std::max(highest, index);
     }
-    u8* const out = packet + data_offset + used;
     for (u32 i = 0; i < count; i++) {
         const VAddr at = from + (u64{first} + i) * size;
         if (bits == 32) {
@@ -517,9 +540,7 @@ u64 Writer::CopyIndices(VAddr from, u32 first, u32 count, u32 bits, u32& lowest,
             std::memcpy(out + u64{i} * 2, &index, sizeof(index));
         }
     }
-    const u64 at = used;
-    used = (used + bytes + Alignment - 1) & ~(Alignment - 1);
-    return address + data_offset + at;
+    return to;
 }
 
 // The inputs of one vertex usually lie in one buffer, so their range is copied once. Only the
@@ -1093,7 +1114,7 @@ void Write(u8* packet, u64 address, Scene::Header& header, VAddr world) {
     if (picture != Scene::NoUiTarget) {
         g_marks[picture].back_buffer = true;
     }
-    Writer writer{packet, address, ui, header.room};
+    Writer writer{packet, address, ui, header.room, SceneRing::WritingMemory()};
     for (const UiItems::Draw& item : UiItems::Draws()) {
         writer.Draw(item);
     }

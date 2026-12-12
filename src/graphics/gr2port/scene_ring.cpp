@@ -149,6 +149,10 @@ u64 Address(const u8* data) {
     return memory.address + static_cast<u64>(data - memory.cpu);
 }
 
+const Memory& WritingMemory() {
+    return g_slots[g_writing].memory;
+}
+
 u32 WritingSlot() {
     return g_writing;
 }

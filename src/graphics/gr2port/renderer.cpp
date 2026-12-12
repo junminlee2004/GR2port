@@ -424,8 +424,9 @@ private:
     const char* start_step = "";
     Device d;
     std::unique_ptr<Memory> memory;
-    // Each scene ring slot's buffer.
+    // Each scene ring slot's buffer, and its spill (SceneRing::SpillBytes).
     std::array<Buffer, SceneRing::Slots> scene_slots;
+    std::array<Buffer, SceneRing::Slots> scene_spills;
     // Set while a slot found no memory for more room: every frame takes the least room of the
     // slots, and the slots try to grow again from frame growth_retry.
     bool slots_capped = false;
@@ -589,6 +590,13 @@ bool Thread::Make(bool first) {
             return false;
         }
         std::memset(slot.mapped, 0, slot.size);
+    }
+    for (Buffer& spill : scene_spills) {
+        spill = memory->CreateBuffer(SceneRing::SpillBytes + SlotTail, SlotUsage, Placement::Host);
+        if (spill.mapped == nullptr) {
+            return false;
+        }
+        std::memset(spill.mapped, 0, spill.size);
     }
     const GamePatches::Picture picture = GamePatches::ChosenPicture();
     first_extent = vk::Extent2D{picture.width, picture.height};
@@ -786,7 +794,8 @@ bool Thread::Make(bool first) {
     }
     std::array<SceneRing::Memory, SceneRing::Slots> slot_memory;
     for (u32 slot = 0; slot < SceneRing::Slots; slot++) {
-        slot_memory[slot] = {scene_slots[slot].mapped, scene_slots[slot].address, Scene::StartRoom};
+        slot_memory[slot] = {scene_slots[slot].mapped, scene_slots[slot].address, Scene::StartRoom,
+                             scene_spills[slot].mapped, scene_spills[slot].address};
         if (first) {
             SceneRing::Attach(slot, slot_memory[slot]);
         }
@@ -847,6 +856,7 @@ bool Thread::Rebuild() {
     memory->DestroyAll();
     memory.reset();
     scene_slots = {};
+    scene_spills = {};
     snapshot = {};
     depth = {};
     character_depth = {};
@@ -1255,7 +1265,8 @@ void Thread::GrowSlots() {
             return;
         }
         std::memset(grown.mapped, 0, grown.size);
-        if (!SceneRing::Replace(slot, {grown.mapped, grown.address, room})) {
+        if (!SceneRing::Replace(slot, {grown.mapped, grown.address, room, scene_spills[slot].mapped,
+                                       scene_spills[slot].address})) {
             // The draw thread took the slot first; a later take grows it.
             memory->Destroy(grown);
             return;

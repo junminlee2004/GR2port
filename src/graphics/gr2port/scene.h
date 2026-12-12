@@ -117,7 +117,7 @@ inline constexpr Room StartRoom{
     .ui_runs = 1024,
     .ui_dynamic_textures = 64,
     .ui_targets = 32,
-    .ui_data_bytes = 4u << 20,
+    .ui_data_bytes = 512u << 10,
 };
 /// The commands of a cascade's caster commands: one per caster, and as many more for the casters
 /// drawn as several runs of their indices.

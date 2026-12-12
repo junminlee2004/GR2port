@@ -46,6 +46,9 @@ enum class Placement {
     Staging,
     // Host-cached memory the GPU writes and the CPU reads.
     Readback,
+    // Coherent system memory of its own, outside the staging pool: the CPU writes it in order and
+    // the GPU reads it in place.
+    Host,
     // As Upload, in memory of its own, which a large buffer that goes whole leaves with no hole.
     OwnUpload,
 };

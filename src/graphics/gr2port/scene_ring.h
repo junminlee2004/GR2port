@@ -24,11 +24,18 @@ inline u64 SlotBytes(const Scene::Room& room) {
     return (Scene::PacketBytes(room) + 1_MB - 1) / 1_MB * 1_MB;
 }
 
-/// A slot's memory: mapped at cpu and at address on the GPU, with room for its packets.
+/// The bytes of a slot's spill: system memory that takes the UI data a frame copies past its
+/// slot's room, until the slots grow to hold it.
+inline constexpr u64 SpillBytes = 4_MB;
+
+/// A slot's memory: mapped at cpu and at address on the GPU, with room for its packets, and its
+/// spill, mapped at spill and at spill_address.
 struct Memory {
     u8* cpu = nullptr;
     u64 address = 0;
     Scene::Room room{};
+    u8* spill = nullptr;
+    u64 spill_address = 0;
 };
 
 /// Hands each slot its first memory, before the draw thread writes a packet.
@@ -47,6 +54,9 @@ u32 WritingGeneration();
 
 /// Draw thread: the GPU address of data in the slot Begin returned.
 u64 Address(const u8* data);
+
+/// Draw thread: the memory of the slot Begin returned.
+const Memory& WritingMemory();
 
 /// Draw thread: the slot Begin returned last.
 u32 WritingSlot();
