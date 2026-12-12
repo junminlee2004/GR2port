@@ -142,6 +142,11 @@ constexpr u32 FreshPerFrame = 512;
 constexpr u32 GrowsPerFrame = 64;
 constexpr u64 FinishBytes = 64_MB;
 constexpr u64 InFlightBytes = 64_MB;
+// Grows start in a frame until this time has gone on them: a quality raise asks for a thousand.
+constexpr auto GrowTime = std::chrono::milliseconds{1};
+// Frees and shrinks of a frame stop past these times, after one each; the rest wait a frame.
+constexpr auto FreeTime = std::chrono::microseconds{750};
+constexpr auto ShrinkTime = std::chrono::microseconds{750};
 // The worker copies a texture's data in chunks, each under the lock the texture destroy takes.
 constexpr u64 ChunkBytes = 256_KB;
 // Frames from a swap until no frame samples the replaced image: the packets the ring holds and the
@@ -715,11 +720,17 @@ void WriteDescriptor(u32 slot, vk::ImageView view) {
 }
 
 void Retire(u64 frame, u64 completed) {
-    std::erase_if(g_replaced, [completed](u32 handle) {
+    const auto started = std::chrono::steady_clock::now();
+    u32 freed = 0;
+    const auto late = [&] {
+        return freed != 0 && std::chrono::steady_clock::now() - started > FreeTime;
+    };
+    std::erase_if(g_replaced, [&](u32 handle) {
         Residency& r = g_residency[handle];
-        if (completed < r.old_frame + RetireFrames) {
+        if (completed < r.old_frame + RetireFrames || late()) {
             return false;
         }
+        freed++;
         WriteDescriptor(r.old_slot, g_white.view);
         g_allocated -= r.old.size;
         g_memory->Destroy(r.old);
@@ -735,11 +746,12 @@ void Retire(u64 frame, u64 completed) {
     for (const u32 handle : destroyed) {
         g_retiring.push_back({handle, frame + 1});
     }
-    std::erase_if(g_retiring, [completed](const Retiring& r) {
+    std::erase_if(g_retiring, [&](const Retiring& r) {
         Residency& residency = g_residency[r.handle];
-        if (completed < r.frame || residency.uploading || residency.old.image) {
+        if (completed < r.frame || residency.uploading || residency.old.image || late()) {
             return false;
         }
+        freed++;
         Image& image = g_resident[r.handle];
         if (image.image) {
             WriteDescriptor(g_sampled[r.handle].slot.load(std::memory_order_relaxed), g_white.view);
@@ -1430,9 +1442,13 @@ void RecordShrinks(vk::CommandBuffer cmd, u64 frame, std::span<const Change> cha
     barriers.reserve(2 * changes.size());
     const vk::ImageSubresourceRange all{vk::ImageAspectFlagBits::eColor, 0, vk::RemainingMipLevels,
                                         0, vk::RemainingArrayLayers};
+    const auto started = std::chrono::steady_clock::now();
     for (size_t i = 0; i < changes.size(); i++) {
         const Residency& r = g_residency[changes[i].handle];
         const u32 first = changes[i].first;
+        if (i != 0 && std::chrono::steady_clock::now() - started > ShrinkTime) {
+            break;
+        }
         images[i] = g_memory->CreateTexture(r.format, ExtentFrom(r.extent, first),
                                             LevelsFrom(r.extent, r.data_levels, first), r.mapping,
                                             r.layers != 1, r.bytes_from[first] >= DedicatedBytes);
@@ -1750,10 +1766,12 @@ void Converge(vk::CommandBuffer cmd, u64 frame) {
             });
         }
     }
+    const auto started = std::chrono::steady_clock::now();
     for (size_t i = 0; i < grows.size(); i++) {
         const Residency& r = g_residency[grows[i].handle];
         const double bytes = static_cast<double>(r.bytes_from[grows[i].first]) * g_scale;
-        if (static_cast<double>(g_allocated) + bytes > static_cast<double>(g_limit)) {
+        if (static_cast<double>(g_allocated) + bytes > static_cast<double>(g_limit) ||
+            (i != 0 && std::chrono::steady_clock::now() - started > GrowTime)) {
             break;
         }
         if (!sources[i].live) {
