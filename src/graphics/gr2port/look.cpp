@@ -11,6 +11,7 @@
 #include "graphics/gr2port/look.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/merged_draws.h"
+#include "graphics/gr2port/motion_blur.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/scene.h"
 #include "graphics/gr2port/settings.h"
@@ -402,13 +403,15 @@ void WritePair(vk::DescriptorSet set, vk::ImageView first, vk::Sampler first_sam
     g_device->device.updateDescriptorSets(writes, {}, g_device->dispatch);
 }
 
-// Draws one full-screen pass into target and leaves it for reader's shaders to read.
+// Draws one full-screen pass into target and leaves it for reader's shaders to read. It starts
+// after the last frame's readers, and after the stages before and the writes before_writes.
 void FullscreenPass(vk::CommandBuffer cmd, const Image& target, const Pipeline& pipeline,
                     vk::DescriptorSet set, const void* push, u32 push_bytes,
-                    vk::PipelineStageFlags2 reader, vk::Extent2D extent) {
+                    vk::PipelineStageFlags2 reader, vk::Extent2D extent,
+                    vk::PipelineStageFlags2 before = {}, vk::AccessFlags2 before_writes = {}) {
     const auto& dl = g_device->dispatch;
     ImageBarrier(*g_device, cmd, target.image, vk::ImageLayout::eUndefined,
-                 vk::ImageLayout::eColorAttachmentOptimal, reader, vk::AccessFlagBits2::eNone,
+                 vk::ImageLayout::eColorAttachmentOptimal, reader | before, before_writes,
                  vk::PipelineStageFlagBits2::eColorAttachmentOutput,
                  vk::AccessFlagBits2::eColorAttachmentWrite);
     const vk::RenderingAttachmentInfo color{
@@ -715,9 +718,7 @@ bool MakeAntialiasImage(Image& image, vk::ImageView& read, vk::Extent2D size) {
     return read != nullptr;
 }
 
-bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
-            vk::ImageView depth) {
-    const auto& dl = g_device->dispatch;
+bool MakeScene(vk::Extent2D extent) {
     g_memory->Destroy(g_scene);
     g_scene = g_memory->CreateImage(SceneFormat, extent,
                                     vk::ImageUsageFlagBits::eColorAttachment |
@@ -740,7 +741,13 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
         .descriptorType = vk::DescriptorType::eCombinedImageSampler,
         .pImageInfo = &info,
     };
-    g_device->device.updateDescriptorSets(write, {}, dl);
+    g_device->device.updateDescriptorSets(write, {}, g_device->dispatch);
+    return true;
+}
+
+bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
+            vk::ImageView depth, const Image& lender) {
+    const auto& dl = g_device->dispatch;
     const vk::Extent2D bloom_extent{std::max(extent.width / BloomDivisor, 1u),
                                     std::max(extent.height / BloomDivisor, 1u)};
     for (Image& image : g_bloom) {
@@ -765,10 +772,11 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
     g_bloom_ran = false;
     constexpr auto Read = vk::ImageLayout::eShaderReadOnlyOptimal;
     g_memory->Destroy(g_toned);
-    g_toned = g_memory->CreateImage(SceneFormat, extent,
-                                    vk::ImageUsageFlagBits::eColorAttachment |
-                                        vk::ImageUsageFlagBits::eSampled,
-                                    vk::ImageAspectFlagBits::eColor);
+    // The toned scene lives from the tonemap, after the motion blur, to the picture.
+    g_toned = g_memory->CreateImageIn(lender, 1, SceneFormat, extent,
+                                      vk::ImageUsageFlagBits::eColorAttachment |
+                                          vk::ImageUsageFlagBits::eSampled,
+                                      vk::ImageAspectFlagBits::eColor);
     if (!g_toned.image) {
         return false;
     }
@@ -1370,9 +1378,11 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
         return;
     }
     if (!encoded) {
-        // With its border for the antialias program's reads past the frame.
+        // With its border for the antialias program's reads past the frame. Its memory is the
+        // motion blur's, which this frame's earlier passes use.
         FullscreenPass(cmd, g_toned, g_tonemap, g_composite_sets[g_bloom_image], &tonemap,
-                       sizeof(tonemap), Compute, Bordered(TonedBorder));
+                       sizeof(tonemap), Compute, Bordered(TonedBorder), MotionBlur::BorrowerStages,
+                       MotionBlur::BorrowerWrites);
     }
     g_antialiased_image = (g_antialiased_image + 1) % AntialiasImages;
     if (encoded) {

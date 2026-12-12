@@ -10,7 +10,8 @@
 
 namespace Gr2Port {
 class Memory;
-}
+struct Image;
+} // namespace Gr2Port
 
 // The passes that give a frame GR2's look, on the render thread: the sky behind the scene, the
 // meter that sets the exposure, the bloom, and the game's Tonemap, Antialias and Composite
@@ -51,12 +52,14 @@ void DeviceGone();
 /// the upscaled picture is sharpened, in percent.
 void Choose(bool bloom, bool antialiasing, u32 sharpening);
 
-/// With the GPU idle: creates the scene's colour image at extent, the bloom's images, the
-/// antialias images at output, and the picture's pipeline for picture_format. depth is the scene's
-/// depth, for the bloom to read. output differs from extent only with an upscaler, after its
-/// Resize.
+/// With the GPU idle: creates the scene's colour image at extent.
+bool MakeScene(vk::Extent2D extent);
+
+/// With the GPU idle, after MakeScene: creates the bloom's images, the toned scene in lender's
+/// memory, the antialias images at output and the pipeline for picture_format. The bloom reads
+/// depth; output differs from extent only with an upscaler, after its Resize.
 bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
-            vk::ImageView depth);
+            vk::ImageView depth, const Image& lender);
 
 vk::Image SceneImage();
 vk::ImageView SceneView();

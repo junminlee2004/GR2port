@@ -19,6 +19,7 @@
 #include "graphics/gr2port/look.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/meshes.h"
+#include "graphics/gr2port/motion_blur.h"
 #include "graphics/gr2port/particles.h"
 #include "graphics/gr2port/pass_times.h"
 #include "graphics/gr2port/pipeline.h"
@@ -1551,7 +1552,9 @@ void CopyScene(vk::CommandBuffer cmd, vk::Extent2D extent) {
          .newLayout = Source,
          .image = scene,
          .subresourceRange = ColorRange},
-        {.srcStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+        // The world's compute passes read the surfaces in the copy's memory too.
+        {.srcStageMask = vk::PipelineStageFlagBits2::eFragmentShader |
+                         vk::PipelineStageFlagBits2::eComputeShader,
          .dstStageMask = Copy,
          .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
          .oldLayout = vk::ImageLayout::eUndefined,
@@ -1638,9 +1641,11 @@ void DownsampleDepth(vk::CommandBuffer cmd, const Image& depth, bool attached, v
     constexpr auto Attachment = vk::ImageLayout::eDepthStencilAttachmentOptimal;
     constexpr auto Writes = vk::AccessFlagBits2::eDepthStencilAttachmentRead |
                             vk::AccessFlagBits2::eDepthStencilAttachmentWrite;
-    // The last half draws tested and sampled the half depth.
+    // The last half draws tested and sampled the half depth, and before them the frame's other
+    // users of the motion blur's memory wrote it.
     const std::array<vk::ImageMemoryBarrier2, 2> before{{
-        {.srcStageMask = Tests | Fragment,
+        {.srcStageMask = Tests | MotionBlur::BorrowerStages,
+         .srcAccessMask = MotionBlur::BorrowerWrites,
          .dstStageMask = Tests,
          .dstAccessMask = Writes,
          .oldLayout = vk::ImageLayout::eUndefined,
@@ -1679,8 +1684,10 @@ void DownsampleDepth(vk::CommandBuffer cmd, const Image& depth, bool attached, v
          .newLayout = vk::ImageLayout::eTransferSrcOptimal,
          .image = g_half_depth.image,
          .subresourceRange = DepthRange},
-        // The last half draws read the copy.
-        {.srcStageMask = Fragment,
+        // The last half draws read the copy, and before them the frame's other users of the motion
+        // blur's memory wrote it.
+        {.srcStageMask = MotionBlur::BorrowerStages,
+         .srcAccessMask = MotionBlur::BorrowerWrites,
          .dstStageMask = Copy,
          .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
          .oldLayout = vk::ImageLayout::eUndefined,
@@ -1762,9 +1769,11 @@ void MergeHalfDepth(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D exte
 // depth, which the draws that write the depth write, with the scene's viewport at half its size.
 void BeginHalf(vk::CommandBuffer cmd, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
-    // The last composite sampled the target.
+    // The last composite sampled the target, and before it the frame's other users of the motion
+    // blur's memory wrote it.
     const vk::ImageMemoryBarrier2 to_target{
-        .srcStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+        .srcStageMask = MotionBlur::BorrowerStages,
+        .srcAccessMask = MotionBlur::BorrowerWrites,
         .dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
         .dstAccessMask =
             vk::AccessFlagBits2::eColorAttachmentRead | vk::AccessFlagBits2::eColorAttachmentWrite,
@@ -2039,12 +2048,14 @@ void DeviceGone() {
     g_alive_frame = 0;
 }
 
-bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent) {
+bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent, const Image& lender,
+            const Image& half_lender) {
     g_memory->Destroy(g_background);
-    g_background = g_memory->CreateImage(g_scene_format, extent,
-                                         vk::ImageUsageFlagBits::eSampled |
-                                             vk::ImageUsageFlagBits::eTransferDst,
-                                         vk::ImageAspectFlagBits::eColor);
+    // Over the world's surfaces, which the light pass is done with before the draws copy.
+    g_background = g_memory->CreateImageIn(lender, 1, g_scene_format, extent,
+                                           vk::ImageUsageFlagBits::eSampled |
+                                               vk::ImageUsageFlagBits::eTransferDst,
+                                           vk::ImageAspectFlagBits::eColor);
     g_memory->Destroy(g_depth_copy);
     g_depth_copy = g_memory->CreateImage(g_depth_format, extent,
                                          vk::ImageUsageFlagBits::eSampled |
@@ -2067,24 +2078,25 @@ bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent) {
         g_fog_ready = true;
     }
     if (g_half) {
-        // Half pixel x covers the scene's pixels 2x and 2x + 1.
+        // Half pixel x covers the scene's pixels 2x and 2x + 1. The targets live in the after-fog
+        // draws alone, between the frame's other users of half_lender's memory and the blur.
         const vk::Extent2D half{(extent.width + 1) / 2, (extent.height + 1) / 2};
         g_memory->Destroy(g_half_color);
-        g_half_color = g_memory->CreateImage(g_scene_format, half,
-                                             vk::ImageUsageFlagBits::eColorAttachment |
-                                                 vk::ImageUsageFlagBits::eSampled,
-                                             vk::ImageAspectFlagBits::eColor);
+        g_half_color = g_memory->CreateImageIn(half_lender, 2, g_scene_format, half,
+                                               vk::ImageUsageFlagBits::eColorAttachment |
+                                                   vk::ImageUsageFlagBits::eSampled,
+                                               vk::ImageAspectFlagBits::eColor);
         g_memory->Destroy(g_half_depth);
-        g_half_depth = g_memory->CreateImage(g_depth_format, half,
-                                             vk::ImageUsageFlagBits::eDepthStencilAttachment |
-                                                 vk::ImageUsageFlagBits::eSampled |
-                                                 vk::ImageUsageFlagBits::eTransferSrc,
-                                             vk::ImageAspectFlagBits::eDepth);
+        g_half_depth = g_memory->CreateImageIn(half_lender, 2, g_depth_format, half,
+                                               vk::ImageUsageFlagBits::eDepthStencilAttachment |
+                                                   vk::ImageUsageFlagBits::eSampled |
+                                                   vk::ImageUsageFlagBits::eTransferSrc,
+                                               vk::ImageAspectFlagBits::eDepth);
         g_memory->Destroy(g_half_depth_copy);
         // The draws read the copy in the depth read-only layout, which only an image with the
         // attachment usage may take.
-        g_half_depth_copy = g_memory->CreateImage(
-            g_depth_format, half,
+        g_half_depth_copy = g_memory->CreateImageIn(
+            half_lender, 2, g_depth_format, half,
             vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst |
                 vk::ImageUsageFlagBits::eDepthStencilAttachment,
             vk::ImageAspectFlagBits::eDepth);
@@ -2884,6 +2896,7 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
     // scene's copy and at the end, keeping the order; the depth they write moves into the scene's.
     const bool half = g_half && group == Group::AfterFog;
     bool half_begun = false;
+    bool half_used = false;
     bool half_wrote = false;
     // The half depth is made before the first half draw, and again after a draw at full size writes
     // the depth.
@@ -2914,6 +2927,7 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
                 DownsampleDepth(cmd, depth, writes_depth, extent);
             }
             half_begun = true;
+            half_used = true;
             BeginHalf(cmd, extent);
             bound = ~0u;
         }
@@ -3031,6 +3045,18 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
     composite_half();
     if (half_wrote) {
         MergeHalfDepth(cmd, depth, extent);
+    }
+    if (half_used) {
+        // The next users of the targets' memory wait for MotionBlur::BorrowerStages, which leave
+        // out the half depth's tests.
+        const vk::MemoryBarrier2 returned{
+            .srcStageMask = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                            vk::PipelineStageFlagBits2::eLateFragmentTests,
+            .srcAccessMask = vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+            .dstStageMask = MotionBlur::BorrowerStages,
+            .dstAccessMask = MotionBlur::BorrowerWrites,
+        };
+        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &returned}, dl);
     }
     if (writes_depth) {
         constexpr auto Tests = vk::PipelineStageFlagBits2::eEarlyFragmentTests |

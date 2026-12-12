@@ -24,8 +24,9 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
 /// pipeline is built.
 void DeviceGone();
 
-/// With the GPU idle: creates the depth's copy at extent, and points the programs at background.
-bool Resize(vk::Extent2D extent, vk::ImageView background);
+/// With the GPU idle: creates the depth's copy at extent, in lender's memory
+/// (Memory::CreateImageIn), and points the programs at background.
+bool Resize(vk::Extent2D extent, vk::ImageView background, const Image& lender);
 
 /// Outside rendering, with the scene's colour and depth as attachments and the fogged copy
 /// readable: draws the water of the packet at address, which is at offset in buffer. Leaves the

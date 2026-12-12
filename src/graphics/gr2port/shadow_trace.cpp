@@ -4,6 +4,7 @@
 #include <array>
 
 #include "graphics/gr2port/memory.h"
+#include "graphics/gr2port/motion_blur.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/point_lights.h"
 #include "graphics/gr2port/scene.h"
@@ -82,13 +83,13 @@ void DeviceGone() {
     g_image = {};
 }
 
-bool Resize(vk::Extent2D extent, vk::ImageView depth) {
+bool Resize(vk::Extent2D extent, vk::ImageView depth, const Image& lender) {
     g_memory->Destroy(g_image);
-    g_image = g_memory->CreateImage(Format, extent,
-                                    vk::ImageUsageFlagBits::eColorAttachment |
-                                        vk::ImageUsageFlagBits::eSampled |
-                                        vk::ImageUsageFlagBits::eTransferDst,
-                                    vk::ImageAspectFlagBits::eColor);
+    g_image = g_memory->CreateImageIn(lender, 2, Format, extent,
+                                      vk::ImageUsageFlagBits::eColorAttachment |
+                                          vk::ImageUsageFlagBits::eSampled |
+                                          vk::ImageUsageFlagBits::eTransferDst,
+                                      vk::ImageAspectFlagBits::eColor);
     if (!g_image.image) {
         return false;
     }
@@ -116,11 +117,13 @@ void Record(vk::CommandBuffer cmd, u64 address, bool traced, vk::Extent2D extent
     const auto& dl = g_device->dispatch;
     constexpr auto Readers = vk::PipelineStageFlagBits2::eFragmentShader;
     constexpr auto Read = vk::AccessFlagBits2::eShaderSampledRead;
+    // The image's memory is the motion blur's, which the last frame's toned scene used; the light
+    // pass reads the image only on frames that trace.
     if (!g_cleared) {
         g_cleared = true;
         ImageBarrier(*g_device, cmd, g_image.image, vk::ImageLayout::eUndefined,
-                     vk::ImageLayout::eTransferDstOptimal, vk::PipelineStageFlagBits2::eNone,
-                     vk::AccessFlagBits2::eNone, vk::PipelineStageFlagBits2::eClear,
+                     vk::ImageLayout::eTransferDstOptimal, MotionBlur::BorrowerStages,
+                     MotionBlur::BorrowerWrites, vk::PipelineStageFlagBits2::eClear,
                      vk::AccessFlagBits2::eTransferWrite);
         cmd.clearColorImage(g_image.image, vk::ImageLayout::eTransferDstOptimal,
                             vk::ClearColorValue{.float32 = std::array<float, 4>{}},
@@ -133,10 +136,9 @@ void Record(vk::CommandBuffer cmd, u64 address, bool traced, vk::Extent2D extent
     if (!traced) {
         return;
     }
-    // The last frame's light pass read the image.
-    ImageBarrier(*g_device, cmd, g_image.image, vk::ImageLayout::eShaderReadOnlyOptimal,
-                 vk::ImageLayout::eColorAttachmentOptimal, Readers, vk::AccessFlagBits2::eNone,
-                 vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+    ImageBarrier(*g_device, cmd, g_image.image, vk::ImageLayout::eUndefined,
+                 vk::ImageLayout::eColorAttachmentOptimal, MotionBlur::BorrowerStages,
+                 MotionBlur::BorrowerWrites, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
                  vk::AccessFlagBits2::eColorAttachmentWrite);
     const vk::RenderingAttachmentInfo color{
         .imageView = g_image.view,

@@ -8,6 +8,7 @@
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/meshes.h"
 #include "graphics/gr2port/metaballs.h"
+#include "graphics/gr2port/motion_blur.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/shaders/fullscreen_vert.h"
 #include "graphics/gr2port/shaders/metaball_frag.h"
@@ -188,18 +189,18 @@ void DeviceGone() {
     g_temporary = {};
 }
 
-bool Resize(vk::Extent2D extent, vk::ImageView normal) {
+bool Resize(vk::Extent2D extent, vk::ImageView normal, const Image& lender) {
     g_memory->Destroy(g_mask);
     g_memory->Destroy(g_temporary);
     g_mask = g_memory->CreateImage(MaskFormat, extent,
                                    vk::ImageUsageFlagBits::eColorAttachment |
                                        vk::ImageUsageFlagBits::eSampled,
                                    vk::ImageAspectFlagBits::eColor);
-    g_temporary = g_memory->CreateImage(NormalFormat, extent,
-                                        vk::ImageUsageFlagBits::eColorAttachment |
-                                            vk::ImageUsageFlagBits::eSampled |
-                                            vk::ImageUsageFlagBits::eTransferDst,
-                                        vk::ImageAspectFlagBits::eColor);
+    g_temporary = g_memory->CreateImageIn(lender, 0, NormalFormat, extent,
+                                          vk::ImageUsageFlagBits::eColorAttachment |
+                                              vk::ImageUsageFlagBits::eSampled |
+                                              vk::ImageUsageFlagBits::eTransferDst,
+                                          vk::ImageAspectFlagBits::eColor);
     if (!g_mask.image || !g_temporary.image) {
         return false;
     }
@@ -300,10 +301,12 @@ void RecordBlur(vk::CommandBuffer cmd, const Scene::Header& header, const Image&
     constexpr auto Read = vk::AccessFlagBits2::eShaderSampledRead;
     constexpr auto Attachment = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
     constexpr auto Written = vk::AccessFlagBits2::eColorAttachmentWrite;
-    // The game first sets the blur's image to 0 outside the metaballs.
+    // The game first sets the blur's image to 0 outside the metaballs. The image's memory is the
+    // motion blur's, which the last frame's toned scene used.
     ImageBarrier(*g_device, cmd, g_temporary.image, vk::ImageLayout::eUndefined,
-                 vk::ImageLayout::eTransferDstOptimal, Fragment, vk::AccessFlagBits2::eNone,
-                 vk::PipelineStageFlagBits2::eClear, vk::AccessFlagBits2::eTransferWrite);
+                 vk::ImageLayout::eTransferDstOptimal, MotionBlur::BorrowerStages,
+                 MotionBlur::BorrowerWrites, vk::PipelineStageFlagBits2::eClear,
+                 vk::AccessFlagBits2::eTransferWrite);
     cmd.clearColorImage(g_temporary.image, vk::ImageLayout::eTransferDstOptimal,
                         vk::ClearColorValue{.float32 = std::array<float, 4>{}}, ColorRange, dl);
     ImageBarrier(*g_device, cmd, g_temporary.image, vk::ImageLayout::eTransferDstOptimal,

@@ -225,13 +225,14 @@ bool Resize(vk::Extent2D extent, vk::ImageView velocity, vk::ImageView depth,
     }
     constexpr auto Work = vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled;
     constexpr auto Color = vk::ImageAspectFlagBits::eColor;
-    g_compressed = g_memory->CreateImage(WorkFormat, extent, Work, Color);
+    g_compressed = g_memory->CreateImage(WorkFormat, extent, Work, Color, 1, 1, {}, {}, true);
     g_tile_max = g_memory->CreateImage(WorkFormat, Tiles, Work, Color);
     g_neighbor_max = g_memory->CreateImage(WorkFormat, Tiles, Work, Color);
     // The reconstruction draws into the second image.
-    g_second = g_memory->CreateImage(
-        g_scene_format, extent,
-        vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled, Color);
+    g_second = g_memory->CreateImage(g_scene_format, extent,
+                                     vk::ImageUsageFlagBits::eColorAttachment |
+                                         vk::ImageUsageFlagBits::eSampled,
+                                     Color, 1, 1, {}, {}, true);
     if (!g_compressed.image || !g_tile_max.image || !g_neighbor_max.image || !g_second.image) {
         return false;
     }
@@ -286,6 +287,10 @@ bool Resize(vk::Extent2D extent, vk::ImageView velocity, vk::ImageView depth,
     return true;
 }
 
+const Image& Lender(u32 index) {
+    return index == 0 ? g_compressed : g_second;
+}
+
 void Record(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
@@ -298,6 +303,13 @@ void Record(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent) {
     constexpr auto AttachmentWrite = vk::AccessFlagBits2::eColorAttachmentWrite;
     // Low's draws load the targets, keeping the tiles they leave.
     constexpr auto Drawn = AttachmentWrite | vk::AccessFlagBits2::eColorAttachmentRead;
+    const vk::MemoryBarrier2 lent{
+        .srcStageMask = BorrowerStages,
+        .srcAccessMask = BorrowerWrites,
+        .dstStageMask = Reads | Compute | Output,
+        .dstAccessMask = Write | Drawn,
+    };
+    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &lent}, dl);
     constexpr auto General = vk::ImageLayout::eGeneral;
     constexpr auto ShaderRead = vk::ImageLayout::eShaderReadOnlyOptimal;
     constexpr auto Attachment = vk::ImageLayout::eColorAttachmentOptimal;
@@ -356,6 +368,15 @@ void Record(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent) {
     Draw(cmd, low ? g_copy : g_blur, g_blur_sets[1], g_scene_view, address, low, extent);
     ImageBarrier(*g_device, cmd, g_scene, Attachment, ShaderRead, Output, AttachmentWrite,
                  Fragment | Compute, Read);
+    // The images in the lenders' memory after the blur, this frame's or the next's, start after it;
+    // the layout changes of their first barriers wait on BorrowerStages.
+    const vk::MemoryBarrier2 returned{
+        .srcStageMask = Compute | Fragment | Output,
+        .srcAccessMask = Write | AttachmentWrite,
+        .dstStageMask = BorrowerStages,
+        .dstAccessMask = BorrowerWrites,
+    };
+    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &returned}, dl);
 }
 
 } // namespace Gr2Port::MotionBlur

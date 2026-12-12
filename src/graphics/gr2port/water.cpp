@@ -8,6 +8,7 @@
 #include "common/logging/log.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/meshes.h"
+#include "graphics/gr2port/motion_blur.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/point_lights.h"
 #include "graphics/gr2port/shaders/water_frag.h"
@@ -129,13 +130,13 @@ void DeviceGone() {
     g_depth_copy = {};
 }
 
-bool Resize(vk::Extent2D extent, vk::ImageView background) {
+bool Resize(vk::Extent2D extent, vk::ImageView background, const Image& lender) {
     g_memory->Destroy(g_depth_copy);
-    g_depth_copy = g_memory->CreateImage(g_depth_format, extent,
-                                         vk::ImageUsageFlagBits::eTransferDst |
-                                             vk::ImageUsageFlagBits::eSampled |
-                                             vk::ImageUsageFlagBits::eDepthStencilAttachment,
-                                         vk::ImageAspectFlagBits::eDepth);
+    g_depth_copy = g_memory->CreateImageIn(lender, 0, g_depth_format, extent,
+                                           vk::ImageUsageFlagBits::eTransferDst |
+                                               vk::ImageUsageFlagBits::eSampled |
+                                               vk::ImageUsageFlagBits::eDepthStencilAttachment,
+                                           vk::ImageAspectFlagBits::eDepth);
     if (!g_depth_copy.image) {
         return false;
     }
@@ -195,7 +196,9 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk:
          .newLayout = Source,
          .image = depth.image,
          .subresourceRange = DepthRange},
-        {.srcStageMask = Fragment,
+        // The copy's memory is the motion blur's, which the last frame's toned scene used.
+        {.srcStageMask = MotionBlur::BorrowerStages,
+         .srcAccessMask = MotionBlur::BorrowerWrites,
          .dstStageMask = Copy,
          .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
          .oldLayout = vk::ImageLayout::eUndefined,

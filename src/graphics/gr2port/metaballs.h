@@ -26,9 +26,9 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format);
 /// mask and the blur's image unmade, as they vanish with the device.
 void DeviceGone();
 
-/// With the GPU idle: creates the mask and the blur's image at extent; normal is the world's
-/// normal surface.
-bool Resize(vk::Extent2D extent, vk::ImageView normal);
+/// With the GPU idle: creates the mask and the blur's image at extent, the blur's in lender's
+/// memory (Memory::CreateImageIn); normal is the world's normal surface.
+bool Resize(vk::Extent2D extent, vk::ImageView normal, const Image& lender);
 
 /// Between renderings of the world's surfaces, with the surfaces' attachments and the depth's set
 /// to load: draws the packet's metaballs into them at the frame's extent, in their top left

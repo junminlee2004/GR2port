@@ -1032,16 +1032,21 @@ bool Thread::ResizeScene(vk::Extent2D output) {
     }
     Upscaler::SetInputs(depth.image, depth.view, Velocity::MotionImage(), Velocity::MotionView());
     FrameGeneration::Resize(extent, output, depth.view, character_depth.view);
-    if (!Look::Resize(extent, output, Ui::TargetFormat, depth.view) ||
-        !ShadowTrace::Resize(extent, depth.view) ||
+    if (!Look::MakeScene(extent) ||
         !MotionBlur::Resize(extent, Velocity::View(), depth.view, character_depth.view,
                             Look::SceneImage(), Look::SceneView()) ||
-        !World::Resize(extent, depth.view, character_depth.view) || !Glass::Resize(extent) ||
-        !Water::Resize(extent, Glass::BehindView()) || !SelfTranslucent::Resize(extent)) {
+        !ShadowTrace::Resize(extent, depth.view, MotionBlur::Lender(1)) ||
+        !Look::Resize(extent, output, Ui::TargetFormat, depth.view, MotionBlur::Lender(1)) ||
+        !World::Resize(extent, depth.view, character_depth.view, MotionBlur::Lender(0),
+                       MotionBlur::Lender(1)) ||
+        !Glass::Resize(extent) ||
+        !Water::Resize(extent, Glass::BehindView(), MotionBlur::Lender(1)) ||
+        !SelfTranslucent::Resize(extent)) {
         return false;
     }
     Fog::Resize(depth.view, Look::SceneView(), Glass::BehindView());
-    if (!Particles::Resize(depth.view, World::AlbedoView(), extent)) {
+    if (!Particles::Resize(depth.view, World::AlbedoView(), extent, MotionBlur::Lender(0),
+                           MotionBlur::Lender(1))) {
         return false;
     }
     Effects::Resize(depth.view, Glass::BehindView());

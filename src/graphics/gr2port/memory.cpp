@@ -414,7 +414,7 @@ void Memory::Destroy(Buffer& buffer) {
 Image Memory::CreateImage(vk::Format format, vk::Extent2D extent, vk::ImageUsageFlags usage,
                           vk::ImageAspectFlags aspect, u32 layers, u32 levels,
                           vk::ImageCreateFlags flags, std::span<const vk::Format> view_formats,
-                          std::source_location where) {
+                          bool lends, std::source_location where) {
     const VkImageFormatListCreateInfo format_list{
         .sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO,
         .viewFormatCount = static_cast<u32>(view_formats.size()),
@@ -435,7 +435,7 @@ Image Memory::CreateImage(vk::Format format, vk::Extent2D extent, vk::ImageUsage
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
     };
     Image image{.format = format, .extent = extent};
-    if (!AllocateImage(image_info, true, image)) {
+    if (!AllocateImage(image_info, true, image, false, nullptr, lends)) {
         LOG_ERROR(Render_Vulkan, "GR2port: no memory for a {}x{} {} image", extent.width,
                   extent.height, vk::to_string(format));
         return {};
@@ -451,6 +451,59 @@ Image Memory::CreateImage(vk::Format format, vk::Extent2D extent, vk::ImageUsage
     image.view = d.device.createImageView(view_info, nullptr, d.dispatch).value;
     Track(image.allocation, {.image = image.image, .view = image.view});
     return image;
+}
+
+Image Memory::CreateImageIn(const Image& lender, u32 phase, vk::Format format, vk::Extent2D extent,
+                            vk::ImageUsageFlags usage, vk::ImageAspectFlags aspect, u32 levels,
+                            std::source_location where) {
+    const vk::ImageCreateInfo image_info{
+        .imageType = vk::ImageType::e2D,
+        .format = format,
+        .extent = {extent.width, extent.height, 1},
+        .mipLevels = levels,
+        .arrayLayers = 1,
+        .samples = vk::SampleCountFlagBits::e1,
+        .tiling = vk::ImageTiling::eOptimal,
+        .usage = usage,
+        .initialLayout = vk::ImageLayout::eUndefined,
+    };
+    const bool borrows = lender.allocation != nullptr && phase < LendingPhases;
+    const vk::ResultValue<vk::Image> made =
+        borrows ? d.device.createImage(image_info, nullptr, d.dispatch)
+                : vk::ResultValue<vk::Image>{vk::Result::eErrorUnknown, {}};
+    if (made.result == vk::Result::eSuccess) {
+        const vk::Image handle = made.value;
+        const vk::MemoryRequirements needs =
+            d.device.getImageMemoryRequirements(handle, d.dispatch);
+        VmaAllocationInfo info{};
+        vmaGetAllocationInfo(allocator, lender.allocation, &info);
+        std::scoped_lock lock{live_mutex};
+        u64& used = lent[lender.allocation][phase];
+        const u64 offset = (used + needs.alignment - 1) / needs.alignment * needs.alignment;
+        if ((needs.memoryTypeBits & (1u << info.memoryType)) != 0 &&
+            offset + needs.size <= info.size &&
+            vmaBindImageMemory2(allocator, lender.allocation, offset, static_cast<VkImage>(handle),
+                                nullptr) == VK_SUCCESS) {
+            const vk::ImageViewCreateInfo view_info{
+                .image = handle,
+                .viewType = vk::ImageViewType::e2D,
+                .format = format,
+                .subresourceRange = {aspect, 0, levels, 0, 1},
+            };
+            const vk::ImageView view =
+                d.device.createImageView(view_info, nullptr, d.dispatch).value;
+            used = offset + needs.size;
+            borrowers.emplace(static_cast<VkImage>(handle), view);
+            return {.image = handle,
+                    .view = view,
+                    .format = format,
+                    .extent = extent,
+                    .size = needs.size,
+                    .lender = lender.allocation};
+        }
+        d.device.destroyImage(handle, nullptr, d.dispatch);
+    }
+    return CreateImage(format, extent, usage, aspect, 1, levels, {}, {}, false, where);
 }
 
 Image Memory::CreateVolume(vk::Format format, vk::Extent3D extent, vk::ImageUsageFlags usage,
@@ -524,7 +577,7 @@ Image Memory::CreateTexture(vk::Format format, vk::Extent2D extent, u32 levels,
 }
 
 bool Memory::AllocateImage(const VkImageCreateInfo& image_info, bool dedicated, Image& image,
-                           bool moved, bool* fixed) {
+                           bool moved, bool* fixed, bool lends) {
     VmaAllocationCreateInfo allocation_info{
         .flags = dedicated ? VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT
                  : moved   ? VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT
@@ -532,6 +585,10 @@ bool Memory::AllocateImage(const VkImageCreateInfo& image_info, bool dedicated, 
         .usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE,
         .memoryTypeBits = TypesWithRoom(ImageBytes(image_info)),
     };
+    if (lends) {
+        // Memory dedicated to one image takes no other.
+        allocation_info.flags |= VMA_ALLOCATION_CREATE_CAN_ALIAS_BIT;
+    }
     if (fixed != nullptr && *fixed) {
         allocation_info.pool = fixed_pool;
     }
@@ -574,7 +631,13 @@ void Memory::Destroy(Image& image) {
     if (image.view) {
         d.device.destroyImageView(image.view, nullptr, d.dispatch);
     }
-    if (image.allocation != nullptr) {
+    if (image.lender != nullptr) {
+        {
+            std::scoped_lock lock{live_mutex};
+            borrowers.erase(static_cast<VkImage>(image.image));
+        }
+        d.device.destroyImage(image.image, nullptr, d.dispatch);
+    } else if (image.allocation != nullptr) {
         Forget(image.allocation);
         vmaDestroyImage(allocator, image.image, image.allocation);
     }
@@ -602,6 +665,7 @@ void Memory::Track(VmaAllocation allocation, Live made) {
 
 void Memory::Forget(VmaAllocation allocation) {
     std::scoped_lock lock{live_mutex};
+    lent.erase(allocation);
     const auto it = live.find(allocation);
     if (it == live.end()) {
         return;
@@ -672,6 +736,12 @@ bool Memory::Drained(VmaAllocation allocation) const {
 
 void Memory::DestroyAll() {
     std::scoped_lock lock{live_mutex};
+    for (const auto& [image, view] : borrowers) {
+        d.device.destroyImageView(view, nullptr, d.dispatch);
+        d.device.destroyImage(image, nullptr, d.dispatch);
+    }
+    borrowers.clear();
+    lent.clear();
     for (const auto& [allocation, made] : live) {
         if (made.view) {
             d.device.destroyImageView(made.view, nullptr, d.dispatch);

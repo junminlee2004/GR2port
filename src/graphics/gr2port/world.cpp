@@ -11,6 +11,7 @@
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/merged_draws.h"
 #include "graphics/gr2port/metaballs.h"
+#include "graphics/gr2port/motion_blur.h"
 #include "graphics/gr2port/particles.h"
 #include "graphics/gr2port/pass_times.h"
 #include "graphics/gr2port/pipeline.h"
@@ -345,9 +346,9 @@ void RecordDecals(vk::CommandBuffer cmd, u32 decals, std::span<const u8> fronts,
                          dl);
 }
 
-// The first frame after Resize clears the lines and occlusion and readies the depth levels, for
-// the passes that write them and the light pass that reads them. Each frame then turns to its
-// output image and to the next frame of the game's cycle.
+// The first frame after Resize clears the lines and occlusion, for the passes that write them and
+// the light pass that reads them. Each frame then turns to its output image and to the next frame
+// of the game's cycle.
 void StartHistories(vk::CommandBuffer cmd) {
     const auto& dl = g_device->dispatch;
     if (!g_lines_cleared) {
@@ -355,18 +356,17 @@ void StartHistories(vk::CommandBuffer cmd) {
         const vk::ImageSubresourceRange range{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
         const std::array histories{g_lines[0].image, g_lines[1].image, g_occlusion[0].image,
                                    g_occlusion[1].image};
-        std::array<vk::ImageMemoryBarrier2, histories.size() + 1> barriers;
+        std::array<vk::ImageMemoryBarrier2, histories.size()> barriers;
         for (u32 i = 0; i < barriers.size(); i++) {
             barriers[i] = {
                 .dstStageMask = vk::PipelineStageFlagBits2::eClear,
                 .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
                 .oldLayout = vk::ImageLayout::eUndefined,
                 .newLayout = vk::ImageLayout::eGeneral,
-                .image = i < histories.size() ? histories[i] : g_depth_levels.image,
+                .image = histories[i],
                 .subresourceRange = range,
             };
         }
-        barriers.back().subresourceRange.levelCount = DepthLevels;
         cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
                               .pImageMemoryBarriers = barriers.data()},
                              dl);
@@ -507,14 +507,18 @@ void ClearHistories() {
     g_lines_cleared = false;
 }
 
-bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_depth) {
+bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_depth,
+            const Image& lender, const Image& second_lender) {
     g_extent = extent;
     for (u32 i = 0; i < SurfaceFormats.size(); i++) {
         g_memory->Destroy(g_surfaces[i]);
-        g_surfaces[i] = g_memory->CreateImage(SurfaceFormats[i], extent,
-                                              vk::ImageUsageFlagBits::eColorAttachment |
-                                                  vk::ImageUsageFlagBits::eSampled,
-                                              vk::ImageAspectFlagBits::eColor);
+        constexpr auto Usage =
+            vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled;
+        constexpr auto Color = vk::ImageAspectFlagBits::eColor;
+        // The next frame's emitter colours read the albedo.
+        g_surfaces[i] =
+            i == 0 ? g_memory->CreateImage(SurfaceFormats[i], extent, Usage, Color)
+                   : g_memory->CreateImageIn(lender, 0, SurfaceFormats[i], extent, Usage, Color);
         if (!g_surfaces[i].image) {
             return false;
         }
@@ -550,10 +554,11 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
     // At least one texel in the top level.
     const vk::Extent2D level_extent{std::max(extent.width / 2, DepthLevelMinSize),
                                     std::max(extent.height / 2, DepthLevelMinSize)};
+    // The occlusion pass alone writes every texel of the levels and reads them.
     g_depth_levels =
-        g_memory->CreateImage(DepthLevelFormat, level_extent,
-                              vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled,
-                              vk::ImageAspectFlagBits::eColor, 1, DepthLevels);
+        g_memory->CreateImageIn(second_lender, 2, DepthLevelFormat, level_extent,
+                                vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled,
+                                vk::ImageAspectFlagBits::eColor, DepthLevels);
     if (!g_depth_levels.image) {
         return false;
     }
@@ -640,7 +645,7 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
     };
     level_writes[1].descriptorCount = DepthLevels;
     g_device->device.updateDescriptorSets(level_writes, {}, dl);
-    return Metaballs::Resize(extent, g_surfaces[1].view);
+    return Metaballs::Resize(extent, g_surfaces[1].view, second_lender);
 }
 
 vk::ImageView AlbedoView() {
@@ -823,6 +828,18 @@ void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent) {
         .frame_size = {static_cast<s32>(extent.width), static_cast<s32>(extent.height)},
         .level_size = {static_cast<s32>(level.width), static_cast<s32>(level.height)},
     };
+    // The levels' memory is the motion blur's, which the frame's other lent images used before.
+    const vk::ImageMemoryBarrier2 levels_lent{
+        .srcStageMask = MotionBlur::BorrowerStages,
+        .srcAccessMask = MotionBlur::BorrowerWrites,
+        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
+        .oldLayout = vk::ImageLayout::eUndefined,
+        .newLayout = vk::ImageLayout::eGeneral,
+        .image = g_depth_levels.image,
+        .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, DepthLevels, 0, 1},
+    };
+    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &levels_lent}, dl);
     // A group of the first level's dispatch also writes its texels of the levels above.
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_depth_level_pipeline.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_depth_level_pipeline.layout, 0,

@@ -36,7 +36,10 @@ void DeviceGone();
 
 /// With the GPU idle: creates the surface images at extent. depth is the scene's depth, for the
 /// light pass to sample; character_depth holds the characters' depth alone, for the occlusion.
-bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_depth);
+/// The surfaces but the albedo lie in lender's memory, and the occlusion's depth levels and the
+/// metaballs' blur image in second_lender's (Memory::CreateImageIn).
+bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_depth,
+            const Image& lender, const Image& second_lender);
 
 /// Render thread, between frames: whether the decals draw.
 void Choose(bool decals);

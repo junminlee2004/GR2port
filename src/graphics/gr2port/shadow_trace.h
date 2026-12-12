@@ -7,7 +7,8 @@
 
 namespace Gr2Port {
 class Memory;
-}
+struct Image;
+} // namespace Gr2Port
 
 // ShadowTrace: the game's screen-space shadows of the point lights, which its LightPass reads
 // as SSShadow, drawn with its own program.
@@ -20,9 +21,9 @@ bool Start(const Device& device, Memory& memory);
 /// shadow image unmade, as it vanishes with the device.
 void DeviceGone();
 
-/// With the GPU idle: creates the shadow image at extent; depth is the scene's, read in the
-/// depth read-only layout.
-bool Resize(vk::Extent2D extent, vk::ImageView depth);
+/// With the GPU idle: creates the shadow image at extent, in phase 2 of lender's memory
+/// (Memory::CreateImageIn); depth is the scene's, read in the depth read-only layout.
+bool Resize(vk::Extent2D extent, vk::ImageView depth, const Image& lender);
 
 /// The shadow image, in the shader read layout after Record, its red channel the shadow.
 vk::ImageView View();

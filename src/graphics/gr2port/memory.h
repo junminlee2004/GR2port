@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <mutex>
 #include <source_location>
@@ -37,6 +38,8 @@ struct Image {
     vk::Extent2D extent;
     /// The bytes of its memory.
     u64 size = 0;
+    /// The image whose memory it lies in (Memory::CreateImageIn), which its destroy leaves.
+    VmaAllocation lender = nullptr;
 };
 
 enum class Placement {
@@ -99,12 +102,19 @@ public:
 
     /// A 2D image with layers layers of levels mip levels, and a view of all of it (an array view
     /// when there are several layers). A mutable-format image names the formats of its views in
-    /// view_formats, which lets a driver keep it compressed.
+    /// view_formats, which lets a driver keep it compressed. A lending image's memory can hold
+    /// other images too (CreateImageIn).
     Image CreateImage(vk::Format format, vk::Extent2D extent, vk::ImageUsageFlags usage,
                       vk::ImageAspectFlags aspect, u32 layers = 1, u32 levels = 1,
                       vk::ImageCreateFlags flags = {},
-                      std::span<const vk::Format> view_formats = {},
+                      std::span<const vk::Format> view_formats = {}, bool lends = false,
                       std::source_location where = std::source_location::current());
+    /// A 2D image as CreateImage makes it, in lender's memory beside its phase's images and over
+    /// other phases', or in memory of its own when lender has no room. The lender and each phase
+    /// are in use at times that never meet; none reads what another left.
+    Image CreateImageIn(const Image& lender, u32 phase, vk::Format format, vk::Extent2D extent,
+                        vk::ImageUsageFlags usage, vk::ImageAspectFlags aspect, u32 levels = 1,
+                        std::source_location where = std::source_location::current());
     /// A 3D image of one mip level, and a 3D view of it.
     Image CreateVolume(vk::Format format, vk::Extent3D extent, vk::ImageUsageFlags usage,
                        std::source_location where = std::source_location::current());
@@ -168,7 +178,7 @@ private:
     /// moved, or in the fixed images' pool while *fixed, which turns false when the pool does not
     /// take it; false without memory.
     bool AllocateImage(const VkImageCreateInfo& image_info, bool dedicated, Image& image,
-                       bool moved = false, bool* fixed = nullptr);
+                       bool moved = false, bool* fixed = nullptr, bool lends = false);
     /// Logs once what a failed allocation returned, and the heaps and allocations then.
     void LogFailure(VkResult result);
     /// Each heap's size, memory types, use, budget and allocations, for the log.
@@ -198,6 +208,12 @@ private:
     /// The buffers and images made and not destroyed, and the use of the blocks they lie in.
     std::mutex live_mutex;
     std::unordered_map<VmaAllocation, Live> live;
+    /// The phases of CreateImageIn.
+    static constexpr u32 LendingPhases = 3;
+    /// The bytes CreateImageIn has used of each lending image's memory, by phase.
+    std::unordered_map<VmaAllocation, std::array<u64, LendingPhases>> lent;
+    /// The images in other images' memory, with their views.
+    std::unordered_map<VkImage, vk::ImageView> borrowers;
     std::unordered_map<VkDeviceMemory, BlockUse> blocks;
 };
 

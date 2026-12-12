@@ -31,8 +31,10 @@ void DeviceGone();
 void QueueCurve(u32 destination, u32 columns, VAddr texels, u32 pitch);
 
 /// With the GPU idle: points the system at the scene's depth and the world's albedo surface, and
-/// makes its copies of them.
-bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent);
+/// makes its copies of them, the scene's in phase 1 of lender's memory (Memory::CreateImageIn), and
+/// the half-size targets in phase 2 of half_lender's.
+bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent, const Image& lender,
+            const Image& half_lender);
 
 /// Render thread, between frames: whether the distortion passes, which bend the scene's copy, draw.
 void Choose(bool distortion);

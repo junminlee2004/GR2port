@@ -7,7 +7,8 @@
 
 namespace Gr2Port {
 class Memory;
-}
+struct Image;
+} // namespace Gr2Port
 
 // MotionBlur: the game's blur along the screen's motion, after the bloom, with its own programs.
 namespace Gr2Port::MotionBlur {
@@ -34,5 +35,18 @@ bool Resize(vk::Extent2D extent, vk::ImageView velocity, vk::ImageView depth,
 /// with the constants of the packet at address, and leaves it in that layout. The frame draws at
 /// extent, in the top left of the images (DynamicResolution).
 void Record(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent);
+
+/// After Resize: one of the two full-size images, whose memory holds images that passes of a frame
+/// use before or after Record and that no later frame reads (Memory::CreateImageIn). Record waits
+/// for the passes before it; each image's first use waits for BorrowerStages before it.
+const Image& Lender(u32 index);
+
+/// The stages of the passes that draw, clear, copy and read the images in the lenders' memory, and
+/// those passes' writes.
+inline constexpr vk::PipelineStageFlags2 BorrowerStages =
+    vk::PipelineStageFlagBits2::eColorAttachmentOutput | vk::PipelineStageFlagBits2::eAllTransfer |
+    vk::PipelineStageFlagBits2::eFragmentShader | vk::PipelineStageFlagBits2::eComputeShader;
+inline constexpr vk::AccessFlags2 BorrowerWrites =
+    vk::AccessFlagBits2::eColorAttachmentWrite | vk::AccessFlagBits2::eTransferWrite;
 
 } // namespace Gr2Port::MotionBlur
