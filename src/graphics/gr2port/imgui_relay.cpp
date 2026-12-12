@@ -115,9 +115,9 @@ struct Slot {
     u64 indices = 0;
 };
 
-// More than the renderer's frames in flight, so the frame's slot is free.
+// More than the renderer's frames in flight, so the frame's slot is free. A slot gets its buffer
+// when the first frame that draws ImGui's windows takes it.
 constexpr u32 Slots = 3;
-constexpr u64 SlotBytes = 1_MB;
 constexpr vk::BufferUsageFlags SlotUsage =
     vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndexBuffer;
 
@@ -472,12 +472,6 @@ bool WarpBack() {
 bool Start(const Device& device, Memory& memory) {
     g_device = &device;
     g_memory = &memory;
-    for (Slot& slot : g_slots) {
-        slot.buffer = memory.CreateBuffer(SlotBytes, SlotUsage, Placement::Upload);
-        if (slot.buffer.mapped == nullptr) {
-            return false;
-        }
-    }
     return true;
 }
 
