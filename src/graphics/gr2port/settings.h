@@ -663,4 +663,8 @@ std::string Describe();
 /// it first asked. A change takes effect at the next start.
 bool Speedups();
 
+/// The renderer, as it makes its device, before anything asks Speedups(): this run draws without
+/// the experimental speedups, whatever the settings have.
+void TurnOffSpeedups();
+
 } // namespace Gr2Port::Settings

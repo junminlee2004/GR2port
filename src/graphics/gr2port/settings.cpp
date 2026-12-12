@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -30,6 +31,7 @@ constexpr std::string_view RavenExtra = "Shifter 1.0 costume -> Raven 2.0";
 
 std::mutex g_mutex;
 std::optional<Values> g_values;
+std::atomic<bool> g_speedups_off{false};
 
 std::filesystem::path ConfigPath() {
     return Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "config.json";
@@ -551,8 +553,12 @@ std::string Describe() {
 }
 
 bool Speedups() {
-    static const bool on = Get().display.experimental_speedups;
+    static const bool on = Get().display.experimental_speedups && !g_speedups_off.load();
     return on;
+}
+
+void TurnOffSpeedups() {
+    g_speedups_off = true;
 }
 
 bool Update(const std::function<void(Values&)>& change) {
