@@ -23,7 +23,8 @@ namespace Gr2Port::Velocity {
 
 namespace {
 
-constexpr vk::Format Format = vk::Format::eR16G16B16A16Sfloat;
+// The screen motion: x and y, all that its readers take.
+constexpr vk::Format Format = vk::Format::eR16G16Sfloat;
 constexpr vk::Format MotionFormat = vk::Format::eR16G16Sfloat;
 constexpr u32 GroupPixels = 8;
 
