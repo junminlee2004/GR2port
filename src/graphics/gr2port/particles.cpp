@@ -450,22 +450,29 @@ struct CompactRef {
     u32 unused;
 };
 static_assert(sizeof(CompactRef) == 16);
-// A frame's compaction: its jobs then refs, its live words (a word a draw, where its list of shown
-// instances starts, then the lists) and the packet's indexed commands as it writes them for the
-// debris draws. A frame takes the one at g_frames, which the frames in flight leave alone.
+// A frame's compaction: its jobs then refs and particle_merge.comp's runs, which the host writes,
+// and the lists' buffers it outgrew, which the frames in flight may still read. A frame takes the
+// one at g_frames, which the frames in flight leave alone.
 struct Compaction {
     Buffer jobs;
+    Buffer merge_runs;
+    std::vector<Buffer> outgrown;
+};
+std::array<Compaction, FramesInFlight> g_compactions;
+// The compaction's lists, which each frame writes anew once the earlier frames' draws have read
+// them: the live words (a word a draw, where its list of shown instances starts, then the lists)
+// and the packet's indexed commands as it writes them for the debris draws.
+struct Lists {
     Buffer live;
     Buffer commands;
     // The G-buffer's draws' set-ups, a record a live word of theirs (SetupBytes).
     Buffer setups;
-    // particle_merge.comp's: its runs, the merged commands, the room taken and the merged indices.
-    Buffer merge_runs;
+    // particle_merge.comp's: the merged commands, the room taken and the merged indices.
     Buffer merged;
     Buffer merge_taken;
     Buffer indices;
 };
-std::array<Compaction, FramesInFlight> g_compactions;
+Lists g_lists;
 Pipeline g_compact;
 Pipeline g_merge;
 // As particle_merge.comp's MergeRun and push constants.
@@ -487,7 +494,8 @@ struct MergePush {
     u32 index_room;
     u32 slot_room;
 };
-// A frame's room for the merged debris runs' indices and slots; a run past it keeps its draws.
+// The most room the lists have for a frame's merged debris runs' indices and slots; a run past it
+// keeps its draws. The lists hold the room a frame's runs can take, up to these.
 constexpr u32 MergedIndexRoom = 1u << 21;
 constexpr u32 MergedSlotRoom = 1u << 17;
 // As particle_gpu_model_vertex.glsl's.
@@ -1172,7 +1180,7 @@ DrawPush MakePush(const Scene::Room& room, u64 address) {
         .point_lights = address + Scene::PointLightsOffset,
         .light_grid = PointLights::GridAddress(),
         .shadow_budget = address + Scene::ShadowsOffset + offsetof(Scene::Shadows, deadline),
-        .live_instances = g_compactions[g_frames % FramesInFlight].live.address,
+        .live_instances = g_lists.live.address,
     };
 }
 
@@ -1193,15 +1201,20 @@ bool Compacted(const Scene::ParticleRun& run) {
     return false;
 }
 
-// Makes buffer anew, at least twice as large, when it holds less than bytes: the frames in flight
-// are done with it.
-bool Hold(Buffer& buffer, u64 bytes, vk::BufferUsageFlags usage, Placement placement) {
+// Makes buffer anew, at least twice as large, when it holds less than bytes. The old one goes, as
+// the frames in flight are done with it, or waits in outgrown while they may still read it.
+bool Hold(Buffer& buffer, u64 bytes, vk::BufferUsageFlags usage, Placement placement,
+          std::vector<Buffer>* outgrown = nullptr) {
     if (buffer.size >= bytes) {
         return true;
     }
     u64 size = std::max<u64>(2 * buffer.size, 64 << 10);
     while (size < bytes) {
         size *= 2;
+    }
+    if (outgrown != nullptr && buffer.buffer) {
+        outgrown->push_back(buffer);
+        buffer = {};
     }
     g_memory->Destroy(buffer);
     buffer = g_memory->CreateBuffer(size, usage, placement);
@@ -1269,7 +1282,7 @@ void DrawOwnRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
             if (Compacted(run) && run.mode == Scene::ParticleSurfaceMode) {
                 const SurfacePush surface{
                     .draw = push,
-                    .setups = g_compactions[g_frames % FramesInFlight].setups.address,
+                    .setups = g_lists.setups.address,
                 };
                 cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
                                   sizeof(surface), &surface, dl);
@@ -1280,16 +1293,15 @@ void DrawOwnRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
         }
         SetRunState(cmd, run, true);
         if (Compacted(run)) {
-            const Compaction& compaction = g_compactions[g_frames % FramesInFlight];
             // A merged run's one draw; where the run did not fit, it draws nothing and the run's
             // commands draw, and otherwise they draw nothing.
             if (g_merged_frame == g_frames) {
-                cmd.bindIndexBuffer(compaction.indices.buffer, 0, vk::IndexType::eUint32, dl);
-                cmd.drawIndexedIndirect(compaction.merged.buffer, u64{i} * sizeof(Scene::Command),
-                                        1, sizeof(Scene::Command), dl);
+                cmd.bindIndexBuffer(g_lists.indices.buffer, 0, vk::IndexType::eUint32, dl);
+                cmd.drawIndexedIndirect(g_lists.merged.buffer, u64{i} * sizeof(Scene::Command), 1,
+                                        sizeof(Scene::Command), dl);
                 cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
             }
-            cmd.drawIndexedIndirect(compaction.commands.buffer,
+            cmd.drawIndexedIndirect(g_lists.commands.buffer,
                                     u64{run.first} * sizeof(Scene::Command), run.count,
                                     sizeof(Scene::Command), dl);
         } else {
@@ -1891,6 +1903,7 @@ void DeviceGone() {
     g_collision = {};
     g_collision_size = {};
     g_compactions = {};
+    g_lists = {};
     g_pool_ready = false;
     g_curves_ready = false;
     g_noise_copied = false;
@@ -2212,6 +2225,12 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
 void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
                       const SceneRing::Commands& packet_commands, u64 address) {
     const Scene::ParticleHeader& frame = header.particles;
+    // The frames that read what this slot's last frame outgrew are done.
+    Compaction& compaction = g_compactions[g_frames % FramesInFlight];
+    for (Buffer& outgrown : compaction.outgrown) {
+        g_memory->Destroy(outgrown);
+    }
+    compaction.outgrown.clear();
     if (!g_ready.load(std::memory_order_acquire) || !g_pool_ready ||
         frame.surface_runs + frame.shadow_runs == 0) {
         return;
@@ -2273,45 +2292,57 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
         job.refs = 0;
     }
     refs.resize(ref_count);
+    // The most indices and slots the merged runs can take: a command shows at most its draw's
+    // instances.
+    u64 index_bound = 0;
+    u64 slot_bound = 0;
     each_command([&](const Scene::ParticleRun&, u32 i) {
         CompactJob& job = jobs[job_of[commands[i].first_instance >> Scene::ParticleDrawShift]];
         refs[job.first_ref + job.refs++] = {.command = i,
                                             .index_count = commands[i].index_count,
                                             .first_index = commands[i].first_index};
+        index_bound += u64{commands[i].index_count} * job.instances;
+        slot_bound += job.instances;
     });
-    Compaction& compaction = g_compactions[g_frames % FramesInFlight];
+    std::vector<Buffer>* const outgrown = &compaction.outgrown;
     const u64 job_bytes = jobs.size() * sizeof(CompactJob);
     if (jobs.empty() ||
         !Hold(compaction.jobs, job_bytes + refs.size() * sizeof(CompactRef),
               vk::BufferUsageFlagBits::eStorageBuffer, Placement::Upload) ||
-        !Hold(compaction.live, (u64{words} + MergedSlotRoom) * sizeof(u32),
-              vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device) ||
-        !Hold(compaction.setups, u64{setup_words} * SetupBytes,
-              vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device) ||
-        !Hold(compaction.commands, u64{header.room.particle_draws} * sizeof(Scene::Command),
+        !Hold(g_lists.live, (words + std::min<u64>(slot_bound, MergedSlotRoom)) * sizeof(u32),
+              vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device, outgrown) ||
+        !Hold(g_lists.setups, u64{setup_words} * SetupBytes,
+              vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device, outgrown) ||
+        !Hold(g_lists.commands, u64{header.room.particle_draws} * sizeof(Scene::Command),
               vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndirectBuffer,
-              Placement::Device)) {
+              Placement::Device, outgrown)) {
         return;
     }
     for (CompactJob& job : jobs) {
         if (job.setups != 0) {
-            job.setups = compaction.setups.address;
+            job.setups = g_lists.setups.address;
         }
     }
     std::memcpy(compaction.jobs.mapped, jobs.data(), job_bytes);
     std::memcpy(compaction.jobs.mapped + job_bytes, refs.data(), refs.size() * sizeof(CompactRef));
-    // The simulation wrote the particles.
+    // The simulation wrote the particles, and the earlier frames' draws and merges are done with
+    // the lists.
     const vk::MemoryBarrier2 simulated{
-        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+        .srcStageMask =
+            vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eDrawIndirect |
+            vk::PipelineStageFlagBits2::eIndexInput | vk::PipelineStageFlagBits2::eVertexShader,
         .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead,
+        .dstStageMask =
+            vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eClear,
+        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead |
+                         vk::AccessFlagBits2::eShaderStorageWrite |
+                         vk::AccessFlagBits2::eTransferWrite,
     };
     cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &simulated}, dl);
     const CompactPush push{
         .draw = MakePush(header.room, address),
         .jobs = compaction.jobs.address,
-        .commands = compaction.commands.address,
+        .commands = g_lists.commands.address,
     };
     const std::array sets{Textures::Set(), g_compute_curve_set};
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_compact.pipeline, dl);
@@ -2333,23 +2364,30 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
     }
     const u32 surface_runs = static_cast<u32>(merge_runs.size());
     merge_runs.insert(merge_runs.end(), cascade_runs.begin(), cascade_runs.end());
+    const u64 held_indices = g_lists.indices.size;
     const bool merging =
         !merge_runs.empty() &&
         Hold(compaction.merge_runs, merge_runs.size() * sizeof(MergeRun),
              vk::BufferUsageFlagBits::eStorageBuffer, Placement::Upload) &&
-        Hold(compaction.merged, u64{frame.runs} * sizeof(Scene::Command),
+        Hold(g_lists.merged, u64{frame.runs} * sizeof(Scene::Command),
              vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndirectBuffer,
-             Placement::Device) &&
-        Hold(compaction.merge_taken, 2 * sizeof(u32),
+             Placement::Device, outgrown) &&
+        Hold(g_lists.merge_taken, 2 * sizeof(u32),
              vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst,
-             Placement::Device) &&
-        Hold(compaction.indices, u64{MergedIndexRoom} * sizeof(u32),
+             Placement::Device, outgrown) &&
+        Hold(g_lists.indices, std::clamp<u64>(index_bound, 1, MergedIndexRoom) * sizeof(u32),
              vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndexBuffer,
-             Placement::Device);
+             Placement::Device, outgrown);
+    if (merging && g_lists.indices.size != held_indices) {
+        LOG_INFO(Render_Vulkan,
+                 "GR2port particles: the room for merged debris grew to {} indices, for {} at "
+                 "most",
+                 g_lists.indices.size / sizeof(u32), index_bound);
+    }
     if (merging) {
         std::memcpy(compaction.merge_runs.mapped, merge_runs.data(),
                     merge_runs.size() * sizeof(MergeRun));
-        cmd.fillBuffer(compaction.merge_taken.buffer, 0, 2 * sizeof(u32), 0, dl);
+        cmd.fillBuffer(g_lists.merge_taken.buffer, 0, 2 * sizeof(u32), 0, dl);
         const vk::MemoryBarrier2 to_merge{
             .srcStageMask =
                 vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eClear,
@@ -2362,15 +2400,17 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
         cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &to_merge}, dl);
         MergePush merge{
             .runs = compaction.merge_runs.address,
-            .commands = compaction.commands.address,
-            .merged = compaction.merged.address,
-            .taken = compaction.merge_taken.address,
-            .live = compaction.live.address,
-            .indices = compaction.indices.address,
+            .commands = g_lists.commands.address,
+            .merged = g_lists.merged.address,
+            .taken = g_lists.merge_taken.address,
+            .live = g_lists.live.address,
+            .indices = g_lists.indices.address,
             .mesh_indices = Meshes::IndexAddress(),
             .slot_start = words,
-            .index_room = MergedIndexRoom,
-            .slot_room = MergedSlotRoom,
+            .index_room = static_cast<u32>(
+                std::min<u64>(g_lists.indices.size / sizeof(u32), MergedIndexRoom)),
+            .slot_room = static_cast<u32>(
+                std::min<u64>(g_lists.live.size / sizeof(u32) - words, MergedSlotRoom)),
         };
         cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_merge.pipeline, dl);
         const u32 run_counts[2]{surface_runs, static_cast<u32>(merge_runs.size()) - surface_runs};
