@@ -2436,7 +2436,9 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     }
 
     u32 index = 0;
-    // A frame with a generated present acquires that image too, which the window shows first.
+    // A frame with a generated present acquires a second image for it. The window shows the two in
+    // the order they were acquired: AMD's Windows driver answers a present out of that order with
+    // out of date.
     std::optional<u32> generated;
     const bool generating = FrameGeneration::Presents(swapchain->Hdr()) && swapchain->TakesTwo();
     Vblank::SetTwoPresents(generating);
@@ -2473,6 +2475,10 @@ void Thread::Frame(const SceneRing::Packet& packet) {
         needs_swapchain = true;
         SceneRing::Release(packet.slot);
         return;
+    }
+    // Motion Warp's generated frame shows after the frame's own, so it takes the second image.
+    if (generated && !FrameGeneration::GeneratedFirst()) {
+        std::swap(index, *generated);
     }
     // The thread of the paced presents may still wait for this slot's fence from its last frame.
     needs_swapchain = !FrameGeneration::WaitPresents(1) || needs_swapchain;
