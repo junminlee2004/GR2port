@@ -153,6 +153,13 @@ constexpr std::array WholeFrameFunctions{
     // dm04_f.lua: while Kat stands on a damaging floor, each pass takes a 30th of FLOOR_DAMAGE_RATE
     // times her full life.
     WholeFrames{529, 562, 43},
+    // HeaderCommon.lua, the main task of a mission part's sandbox: it starts the part's objects
+    // once __start is set and the part's Ingame task once __runflag is set. EventCommon.lua's main
+    // task, which the patches hold to whole frames, starts the mission's NPCs once its own __start
+    // is set. Held alike, the Ingame task starts after the NPCs, as at 30 fps. Ahead of them,
+    // Episode 7's stowaway task in ep07_com_a.lua moved ep07_seleb before the NPC had started, and
+    // the game's script error for that ended the part's start-up: the loading screen never cleared.
+    WholeFrames{62, 152, 150},
 };
 
 // cage_controller.lua, Cage._move: each pass of its loop moves the cage one 30 fps frame's step
