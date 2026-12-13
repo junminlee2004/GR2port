@@ -82,6 +82,8 @@ constexpr u32 Samplers = 4;
 constexpr u32 ClampSampler = 1;
 
 const Device* g_device = nullptr;
+// ui_masked.frag's speedups variant with its EndHelperBranches set, on AMD's proprietary driver.
+std::vector<u32> g_masked_ending;
 Memory* g_memory = nullptr;
 std::array<vk::Sampler, Samplers> g_samplers;
 vk::DescriptorSetLayout g_sampler_layout;
@@ -508,7 +510,9 @@ std::span<const u32> PixelCode(u32 program) {
     case Scene::UiPixelProgram::Frame:
         return Pick(UI_FRAME_FRAG, UI_FRAME_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Masked:
-        return Pick(UI_MASKED_FRAG, UI_MASKED_SPEEDUPS_FRAG);
+        return Pick(UI_MASKED_FRAG, g_masked_ending.empty()
+                                        ? std::span<const u32>{UI_MASKED_SPEEDUPS_FRAG}
+                                        : g_masked_ending);
     case Scene::UiPixelProgram::Blur:
         return Pick(UI_BLUR_FRAG, UI_BLUR_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::BlurHistory:
@@ -655,6 +659,12 @@ void ClearSides(vk::CommandBuffer cmd, vk::Extent2D target, std::array<float, 2>
 
 bool Start(const Device& device, Memory& memory) {
     g_device = &device;
+    if (device.driver_id == vk::DriverId::eAmdProprietary) {
+        g_masked_ending = WithConstantTrue(UI_MASKED_SPEEDUPS_FRAG, 0);
+        if (g_masked_ending.empty()) {
+            return false;
+        }
+    }
     g_memory = &memory;
     const auto& dl = device.dispatch;
     for (u32 i = 0; i < Samplers; i++) {

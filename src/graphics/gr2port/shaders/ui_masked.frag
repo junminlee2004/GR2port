@@ -8,6 +8,9 @@
 #version 460
 #extension GL_EXT_demote_to_helper_invocation : require
 #extension GL_GOOGLE_include_directive : require
+#ifdef SPEEDUPS
+#extension GL_KHR_shader_subgroup_vote : require
+#endif
 
 #include "ui_sprite.glsl"
 
@@ -16,6 +19,17 @@ layout(location = 1) in vec4 attr1;
 layout(location = 0) out vec4 color0;
 
 const uint XBits = ~1u;
+
+#ifdef SPEEDUPS
+// With it set, a branch whose pixels are all helpers after a demote returns there: AMD's
+// proprietary compiler runs the rest of such a branch with no lane on, and the GPU hangs in it.
+layout(constant_id = 0) const bool EndHelperBranches = false;
+
+// A vote, whose test AMD's proprietary compiler makes in scalar code, which runs with no lane on.
+bool HelpersOnly() {
+    return EndHelperBranches && subgroupAll(helperInvocationEXT());
+}
+#endif
 
 void UI_SHADE() {
     UiDraw draw = Draw();
@@ -35,6 +49,11 @@ void UI_SHADE() {
             demote;
         }
     }
+#ifdef SPEEDUPS
+    if (HelpersOnly()) {
+        return;
+    }
+#endif
     const vec4 sprite = Sprite(draw, constants, attr0, attr1.xy, XBits);
     color0 = Export(Premultiply(sprite.rgb, fade * sprite.a));
 }
