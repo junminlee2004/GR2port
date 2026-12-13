@@ -35,6 +35,14 @@ float MoveStrength(uint material, uint row, uint column) {
     return material < MaterialCount ? strength : 0.0;
 }
 
+#ifdef PARTICLE_FLAT_MATERIAL
+// Sprites in the fog passes take the strengths from sprite.vert's material variant, which reads
+// them once a corner: map 0's of maps 1 to 3 and map 1's of map 2, then map 1's of map 3 and map
+// 2's of map 3.
+layout(location = 11) flat in vec4 flat_moves;
+layout(location = 12) flat in vec2 flat_last_moves;
+#endif
+
 // The game's programs clear the lowest bit of a texture coordinate's x before reading a map.
 float LowBitCleared(float x) {
     return uintBitsToFloat(floatBitsToUint(x) & ~1u);
@@ -169,24 +177,29 @@ void CombinerStage(ParticleDraw draw, inout Layers layers, int a, int b, uint in
 // three stages' results.
 Layers CombinerLayers(ParticleDraw draw, uint material_index, vec2 place0, vec2 place1,
                       vec2 place2, vec2 place3) {
+#ifdef PARTICLE_FLAT_MATERIAL
+    const vec3 from0 = flat_moves.xyz;
+    const vec2 from1 = vec2(flat_moves.w, flat_last_moves.x);
+    const float from2 = flat_last_moves.y;
+#else
     const uint material = draw.gpufx_used[3] + material_index;
+    const vec3 from0 = vec3(MoveStrength(material, 0u, 1u), MoveStrength(material, 0u, 2u),
+                            MoveStrength(material, 0u, 3u));
+    const vec2 from1 = vec2(MoveStrength(material, 1u, 2u), MoveStrength(material, 1u, 3u));
+    const float from2 = MoveStrength(material, 2u, 3u);
+#endif
     Layers layers;
     layers.color[0] = CombinerMap(draw, 0u, place0);
     layers.luminance_alpha[0] = LuminanceAlpha(layers.color[0]);
     const vec2 move0 = 2.0 * layers.color[0].rg + -1.0;
-    layers.color[1] = CombinerMap(draw, 1u, move0 * MoveStrength(material, 0u, 1u) + place1);
+    layers.color[1] = CombinerMap(draw, 1u, move0 * from0.x + place1);
     layers.luminance_alpha[1] = LuminanceAlpha(layers.color[1]);
     const vec2 move1 = 2.0 * layers.color[1].rg + -1.0;
-    layers.color[2] =
-        CombinerMap(draw, 2u, move1 * MoveStrength(material, 1u, 2u) +
-                                      (MoveStrength(material, 0u, 2u) * move0 + place2));
+    layers.color[2] = CombinerMap(draw, 2u, move1 * from1.x + (from0.y * move0 + place2));
     layers.luminance_alpha[2] = LuminanceAlpha(layers.color[2]);
     const vec2 move2 = 2.0 * layers.color[2].rg + -1.0;
-    layers.color[3] = CombinerMap(
-        draw, 3u,
-        MoveStrength(material, 2u, 3u) * move2 +
-            (move1 * MoveStrength(material, 1u, 3u) +
-             (move0 * MoveStrength(material, 0u, 3u) + place3)));
+    layers.color[3] = CombinerMap(draw, 3u,
+                                  from2 * move2 + (move1 * from1.y + (move0 * from0.z + place3)));
     layers.luminance_alpha[3] = LuminanceAlpha(layers.color[3]);
     layers.color[4] = vec4(1.0);
     layers.color[5] = vec4(1.0);

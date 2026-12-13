@@ -85,14 +85,19 @@
 #include "graphics/gr2port/shaders/sprite_blur_soft_frag.h"
 #include "graphics/gr2port/shaders/sprite_distortion_frag.h"
 #include "graphics/gr2port/shaders/sprite_distortion_soft_frag.h"
+#include "graphics/gr2port/shaders/sprite_fog_flat_frag.h"
 #include "graphics/gr2port/shaders/sprite_fog_frag.h"
+#include "graphics/gr2port/shaders/sprite_fog_lit_flat_frag.h"
 #include "graphics/gr2port/shaders/sprite_fog_lit_frag.h"
+#include "graphics/gr2port/shaders/sprite_fog_lit_soft_flat_frag.h"
 #include "graphics/gr2port/shaders/sprite_fog_lit_soft_frag.h"
+#include "graphics/gr2port/shaders/sprite_fog_soft_flat_frag.h"
 #include "graphics/gr2port/shaders/sprite_fog_soft_frag.h"
 #include "graphics/gr2port/shaders/sprite_gbuffer_frag.h"
 #include "graphics/gr2port/shaders/sprite_gbuffer_soft_frag.h"
 #include "graphics/gr2port/shaders/sprite_lit_frag.h"
 #include "graphics/gr2port/shaders/sprite_lit_soft_frag.h"
+#include "graphics/gr2port/shaders/sprite_material_vert.h"
 #include "graphics/gr2port/shaders/sprite_motion_frag.h"
 #include "graphics/gr2port/shaders/sprite_motion_vert.h"
 #include "graphics/gr2port/shaders/sprite_plain_frag.h"
@@ -620,11 +625,20 @@ void Build() {
         .alphaBlendOp = vk::BlendOp::eAdd,
         .colorWriteMask = AllComponents,
     };
+    // Sprites in the fog passes take their material's values from the vertex program, which works
+    // them out once a corner; a ribbon's place on its curves changes along it.
+    const std::array<std::span<const u32>, FogEndProgram - FogFirstProgram> sprite_fog_flat{
+        SPRITE_FOG_FLAT_FRAG, SPRITE_FOG_SOFT_FLAT_FRAG, SPRITE_FOG_LIT_FLAT_FRAG,
+        SPRITE_FOG_LIT_SOFT_FLAT_FRAG};
     for (u32 shape = 0; shape < ShapeCount; shape++) {
         for (u32 program = 0; program < ProgramCount; program++) {
+            const bool flat_material = shape == static_cast<u32>(Scene::ParticleShape::Sprite) &&
+                                       program >= FogFirstProgram && program < FogEndProgram;
             GraphicsPipelineInfo info{
-                .vertex = shapes[shape].vertex,
-                .fragment = shapes[shape].pixels[program],
+                .vertex = flat_material ? std::span<const u32>{SPRITE_MATERIAL_VERT}
+                                        : shapes[shape].vertex,
+                .fragment = flat_material ? sprite_fog_flat[program - FogFirstProgram]
+                                          : shapes[shape].pixels[program],
                 .color = g_scene_format,
                 .depth = g_depth_format,
                 .topology = shapes[shape].topology,

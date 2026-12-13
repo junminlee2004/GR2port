@@ -15,19 +15,11 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Mat
     uvec4 row;
 };
 
-// A material (140 words): the dissolve's threshold and its full mark, its four erosion values,
-// the depth fade's scale, the blur's count of taps and its step, the curves that replace those
-// four where they are above 0, and the first material of the particle's set.
+// A material (140 words; particle_gpu_material_values.glsl names most of them): the blur's count
+// of taps and its step, and the curve that replaces them where it is above 0.
 const uint MaterialWordsEach = 140u;
-const uint MaterialDissolve = 0u;
-const uint MaterialErosion = 4u;
-const uint MaterialFadeScale = 8u;
 const uint MaterialBlur = 20u;
-const uint MaterialDissolveCurve = 120u;
-const uint MaterialErosionCurve = 121u;
-const uint MaterialFadeCurve = 122u;
 const uint MaterialBlurCurve = 125u;
-const uint MaterialSetFirst = 132u;
 
 // The particle's material: the set at c_gpufxUsed.w plus the set the particle names, then the
 // material within that set.
@@ -51,12 +43,16 @@ vec4 MaterialVector(uint material, uint word) {
     return uintBitsToFloat(material < MaterialCount ? value : uvec4(0u));
 }
 
-// A material's curve at x, offset by the particle's curve, where the curve is above 0; else the
-// default.
-vec4 MaterialCurve(uint material, uint curve_word, uint curve_offset, float x, vec4 fallback) {
-    const uint curve = MaterialWord(material, curve_word);
-    return 0u < curve ? CurveColor(curve + curve_offset, x) : fallback;
-}
+#include "particle_gpu_material_values.glsl"
+
+#ifdef PARTICLE_FLAT_MATERIAL
+// Sprites in the fog passes take those values from sprite.vert's material variant, which works
+// them out once a corner: the dissolve's threshold and full mark, then the lights' shift; the
+// erosion; the fog's three scales, then the depth fade's scale.
+layout(location = 7) flat in vec4 flat_threshold_shift;
+layout(location = 13) flat in vec4 flat_erosion;
+layout(location = 14) flat in vec4 flat_fog_fade;
+#endif
 
 // A noise of the place from 0 to 1, as the game's programs hash it.
 float PlaceNoise(vec2 place) {
@@ -143,33 +139,42 @@ float DepthDistance(ParticleDraw draw, vec2 place, float distance) {
     return scale * (1.0 / (-clip_far * inverse_range + depth)) + -distance;
 }
 
-// Where c_materialAttr.y is above 0, the scale of the depth fade: the material's scale, 0.3 where
-// that is below 2^-23, or its curve at x; elsewhere 1.
+// Where c_materialAttr.y is above 0, the scale of the depth fade at x; elsewhere 1.
 float FadeScale(ParticleDraw draw, uint material, uint curve_offset, float x) {
+#ifdef PARTICLE_FLAT_MATERIAL
+    return flat_fog_fade.w;
+#else
     float scale = 1.0;
     if (draw.constants[MaterialAttr + 1u] > 0.0) {
-        const float stored = uintBitsToFloat(MaterialWord(material, MaterialFadeScale));
-        scale = MaterialCurve(material, MaterialFadeCurve, curve_offset, x,
-                              vec4(uintBitsToFloat(0x34000000u) > stored ? 0.3 : stored))
-                    .x;
+        scale = CurvedFadeScale(material, curve_offset, x);
     }
     return scale;
+#endif
 }
 
-// The material's dissolve at x: its threshold, -1 where its value is below 2^-23 and else a
-// hundredth of it, and its full mark.
+// The material's dissolve at x: its threshold and its full mark.
 vec2 DissolveThreshold(uint material, uint curve_offset, float x) {
-    const vec4 dissolve = MaterialCurve(material, MaterialDissolveCurve, curve_offset, x,
-                                        MaterialVector(material, MaterialDissolve));
-    return vec2(uintBitsToFloat(0x34000000u) > dissolve.x ? -1.0 : 0.01 * dissolve.x, dissolve.y);
+#ifdef PARTICLE_FLAT_MATERIAL
+    return flat_threshold_shift.xy;
+#else
+    return CurvedThreshold(material, curve_offset, x);
+#endif
+}
+
+// The material's four erosion values at x.
+vec4 Erosion(uint material, uint curve_offset, float x) {
+#ifdef PARTICLE_FLAT_MATERIAL
+    return flat_erosion;
+#else
+    return CurvedErosion(material, curve_offset, x);
+#endif
 }
 
 // The particle's alpha dissolved by the material's erosion at x, at its texture coordinates times
 // c_clipPlane.z times the scale over its distance.
 float ErodedAlpha(ParticleDraw draw, uint material, uint curve_offset, float x, float alpha,
                   vec2 coordinates, float scale, float distance, float threshold) {
-    const vec4 erosion = MaterialCurve(material, MaterialErosionCurve, curve_offset, x,
-                                       MaterialVector(material, MaterialErosion));
+    const vec4 erosion = Erosion(material, curve_offset, x);
     const vec2 place = coordinates * ((draw.constants[ClipPlane + 2u] * scale) * (1.0 / distance));
     return Dissolved(clamp(max(0.0, alpha), 0.0, 1.0), place, erosion, threshold);
 }
@@ -177,8 +182,7 @@ float ErodedAlpha(ParticleDraw draw, uint material, uint curve_offset, float x, 
 // ErodedAlpha without the clamp: the combiner's programs dissolve their alpha as it is.
 float Eroded(ParticleDraw draw, uint material, uint curve_offset, float x, float alpha,
              vec2 coordinates, float scale, float distance, float threshold) {
-    const vec4 erosion = MaterialCurve(material, MaterialErosionCurve, curve_offset, x,
-                                       MaterialVector(material, MaterialErosion));
+    const vec4 erosion = Erosion(material, curve_offset, x);
     const vec2 place = coordinates * ((draw.constants[ClipPlane + 2u] * scale) * (1.0 / distance));
     return Dissolved(alpha, place, erosion, threshold);
 }
