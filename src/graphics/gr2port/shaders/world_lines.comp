@@ -32,6 +32,8 @@ const float WalkPixels = 1.6;
 const float DepthThreshold = 0.065;
 const float MaxFrames = 26.0;
 const float SamplesPerFrame = 4.0;
+// The directions a pixel without history walks in its first frame.
+const int FreshDirections = 8;
 const float TwoPi = 6.2831853;
 // The comic look's outlines: how much nearer than its neighbours a pixel must be, as a share of
 // its depth, to start and to fully take a line; the share of a crease's depth change that bends
@@ -115,21 +117,20 @@ void main() {
     const vec2 motion = previous.xy / previous.w - ndc;
     const vec2 history_pixel = center + 0.5 * vec2(motion.x, -motion.y) * vec2(size);
     const float scaled_distance = distance_to_eye / depth_range;
-    // The outline needs no history: a pixel without one shows it alone.
     const float edge = comic != 0u ? ComicEdge(pixel, size, depth) : 0.0;
-    if (any(lessThan(history_pixel, vec2(0.0))) || any(greaterThan(history_pixel, vec2(size)))) {
-        imageStore(lines, pixel, vec4(edge, scaled_distance, 0.0, 0.0));
-        return;
-    }
-    // The place in the last frame's pixels, in the history's top left.
-    const vec3 past =
-        textureLod(history,
-                   FrameTexel(history_pixel * history_scale, history_size, image) * inverse_image,
-                   0.0)
-            .rgb;
-    if (abs(1.0 - scaled_distance / max(past.g, 1e-6)) >= DepthThreshold) {
-        imageStore(lines, pixel, vec4(edge, scaled_distance, 0.0, 0.0));
-        return;
+    // A pixel that was off the last frame or on another surface in it has no history.
+    vec3 past = vec3(0.0);
+    if (all(greaterThanEqual(history_pixel, vec2(0.0))) &&
+        all(lessThanEqual(history_pixel, vec2(size)))) {
+        // The place in the last frame's pixels, in the history's top left.
+        past = textureLod(history,
+                          FrameTexel(history_pixel * history_scale, history_size, image) *
+                              inverse_image,
+                          0.0)
+                   .rgb;
+        if (abs(1.0 - scaled_distance / max(past.g, 1e-6)) >= DepthThreshold) {
+            past = vec3(0.0);
+        }
     }
     // The angles repeat every 1920x1080 pixels. A larger seed loses the fraction that sets the
     // angle, and the walks of many pixels share one direction.
@@ -139,17 +140,25 @@ void main() {
     const ivec2 tile = ivec2(whole - floor(whole / vec2(1920.0, 1080.0)) * vec2(1920.0, 1080.0));
     const float seed = float(int(uint((tile.x * 3) ^ (frame + tile.y + tile.x * tile.y)) * 3u));
     const float angle = TwoPi * fract(abs(seed / TwoPi));
-    const vec2 walk = -WalkPixels * vec2(sin(angle), cos(angle));
-    float around = 0.0;
-    for (float t = 0.25; t <= 1.0; t += 0.25) {
-        const vec2 sample_uv = FrameTexel(center + t * walk, frame_size, image) * inverse_image;
-        around += Facing(textureLod(surface_normal, sample_uv, 0.0).rg);
-    }
     const float facing = Facing(texelFetch(surface_normal, pixel, 0).rg);
-    const float line = max(Intensity * (1.0 + ComicGain * float(comic)) *
-                               (SamplesPerFrame * facing - around),
-                           edge);
-    const float frames = past.b + SamplesPerFrame;
+    // A pixel without history, as where the turning camera brings new ground into view, walks in
+    // directions spread evenly around its own and counts them as that many frames: one walk's
+    // line alone is far coarser than the averages of the pixels around it.
+    const int directions = past.b == 0.0 ? FreshDirections : 1;
+    float line = 0.0;
+    for (int d = 0; d < directions; d++) {
+        const float turned = angle + float(d) * (TwoPi / float(directions));
+        const vec2 walk = -WalkPixels * vec2(sin(turned), cos(turned));
+        float around = 0.0;
+        for (float t = 0.25; t <= 1.0; t += 0.25) {
+            const vec2 sample_uv = FrameTexel(center + t * walk, frame_size, image) * inverse_image;
+            around += Facing(textureLod(surface_normal, sample_uv, 0.0).rg);
+        }
+        line += max(Intensity * (1.0 + ComicGain * float(comic)) *
+                        (SamplesPerFrame * facing - around),
+                    edge);
+    }
+    const float frames = past.b + SamplesPerFrame * float(directions);
     imageStore(lines, pixel,
                vec4((past.r * past.b + SamplesPerFrame * line) / frames, scaled_distance,
                     min(frames, SamplesPerFrame * MaxFrames), 0.0));
