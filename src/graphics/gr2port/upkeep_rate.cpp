@@ -31,13 +31,7 @@ constexpr u64 GlobalState = 0x18;
 constexpr u64 TotalBytes = 0x10;
 constexpr u64 Debt = 0x18;
 
-// FUN_0151c0b0(table), queued once a frame: frees the table's unused entries, then clears the busy
-// flag that keeps a second sweep from being queued.
-constexpr Hooks::Entry Sweep{0x151c0b0, 6, Hooks::FramePrologue};
-constexpr u64 SweepBusy = 0x48;
-
 using CollectorFunction = u64 PS4_SYSV_ABI (*)(u64 state, u32 what, s32 data);
-using SweepFunction = void PS4_SYSV_ABI (*)(u64 table);
 
 // A fixed-rate schedule: due moves one period per run and never falls more than a period behind,
 // so runs average 30 a second above 30 frames and happen every frame below. A frame below 30 FPS
@@ -60,15 +54,12 @@ struct State {
 };
 
 CollectorFunction g_collector = nullptr;
-SweepFunction g_sweep = nullptr;
 // Whether the frame rate is below 30 FPS, where the collector steps once for each PS4 frame a frame
 // takes, up to two, as the game's scripts do.
 bool g_two_steps = false;
 std::mutex g_mutex;
 std::unordered_map<u64, State> g_states;
 u32 g_steps = 0;
-Schedule g_sweeps;
-std::mutex g_sweep_mutex;
 
 template <typename T>
 T Read(u64 address) {
@@ -115,19 +106,6 @@ u64 PS4_SYSV_ABI Collect(u64 lua, u32 what, s32 data) {
     return result;
 }
 
-void PS4_SYSV_ABI Swept(u64 table) {
-    bool run;
-    {
-        std::scoped_lock lk{g_sweep_mutex};
-        run = g_sweeps.Take(Clock::now());
-    }
-    if (run) {
-        Core::Recompiled::Call(g_sweep, table);
-        return;
-    }
-    __atomic_store_n(reinterpret_cast<s32*>(table + SweepBusy), 0, __ATOMIC_SEQ_CST);
-}
-
 } // namespace
 
 void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
@@ -139,13 +117,6 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         return;
     }
     g_collector = reinterpret_cast<CollectorFunction>(const_cast<void*>(collector));
-    const void* sweep = nullptr;
-    if (!Hooks::Hooked(Hooks::Replace(module_base, Sweep, c, capacity,
-                                      reinterpret_cast<const void*>(&Swept), &sweep))) {
-        LOG_ERROR(Render_Vulkan, "GR2port: the resource table sweep is not the expected code");
-        return;
-    }
-    g_sweep = reinterpret_cast<SweepFunction>(const_cast<void*>(sweep));
 }
 
 } // namespace Gr2Port::UpkeepRate
