@@ -8,6 +8,7 @@
 #extension GL_GOOGLE_include_directive : require
 #extension GL_KHR_shader_subgroup_basic : require
 #extension GL_KHR_shader_subgroup_ballot : require
+#extension GL_KHR_shader_subgroup_vote : require
 
 #include "catcher.glsl"
 #include "scene.glsl"
@@ -47,6 +48,15 @@ layout(location = 7) flat in uint draw_index;
 layout(location = 10) flat in uvec4 draw_words;
 
 layout(location = 0) out vec4 color;
+
+// With it set, a branch whose pixels are all helpers after a demote returns there: AMD's
+// proprietary compiler runs the rest of such a branch with no lane on, and the GPU hangs in it.
+layout(constant_id = 0) const bool EndHelperBranches = false;
+
+// A vote, whose test AMD's proprietary compiler makes in scalar code, which runs with no lane on.
+bool HelpersOnly() {
+    return EndHelperBranches && subgroupAll(helperInvocationEXT());
+}
 
 const vec2 FirstCascadeTaps[9] = vec2[9](vec2(6.7226e-4, 7.6843e-4), vec2(3.3259e-4, 3.0164e-4),
                                          vec2(-2.7996e-4, 8.6433e-4), vec2(-2.1857e-4, 1.2991e-4),
@@ -134,6 +144,9 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
         256.0 * punch.x * (0.0771356 * gl_FragCoord.x + 0.00888381 * gl_FragCoord.y) + 1e-7;
     if (punch.y < fract(fract(abs(123456792.0 / seed)) * abs(seed))) {
         demote;
+    }
+    if (HelpersOnly()) {
+        return;
     }
 
     const vec3 detail =

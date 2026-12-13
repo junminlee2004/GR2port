@@ -656,6 +656,15 @@ bool Thread::Make(bool first) {
         character_depth_fragment = CHARACTER_DEPTH_CATCHER_FRAG;
         character_motion_fragment = CHARACTER_DEPTH_MOTION_CATCHER_FRAG;
     }
+    // character.frag's EndHelperBranches, on AMD's proprietary driver.
+    std::vector<u32> ending;
+    if (d.driver_id == vk::DriverId::eAmdProprietary) {
+        ending = WithConstantTrue(character_fragment, 0);
+        if (ending.empty()) {
+            return false;
+        }
+        character_fragment = ending;
+    }
     std::span<const u32> character_vertex{CHARACTER_VERT};
     std::span<const u32> character_motion_vertex{CHARACTER_MOTION_VERT};
     std::span<const u32> lambert_vertex{LAMBERT_VERT};
