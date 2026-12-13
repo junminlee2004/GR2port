@@ -7,6 +7,7 @@
 #include <array>
 
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_mouse.h>
 #include <imgui.h>
 
 #include "SDL3/SDL_log.h"
@@ -215,10 +216,17 @@ void L::Draw() {
     }
 
     if (show_simple_fps) {
+        // GR2port: while the cursor is hidden, held by the window for the camera or gone idle, a
+        // drag over the overlay would move it unseen, so it stays put.
+        SDL_Window* mouse_window = SDL_GetMouseFocus();
+        const bool cursor_hidden =
+            !SDL_CursorVisible() ||
+            (mouse_window != nullptr && SDL_GetWindowRelativeMouseMode(mouse_window));
         if (Begin("Video Info", nullptr,
                   ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDecoration |
                       ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDocking |
-                      ImGuiWindowFlags_NoBackground)) {
+                      ImGuiWindowFlags_NoBackground |
+                      (cursor_hidden ? ImGuiWindowFlags_NoMove : ImGuiWindowFlags_None))) {
             if (visibility_toggled) {
                 fps_pinned = true;
                 visibility_toggled = false;
