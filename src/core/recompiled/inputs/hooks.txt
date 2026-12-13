@@ -376,3 +376,7 @@
 0x1420bd4 9
 0x1420cbd 8
 0x1420d94 9
+# hud_items.cpp LoopStart and WidgetCall, installed only with frame generation on: the load before the HUD
+# table's loop and the loop's call of a widget's drawing, in the function at 0x85e330
+0x861ab0 7
+0x861aef 6
