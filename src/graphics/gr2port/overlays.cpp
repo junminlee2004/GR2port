@@ -128,6 +128,13 @@ void KeepOverlayOffOtherAdapters(u32 vendor, u32 device) {
 void KeepOverlayOffOtherAdapters(u32, u32) {}
 #endif
 
+void KeepOverlayLayerOut() {
+#ifdef _WIN32
+    // The switch RTSS's layer manifest names; the loader reads it as it makes an instance.
+    SetEnvironmentVariableW(L"DISABLE_RTSS_LAYER", L"1");
+#endif
+}
+
 void LogOverlays() {
 #ifdef _WIN32
     LOG_INFO(Render_Vulkan, "GR2port: RTSS hooks in the process: {}",

@@ -41,6 +41,7 @@
 #include "graphics/gr2port/graphics_menu.h"
 #include "graphics/gr2port/intel_barriers.h"
 #include "graphics/gr2port/intel_indirect.h"
+#include "graphics/gr2port/overlays.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/upscaler.h"
@@ -344,6 +345,7 @@ bool CreateInstance(Device& d) {
         .enabledExtensionCount = static_cast<u32>(extensions.size()),
         .ppEnabledExtensionNames = extensions.data(),
     };
+    KeepOverlayLayerOut();
     const auto [result, instance] = vk::createInstance(info, nullptr, d.dispatch);
     if (result != vk::Result::eSuccess) {
         LOG_ERROR(Render_Vulkan, "GR2port: no Vulkan instance: {}", vk::to_string(result));

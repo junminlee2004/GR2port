@@ -15,4 +15,9 @@ void LogOverlays();
 /// instead of reaching Windows.
 void KeepOverlayOffOtherAdapters(u32 vendor, u32 device);
 
+/// Before the renderer's instance: keeps RTSS's Vulkan layer out of the process's instances. After
+/// a driver fails vkCreateDevice the layer asks the loader for functions of the loader's own device
+/// record, which faults in the loader; RTSS's hooks draw its overlay without the layer.
+void KeepOverlayLayerOut();
+
 } // namespace Gr2Port
