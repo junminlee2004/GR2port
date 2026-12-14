@@ -46,6 +46,9 @@ void ExtendInstance(std::vector<const char*>& extensions,
 /// driver's messages from here on.
 void LogInstance(const Device& device);
 
+/// Before the instance is destroyed: stops taking the driver's messages through it.
+void InstanceGone(const Device& device);
+
 /// With the device: logs the picked GPU in full, and the system around the process.
 void LogDevice(const Device& device);
 

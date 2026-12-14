@@ -905,7 +905,7 @@ bool Thread::Rebuild() {
         std::this_thread::sleep_until(resume);
     }
     earlier_losses = {earlier_losses[1], began};
-    if (!RemakeDevice(d) || !Make(false)) {
+    if (!RemakeDevice(window, d) || !Make(false)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the renderer could not make its device again");
         return false;
     }

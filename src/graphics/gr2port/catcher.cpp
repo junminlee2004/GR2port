@@ -865,6 +865,13 @@ void LogInstance(const Device& d) {
              made == VK_SUCCESS ? "come into" : "could not be taken into");
 }
 
+void InstanceGone(const Device& d) {
+    if (g_messenger != VK_NULL_HANDLE) {
+        d.dispatch.vkDestroyDebugUtilsMessengerEXT(d.instance, g_messenger, nullptr);
+        g_messenger = VK_NULL_HANDLE;
+    }
+}
+
 void LogDevice(const Device& d) {
     g_device = &d;
     const auto& dl = d.dispatch;

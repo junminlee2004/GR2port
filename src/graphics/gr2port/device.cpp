@@ -1032,7 +1032,7 @@ bool CreateDevice(SDL_Window* window, Device& d) {
     return MakeDevice(d);
 }
 
-bool RemakeDevice(Device& d) {
+bool RemakeDevice(SDL_Window* window, Device& d) {
     {
         std::scoped_lock lock{g_objects_mutex};
         Objects<VkPipeline>::DestroyLeft(d.device);
@@ -1052,7 +1052,20 @@ bool RemakeDevice(Device& d) {
     d.probe_queue = nullptr;
     d.present_queue = nullptr;
     d.pipeline_cache = nullptr;
-    return MakeDevice(d);
+    if (MakeDevice(d)) {
+        return true;
+    }
+    // AMD's driver keeps a lost GPU's state in the instance's physical device and makes no device
+    // on it after; a new instance enumerates the GPU again.
+    LOG_WARNING(Render_Vulkan, "GR2port: no device on the old instance; the renderer makes the "
+                               "instance and the surface again");
+    Catcher::InstanceGone(d);
+    d.instance.destroySurfaceKHR(d.surface, nullptr, d.dispatch);
+    d.instance.destroy(nullptr, d.dispatch);
+    d.surface = nullptr;
+    d.instance = nullptr;
+    d.gpu = nullptr;
+    return CreateDevice(window, d);
 }
 
 } // namespace Gr2Port
