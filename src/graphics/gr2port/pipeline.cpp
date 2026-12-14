@@ -478,6 +478,13 @@ std::vector<u32> WithConstantTrue(std::span<const u32> code, u32 id) {
     return {};
 }
 
+std::vector<u32> HelperBranchesEnded(const Device& device, std::span<const u32> code) {
+    if (device.driver_id != vk::DriverId::eAmdProprietary) {
+        return {code.begin(), code.end()};
+    }
+    return WithConstantTrue(code, 0);
+}
+
 void DestroyPipeline(const Device& d, Pipeline& pipeline) {
     d.device.destroyPipeline(pipeline.pipeline, nullptr, d.dispatch);
     d.device.destroyPipelineLayout(pipeline.layout, nullptr, d.dispatch);

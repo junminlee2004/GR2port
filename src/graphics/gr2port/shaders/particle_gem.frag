@@ -10,6 +10,7 @@
 
 #include "dither.glsl"
 #include "particle_material.glsl"
+#include "helper_branches.glsl"
 
 // The tangent and its sign; the normal and the view's x; the view's y and z, and the texture
 // coordinates; the alpha in x.
@@ -41,6 +42,9 @@ void main() {
     // The pixel stays where its alpha reaches the game's dither noise.
     if (DitherNoise(GamePosition(draw), 1.0 - gl_FragCoord.z) > attr3.x) {
         demote;
+    }
+    if (HelpersOnly()) {
+        return;
     }
     ParticleMaterial material = Material();
     const float handedness = float((0.0 < attr0.w ? 1 : 0) - (0.0 > attr0.w ? 1 : 0));

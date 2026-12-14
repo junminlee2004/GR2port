@@ -8,6 +8,7 @@
 
 #include "scene.glsl"
 #include "surface.glsl"
+#include "helper_branches.glsl"
 
 layout(push_constant) uniform Constants {
     Draws scene_draws;
@@ -55,6 +56,9 @@ void main() {
         VisionConstants(AddressAt(Address(scene_characters), index, CharacterBytes));
     if (ScreenDoorShut(m.punch_through)) {
         demote;
+    }
+    if (HelpersOnly()) {
+        return;
     }
     // A screen whose texture is not ready yet, as a new movie's first frame, shows black.
     const uint screen = scene_draws.draws[draw_index].texture;

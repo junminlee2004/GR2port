@@ -90,6 +90,10 @@ Pipeline CreateComputePipeline(const Device& device, std::span<const u32> code,
 /// when the code has no such constant.
 std::vector<u32> WithConstantTrue(std::span<const u32> code, u32 id);
 
+/// A pixel program that includes helper_branches.glsl, with its EndHelperBranches made true on
+/// AMD's proprietary driver; none when the code has no such constant there.
+std::vector<u32> HelperBranchesEnded(const Device& device, std::span<const u32> code);
+
 void DestroyPipeline(const Device& device, Pipeline& pipeline);
 
 /// Pipelines made together on all the CPU's threads: Add notes a pipeline with a copy of its

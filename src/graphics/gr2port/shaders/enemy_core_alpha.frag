@@ -10,6 +10,7 @@
 
 #include "dither.glsl"
 #include "enemy_core_pixel.glsl"
+#include "helper_branches.glsl"
 
 // The tangent and its sign; the world normal and the view direction's x; the view direction's y
 // and z, and the texture coordinates.
@@ -39,6 +40,9 @@ void main() {
     if (DitherNoise(gl_FragCoord.xy, constants.constants[PunchThrough]) >
         constants.constants[PunchThrough + 1u]) {
         demote;
+    }
+    if (HelpersOnly()) {
+        return;
     }
     const vec2 texcoord = attr2.zw;
     const vec3 normal_map =

@@ -8,6 +8,7 @@
 
 #include "scene.glsl"
 #include "surface.glsl"
+#include "helper_branches.glsl"
 
 layout(push_constant) uniform Constants {
     GrassInstances scene_grass;
@@ -32,6 +33,9 @@ void main() {
     if (ScreenDoorShut(instances.instances[instance].punch_through) ||
         color.a <= instances.instances[instance].alpha_reference) {
         demote;
+    }
+    if (HelpersOnly()) {
+        return;
     }
     const vec3 b = normalize(vec3(along.xy, sqrt(max(0.0, 1.0 - dot(along.xy, along.xy)))));
     const vec3 facing =

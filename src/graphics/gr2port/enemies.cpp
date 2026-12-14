@@ -74,17 +74,16 @@ void Build() {
         ENEMY_CORE_VERT, ENEMY_CORE_SKINNED_VERT, ENEMY_CORE_VERT, ENEMY_CORE_SKINNED_VERT,
         ENEMY_CORE_VERT, ENEMY_CORE_SKINNED_VERT,
     };
+    const std::vector<u32> body = HelperBranchesEnded(*g_device, ENEMY_FRAG);
+    const std::vector<u32> boss = HelperBranchesEnded(*g_device, ENEMY_BOSS_FRAG);
+    const std::vector<u32> core = HelperBranchesEnded(*g_device, ENEMY_CORE_FRAG);
+    const std::vector<u32> core_alpha = HelperBranchesEnded(*g_device, ENEMY_CORE_ALPHA_FRAG);
+    if (body.empty() || boss.empty() || core.empty() || core_alpha.empty()) {
+        LOG_ERROR(Render_Vulkan, "GR2port enemies: a program has no EndHelperBranches");
+        return;
+    }
     const std::array<std::span<const u32>, Scene::EnemyLists> fragment{
-        ENEMY_FRAG,
-        ENEMY_FRAG,
-        ENEMY_BOSS_FRAG,
-        ENEMY_BOSS_FRAG,
-        ENEMY_CORE_FRAG,
-        ENEMY_CORE_FRAG,
-        ENEMY_CORE_FRAG,
-        ENEMY_CORE_FRAG,
-        ENEMY_CORE_ALPHA_FRAG,
-        ENEMY_CORE_ALPHA_FRAG,
+        body, body, boss, boss, core, core, core, core, core_alpha, core_alpha,
     };
     const std::array forward_sets{Textures::SetLayout(), SelfTranslucent::SetLayout()};
     const std::array depth_sets{Textures::SetLayout()};

@@ -10,6 +10,7 @@
 
 #include "dither.glsl"
 #include "enemy_body_pixel.glsl"
+#include "helper_branches.glsl"
 
 // The view tangent and the tangent's w; the mesh's normal and the colour's alpha; the mesh's
 // tangent; the second view tangent and its w; the view normal and the view position's x; the
@@ -45,6 +46,9 @@ void main() {
     if (body.constants[PunchThrough + 1u] <
         DitherNoise(gl_FragCoord.xy, body.constants[PunchThrough])) {
         demote;
+    }
+    if (HelpersOnly()) {
+        return;
     }
     const vec2 distortion = Distortion(body, distortion_handle, texcoord3);
     const InnerLayer inner = Inner(body, inner_handle, Normalized(attr1.xyz), attr6.yzw,
@@ -86,6 +90,9 @@ void main() {
     // The pixel stays where its alpha reaches u_fAlphaRef.
     if (body.constants[AlphaRef] > added.alpha) {
         demote;
+    }
+    if (HelpersOnly()) {
+        return;
     }
     color = FinalColor(body, color, added, inner, normal_map.a);
     color0 = vec4(unpackHalf2x16(packHalf2x16(color.rg)),

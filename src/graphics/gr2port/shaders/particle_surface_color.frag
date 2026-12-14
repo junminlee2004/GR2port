@@ -11,6 +11,7 @@
 
 #include "dither.glsl"
 #include "particle_surface_layer.glsl"
+#include "helper_branches.glsl"
 
 // The normal map's texture coordinates; the vertex colour, and the base's weight over the layer
 // in w; the normal, and the red layer value in w; the green and blue layer values and the alpha.
@@ -28,12 +29,18 @@ void main() {
     if (DitherNoise(GamePosition(draw), 1.0 - gl_FragCoord.z) > attr3.z) {
         demote;
     }
+    if (HelpersOnly()) {
+        return;
+    }
     ParticleMaterial material = Material();
     const vec2 mesh_place = MeshPlace(material, attr0.xy);
     const vec4 color =
         SampleMap(material, ColorMap, MapPlace(material, ColorTransform, mesh_place));
     if (material.pixel_constants[PunchThrough] > color.a) {
         demote;
+    }
+    if (HelpersOnly()) {
+        return;
     }
     const float weight = attr1.w;
     const vec4 mask =

@@ -767,9 +767,13 @@ bool Thread::Make(bool first) {
                                       .push_constant_bytes = sizeof(CharacterPush),
                                       .set_layouts = depth_set_layouts,
                                   });
+    const std::vector<u32> vision_fragment = HelperBranchesEnded(d, VISION_FRAG);
+    if (vision_fragment.empty()) {
+        return false;
+    }
     vision_pipeline = CreateGraphicsPipeline(d, {
                                                     .vertex = character_vertex,
-                                                    .fragment = VISION_FRAG,
+                                                    .fragment = vision_fragment,
                                                     .color = Look::SceneFormat,
                                                     .depth = DepthFormat,
                                                     .cull = vk::CullModeFlagBits::eBack,

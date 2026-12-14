@@ -12,6 +12,7 @@
 #include "dither.glsl"
 #include "particle_surface_layer.glsl"
 #include "particle_surface_tangent.glsl"
+#include "helper_branches.glsl"
 
 // The tangent, and its handedness in w; the mesh's texture coordinates, and the parallax view in
 // z and w; the vertex colour, and the base's weight over the layer in w; the normal, and the red
@@ -52,6 +53,9 @@ void main() {
     if (DitherNoise(GamePosition(draw), 1.0 - gl_FragCoord.z) > attr4.z) {
         demote;
     }
+    if (HelpersOnly()) {
+        return;
+    }
     ParticleMaterial material = Material();
     const float weight = attr2.w;
     // Back faces turn the normal by its sign bits.
@@ -68,6 +72,9 @@ void main() {
         SampleMap(material, ColorMap, MapPlace(material, ColorTransform, mesh_place));
     if (material.pixel_constants[PunchThrough] > color.a) {
         demote;
+    }
+    if (HelpersOnly()) {
+        return;
     }
     const vec4 mask =
         SampleMap(material, MaskMap, MapPlace(material, MaskTransform, mesh_place));

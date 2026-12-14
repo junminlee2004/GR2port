@@ -834,13 +834,22 @@ void Build() {
                                              .set_layouts = draw_sets,
                                          });
     }
+    const std::array<std::vector<u32>, Scene::ParticleSurfaceVariants> surface_pixels{
+        HelperBranchesEnded(d, PARTICLE_SURFACE_FRAG),
+        HelperBranchesEnded(d, PARTICLE_SURFACE_TANGENT_FRAG),
+        HelperBranchesEnded(d, PARTICLE_SURFACE_COLOR_FRAG),
+        HelperBranchesEnded(d, PARTICLE_SURFACE_TANGENT_COLOR_FRAG),
+    };
+    const std::vector<u32> gem_pixels = HelperBranchesEnded(d, PARTICLE_GEM_FRAG);
+    if (std::ranges::any_of(surface_pixels, &std::vector<u32>::empty) || gem_pixels.empty()) {
+        LOG_ERROR(Render_Vulkan, "GR2port particles: a surface program has no EndHelperBranches");
+        return;
+    }
     const std::array<ProgramPair, Scene::ParticleSurfaceVariants> surface_programs{{
-        {PARTICLE_SURFACE_VERT, PARTICLE_SURFACE_FRAG, vk::PrimitiveTopology::eTriangleList},
-        {PARTICLE_SURFACE_TANGENT_VERT, PARTICLE_SURFACE_TANGENT_FRAG,
-         vk::PrimitiveTopology::eTriangleList},
-        {PARTICLE_SURFACE_COLOR_VERT, PARTICLE_SURFACE_COLOR_FRAG,
-         vk::PrimitiveTopology::eTriangleList},
-        {PARTICLE_SURFACE_TANGENT_COLOR_VERT, PARTICLE_SURFACE_TANGENT_COLOR_FRAG,
+        {PARTICLE_SURFACE_VERT, surface_pixels[0], vk::PrimitiveTopology::eTriangleList},
+        {PARTICLE_SURFACE_TANGENT_VERT, surface_pixels[1], vk::PrimitiveTopology::eTriangleList},
+        {PARTICLE_SURFACE_COLOR_VERT, surface_pixels[2], vk::PrimitiveTopology::eTriangleList},
+        {PARTICLE_SURFACE_TANGENT_COLOR_VERT, surface_pixels[3],
          vk::PrimitiveTopology::eTriangleList},
     }};
     for (u32 i = 0; i < Scene::ParticleSurfaceVariants; i++) {
@@ -882,7 +891,7 @@ void Build() {
     batch.Add(g_surface_pipelines[Scene::ParticleSurfaceGem],
               {
                   .vertex = PARTICLE_GEM_VERT,
-                  .fragment = PARTICLE_GEM_FRAG,
+                  .fragment = gem_pixels,
                   .colors = World::SurfaceFormats,
                   .depth = g_depth_format,
                   .topology = vk::PrimitiveTopology::eTriangleList,

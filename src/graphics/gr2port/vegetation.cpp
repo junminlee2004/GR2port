@@ -95,9 +95,13 @@ bool Start(const Device& device, Memory& memory, std::span<const vk::Format> sur
     g_blades = memory.CreateBuffer(u64{Scene::MaxBlades} * Scene::BladeBytes,
                                    vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device);
     g_kernel = CreateComputePipeline(device, GRASS_COMP, sizeof(KernelPush));
+    const std::vector<u32> grass_fragment = HelperBranchesEnded(device, GRASS_FRAG);
+    if (grass_fragment.empty()) {
+        return false;
+    }
     g_grass = CreateGraphicsPipeline(device, {
                                                  .vertex = GRASS_VERT,
-                                                 .fragment = GRASS_FRAG,
+                                                 .fragment = grass_fragment,
                                                  .colors = surface_formats,
                                                  .depth = depth_format,
                                                  .depth_test = true,

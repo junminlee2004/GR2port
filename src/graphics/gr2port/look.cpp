@@ -614,11 +614,15 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
                                                            .push_constant_bytes = sizeof(u64),
                                                            .set_layouts = pair_set,
                                                        });
+    const std::vector<u32> vision_fragment = HelperBranchesEnded(device, VISION_FRAG);
+    if (vision_fragment.empty()) {
+        return false;
+    }
     g_glow = CreateGraphicsPipeline(
         device, {
                     .vertex = Settings::Speedups() ? std::span<const u32>{CHARACTER_SPEEDUPS_VERT}
                                                    : std::span<const u32>{CHARACTER_VERT},
-                    .fragment = VISION_FRAG,
+                    .fragment = vision_fragment,
                     .color = SceneFormat,
                     .depth = depth_format,
                     .cull = vk::CullModeFlagBits::eBack,
