@@ -39,14 +39,10 @@ layout(location = 1) out vec2 g_normal;
 layout(location = 2) out vec4 g_surface;
 
 #ifdef ALPHA_TEST
-// With it set, a branch whose pixels are all helpers after a demote returns there: AMD's
-// proprietary compiler runs the rest of such a branch with no lane on, and the GPU hangs in it.
-layout(constant_id = 0) const bool EndHelperBranches = false;
-
-// A vote, whose test AMD's proprietary compiler makes in scalar code, which runs with no lane on.
-bool HelpersOnly() {
-    return EndHelperBranches && subgroupAll(helperInvocationEXT());
-}
+// The pixel an alpha or dither test drops shades on to the end and is discarded there, as the
+// PS4's whole quad mode keeps it for its quad's derivatives. A demote faults on AMD's proprietary
+// driver.
+bool g_dropped = false;
 #endif
 
 // Half a hard light of the gradation over the colour.
@@ -94,10 +90,7 @@ void WriteLayers(uint index, uint hatching, vec3 n) {
 #endif
 #ifdef ALPHA_TEST
     if (ScreenDoorShut(table.layers[index].punch_through)) {
-        demote;
-    }
-    if (HelpersOnly()) {
-        return;
+        g_dropped = true;
     }
 #endif
     vec2 uv = texcoord.xy;
@@ -147,10 +140,7 @@ void WriteGem(uint index, vec3 n) {
     GemMaterials table = GemMaterials(scene_layers);
 #ifdef ALPHA_TEST
     if (ScreenDoorShut(table.gems[index].punch_through)) {
-        demote;
-    }
-    if (HelpersOnly()) {
-        return;
+        g_dropped = true;
     }
 #endif
     const uint normal_map = table.gems[index].normal_map;
@@ -187,10 +177,7 @@ void WriteRooms(uint index, uint color_handle, vec3 color_scale, vec3 n) {
     RoomMaterials table = RoomMaterials(scene_layers);
 #ifdef ALPHA_TEST
     if (ScreenDoorShut(table.rooms[index].punch_through)) {
-        demote;
-    }
-    if (HelpersOnly()) {
-        return;
+        g_dropped = true;
     }
 #endif
     const vec2 uv = texcoord.xy;
@@ -311,10 +298,7 @@ void Shade(uvec4 words, vec4 color_scale, vec2 uv_dx, vec2 uv_dy) {
         sampler2D(textures[nonuniformEXT(color_handle & TextureSlotMask)], texture_sampler),
         Transformed(color_transform, uv), color_transform.zw * uv_dx, color_transform.zw * uv_dy);
     if (color.a < color_scale.w || ScreenDoorShut(punch_through)) {
-        demote;
-    }
-    if (HelpersOnly()) {
-        return;
+        g_dropped = true;
     }
 #else
     const vec4 color = Sample(color_handle, Transformed(color_transform, uv));
@@ -357,6 +341,14 @@ void Shade(uvec4 words, vec4 color_scale, vec2 uv_dx, vec2 uv_dy) {
     g_surface = surface;
 }
 
+void EndDropped() {
+#ifdef ALPHA_TEST
+    if (g_dropped) {
+        discard;
+    }
+#endif
+}
+
 // A wave can hold the pixels of several draws. It shades one draw's pixels at a time, so the draw's
 // constants and textures load once for the wave, into scalar registers. It takes at most one turn a
 // lane, whatever the driver makes of the turns: a lane no turn reached shades its own draw.
@@ -370,9 +362,11 @@ void main() {
         const vec4 color_scale = subgroupBroadcastFirst(draw_color_scale);
         if (draw == draw_index) {
             Shade(words, color_scale, uv_dx, uv_dy);
+            EndDropped();
             return;
         }
     }
     CatcherCountLanes(CountWorldTurns)
     Shade(draw_words, draw_color_scale, uv_dx, uv_dy);
+    EndDropped();
 }
