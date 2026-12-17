@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <cstring>
 #include <deque>
 #include <mutex>
 #include <optional>
@@ -131,6 +132,10 @@ bool g_sprites_drawn = false;
 Image g_behind;
 bool g_behind_copied = false;
 u64 g_grade_address = 0;
+// The darkest and the brightest colours of the picture the grade's Composite makes, a step of 8
+// bits wider (SetPictureRange).
+std::array<float, 4> g_picture_lowest{};
+std::array<float, 4> g_picture_highest{1.0f, 1.0f, 1.0f, 1.0f};
 // Motion Warp's characters: the set of their pass's inputs, their depth in the generated frame,
 // whether they drew into this frame's, and the views of the scene's and the characters' depth.
 vk::DescriptorSetLayout g_character_layout;
@@ -186,6 +191,8 @@ struct WarpPush {
     u32 padding;
     u64 grade;
     u64 meter;
+    std::array<float, 4> picture_lowest;
+    std::array<float, 4> picture_highest;
 };
 // The nearest surfaces' push constants: g_near_constants, the frame's size and whether the
 // characters' motion is measured.
@@ -1002,7 +1009,9 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, boo
                         .frame = frame,
                         .behind = behind ? 1u : 0u,
                         .grade = g_grade_address,
-                        .meter = Look::MeterAddress()};
+                        .meter = Look::MeterAddress(),
+                        .picture_lowest = g_picture_lowest,
+                        .picture_highest = g_picture_highest};
     // The share of the bloom that is the Character list's, once for each texel of the near image.
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_glow_pass.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_glow_pass.layout, 0, g_warp_set, {},
@@ -1074,6 +1083,49 @@ bool StartFsr(const Device& device) {
                   "GR2port frame generation: FSR 3.1.6's depth pass was not made; FSR 3.1.4 runs");
     }
     return true;
+}
+
+// Sets the darkest and the brightest colours of the picture the grade's Composite makes
+// (composite.glsl), a step of 8 bits wider for the picture's rounding: each channel's curve at its
+// segments' ends and where a segment turns, sRGB encoded.
+void SetPictureRange(const Scene::Grade& grade) {
+    const auto encode = [](float c) {
+        return c < 0.0031308f ? 12.92f * c : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
+    };
+    for (u32 channel = 0; channel < 3; channel++) {
+        const auto& knots = grade.knots[channel];
+        float lowest = std::max(knots[0], 0.0f);
+        float highest = lowest;
+        for (int segment = 0; segment < 6; segment++) {
+            const float p0 = knots[std::max(segment - 1, 0)];
+            const float p1 = knots[segment];
+            const float p2 = knots[segment + 1];
+            const float p3 = knots[std::min(segment + 2, 6)];
+            const float a = p0 - 2.5f * p1 + 2.0f * p2 - 0.5f * p3;
+            const float b = 1.5f * (p1 - p2) + 0.5f * (p3 - p0);
+            const float c = 0.5f * (p2 - p0);
+            // The segment's ends and the places where its slope c + 2ax + 3bx^2 is 0.
+            std::array<float, 4> places{0.0f, 1.0f, -1.0f, -1.0f};
+            if (b != 0.0f) {
+                const float d = a * a - 3.0f * b * c;
+                if (d >= 0.0f) {
+                    places[2] = (-a + std::sqrt(d)) / (3.0f * b);
+                    places[3] = (-a - std::sqrt(d)) / (3.0f * b);
+                }
+            } else if (a != 0.0f) {
+                places[2] = -c / (2.0f * a);
+            }
+            for (const float x : places) {
+                if (x >= 0.0f && x <= 1.0f) {
+                    const float curved = std::max(p1 + x * (c + x * (a + x * b)), 0.0f);
+                    lowest = std::min(lowest, curved);
+                    highest = std::max(highest, curved);
+                }
+            }
+        }
+        g_picture_lowest[channel] = std::max(encode(lowest) - 1.0f / 255.0f, 0.0f);
+        g_picture_highest[channel] = std::min(encode(highest) + 1.0f / 255.0f, 1.0f);
+    }
 }
 
 } // namespace
@@ -1264,7 +1316,7 @@ bool CopiesBehind() {
 }
 
 void CopyBehind(vk::CommandBuffer cmd, vk::Image scene, vk::ImageView scene_view,
-                vk::Extent2D extent, u64 packet_address) {
+                vk::Extent2D extent, u64 packet_address, const u8* packet) {
     const auto& dl = g_device->dispatch;
     constexpr auto Output = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
@@ -1312,6 +1364,9 @@ void CopyBehind(vk::CommandBuffer cmd, vk::Image scene, vk::ImageView scene_view
                  vk::AccessFlagBits2::eShaderSampledRead);
     g_behind_copied = true;
     g_grade_address = packet_address + Scene::GradeOffset;
+    Scene::Grade grade;
+    std::memcpy(&grade, packet + Scene::GradeOffset, sizeof(grade));
+    SetPictureRange(grade);
 }
 
 vk::DescriptorSetLayout CharacterSetLayout() {
