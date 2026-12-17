@@ -1,0 +1,52 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+
+// Motion Warp's world behind the Character list (FrameGeneration::CopyBehind): the scene's colour
+// in each block of 32 by 32 pixels within reach blocks of one where the Character list or an enemy
+// may show (velocity.comp), which hold every place the warp reads it at
+// (frame_generation_warp.comp's BehindColour).
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D scene;
+layout(set = 0, binding = 1, rgba16f) uniform writeonly image2D behind;
+layout(set = 0, binding = 2, r32ui) uniform readonly uimage2D blocks;
+
+layout(push_constant) uniform Constants {
+    // The frame's size, in the top left of the images (DynamicResolution).
+    ivec2 frame;
+    int reach;
+};
+
+const int BlockPixels = 32;
+
+shared bool g_near;
+
+void main() {
+    const ivec2 block = ivec2(gl_WorkGroupID.xy);
+    const ivec2 last = (frame - 1) / BlockPixels;
+    const ivec2 first_around = max(block - reach, ivec2(0));
+    const ivec2 around = min(block + reach, last) - first_around + 1;
+    if (gl_LocalInvocationIndex == 0) {
+        g_near = false;
+    }
+    barrier();
+    for (int i = int(gl_LocalInvocationIndex); i < around.x * around.y; i += 64) {
+        if (imageLoad(blocks, first_around + ivec2(i % around.x, i / around.x)).r != 0u) {
+            g_near = true;
+        }
+    }
+    barrier();
+    if (!g_near) {
+        return;
+    }
+    for (int y = int(gl_LocalInvocationID.y); y < BlockPixels; y += 8) {
+        for (int x = int(gl_LocalInvocationID.x); x < BlockPixels; x += 8) {
+            const ivec2 pixel = block * BlockPixels + ivec2(x, y);
+            if (all(lessThan(pixel, frame))) {
+                imageStore(behind, pixel, texelFetch(scene, pixel, 0));
+            }
+        }
+    }
+}

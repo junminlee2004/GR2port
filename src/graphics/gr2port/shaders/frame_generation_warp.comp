@@ -40,6 +40,10 @@ layout(set = 0, binding = 7) uniform sampler2D character_depth;
 layout(set = 0, binding = 8) uniform sampler2D character_motion;
 // The world behind the Character list: the scene's colour before the list drew, with the sky.
 layout(set = 0, binding = 9) uniform sampler2D world_behind;
+// For each place of the near image: the motion of the Character list's place nearest it, times the
+// share of the bloom there that is the list's, then that share (main with GLOW).
+layout(set = 0, binding = 10, rgba16f) uniform writeonly image2D glow_written;
+layout(set = 0, binding = 11) uniform sampler2D glow_shares;
 layout(set = 1, binding = 0) uniform sampler2D shown;
 // The bloom the frame's tonemap added (tonemap.frag).
 layout(set = 1, binding = 1) uniform sampler2D bloom;
@@ -333,18 +337,18 @@ float GlowShare(vec2 uv, out vec2 character) {
     return 0.0;
 }
 
-// Whether the tiles around uv hold the Character list.
+// Whether the tiles around uv hold the Character list (frame_generation_tiles.comp).
 bool CharacterTiles(vec2 uv) {
     const ivec2 tile_count = (near_frame + 7) / 8;
     const ivec2 tile = min(ivec2(uv * vec2(near_frame)) / 8, tile_count - 1);
-    for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-            if (texelFetch(tiles, clamp(tile + ivec2(x, y), ivec2(0), tile_count - 1), 0).w > 0.0) {
-                return true;
-            }
-        }
-    }
-    return false;
+    return texelFetch(tiles, tile, 0).w > 0.0;
+}
+
+// How much of the bloom at uv is the Character list's, in z, and the motion of the list's place
+// nearest it, in xy (main with GLOW).
+vec3 GlowAt(vec2 uv) {
+    const vec4 glow = textureLod(glow_shares, NearPlace(uv), 0.0);
+    return vec3(glow.z > 0.0 ? glow.xy / glow.z : vec2(0.0), glow.z);
 }
 
 // The picture at at, which the generated frame shows at uv: the Character list's bloom around it
@@ -354,16 +358,14 @@ vec4 GroundColour(vec2 uv, vec2 at) {
     if (grade.bloom_strength.w == 0.0) {
         return colour;
     }
-    vec2 from_character = at;
-    vec2 to_character = uv;
-    const float from_share = CharacterTiles(at) ? GlowShare(at, from_character) : 0.0;
-    const float to_share = CharacterTiles(uv) ? GlowShare(uv, to_character) : 0.0;
-    const float share = max(from_share, to_share);
+    const vec3 from_glow = GlowAt(at);
+    const vec3 to_glow = GlowAt(uv);
+    const float share = max(from_glow.z, to_glow.z);
     if (share == 0.0) {
         return colour;
     }
     // The list's bloom at uv was where the list's motion ahead of it takes it from.
-    const vec2 glow = uv - MotionAhead(from_share >= to_share ? from_character : to_character);
+    const vec2 glow = uv - AheadAt(uv, from_glow.z >= to_glow.z ? from_glow.xy : to_glow.xy);
     const vec3 moved = share * (BloomAt(glow) - BloomAt(at));
     return vec4(Picture(Uncomposite(colour.rgb) + moved), colour.a);
 }
@@ -377,6 +379,25 @@ void KeepLeft(vec2 place, inout vec2 left, inout bool found) {
     }
 }
 
+#ifdef GLOW
+// Before the warp, for each place of the near image: how much of the bloom there is the Character
+// list's, and the motion of the list's place nearest it.
+void main() {
+    const ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(texel, near_frame))) {
+        return;
+    }
+    g_shrunk = any(lessThan(frame, textureSize(scene_depth, 0)));
+    const vec2 uv = (vec2(texel) + 0.5) / vec2(near_frame);
+    vec4 glow = vec4(0.0);
+    if (characters != 0u && grade.bloom_strength.w != 0.0 && CharacterTiles(uv)) {
+        vec2 character;
+        const float glow_share = GlowShare(uv, character);
+        glow = vec4(glow_share * textureLod(near, NearPlace(character), 0.0).xy, glow_share, 0.0);
+    }
+    imageStore(glow_written, texel, glow);
+}
+#else
 void main() {
     const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     const ivec2 size = imageSize(generated);
@@ -394,24 +415,12 @@ void main() {
     const vec2 uv = (vec2(pixel) + 0.5) / vec2(size);
     const ivec2 scene_size = near_frame;
     const vec2 texel = 1.0 / vec2(scene_size);
-    // The nearest and the farthest surface in the 3 by 3 tiles around the pixel's.
+    // The nearest and the farthest surface in the 3 by 3 tiles around the pixel's
+    // (frame_generation_tiles.comp).
     const ivec2 tile_count = (near_frame + 7) / 8;
     const ivec2 tile = min(ivec2(uv * vec2(scene_size)) / 8, tile_count - 1);
-    vec3 front = vec3(0.0, 0.0, -1.0);
-    vec3 back = vec3(0.0, 0.0, 2.0);
-    for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-            const ivec2 around = clamp(tile + ivec2(x, y), ivec2(0), tile_count - 1);
-            const vec3 nearest = texelFetch(tiles, around, 0).xyz;
-            if (nearest.z > front.z) {
-                front = nearest;
-            }
-            const vec3 farthest = texelFetch(backs, around, 0).xyz;
-            if (farthest.z < back.z) {
-                back = farthest;
-            }
-        }
-    }
+    const vec3 front = texelFetch(tiles, tile, 0).xyz;
+    const vec3 back = texelFetch(backs, tile, 0).xyz;
     const vec2 own_ahead = MotionAhead(uv);
     const vec2 front_ahead = AheadAt(uv, front.xy);
     const Place own = Find(uv, uv - own_ahead, texel);
@@ -467,3 +476,4 @@ void main() {
     }
     imageStore(generated, pixel, textureLod(picture, at, 0.0));
 }
+#endif

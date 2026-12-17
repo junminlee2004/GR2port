@@ -26,7 +26,8 @@ layout(location = 10) flat in vec4 attr6;
 layout(location = 11) flat in vec2 moved;
 layout(location = 12) in vec2 side;
 
-layout(location = 0) out vec4 motion;
+layout(location = 0) out vec2 motion;
+layout(location = 1) out float depth;
 
 // The core's radius, a share of the sprite's half size.
 const float Core = 0.5;
@@ -42,5 +43,6 @@ void main() {
     if (attr0.a * combined.a < Covering) {
         discard;
     }
-    motion = vec4(moved, gl_FragCoord.z, 1.0);
+    motion = moved;
+    depth = gl_FragCoord.z;
 }

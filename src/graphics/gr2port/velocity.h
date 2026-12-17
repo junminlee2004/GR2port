@@ -53,6 +53,13 @@ inline constexpr vk::Format CharacterMotionFormat = vk::Format::eR16G16B16A16Sfl
 inline constexpr float UnmeasuredMotion = 4096.0f;
 vk::Image CharacterMotionImage();
 vk::ImageView CharacterMotionView();
+/// With CharacterMotion and Motion Warp, the blocks of CharacterBlockPixels by CharacterBlockPixels
+/// of the scene's pixels where the Character list or an enemy may show, which Motion Warp copies
+/// the world behind around: nonzero where a pixel's measured motion and its characters' depth of
+/// at least 0.999 of the scene's are, as the scene's depth only grows nearer after Record.
+/// R32Uint, in the general layout after Record of a drawn frame for the compute shader to read.
+inline constexpr u32 CharacterBlockPixels = 32;
+vk::ImageView CharacterBlocksView();
 /// The device address of the clip history's half for the packet frame, which keeps the
 /// Character list's clip positions for the next frame.
 u64 ClipHistory(u64 frame);
