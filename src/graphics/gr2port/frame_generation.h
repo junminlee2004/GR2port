@@ -75,6 +75,19 @@ struct SpriteMotionTarget {
 /// frame's warp reads it cleared.
 std::optional<SpriteMotionTarget> BeginSpriteMotion();
 
+/// Render thread: whether Motion Warp's frame draws the Character list, which it shows the ground
+/// behind (CopyBehind).
+bool CopiesBehind();
+
+/// Render thread, recording a frame of the world, outside rendering, just before the Character list
+/// draws into the scene, if CopiesBehind: copies scene, the scene's colour image in the colour
+/// attachment layout, at extent in its top left, as the world behind the Character list, and if sky
+/// is true draws the sky of the packet at packet_address into the copy over the scene's depth
+/// through depth, in the depth attachment layout. Motion Warp's frame shows the ground the
+/// Character list uncovers from it. Leaves scene in the colour attachment layout.
+void CopyBehind(vk::CommandBuffer cmd, vk::Image scene, vk::ImageView depth, vk::Extent2D extent,
+                u64 packet_address, bool sky);
+
 /// The depth format of the Character list Motion Warp draws into its frame.
 inline constexpr vk::Format CharacterDepthFormat = vk::Format::eD32Sfloat;
 

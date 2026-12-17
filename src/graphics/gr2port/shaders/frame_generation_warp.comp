@@ -3,7 +3,9 @@
 
 #version 460
 #extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
 
+#include "scene.glsl"
 #include "warp_edge.glsl"
 
 // Motion Warp: the frame after the game's, which the window shows share of a frame after it: half
@@ -13,7 +15,9 @@
 // "Iterative Image Warping", 2012), once from the pixel's own motion and, where it differs, once
 // from the motion of the nearest surface in the tiles around. It keeps the nearer of the places
 // that settle. Where none settles, a moving surface uncovers the pixel, which takes the farther of
-// the last two places. The motion and depth are those of the nearest surface around each pixel
+// the last two places; where the ground there came from behind the Character list, the pixel shows
+// the world behind the list (FrameGeneration::CopyBehind) instead, toned to match the picture of
+// the ground beside it. The motion and depth are those of the nearest surface around each pixel
 // (frame_generation_near.comp). A place near the edge of the frame that its motion comes from goes
 // on by less, and the edge holds (warp_edge.glsl). Where the frame's picture differs from the one
 // without the HUD, the HUD shows unmoved.
@@ -34,7 +38,11 @@ layout(set = 0, binding = 5) uniform sampler2D drawn;
 layout(set = 0, binding = 6) uniform sampler2D scene_depth;
 layout(set = 0, binding = 7) uniform sampler2D character_depth;
 layout(set = 0, binding = 8) uniform sampler2D character_motion;
+// The world behind the Character list: the scene's colour before the list drew, with the sky.
+layout(set = 0, binding = 9) uniform sampler2D world_behind;
 layout(set = 1, binding = 0) uniform sampler2D shown;
+// The bloom the frame's tonemap added (tonemap.frag).
+layout(set = 1, binding = 1) uniform sampler2D bloom;
 
 layout(push_constant) uniform Constants {
     // The share of the frame's motion the generated frame goes on by.
@@ -45,7 +53,14 @@ layout(push_constant) uniform Constants {
     // Resolution draws a frame smaller than the scene's images into their top left.
     ivec2 near_frame;
     ivec2 frame;
+    // Whether the frame copied the world behind the Character list.
+    uint behind_copied;
+    // The frame's grade and the meter's state, which tone the scene as the picture.
+    Grade grade;
+    Meter meter;
 };
+
+#include "composite.glsl"
 
 // Whether the frame is smaller than the scene's images.
 bool g_shrunk;
@@ -59,8 +74,6 @@ vec2 NearPlace(vec2 uv) {
 const int Steps = 3;
 // The least difference of a colour channel that is the HUD's.
 const float HudDifference = 0.5 / 255.0;
-// A measured motion of the Character list is less than this each way (scene.glsl).
-const float MaxMotion = 1024.0;
 // The characters' depth shows where it is at least this share of the scene's.
 const float ShownDepth = 0.999;
 // A surface of the scene's is in front of a character drawn where its depth is more than this
@@ -124,6 +137,237 @@ bool ShowsCharacter(vec2 uv) {
            texelFetch(character_depth, at, 0).r >= ShownDepth * texelFetch(scene_depth, at, 0).r;
 }
 
+// The halvings of the way from a place of the ground to one of the Character list that find the
+// list's edge between them.
+const int EdgeHalvings = 6;
+// A place of the ground this share of the frame's width from the Character list is clear of the
+// outline drawn around it, which reaches about 2.5 pixels past it in a frame 1920 pixels wide, and
+// of the nearest surfaces' reach around it (frame_generation_near.comp).
+const float OutlineClear = 5.0 / 1920.0;
+// The places of the ground beside the Character list that tell how the picture differs from the
+// toned world behind the list, as shares of OutlineClear from the list's edge, and the share of
+// OutlineClear that the list's outline reaches past it.
+const int References = 6;
+const float ReferenceStart = 1.0;
+const float ReferenceStep = 0.5;
+const float OutlineShare = 0.6;
+// The ways around a place, and the share of the way to a corner.
+const vec2 Around[8] = vec2[8](vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0),
+                               vec2(0.7071, 0.7071), vec2(-0.7071, 0.7071), vec2(0.7071, -0.7071),
+                               vec2(-0.7071, -0.7071));
+
+// The world behind the Character list at uv.
+vec3 BehindAt(vec2 uv) {
+    const vec2 texels = vec2(frame);
+    return textureLod(world_behind,
+                      min(uv * texels, texels - 0.5) / vec2(textureSize(world_behind, 0)), 0.0)
+        .rgb;
+}
+
+float Brightness(vec3 colour) {
+    return dot(colour, vec3(0.2126, 0.7152, 0.0722));
+}
+
+// The tonemap's curve of the scene's colour c, before it adds the bloom (tonemap.frag).
+vec3 Toned(vec3 c) {
+    const vec3 x = max(c, vec3(0.0)) * meter.exposure;
+    const vec3 curve = ((0.22 * x + 0.03) * x + 0.002) / ((0.22 * x + 0.3) * x + 0.06);
+    return 2.3060 * curve - 0.07687;
+}
+
+// The bloom the tonemap adds at uv.
+vec3 BloomAt(vec2 uv) {
+    return grade.bloom_strength.w != 0.0 ? grade.bloom_strength.rgb * textureLod(bloom, uv, 0.0).rgb
+                                         : vec3(0.0);
+}
+
+// The halvings of a segment of a channel's curve that find the value the curve makes a value of.
+const int SegmentHalvings = 10;
+
+// The value from 0 to 1 whose curve of channel is curved (composite.glsl's Curve): the segment
+// between the knots around curved, then halvings of the segment.
+float Uncurve(uint channel, float curved) {
+    float knots[7];
+    for (int i = 0; i < 7; i++) {
+        knots[i] = grade.knots[channel][i];
+    }
+    int segment = 0;
+    for (int i = 1; i < 6; i++) {
+        if (knots[i] <= curved) {
+            segment = i;
+        }
+    }
+    const float p0 = knots[max(segment - 1, 0)];
+    const float p1 = knots[segment];
+    const float p2 = knots[segment + 1];
+    const float p3 = knots[min(segment + 2, 6)];
+    const float a = p0 - 2.5 * p1 + 2.0 * p2 - 0.5 * p3;
+    const float b = 1.5 * (p1 - p2) + 0.5 * (p3 - p0);
+    float low = 0.0;
+    float high = 1.0;
+    for (int i = 0; i < SegmentHalvings; i++) {
+        const float x = 0.5 * (low + high);
+        if (p1 + x * (0.5 * (p2 - p0) + x * (a + x * b)) < curved) {
+            low = x;
+        } else {
+            high = x;
+        }
+    }
+    return (float(segment) + 0.5 * (low + high)) / 6.0;
+}
+
+// The toned colour, from 0 to 1 as the picture holds it, that the game's Composite makes the
+// picture's colour of (composite.glsl): the sRGB decoded, each channel's curve undone, then the
+// saturation.
+vec3 Uncomposite(vec3 colour) {
+    const vec3 curved = mix(pow((colour + 0.055) / 1.055, vec3(2.4)), colour / 12.92,
+                            lessThan(colour, vec3(0.04045)));
+    const vec3 saturated =
+        vec3(Uncurve(0u, curved.r), Uncurve(1u, curved.g), Uncurve(2u, curved.b));
+    const float y = dot(saturated, vec3(0.299, 0.587, 0.114));
+    const float unsaturation = 1.0 / max(grade.saturation, 1e-3);
+    const float cb = dot(saturated, vec3(-0.16874, -0.33126, 0.5)) * unsaturation;
+    const float cr = dot(saturated, vec3(0.5, -0.41869, -0.08131)) * unsaturation;
+    return clamp(y + vec3(1.402 * cr, -0.34414 * cb - 0.71414 * cr, 1.772 * cb), vec3(0.0),
+                 vec3(1.0));
+}
+
+// The picture's colour of the toned colour t.
+vec3 Picture(vec3 t) {
+    return Composite(clamp(t, vec3(0.0), vec3(1.0)));
+}
+
+// Whether this frame shows the Character list at uv or share of OutlineClear from it.
+bool NearCharacter(vec2 uv, float share) {
+    if (ShowsCharacter(uv)) {
+        return true;
+    }
+    const vec2 reach = share * OutlineClear * vec2(1.0, float(frame.x) / float(frame.y));
+    for (int i = 0; i < 8; i++) {
+        if (ShowsCharacter(uv + reach * Around[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// What the generated frame shows for the ground at hidden, which this frame shows the Character
+// list in front of or its outline over, from ground, a place of the ground this frame shows: the
+// world behind the list at hidden, toned as the picture, with the bloom at glow. The world behind
+// the list is the scene before the fog and the passes after it, which the toning leaves out: the
+// toned picture differs from the toned world behind the list and its bloom there as it does at the
+// places clear of the list's outline on the way to ground, past any of the list's other parts
+// there, as between strands of hair: the mean of their differences but the least and the most
+// bright, so that an outline of the world drawn over one of them, or a light, counts for nothing.
+vec4 BehindColour(vec2 hidden, vec2 ground, vec2 glow) {
+    vec2 shown = ground;
+    vec2 covered = hidden;
+    for (int i = 0; i < EdgeHalvings; i++) {
+        const vec2 middle = 0.5 * (shown + covered);
+        if (ShowsCharacter(middle)) {
+            covered = middle;
+        } else {
+            shown = middle;
+        }
+    }
+    const float away_length = length((ground - shown) * vec2(frame));
+    const float clear = OutlineClear * float(frame.x);
+    vec3 sum = vec3(0.0);
+    vec3 least = vec3(0.0);
+    vec3 most = vec3(0.0);
+    int clear_places = 0;
+    for (int i = 0; i < References; i++) {
+        const float way = clear * (ReferenceStart + ReferenceStep * float(i));
+        const vec2 reference = shown + (ground - shown) * min(way / max(away_length, 1e-6), 1.0);
+        if (NearCharacter(reference, OutlineShare)) {
+            continue;
+        }
+        const vec3 difference =
+            Uncomposite(textureLod(picture, reference, 0.0).rgb) -
+            clamp(Toned(BehindAt(reference)) + BloomAt(reference), vec3(0.0), vec3(1.0));
+        sum += difference;
+        if (clear_places == 0 || Brightness(difference) < Brightness(least)) {
+            least = difference;
+        }
+        if (clear_places == 0 || Brightness(difference) > Brightness(most)) {
+            most = difference;
+        }
+        clear_places++;
+    }
+    // Without a place clear of the list, the toned world behind it shows as it is.
+    vec3 difference = vec3(0.0);
+    if (clear_places > 2) {
+        difference = (sum - least - most) / float(clear_places - 2);
+    } else if (clear_places > 0) {
+        difference = sum / float(clear_places);
+    }
+    return vec4(Picture(Toned(BehindAt(hidden)) + BloomAt(glow) + difference), 1.0);
+}
+
+// The Character list's bloom goes on with it: the bloom of a place of the ground within this share
+// of OutlineClear from the list moves with the list, and none past this one.
+const float GlowNear = 1.0;
+const float GlowFar = 3.0;
+// The rings of places around a place that look for the Character list, each half of OutlineClear
+// farther.
+const int GlowRings = 5;
+
+// How much the bloom at uv is the Character list's, from 1 near the list to 0 far from it, and a
+// place of the list near uv.
+float GlowShare(vec2 uv, out vec2 character) {
+    character = uv;
+    if (ShowsCharacter(uv)) {
+        return 1.0;
+    }
+    const vec2 unit = OutlineClear * vec2(1.0, float(frame.x) / float(frame.y));
+    [[dont_unroll]] for (int ring = 1; ring <= GlowRings; ring++) {
+        const float way = 0.5 * float(ring);
+        [[dont_unroll]] for (int i = 0; i < 8; i++) {
+            const vec2 place = uv + way * unit * Around[i];
+            if (ShowsCharacter(place)) {
+                character = place;
+                return 1.0 - smoothstep(GlowNear, GlowFar, way);
+            }
+        }
+    }
+    return 0.0;
+}
+
+// Whether the tiles around uv hold the Character list.
+bool CharacterTiles(vec2 uv) {
+    const ivec2 tile_count = (near_frame + 7) / 8;
+    const ivec2 tile = min(ivec2(uv * vec2(near_frame)) / 8, tile_count - 1);
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            if (texelFetch(tiles, clamp(tile + ivec2(x, y), ivec2(0), tile_count - 1), 0).w > 0.0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// The picture at at, which the generated frame shows at uv: the Character list's bloom around it
+// goes on with the list, as the ground the picture shows there goes on by its own motion.
+vec4 GroundColour(vec2 uv, vec2 at) {
+    const vec4 colour = textureLod(picture, at, 0.0);
+    if (grade.bloom_strength.w == 0.0) {
+        return colour;
+    }
+    vec2 from_character = at;
+    vec2 to_character = uv;
+    const float from_share = CharacterTiles(at) ? GlowShare(at, from_character) : 0.0;
+    const float to_share = CharacterTiles(uv) ? GlowShare(uv, to_character) : 0.0;
+    const float share = max(from_share, to_share);
+    if (share == 0.0) {
+        return colour;
+    }
+    // The list's bloom at uv was where the list's motion ahead of it takes it from.
+    const vec2 glow = uv - MotionAhead(from_share >= to_share ? from_character : to_character);
+    const vec3 moved = share * (BloomAt(glow) - BloomAt(at));
+    return vec4(Picture(Uncomposite(colour.rgb) + moved), colour.a);
+}
+
 // Keeps place in left where this frame does not show the Character list there and it is farther
 // than left; found tells whether left holds one.
 void KeepLeft(vec2 place, inout vec2 left, inout bool found) {
@@ -174,15 +418,18 @@ void main() {
     const bool tried_front = any(greaterThan(abs(front_ahead - own_ahead), 0.5 * texel));
     Place ahead = own;
     vec2 at = own.at;
+    bool uncovered = false;
     if (tried_front) {
         ahead = Find(uv, uv - front_ahead, texel);
         if (ahead.settled && (!own.settled || DepthAt(ahead.at) > DepthAt(own.at))) {
             at = ahead.at;
         } else if (!own.settled) {
             at = Farther(own.at, own.before);
+            uncovered = true;
         }
     } else if (!own.settled) {
         at = Farther(own.at, own.before);
+        uncovered = true;
     }
     if (drawn_depth > 0.0) {
         if (imageLoad(generated, pixel).a > 0.5 &&
@@ -205,6 +452,18 @@ void main() {
             KeepLeft(behind.before, left, found);
         }
         at = left;
+    }
+    // The ground the pixel uncovers came from where the ground at the farther place moves from.
+    if (uncovered && drawn_depth == 0.0 && characters != 0u && behind_copied != 0u) {
+        const vec2 hidden = uv - MotionAhead(at);
+        if (NearCharacter(hidden, 1.0)) {
+            imageStore(generated, pixel, BehindColour(hidden, at, uv - MotionAhead(hidden)));
+            return;
+        }
+    }
+    if (drawn_depth == 0.0 && characters != 0u) {
+        imageStore(generated, pixel, GroundColour(uv, at));
+        return;
     }
     imageStore(generated, pixel, textureLod(picture, at, 0.0));
 }

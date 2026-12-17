@@ -1880,6 +1880,13 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                                extent);
         PassTimes::Mark(cmd, PassTimes::Pass::EnemiesForward);
         DrawCharacters(cmd, Scene::DrawList::Vision, vision_pipeline, sets, header, packet, extent);
+        // Motion Warp shows the ground the Character list uncovers from the world behind it.
+        if (FrameGeneration::CopiesBehind()) {
+            cmd.endRendering(dl);
+            FrameGeneration::CopyBehind(cmd, fogs_once ? Glass::BehindImage() : Look::SceneImage(),
+                                        depth.view, extent, packet.address, header.sky != 0);
+            cmd.beginRendering(rendering, dl);
+        }
         DrawCharacters(cmd, Scene::DrawList::Character, character_pipeline, sets, header, packet,
                        extent);
         DrawCharacters(cmd, Scene::DrawList::Interior, interior_pipeline, sets, header, packet,
