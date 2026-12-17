@@ -86,11 +86,12 @@ bool CopiesBehind();
 /// Render thread, recording a frame of the world, outside rendering, just before the Character list
 /// draws into the scene and after the sky has, if CopiesBehind: copies scene, the scene's colour
 /// image in the colour attachment layout with its view scene_view, at extent in its top left, as
-/// the world behind the Character list of the packet at packet_address, around the blocks where a
-/// character may show (Velocity::CharacterBlocksView). Motion Warp's frame shows the ground the
-/// Character list uncovers from it. Leaves scene in the colour attachment layout.
+/// the world behind the Character list of the packet at packet_address, whose bytes are at packet,
+/// around the blocks where a character may show (Velocity::CharacterBlocksView). Motion Warp's
+/// frame shows the ground the Character list uncovers from it. Leaves scene in the colour
+/// attachment layout.
 void CopyBehind(vk::CommandBuffer cmd, vk::Image scene, vk::ImageView scene_view,
-                vk::Extent2D extent, u64 packet_address);
+                vk::Extent2D extent, u64 packet_address, const u8* packet);
 
 /// The depth format of the Character list Motion Warp draws into its frame.
 inline constexpr vk::Format CharacterDepthFormat = vk::Format::eD32Sfloat;

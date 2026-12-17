@@ -1891,7 +1891,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
             cmd.endRendering(dl);
             FrameGeneration::CopyBehind(cmd, fogs_once ? Glass::BehindImage() : Look::SceneImage(),
                                         fogs_once ? Glass::BehindView() : Look::SceneView(), extent,
-                                        packet.address);
+                                        packet.address, packet.data);
             cmd.beginRendering(rendering, dl);
         }
         DrawCharacters(cmd, Scene::DrawList::Character, character_pipeline, sets, header, packet,
