@@ -10,7 +10,8 @@
 // nearer than the scene (sprite_motion.frag). A surface of the characters' depth takes only as much
 // of its motion as the Character list's vertices go on by in the frame they draw of themselves
 // (character.vert's Steadiness), so that what moves with a character moves as far as it does; one
-// whose motion is unmeasured holds.
+// whose motion is unmeasured holds. The fourth channel is 1 where the nearest surface is the
+// Character list's (frame_generation_warp.comp's bloom).
 layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(set = 0, binding = 0) uniform sampler2D scene_depth;
@@ -74,11 +75,13 @@ void main() {
     const ivec2 nearest_at = clamp(at, ivec2(0), frame - 1);
     vec2 moved = sprite ? texelFetch(sprites, nearest_at, 0).xy
                         : texelFetch(motion, nearest_at, 0).xy;
+    float character_surface = 0.0;
     if (!sprite && measured != 0u) {
         const vec4 character = texelFetch(character_motion, nearest_at, 0);
         if (texelFetch(character_depth, nearest_at, 0).r >= ShownDepth * nearest) {
             moved = character.x < MaxMotion ? moved * character.z : vec2(0.0);
+            character_surface = 1.0;
         }
     }
-    imageStore(near, texel, vec4(moved, nearest, 0.0));
+    imageStore(near, texel, vec4(moved, nearest, character_surface));
 }

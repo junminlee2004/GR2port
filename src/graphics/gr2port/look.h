@@ -64,6 +64,12 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
 vk::Image SceneImage();
 vk::ImageView SceneView();
 
+/// The address of the meter's state, whose exposure the tonemap uses (scene.glsl's Meter).
+u64 MeterAddress();
+
+/// The bloom this frame's tonemap adds, in the shader read layout until the next frame's bloom.
+vk::ImageView BloomView();
+
 /// Before the frame's passes: the frame draws at extent, in the top left of the scene's images
 /// (DynamicResolution). Writes the frame's size into the grade of the packet at packet.
 void SetFrameExtent(vk::Extent2D extent, u8* packet);

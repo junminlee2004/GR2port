@@ -17,6 +17,7 @@
 #include "graphics/gr2_fsr3/vk_trampolines.h"
 #include "graphics/gr2port/device_lost.h"
 #include "graphics/gr2port/frame_generation.h"
+#include "graphics/gr2port/look.h"
 #include "graphics/gr2port/low_latency.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/pipeline.h"
@@ -114,6 +115,12 @@ std::array<u32, 2> g_near_constants{};
 // whether this frame's sprites were drawn into it.
 Image g_sprites;
 bool g_sprites_drawn = false;
+// The world behind the Character list, at the scene's size: the scene's colour before the list
+// draws, with the sky (CopyBehind), whether this frame copied it, and the address of the frame's
+// grade, which tones it as the picture.
+Image g_behind;
+bool g_behind_copied = false;
+u64 g_grade_address = 0;
 // Motion Warp's characters: the set of their pass's inputs, their depth in the generated frame,
 // whether they drew into this frame's, and the views of the scene's and the characters' depth.
 vk::DescriptorSetLayout g_character_layout;
@@ -157,13 +164,18 @@ Clock::duration g_offset{};
 float g_share = 0.5f;
 // The frame's SetCameraSteadiness.
 float g_camera_steadiness = 1.0f;
-// Motion Warp's push constants: the share, whether the characters drew into the frame, and the
-// sizes of the frame's nearest surfaces and of the frame.
+// Motion Warp's push constants: the share, whether the characters drew into the frame, the sizes
+// of the frame's nearest surfaces and of the frame, whether the frame copied the world behind the
+// Character list, and the addresses of the frame's grade and of the meter's state.
 struct WarpPush {
     float share;
     u32 characters;
     std::array<s32, 2> near_frame;
     std::array<s32, 2> frame;
+    u32 behind;
+    u32 padding;
+    u64 grade;
+    u64 meter;
 };
 // The nearest surfaces' push constants: g_near_constants, the frame's size and whether the
 // characters' motion is measured.
@@ -242,6 +254,7 @@ void Free() {
     g_memory->Destroy(g_depth);
     g_memory->Destroy(g_near);
     g_memory->Destroy(g_sprites);
+    g_memory->Destroy(g_behind);
     g_memory->Destroy(g_tiles);
     g_memory->Destroy(g_backs);
     g_memory->Destroy(g_drawn);
@@ -337,6 +350,11 @@ bool Make(vk::Extent2D render, vk::Extent2D picture) {
                                               vk::ImageUsageFlagBits::eSampled |
                                               vk::ImageUsageFlagBits::eTransferDst,
                                           vk::ImageAspectFlagBits::eColor);
+        g_behind = g_memory->CreateImage(Look::SceneFormat, render,
+                                         vk::ImageUsageFlagBits::eColorAttachment |
+                                             vk::ImageUsageFlagBits::eSampled |
+                                             vk::ImageUsageFlagBits::eTransferDst,
+                                         vk::ImageAspectFlagBits::eColor);
         g_tiles = g_memory->CreateImage(TilesFormat, tiles, Usage, vk::ImageAspectFlagBits::eColor);
         g_backs = g_memory->CreateImage(TilesFormat, tiles, Usage, vk::ImageAspectFlagBits::eColor);
         g_drawn = g_memory->CreateImage(CharacterDepthFormat, picture,
@@ -377,7 +395,8 @@ bool Make(vk::Extent2D render, vk::Extent2D picture) {
                                                          vk::ImageAspectFlagBits::eDepth);
     }
     if (!g_hudless.image || !g_output.image || (g_fsr316 && !g_depth.image) ||
-        (g_warp ? !g_near.image || !g_tiles.image || !g_backs.image || !g_drawn.image
+        (g_warp ? !g_near.image || !g_behind.image || !g_tiles.image || !g_backs.image ||
+                      !g_drawn.image
                 : !g_still_motion.image || !g_still_depth.image)) {
         LOG_ERROR(Render_Vulkan, "GR2port frame generation: no images for a {}x{} picture",
                   picture.width, picture.height);
@@ -482,7 +501,7 @@ bool MakeWarpPasses(const Device& device) {
         {1, Storage, 1, Compute},
         {2, Storage, 1, Compute},
     }};
-    const std::array<vk::DescriptorSetLayoutBinding, 9> warp_bindings{{
+    const std::array<vk::DescriptorSetLayoutBinding, 10> warp_bindings{{
         {0, Sampled, 1, Compute, &g_linear},
         {1, Sampled, 1, Compute, &g_nearest},
         {2, Sampled, 1, Compute, &g_nearest},
@@ -492,8 +511,12 @@ bool MakeWarpPasses(const Device& device) {
         {6, Sampled, 1, Compute, &g_nearest},
         {7, Sampled, 1, Compute, &g_nearest},
         {8, Sampled, 1, Compute, &g_nearest},
+        {9, Sampled, 1, Compute, &g_linear},
     }};
-    const vk::DescriptorSetLayoutBinding shown_binding{0, Sampled, 1, Compute, &g_nearest};
+    const std::array<vk::DescriptorSetLayoutBinding, 2> shown_bindings{{
+        {0, Sampled, 1, Compute, &g_nearest},
+        {1, Sampled, 1, Compute, &g_linear},
+    }};
     constexpr auto Fragment = vk::ShaderStageFlagBits::eFragment;
     const std::array<vk::DescriptorSetLayoutBinding, 2> character_bindings{{
         {0, Sampled, 1, Fragment, &g_linear},
@@ -502,12 +525,12 @@ bool MakeWarpPasses(const Device& device) {
     g_near_layout = CreateSetLayout(device, near_bindings);
     g_tiles_layout = CreateSetLayout(device, tiles_bindings);
     g_warp_layout = CreateSetLayout(device, warp_bindings);
-    // The frame's picture is pushed with each frame.
+    // The frame's picture and the bloom its tonemap added are pushed with each frame.
     g_shown_layout = device.device
                          .createDescriptorSetLayout(
                              {.flags = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR,
-                              .bindingCount = 1,
-                              .pBindings = &shown_binding},
+                              .bindingCount = static_cast<u32>(shown_bindings.size()),
+                              .pBindings = shown_bindings.data()},
                              nullptr, dl)
                          .value;
     g_character_layout =
@@ -519,7 +542,7 @@ bool MakeWarpPasses(const Device& device) {
                 nullptr, dl)
             .value;
     const std::array<vk::DescriptorPoolSize, 2> sizes{{
-        {Sampled, 14},
+        {Sampled, 15},
         {Storage, 4},
     }};
     g_warp_pool = device.device
@@ -577,6 +600,7 @@ void WriteWarpSets(vk::ImageView depth, vk::ImageView character_depth) {
     const vk::DescriptorImageInfo picture_info{.imageView = g_hudless.view,
                                                .imageLayout = ReadOnly};
     const vk::DescriptorImageInfo output_info{.imageView = g_output.view, .imageLayout = General};
+    const vk::DescriptorImageInfo behind_info{.imageView = g_behind.view, .imageLayout = ReadOnly};
     const auto write = [](vk::DescriptorSet set, u32 binding, const vk::DescriptorImageInfo& info,
                           vk::DescriptorType type) {
         return vk::WriteDescriptorSet{
@@ -608,6 +632,7 @@ void WriteWarpSets(vk::ImageView depth, vk::ImageView character_depth) {
         write(g_warp_set, 6, depth_info, Sampled),
         write(g_warp_set, 7, character_depth_info, Sampled),
         write(g_warp_set, 8, character_motion_info, Sampled),
+        write(g_warp_set, 9, behind_info, Sampled),
     };
     g_device->device.updateDescriptorSets(writes, {}, g_device->dispatch);
 }
@@ -835,8 +860,10 @@ bool RecordFsr314(vk::CommandBuffer cmd, vk::Image depth, vk::Image motion, vk::
 
 // Motion Warp's frame from the scene's depth and motion, the picture without the HUD and the
 // frame's picture through shown. If characters is true, the Character list drew into the frame. If
-// sprites is true, the frame's sprites that move with their emitter drew into theirs.
-void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, bool sprites) {
+// sprites is true, the frame's sprites that move with their emitter drew into theirs. If behind is
+// true, the frame copied the world behind the Character list.
+void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, bool sprites,
+                bool behind) {
     const auto& dl = g_device->dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
     constexpr auto General = vk::ImageLayout::eGeneral;
@@ -901,18 +928,26 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, boo
     const WarpPush push{.share = g_share * g_camera_steadiness,
                         .characters = characters ? 1u : 0u,
                         .near_frame = near_size,
-                        .frame = frame};
+                        .frame = frame,
+                        .behind = behind ? 1u : 0u,
+                        .grade = g_grade_address,
+                        .meter = Look::MeterAddress()};
     cmd.pushConstants(g_warp_pass.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
                       dl);
-    const vk::DescriptorImageInfo shown_info{
-        .imageView = shown, .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal};
-    const vk::WriteDescriptorSet shown_write{
-        .dstBinding = 0,
-        .descriptorCount = 1,
-        .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-        .pImageInfo = &shown_info,
-    };
-    cmd.pushDescriptorSetKHR(vk::PipelineBindPoint::eCompute, g_warp_pass.layout, 1, shown_write,
+    const std::array<vk::DescriptorImageInfo, 2> shown_infos{{
+        {.imageView = shown, .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal},
+        {.imageView = Look::BloomView(), .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal},
+    }};
+    std::array<vk::WriteDescriptorSet, 2> shown_writes{};
+    for (u32 binding = 0; binding < shown_writes.size(); binding++) {
+        shown_writes[binding] = {
+            .dstBinding = binding,
+            .descriptorCount = 1,
+            .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+            .pImageInfo = &shown_infos[binding],
+        };
+    }
+    cmd.pushDescriptorSetKHR(vk::PipelineBindPoint::eCompute, g_warp_pass.layout, 1, shown_writes,
                              dl);
     cmd.dispatch((g_picture.width + GroupPixels - 1) / GroupPixels,
                  (g_picture.height + GroupPixels - 1) / GroupPixels, 1, dl);
@@ -1136,6 +1171,80 @@ std::optional<SpriteMotionTarget> BeginSpriteMotion() {
     return SpriteMotionTarget{g_sprites.image, g_sprites.view};
 }
 
+bool CopiesBehind() {
+    return g_warp && g_behind.image && Velocity::CharacterMotion();
+}
+
+void CopyBehind(vk::CommandBuffer cmd, vk::Image scene, vk::ImageView depth, vk::Extent2D extent,
+                u64 packet_address, bool sky) {
+    const auto& dl = g_device->dispatch;
+    constexpr auto Output = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
+    constexpr auto Copy = vk::PipelineStageFlagBits2::eCopy;
+    constexpr auto Attachment = vk::ImageLayout::eColorAttachmentOptimal;
+    constexpr auto Written = vk::AccessFlagBits2::eColorAttachmentWrite;
+    constexpr auto Drawn =
+        vk::AccessFlagBits2::eColorAttachmentRead | vk::AccessFlagBits2::eColorAttachmentWrite;
+    // The last frame's warp read the copy.
+    ImageBarrier(*g_device, cmd, g_behind.image, vk::ImageLayout::eUndefined,
+                 vk::ImageLayout::eTransferDstOptimal, vk::PipelineStageFlagBits2::eComputeShader,
+                 vk::AccessFlagBits2::eNone, Copy, vk::AccessFlagBits2::eTransferWrite);
+    ImageBarrier(*g_device, cmd, scene, Attachment, vk::ImageLayout::eTransferSrcOptimal, Output,
+                 Written, Copy, vk::AccessFlagBits2::eTransferRead);
+    const vk::ImageCopy region{
+        .srcSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+        .dstSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+        .extent = {extent.width, extent.height, 1},
+    };
+    cmd.copyImage(scene, vk::ImageLayout::eTransferSrcOptimal, g_behind.image,
+                  vk::ImageLayout::eTransferDstOptimal, region, dl);
+    ImageBarrier(*g_device, cmd, scene, vk::ImageLayout::eTransferSrcOptimal, Attachment, Copy,
+                 vk::AccessFlagBits2::eTransferRead, Output, Drawn);
+    ImageBarrier(*g_device, cmd, g_behind.image, vk::ImageLayout::eTransferDstOptimal, Attachment,
+                 Copy, vk::AccessFlagBits2::eTransferWrite, Output, Drawn);
+    // The sky draws where the scene's depth is at the far plane, which it writes again, so the
+    // scene's depth stays as it was.
+    if (sky) {
+        constexpr auto Tests = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                               vk::PipelineStageFlagBits2::eLateFragmentTests;
+        constexpr auto DepthAccess = vk::AccessFlagBits2::eDepthStencilAttachmentRead |
+                                     vk::AccessFlagBits2::eDepthStencilAttachmentWrite;
+        const vk::MemoryBarrier2 depth_written{
+            .srcStageMask = Tests,
+            .srcAccessMask = DepthAccess,
+            .dstStageMask = Tests,
+            .dstAccessMask = DepthAccess,
+        };
+        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &depth_written}, dl);
+        const vk::RenderingAttachmentInfo colour{
+            .imageView = g_behind.view,
+            .imageLayout = Attachment,
+            .loadOp = vk::AttachmentLoadOp::eLoad,
+            .storeOp = vk::AttachmentStoreOp::eStore,
+        };
+        const vk::RenderingAttachmentInfo depth_attachment{
+            .imageView = depth,
+            .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
+            .loadOp = vk::AttachmentLoadOp::eLoad,
+            .storeOp = vk::AttachmentStoreOp::eStore,
+        };
+        cmd.beginRendering({.renderArea = {{0, 0}, extent},
+                            .layerCount = 1,
+                            .colorAttachmentCount = 1,
+                            .pColorAttachments = &colour,
+                            .pDepthAttachment = &depth_attachment},
+                           dl);
+        Look::RecordSky(cmd, packet_address);
+        cmd.endRendering(dl);
+        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &depth_written}, dl);
+    }
+    ImageBarrier(*g_device, cmd, g_behind.image, Attachment,
+                 vk::ImageLayout::eShaderReadOnlyOptimal, Output, Written,
+                 vk::PipelineStageFlagBits2::eComputeShader,
+                 vk::AccessFlagBits2::eShaderSampledRead);
+    g_behind_copied = true;
+    g_grade_address = packet_address + Scene::GradeOffset;
+}
+
 vk::DescriptorSetLayout CharacterSetLayout() {
     return g_character_layout;
 }
@@ -1251,6 +1360,7 @@ bool Record(vk::CommandBuffer cmd, u64 frame, u64 completed, vk::Image depth, vk
             bool world) {
     const bool characters = std::exchange(g_characters, false);
     const bool sprites = std::exchange(g_sprites_drawn, false);
+    const bool behind = std::exchange(g_behind_copied, false);
     PlanPresents();
     // FSR 3.1.6 lets go of the image views of the frames the GPU is done with.
     std::optional<u64> retired;
@@ -1305,7 +1415,7 @@ bool Record(vk::CommandBuffer cmd, u64 frame, u64 completed, vk::Image depth, vk
     const vk::Image moved = world ? motion : g_still_motion.image;
     bool made = true;
     if (g_warp) {
-        RecordWarp(cmd, picture_view, characters, sprites);
+        RecordWarp(cmd, picture_view, characters, sprites, behind);
     } else {
         made = g_context_316 != nullptr
                    ? RecordFsr316(cmd, moved, picture, view, jitter, reset, world)

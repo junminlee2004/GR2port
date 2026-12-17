@@ -1005,6 +1005,14 @@ vk::ImageView SceneView() {
     return g_scene.view;
 }
 
+u64 MeterAddress() {
+    return g_meter.address;
+}
+
+vk::ImageView BloomView() {
+    return g_bloom[g_bloom_image].view;
+}
+
 void SetFrameExtent(vk::Extent2D extent, u8* packet) {
     g_frame = extent;
     const std::array<float, 2> size{static_cast<float>(extent.width),
