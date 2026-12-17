@@ -59,20 +59,24 @@ bool GeneratedFirst();
 /// Whether Motion Warp makes the generated frames.
 bool Warps();
 
-/// The format of the image of the sprites that move with their emitter: their motion in x and y and
-/// reversed depth in z.
-inline constexpr vk::Format SpriteMotionFormat = vk::Format::eR16G16B16A16Sfloat;
+/// The formats of the images of the sprites that move with their emitter: their motion in x and y,
+/// and their reversed depth.
+inline constexpr vk::Format SpriteMotionFormat = vk::Format::eR16G16Sfloat;
+inline constexpr vk::Format SpriteDepthFormat = vk::Format::eR16Sfloat;
 
-/// The image of the sprites that move with their emitter and its view.
+/// The images of the sprites that move with their emitter, their motion's and their depth's, and
+/// their views.
 struct SpriteMotionTarget {
     vk::Image image;
     vk::ImageView view;
+    vk::Image depth_image;
+    vk::ImageView depth_view;
 };
 
-/// Render thread, recording a frame of the world: the image of the sprites that move with their
+/// Render thread, recording a frame of the world: the images of the sprites that move with their
 /// emitter, which the frame's sprites are to be drawn into from undefined, cleared, and left in the
 /// general layout for the compute shader to read; none without Motion Warp. Without a call, the
-/// frame's warp reads it cleared.
+/// frame's warp reads them cleared.
 std::optional<SpriteMotionTarget> BeginSpriteMotion();
 
 /// Render thread: whether Motion Warp's frame draws the Character list, which it shows the ground
@@ -80,13 +84,13 @@ std::optional<SpriteMotionTarget> BeginSpriteMotion();
 bool CopiesBehind();
 
 /// Render thread, recording a frame of the world, outside rendering, just before the Character list
-/// draws into the scene, if CopiesBehind: copies scene, the scene's colour image in the colour
-/// attachment layout, at extent in its top left, as the world behind the Character list, and if sky
-/// is true draws the sky of the packet at packet_address into the copy over the scene's depth
-/// through depth, in the depth attachment layout. Motion Warp's frame shows the ground the
+/// draws into the scene and after the sky has, if CopiesBehind: copies scene, the scene's colour
+/// image in the colour attachment layout with its view scene_view, at extent in its top left, as
+/// the world behind the Character list of the packet at packet_address, around the blocks where a
+/// character may show (Velocity::CharacterBlocksView). Motion Warp's frame shows the ground the
 /// Character list uncovers from it. Leaves scene in the colour attachment layout.
-void CopyBehind(vk::CommandBuffer cmd, vk::Image scene, vk::ImageView depth, vk::Extent2D extent,
-                u64 packet_address, bool sky);
+void CopyBehind(vk::CommandBuffer cmd, vk::Image scene, vk::ImageView scene_view,
+                vk::Extent2D extent, u64 packet_address);
 
 /// The depth format of the Character list Motion Warp draws into its frame.
 inline constexpr vk::Format CharacterDepthFormat = vk::Format::eD32Sfloat;

@@ -3,10 +3,10 @@
 
 #version 460
 
-// Motion Warp's nearest surface of each tile of 8 by 8 texels of the nearest surfaces
-// (frame_generation_near.comp): its motion and depth, which the warp tries for the pixels around
-// the tile, with whether any of its surfaces is the Character list's, and the motion and depth of
-// its farthest surface, which the ground the characters leave takes.
+// Motion Warp's nearest surface of the 3 by 3 tiles of 8 by 8 texels of the nearest surfaces
+// (frame_generation_near.comp) around each tile: its motion and depth, which the warp tries for the
+// pixels of the tile, with whether any of their surfaces is the Character list's, and the motion
+// and depth of their farthest surface, which the ground the characters leave takes.
 layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(set = 0, binding = 0) uniform sampler2D near;
@@ -18,29 +18,61 @@ layout(push_constant) uniform Constants {
     ivec2 near_frame;
 };
 
+// The tiles of a group's tiles and the tiles around them, each tile's own nearest surface with
+// whether one of its surfaces is the Character list's, and its farthest surface.
+const int Group = 8;
+const int Spread = Group + 2;
+shared vec4 g_fronts[Spread * Spread];
+shared vec3 g_backs[Spread * Spread];
+
 void main() {
+    // The tiles the frame's nearest surfaces take; a tile past them takes the last one's.
+    const ivec2 tile_count = (near_frame + 7) / 8;
+    const ivec2 spread_first = ivec2(gl_WorkGroupID.xy) * Group - 1;
+    for (uint i = gl_LocalInvocationIndex; i < Spread * Spread; i += Group * Group) {
+        const ivec2 tile =
+            clamp(spread_first + ivec2(i % Spread, i / Spread), ivec2(0), tile_count - 1);
+        const ivec2 first = tile * 8;
+        const ivec2 last = min(first + 8, near_frame);
+        // The depth is reversed: nearer is greater, the far plane 0.
+        vec3 front = vec3(0.0, 0.0, -1.0);
+        vec3 back = vec3(0.0, 0.0, 2.0);
+        float character_surface = 0.0;
+        for (int y = first.y; y < last.y; y++) {
+            for (int x = first.x; x < last.x; x++) {
+                const vec4 nearest = texelFetch(near, ivec2(x, y), 0);
+                const vec3 surface = nearest.xyz;
+                if (surface.z > front.z) {
+                    front = surface;
+                }
+                if (surface.z < back.z) {
+                    back = surface;
+                }
+                character_surface = max(character_surface, nearest.w);
+            }
+        }
+        g_fronts[i] = vec4(front, character_surface);
+        g_backs[i] = back;
+    }
+    barrier();
     const ivec2 tile = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(tile, imageSize(tiles)))) {
         return;
     }
-    const ivec2 first = tile * 8;
-    const ivec2 last = min(first + 8, near_frame);
-    // The depth is reversed: nearer is greater, the far plane 0.
     vec3 front = vec3(0.0, 0.0, -1.0);
     vec3 back = vec3(0.0, 0.0, 2.0);
-    // Whether any of the tile's nearest surfaces is the Character list's.
     float character_surface = 0.0;
-    for (int y = first.y; y < last.y; y++) {
-        for (int x = first.x; x < last.x; x++) {
-            const vec4 nearest = texelFetch(near, ivec2(x, y), 0);
-            const vec3 surface = nearest.xyz;
-            if (surface.z > front.z) {
-                front = surface;
+    const ivec2 local = ivec2(gl_LocalInvocationID.xy) + 1;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            const int i = (local.y + y) * Spread + local.x + x;
+            if (g_fronts[i].z > front.z) {
+                front = g_fronts[i].xyz;
             }
-            if (surface.z < back.z) {
-                back = surface;
+            if (g_backs[i].z < back.z) {
+                back = g_backs[i];
             }
-            character_surface = max(character_surface, nearest.w);
+            character_surface = max(character_surface, g_fronts[i].w);
         }
     }
     imageStore(tiles, tile, vec4(front, character_surface));

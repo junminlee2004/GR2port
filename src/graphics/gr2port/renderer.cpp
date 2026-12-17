@@ -1870,6 +1870,9 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         .pDepthAttachment = &depth_attachment,
     };
     cmd.beginRendering(rendering, dl);
+    // Motion Warp shows the ground the Character list uncovers from the world behind it, sky and
+    // all: the sky draws before the list, which draws over it.
+    const bool copies_behind = drawn && FrameGeneration::CopiesBehind();
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Characters, rendering);
         const std::array sets{Textures::Set(), Shadows::Set(), SelfTranslucent::Set()};
@@ -1880,11 +1883,15 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                                extent);
         PassTimes::Mark(cmd, PassTimes::Pass::EnemiesForward);
         DrawCharacters(cmd, Scene::DrawList::Vision, vision_pipeline, sets, header, packet, extent);
-        // Motion Warp shows the ground the Character list uncovers from the world behind it.
-        if (FrameGeneration::CopiesBehind()) {
+        if (copies_behind) {
+            if (header.sky != 0) {
+                DeviceLost::Mark(d, cmd, DeviceLost::Pass::Sky, rendering);
+                Look::RecordSky(cmd, packet.address);
+            }
             cmd.endRendering(dl);
             FrameGeneration::CopyBehind(cmd, fogs_once ? Glass::BehindImage() : Look::SceneImage(),
-                                        depth.view, extent, packet.address, header.sky != 0);
+                                        fogs_once ? Glass::BehindView() : Look::SceneView(), extent,
+                                        packet.address);
             cmd.beginRendering(rendering, dl);
         }
         DrawCharacters(cmd, Scene::DrawList::Character, character_pipeline, sets, header, packet,
@@ -1893,7 +1900,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                        extent);
         PassTimes::Mark(cmd, PassTimes::Pass::Characters);
     }
-    if (header.sky != 0) {
+    if (header.sky != 0 && !copies_behind) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Sky, rendering);
         Look::RecordSky(cmd, packet.address);
     }

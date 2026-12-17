@@ -47,6 +47,9 @@ bool g_upscaler_motion = false;
 // The Character list's measured motion, and both halves of the clip history.
 bool g_character_motion = false;
 Image g_character_motion_image;
+// With Motion Warp: the blocks where a character may show (CharacterBlocksView).
+bool g_character_blocks = false;
+Image g_character_blocks_image;
 Buffer g_clip_history;
 // The vertices each half holds; the capture reads it on the game's draw thread.
 std::atomic<u32> g_clip_room{Scene::ClipHistoryVertices};
@@ -73,7 +76,7 @@ bool Start(const Device& device, Memory& memory) {
         .addressModeW = vk::SamplerAddressMode::eClampToEdge,
     };
     g_sampler = device.device.createSampler(sampler_info, nullptr, dl).value;
-    const std::array<vk::DescriptorSetLayoutBinding, 5> bindings{{
+    const std::array<vk::DescriptorSetLayoutBinding, 6> bindings{{
         {0, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eCompute,
          &g_sampler},
         {1, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eCompute,
@@ -82,6 +85,7 @@ bool Start(const Device& device, Memory& memory) {
         {3, vk::DescriptorType::eStorageImage, 1, vk::ShaderStageFlagBits::eCompute},
         {4, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eCompute,
          &g_sampler},
+        {5, vk::DescriptorType::eStorageImage, 1, vk::ShaderStageFlagBits::eCompute},
     }};
     g_layout = CreateSetLayout(device, bindings);
     const std::array<vk::DescriptorSetLayoutBinding, 2> moving_bindings{{
@@ -93,7 +97,7 @@ bool Start(const Device& device, Memory& memory) {
     g_moving_layout = CreateSetLayout(device, moving_bindings);
     const std::array<vk::DescriptorPoolSize, 2> sizes{{
         {vk::DescriptorType::eCombinedImageSampler, 5},
-        {vk::DescriptorType::eStorageImage, 2},
+        {vk::DescriptorType::eStorageImage, 3},
     }};
     g_pool = device.device
                  .createDescriptorPool({.maxSets = 2,
@@ -126,10 +130,13 @@ bool Start(const Device& device, Memory& memory) {
             return false;
         }
     }
-    const std::array<vk::Bool32, 2> constants{g_upscaler_motion, g_character_motion};
-    const std::array<vk::SpecializationMapEntry, 2> entries{{
+    g_character_blocks = g_character_motion && FrameGeneration::Warps();
+    const std::array<vk::Bool32, 3> constants{g_upscaler_motion, g_character_motion,
+                                              g_character_blocks};
+    const std::array<vk::SpecializationMapEntry, 3> entries{{
         {.constantID = 0, .offset = 0, .size = sizeof(vk::Bool32)},
         {.constantID = 1, .offset = sizeof(vk::Bool32), .size = sizeof(vk::Bool32)},
+        {.constantID = 2, .offset = 2 * sizeof(vk::Bool32), .size = sizeof(vk::Bool32)},
     }};
     const vk::SpecializationInfo specialization{
         .mapEntryCount = static_cast<u32>(entries.size()),
@@ -159,6 +166,7 @@ void DeviceGone() {
     g_image = {};
     g_motion = {};
     g_character_motion_image = {};
+    g_character_blocks_image = {};
     g_clip_history = {};
     g_clip_room.store(Scene::ClipHistoryVertices, std::memory_order_relaxed);
     g_clip_retry = 0;
@@ -186,7 +194,17 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
         CharacterMotionFormat, g_character_motion ? extent : vk::Extent2D{1, 1},
         vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled,
         vk::ImageAspectFlagBits::eColor);
-    if (!g_image.image || !g_motion.image || !g_character_motion_image.image) {
+    g_memory->Destroy(g_character_blocks_image);
+    g_character_blocks_image = g_memory->CreateImage(
+        vk::Format::eR32Uint,
+        g_character_blocks
+            ? vk::Extent2D{(extent.width + CharacterBlockPixels - 1) / CharacterBlockPixels,
+                           (extent.height + CharacterBlockPixels - 1) / CharacterBlockPixels}
+            : vk::Extent2D{1, 1},
+        vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eTransferDst,
+        vk::ImageAspectFlagBits::eColor);
+    if (!g_image.image || !g_motion.image || !g_character_motion_image.image ||
+        !g_character_blocks_image.image) {
         return false;
     }
     constexpr auto ReadOnly = vk::ImageLayout::eDepthStencilReadOnlyOptimal;
@@ -200,7 +218,9 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
     const vk::DescriptorImageInfo character_motion_info{
         .imageView = g_character_motion_image.view,
         .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal};
-    const std::array<vk::WriteDescriptorSet, 5> writes{{
+    const vk::DescriptorImageInfo blocks_info{.imageView = g_character_blocks_image.view,
+                                              .imageLayout = vk::ImageLayout::eGeneral};
+    const std::array<vk::WriteDescriptorSet, 6> writes{{
         {
             .dstSet = g_set,
             .dstBinding = 0,
@@ -235,6 +255,13 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
             .descriptorCount = 1,
             .descriptorType = vk::DescriptorType::eCombinedImageSampler,
             .pImageInfo = &character_motion_info,
+        },
+        {
+            .dstSet = g_set,
+            .dstBinding = 5,
+            .descriptorCount = 1,
+            .descriptorType = vk::DescriptorType::eStorageImage,
+            .pImageInfo = &blocks_info,
         },
     }};
     g_device->device.updateDescriptorSets(writes, {}, g_device->dispatch);
@@ -282,6 +309,17 @@ void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address, vk::Extent2D 
                      Compute, vk::AccessFlagBits2::eNone, Compute,
                      vk::AccessFlagBits2::eShaderStorageWrite);
     }
+    // The program marks the blocks where a character shows in a cleared image, and names it either
+    // way.
+    ImageBarrier(*g_device, cmd, g_character_blocks_image.image, vk::ImageLayout::eUndefined,
+                 vk::ImageLayout::eGeneral, Compute, vk::AccessFlagBits2::eNone, Clear,
+                 vk::AccessFlagBits2::eTransferWrite);
+    cmd.clearColorImage(g_character_blocks_image.image, vk::ImageLayout::eGeneral,
+                        vk::ClearColorValue{.uint32 = std::array<u32, 4>{}},
+                        vk::ImageSubresourceRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1}, dl);
+    ImageBarrier(*g_device, cmd, g_character_blocks_image.image, vk::ImageLayout::eGeneral,
+                 vk::ImageLayout::eGeneral, Clear, vk::AccessFlagBits2::eTransferWrite, Compute,
+                 vk::AccessFlagBits2::eShaderStorageWrite);
     // The program names the measured motion's image either way.
     if (!g_character_motion) {
         ImageBarrier(*g_device, cmd, g_character_motion_image.image, vk::ImageLayout::eUndefined,
@@ -299,6 +337,9 @@ void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address, vk::Extent2D 
         ImageBarrier(*g_device, cmd, image, vk::ImageLayout::eGeneral, vk::ImageLayout::eGeneral,
                      Compute, vk::AccessFlagBits2::eShaderStorageWrite, Compute, Read);
     }
+    ImageBarrier(*g_device, cmd, g_character_blocks_image.image, vk::ImageLayout::eGeneral,
+                 vk::ImageLayout::eGeneral, Compute, vk::AccessFlagBits2::eShaderStorageWrite,
+                 Compute, vk::AccessFlagBits2::eShaderStorageRead);
 }
 
 void RecordMovingDraws(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_address,
@@ -364,6 +405,10 @@ vk::Image CharacterMotionImage() {
 
 vk::ImageView CharacterMotionView() {
     return g_character_motion_image.view;
+}
+
+vk::ImageView CharacterBlocksView() {
+    return g_character_blocks_image.view;
 }
 
 u64 ClipHistory(u64 frame) {

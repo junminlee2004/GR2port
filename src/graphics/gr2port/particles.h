@@ -99,7 +99,7 @@ enum class Group {
 bool HasDraws(const Scene::Header& header, const u8* packet, Group group);
 
 /// Outside rendering, with Motion Warp, after the frame's particles: draws the packet's sprites
-/// that move with their emitter, with their motion and depth, into the image Motion Warp's
+/// that move with their emitter, with their motion and depth, into the images Motion Warp's
 /// nearest surfaces read (FrameGeneration::BeginSpriteMotion).
 void RecordSpriteMotion(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
                         u64 address, vk::Buffer buffer, u64 offset, vk::Extent2D extent);
