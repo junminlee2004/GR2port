@@ -56,6 +56,7 @@
 #include "graphics/gr2port/shaders/ui_skinned_b_vert.h"
 #include "graphics/gr2port/shaders/ui_skinned_text_vert.h"
 #include "graphics/gr2port/shaders/ui_skinned_vert.h"
+#include "graphics/gr2port/shaders/ui_sprite_adds_speedups_frag.h"
 #include "graphics/gr2port/shaders/ui_sprite_frag.h"
 #include "graphics/gr2port/shaders/ui_sprite_matrix_frag.h"
 #include "graphics/gr2port/shaders/ui_sprite_matrix_speedups_frag.h"
@@ -110,6 +111,10 @@ constexpr std::array<u32, PixelPrograms> PixelInputs{1, 2, 1, 2, 1, 3, 3, 3,
 constexpr u32 StrokeVertex = static_cast<u32>(Scene::UiVertexProgram::Stroke);
 constexpr u32 StrokePixel = static_cast<u32>(Scene::UiPixelProgram::Stroke);
 std::array<Pipeline, VertexPrograms * PixelPrograms> g_pairs;
+// With the experimental speedups, the sprite's program for the runs whose blend only adds
+// (AddsOnly), by vertex program: ui_sprite.frag's ADDS.
+constexpr u32 SpritePixel = static_cast<u32>(Scene::UiPixelProgram::Sprite);
+std::array<Pipeline, VertexPrograms> g_adding_sprites;
 Pipeline g_present;
 // With an HDR window, its paper white in units of 10000 nits, else 0.
 float g_hdr_white = 0.0f;
@@ -532,6 +537,25 @@ std::span<const u32> PixelCode(u32 program) {
     }
 }
 
+// Whether blend leaves the target as it is under a pixel whose colour is 0: the colour adds to
+// the target's and the alpha stays the target's.
+bool AddsOnly(const vk::PipelineColorBlendAttachmentState& blend) {
+    return blend.blendEnable &&
+           (blend.srcColorBlendFactor == vk::BlendFactor::eOne ||
+            blend.srcColorBlendFactor == vk::BlendFactor::eOneMinusDstColor) &&
+           blend.dstColorBlendFactor == vk::BlendFactor::eOne &&
+           blend.colorBlendOp == vk::BlendOp::eAdd &&
+           blend.srcAlphaBlendFactor == vk::BlendFactor::eZero &&
+           blend.dstAlphaBlendFactor == vk::BlendFactor::eOne &&
+           blend.alphaBlendOp == vk::BlendOp::eAdd;
+}
+
+// Whether run draws sprites with a blend that only adds, which the speedups' ADDS program takes.
+bool AddsSprites(const Scene::UiRun& run, bool over_world) {
+    return Settings::Speedups() && run.pixel == SpritePixel &&
+           AddsOnly(over_world ? WorldBlendState(run.blend) : BlendState(run.blend));
+}
+
 // A pipeline per pair of programs and blend, made when a frame first draws with them.
 const Pipeline& PipelineFor(const Scene::UiRun& run, bool over_world) {
     const u64 key =
@@ -541,9 +565,12 @@ const Pipeline& PipelineFor(const Scene::UiRun& run, bool over_world) {
         const vk::PipelineColorBlendAttachmentState blend =
             over_world ? WorldBlendState(run.blend) : BlendState(run.blend);
         const std::array sets{Textures::SetLayout(), g_sampler_layout};
+        const std::span<const u32> fragment =
+            AddsSprites(run, over_world) ? std::span<const u32>{UI_SPRITE_ADDS_SPEEDUPS_FRAG}
+                                         : PixelCode(run.pixel);
         entry->second = CreateGraphicsPipeline(*g_device, {
                                                               .vertex = VertexCode(run.vertex),
-                                                              .fragment = PixelCode(run.pixel),
+                                                              .fragment = fragment,
                                                               .color = TargetFormat,
                                                               .blend = &blend,
                                                               .dynamic_topology = true,
@@ -774,6 +801,18 @@ bool Start(const Device& device, Memory& memory) {
                           .push_constant_bytes = sizeof(Push),
                           .set_layouts = pipeline_sets,
                       });
+            made++;
+        }
+        if (Settings::Speedups() && Pairs(vertex, SpritePixel)) {
+            batch.Add(g_adding_sprites[vertex], {
+                                                    .vertex = VertexCode(vertex),
+                                                    .fragment = UI_SPRITE_ADDS_SPEEDUPS_FRAG,
+                                                    .color = TargetFormat,
+                                                    .dynamic_topology = true,
+                                                    .dynamic_blend = true,
+                                                    .push_constant_bytes = sizeof(Push),
+                                                    .set_layouts = pipeline_sets,
+                                                });
             made++;
         }
     }
@@ -1103,8 +1142,11 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
                          run.count, sizeof(Scene::VertexCommand), dl);
     };
     const auto pipeline_for = [](const Scene::UiRun& run, bool over_world) -> const Pipeline& {
-        return g_device->dynamic_blend ? g_pairs[run.vertex * PixelPrograms + run.pixel]
-                                       : PipelineFor(run, over_world);
+        if (!g_device->dynamic_blend) {
+            return PipelineFor(run, over_world);
+        }
+        return AddsSprites(run, over_world) ? g_adding_sprites[run.vertex]
+                                            : g_pairs[run.vertex * PixelPrograms + run.pixel];
     };
     // The picture's runs that are not the HUD's, which draw into hudless too, before another target
     // or the picture's copy changes what they read.
