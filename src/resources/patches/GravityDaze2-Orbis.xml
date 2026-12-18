@@ -21300,9 +21300,9 @@
             <Line Type="bytes" Address="0x00901c26" Value="c5fa10058a68fb00"/>
         </PatchList>
     </Metadata>
-    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Infinite Special Attck" Category="Cheats and unlocks" Author="illusion" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Infinite Special Attack" Category="Cheats and unlocks" Author="illusion, Junmin Lee" PatchVer="2.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
-            <Line Type="bytes" Address="0x009009b6" Value="c7c100000000"/>
+            <Line Type="bytes" Address="0x009009b6" Value="8b88b8ee000041898f6453000041808f3449000004c5f857c0c4e1fa2ac1c5fa1105181b5c018b0d1a1b5c01890d101b5c0131c990"/>
         </PatchList>
     </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Invincible Player" Category="Cheats and unlocks" Author="illusion" PatchVer="2.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">

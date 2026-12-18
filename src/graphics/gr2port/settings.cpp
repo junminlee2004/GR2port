@@ -28,6 +28,9 @@ constexpr const char* HalloweenKey = "gr2HalloweenItems";
 // Saved configs can hold the Raven 2.0 costume toggle under its former name.
 constexpr std::string_view OldRavenExtra = "Shifter 1.0 costume -> Raven";
 constexpr std::string_view RavenExtra = "Shifter 1.0 costume -> Raven 2.0";
+// And the special attack cheat under its misspelt one.
+constexpr std::string_view OldSpecialExtra = "Infinite Special Attck";
+constexpr std::string_view SpecialExtra = "Infinite Special Attack";
 
 std::mutex g_mutex;
 std::optional<Values> g_values;
@@ -263,7 +266,10 @@ void ReadGame(const json& section, Game& game) {
         extras != section.end() && extras->is_object()) {
         for (const auto& [name, on] : extras->items()) {
             if (on.is_boolean()) {
-                game.extras.emplace(name == OldRavenExtra ? RavenExtra : name, on.get<bool>());
+                game.extras.emplace(name == OldRavenExtra     ? RavenExtra
+                                    : name == OldSpecialExtra ? SpecialExtra
+                                                              : name,
+                                    on.get<bool>());
             }
         }
     }
