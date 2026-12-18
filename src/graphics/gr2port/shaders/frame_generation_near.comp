@@ -120,7 +120,9 @@ void main() {
     vec2 moved = sprite ? texelFetch(sprites, nearest_at, 0).xy
                         : texelFetch(motion, nearest_at, 0).xy;
     float character_surface = 0.0;
-    if (!sprite && measured != 0u) {
+    // The sky, at depth 0, shows no character, though the characters' depth is 0 too where none
+    // drew.
+    if (!sprite && measured != 0u && nearest > 0.0) {
         const vec4 character = texelFetch(character_motion, nearest_at, 0);
         if (texelFetch(character_depth, nearest_at, 0).r >= ShownDepth * nearest) {
             moved = character.x < MaxMotion ? moved * character.z : vec2(0.0);
