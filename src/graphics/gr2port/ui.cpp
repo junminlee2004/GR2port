@@ -115,6 +115,13 @@ std::array<Pipeline, VertexPrograms * PixelPrograms> g_pairs;
 // (AddsOnly), by vertex program: ui_sprite.frag's ADDS.
 constexpr u32 SpritePixel = static_cast<u32>(Scene::UiPixelProgram::Sprite);
 std::array<Pipeline, VertexPrograms> g_adding_sprites;
+// With the experimental speedups, the most a channel of a texel of each target's image holds, in
+// 255ths, as far as the runs tell (Follow); Unknown for an image they do not tell of. 0 is an
+// image of zeros: Record leaves out a run that would write zeros over one or add one to a target.
+// The game blurs the HUD's glow into its targets and adds it to the picture every frame, also
+// while the HUD hides and the glow is black.
+constexpr u8 Unknown = 255;
+std::vector<u8> g_most;
 Pipeline g_present;
 // With an HDR window, its paper white in units of 10000 nits, else 0.
 float g_hdr_white = 0.0f;
@@ -556,6 +563,241 @@ bool AddsSprites(const Scene::UiRun& run, bool over_world) {
            AddsOnly(over_world ? WorldBlendState(run.blend) : BlendState(run.blend));
 }
 
+// A packet's bytes by their device addresses, for what Follow reads of a run's draw.
+struct PacketView {
+    const u8* data;
+    u64 address;
+    u64 bytes;
+
+    // Copies count words from a device address; false when they lie outside the packet.
+    bool Words(u64 device, u32* words, u32 count) const {
+        const u64 size = u64{count} * sizeof(u32);
+        if (device < address || device - address > bytes || bytes - (device - address) < size) {
+            return false;
+        }
+        std::memcpy(words, data + (device - address), size);
+        return true;
+    }
+};
+
+// A vertex's attribute as shaders/ui_vertex.glsl's AttributeWords loads it, for the formats of
+// three or four floats (data formats 13 and 14); false for another format and for words outside
+// the packet.
+bool AttributeFloats(const PacketView& view, const Scene::UiAttribute& attribute, u32 vertex,
+                     std::array<float, 4>& floats) {
+    const u32 data_format = attribute.format >> 15 & 0xf;
+    const u32 number_format = attribute.format >> 12 & 7;
+    const u32 words = data_format == 14 ? 4 : data_format == 13 ? 3 : 0;
+    if (words == 0 || number_format != 7) {
+        return false;
+    }
+    // The stride's high 16 bits hold the vertices copied: a vertex past them reads 0.
+    const u32 copied = attribute.stride >> 16;
+    const bool inside = copied == 0 || vertex < copied;
+    std::array<float, 4> loaded{0.0f, 0.0f, 0.0f, 1.0f};
+    std::array<u32, 4> raw{};
+    if (!view.Words(attribute.address + u64{inside ? vertex : 0} * (attribute.stride & 0xffff),
+                    raw.data(), words)) {
+        return false;
+    }
+    std::memcpy(loaded.data(), raw.data(), words * sizeof(u32));
+    if (!inside) {
+        loaded = {};
+    }
+    for (u32 i = 0; i < 4; i++) {
+        const u32 select = attribute.format >> (3 * i) & 7;
+        floats[i] = select >= 4 ? loaded[select - 4] : select == 1 ? 1.0f : 0.0f;
+    }
+    return true;
+}
+
+// The target whose image a draw's texture handle names, or NoUiTarget.
+u32 TextureTarget(u32 handle) {
+    for (u32 target = 0; target < g_handles.size(); target++) {
+        if (g_images[target].image && g_handles[target] == handle) {
+            return target;
+        }
+    }
+    return Scene::NoUiTarget;
+}
+
+// Whether a draw replaces what its target holds under the blend of control: no blend, or the
+// pixel's colour and alpha alone.
+bool Replaces(u32 control) {
+    const vk::PipelineColorBlendAttachmentState blend = BlendState(control);
+    return !blend.blendEnable || (blend.srcColorBlendFactor == vk::BlendFactor::eOne &&
+                                  blend.dstColorBlendFactor == vk::BlendFactor::eZero &&
+                                  blend.colorBlendOp == vk::BlendOp::eAdd &&
+                                  blend.srcAlphaBlendFactor == vk::BlendFactor::eOne &&
+                                  blend.dstAlphaBlendFactor == vk::BlendFactor::eZero &&
+                                  blend.alphaBlendOp == vk::BlendOp::eAdd);
+}
+
+// Whether run's draw, the Pass program's strip of command's four vertices, covers its whole
+// target once: the viewport is the target's, whose image has the game's size, and the vertices are
+// its four corners inside the depth range, each triangle's edge across a diagonal.
+bool CoversTarget(const PacketView& view, const Scene::UiRun& run, const Scene::UiDraw& draw,
+                  const Scene::VertexCommand& command) {
+    const vk::Extent2D size = g_sizes[run.target];
+    const float width = static_cast<float>(size.width);
+    const float height = static_cast<float>(size.height);
+    if (run.topology != Scene::UiPrimitiveStrip || command.vertex_count != 4 ||
+        command.instance_count != 1 || g_images[run.target].extent != size ||
+        run.viewport[0] != 0.0f || run.viewport[2] != width ||
+        !((run.viewport[1] == height && run.viewport[3] == -height) ||
+          (run.viewport[1] == 0.0f && run.viewport[3] == height))) {
+        return false;
+    }
+    std::array<std::array<float, 4>, 4> corners;
+    for (u32 i = 0; i < 4; i++) {
+        std::array<float, 4>& corner = corners[i];
+        if (!AttributeFloats(view, draw.attributes[0], command.first_vertex + i, corner) ||
+            std::abs(corner[0]) != 1.0f || std::abs(corner[1]) != 1.0f ||
+            !(corner[2] >= -1.0f && corner[2] <= 1.0f)) {
+            return false;
+        }
+    }
+    const auto opposite = [&](u32 a, u32 b) {
+        return corners[a][0] != corners[b][0] && corners[a][1] != corners[b][1];
+    };
+    return opposite(0, 3) && opposite(1, 2) &&
+           (corners[0][0] != corners[1][0]) != (corners[0][1] != corners[1][1]);
+}
+
+// The most a texel of the BlurHistory program's image holds where the blur is 0: the history's
+// most times scale less `less`, as the program adds them. The bound takes upward what the
+// program's floats may round away of the two, its export's half float, and the 255th the value
+// rounds to, which the rules let fall either way.
+u8 Faded(u8 most, float scale, float less) {
+    if (!(scale >= 0.0f) || !std::isfinite(scale) || !std::isfinite(less)) {
+        return Unknown;
+    }
+    const double kept = double{scale} * most;
+    const double taken = 255.0 * double{less};
+    const double slack = 0.01 + (kept + std::abs(taken)) / 1048576.0;
+    const double value = kept - taken;
+    if (value <= -slack) {
+        return 0;
+    }
+    return static_cast<u8>(
+        std::min(std::ceil(std::max(value, 0.0) * (1.0 + 1.0 / 512.0) + slack), 255.0));
+}
+
+// Follows what run does to its target's image in g_most. Returns true when run can be left out:
+// it would add zeros to its target or write zeros over an image of zeros, so the target stays
+// as it is. Only one draw of the Pass program is followed; any other run leaves its target
+// Unknown. If over_world is true, the run blends by WorldBlendState.
+bool Follow(const PacketView& view, const Scene::Header& header, const Scene::UiRun& run,
+            bool over_world) {
+    constexpr u32 PassVertex = static_cast<u32>(Scene::UiVertexProgram::Pass);
+    constexpr u32 Weights = 16;
+    constexpr u32 Constants = 23;
+    u8& most = g_most[run.target];
+    const u8 before = most;
+    most = Unknown;
+    const auto pixel = static_cast<Scene::UiPixelProgram>(run.pixel);
+    const bool sprite = pixel == Scene::UiPixelProgram::Sprite;
+    // How many of its constants the program reads here.
+    u32 needed = 0;
+    switch (pixel) {
+    case Scene::UiPixelProgram::Color:
+        break;
+    case Scene::UiPixelProgram::Sprite:
+        needed = 3;
+        break;
+    case Scene::UiPixelProgram::Threshold:
+        needed = 2;
+        break;
+    case Scene::UiPixelProgram::Blur:
+        needed = Weights;
+        break;
+    case Scene::UiPixelProgram::BlurHistory:
+        needed = Constants;
+        break;
+    default:
+        return false;
+    }
+    if (g_narrow_text || run.vertex != PassVertex || run.count != 1 ||
+        run.first >= header.room.ui_draws ||
+        (sprite && !AddsOnly(over_world ? WorldBlendState(run.blend) : BlendState(run.blend)))) {
+        return false;
+    }
+    Scene::VertexCommand command;
+    std::memcpy(&command,
+                view.data + Scene::UiCommandsOffset(header.room) +
+                    u64{run.first} * sizeof(Scene::VertexCommand),
+                sizeof(command));
+    if (command.first_instance >= header.room.ui_draws || command.vertex_count > 4) {
+        return false;
+    }
+    Scene::UiDraw draw;
+    std::memcpy(&draw,
+                view.data + Scene::UiDrawsOffset(header.room) +
+                    u64{command.first_instance} * sizeof(Scene::UiDraw),
+                sizeof(draw));
+    std::array<u32, Constants> words{};
+    std::array<float, Constants> constants{};
+    if (draw.indices != 0 ||
+        (needed != 0 && !view.Words(draw.ps_constants, words.data(), needed))) {
+        return false;
+    }
+    std::memcpy(constants.data(), words.data(), sizeof(constants));
+    const auto finite = [](std::span<const float> values) {
+        return std::ranges::all_of(values, [](float value) { return std::isfinite(value); });
+    };
+    // The vertices' colours, which the Pass program gives the Color and Sprite programs' pixels.
+    std::array<std::array<float, 4>, 4> colours{};
+    if (sprite || pixel == Scene::UiPixelProgram::Color) {
+        for (u32 i = 0; i < command.vertex_count; i++) {
+            if (!AttributeFloats(view, draw.attributes[2], command.first_vertex + i, colours[i]) ||
+                !finite(colours[i])) {
+                return false;
+            }
+        }
+    }
+    // Whether the first texture is a target of zeros other than the run's.
+    const u32 source = TextureTarget(draw.textures[0]);
+    const bool black = source != Scene::NoUiTarget && source != run.target && g_most[source] == 0;
+    if (sprite) {
+        // ui_sprite.glsl's Sprite: the texture's colour times the vertex's, by an alpha of the
+        // texture's or of constant 0; with constant 0 negative and constant 1 at 1 a movie
+        // frame's colour instead, which is not black where the texture is.
+        if (!black || !std::isfinite(constants[0]) ||
+            (constants[0] < 0.0f && constants[1] == 1.0f)) {
+            return false;
+        }
+        most = before;
+        return true;
+    }
+    if (run.target == header.ui.picture || run.target == header.ui.world || !Replaces(run.blend) ||
+        !CoversTarget(view, run, draw, command)) {
+        return false;
+    }
+    u8 left = Unknown;
+    if (pixel == Scene::UiPixelProgram::Color) {
+        // The vertex colour by its alpha.
+        const bool zeros = std::ranges::all_of(colours, [](const std::array<float, 4>& colour) {
+            return std::ranges::all_of(colour, [](float value) { return value == 0.0f; });
+        });
+        left = zeros ? 0 : Unknown;
+    } else if (pixel == Scene::UiPixelProgram::Threshold) {
+        // Black where the texture's luma is not above constant 0.
+        left = black && !(constants[0] < 0.0f) ? 0 : Unknown;
+    } else if (black && finite(std::span{constants}.first(Weights))) {
+        // The blur: the texture's texels by constants 0 to 15. BlurHistory adds the blur by
+        // constant 20 to the second texture by constant 21, less constant 22.
+        if (pixel == Scene::UiPixelProgram::Blur) {
+            left = 0;
+        } else if (const u32 history = TextureTarget(draw.textures[1]);
+                   history != Scene::NoUiTarget && history != run.target &&
+                   std::isfinite(constants[20])) {
+            left = Faded(g_most[history], constants[21], constants[22]);
+        }
+    }
+    most = left;
+    return left == 0 && before == 0;
+}
+
 // A pipeline per pair of programs and blend, made when a frame first draws with them.
 const Pipeline& PipelineFor(const Scene::UiRun& run, bool over_world) {
     const u64 key =
@@ -825,6 +1067,7 @@ bool Start(const Device& device, Memory& memory) {
 
 void DeviceGone() {
     g_images = {};
+    g_most.clear();
     g_gains = {};
     g_copy = {};
     g_world = {};
@@ -888,6 +1131,7 @@ void Prepare(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packe
                 count * sizeof(Scene::UiTarget));
     if (g_images.size() < count) {
         g_images.resize(count);
+        g_most.resize(count, Unknown);
         g_sizes.resize(count);
         g_gains.resize(count);
         g_handles.resize(count);
@@ -935,6 +1179,7 @@ vk::Extent2D BeginWorld(vk::CommandBuffer cmd, const Scene::Header& header, bool
     if (!HasImage(header, world)) {
         return {};
     }
+    g_most[world] = Unknown;
     // A larger target takes the world's picture stretched, from an image of the game's size.
     if (g_images[world].extent != g_sizes[world] && WorldImages(world)) {
         ImageBarrier(*g_device, cmd, g_world.image, vk::ImageLayout::eUndefined,
@@ -1059,6 +1304,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
     std::memcpy(runs.data(), packet + Scene::UiRunsOffset(header.room),
                 count * sizeof(Scene::UiRun));
     const u64 draws = address + Scene::UiDrawsOffset(header.room);
+    const PacketView view{packet, address, Scene::PacketBytes(header.room)};
     const vk::Extent2D screen =
         HasImage(header, header.ui.picture) ? g_images[header.ui.picture].extent : vk::Extent2D{};
     if (g_fit_ui && screen.height != 0) {
@@ -1181,6 +1427,10 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
         const bool over_world = (g_world_gain || g_world_direct) && run.target == header.ui.picture;
         const Pipeline& pipeline = pipeline_for(run, over_world);
         if (!pipeline.pipeline) {
+            continue;
+        }
+        if (Settings::Speedups() && Follow(view, header, run, over_world) &&
+            i + 1 != header.ui.copy) {
             continue;
         }
         if (i + 1 == header.ui.copy || run.target != header.ui.picture) {
