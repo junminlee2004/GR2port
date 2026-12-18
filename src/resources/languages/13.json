@@ -406,6 +406,12 @@
     "Playing on {0}.": "Spelas upp på {0}.",
     "Playing on the default audio device, as the game does for this controller.": "Spelas upp på standardljudenheten, som spelet gör för den här handkontrollen.",
     "No sound plays: the DS4 Speaker Device is None.": "Inget ljud spelas: DS4-högtalare är Ingen.",
-    "The sound could not play: {0}": "Ljudet kunde inte spelas upp: {0}"
+    "The sound could not play: {0}": "Ljudet kunde inte spelas upp: {0}",
+    "More Settings": "Fler inställningar",
+    "SOCKS5 Proxy": "SOCKS5-proxy",
+    "Host": "Värd",
+    "Port": "Port",
+    "Username": "Användarnamn",
+    "Online play connects through this proxy. Leave Host empty to connect directly.": "Onlinespel ansluter via denna proxy. Lämna Värd tomt för att ansluta direkt."
   }
 }

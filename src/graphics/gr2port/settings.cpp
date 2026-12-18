@@ -56,6 +56,12 @@ u32 ReadU32(const json& section, const char* key, u32 fallback) {
     return it != section.end() && it->is_number_unsigned() ? it->get<u32>() : fallback;
 }
 
+// A text; none reads as empty.
+std::string ReadText(const json& section, const char* key) {
+    const auto it = section.find(key);
+    return it != section.end() && it->is_string() ? it->get<std::string>() : std::string{};
+}
+
 constexpr std::pair<Quality, std::string_view> QualityNames[] = {
     {Quality::Original, "original"},
     {Quality::Medium, "medium"},
@@ -343,6 +349,14 @@ Values FromJson(const json& root) {
         layout != section.end() && layout->is_string()) {
         screen.layout = layout->get<std::string>();
     }
+    Proxy& proxy = values.proxy;
+    proxy.host = ReadText(section, "proxy_host");
+    // A number that is no port counts as not set.
+    if (const u32 port = ReadU32(section, "proxy_port", proxy.port); port >= 1 && port <= 65535) {
+        proxy.port = port;
+    }
+    proxy.username = ReadText(section, "proxy_username");
+    proxy.password = ReadText(section, "proxy_password");
     return values;
 }
 
@@ -434,6 +448,10 @@ json ToJson(const Values& values) {
         {"texture_streaming_mb", values.graphics.texture_streaming_mb},
         {"max_gpu_clock", values.graphics.max_gpu_clock},
         {"pass_times", values.graphics.pass_times},
+        {"proxy_host", values.proxy.host},
+        {"proxy_port", values.proxy.port},
+        {"proxy_username", values.proxy.username},
+        {"proxy_password", values.proxy.password},
     };
 }
 
@@ -549,6 +567,8 @@ std::string Describe() {
     std::scoped_lock lock{g_mutex};
     json values = ToJson(Loaded());
     values[HalloweenKey] = Loaded().game.halloween_items;
+    values.erase("proxy_username");
+    values.erase("proxy_password");
     return values.dump(-1, ' ', false, json::error_handler_t::replace);
 }
 

@@ -406,6 +406,12 @@
     "Playing on {0}.": "Lejátszás ezen: {0}.",
     "Playing on the default audio device, as the game does for this controller.": "Lejátszás az alapértelmezett hangeszközön, ahogy a játék is teszi ennél a kontrollernél.",
     "No sound plays: the DS4 Speaker Device is None.": "Nem szól hang: a DS4 hangszóró beállítása Nincs.",
-    "The sound could not play: {0}": "A hangot nem sikerült lejátszani: {0}"
+    "The sound could not play: {0}": "A hangot nem sikerült lejátszani: {0}",
+    "More Settings": "További beállítások",
+    "SOCKS5 Proxy": "SOCKS5 proxy",
+    "Host": "Gazdagép",
+    "Port": "Port",
+    "Username": "Felhasználónév",
+    "Online play connects through this proxy. Leave Host empty to connect directly.": "Az online játék ezen a proxyn keresztül csatlakozik. A közvetlen csatlakozáshoz hagyd üresen a Gazdagép mezőt."
   }
 }

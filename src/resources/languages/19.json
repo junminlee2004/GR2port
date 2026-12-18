@@ -406,6 +406,12 @@
     "Playing on {0}.": "{0} üzerinde çalınıyor.",
     "Playing on the default audio device, as the game does for this controller.": "Varsayılan ses aygıtında çalınıyor; oyun da bu kumanda için bunu yapar.",
     "No sound plays: the DS4 Speaker Device is None.": "Ses çalınmaz: DS4 Hoparlörü Yok olarak ayarlı.",
-    "The sound could not play: {0}": "Ses çalınamadı: {0}"
+    "The sound could not play: {0}": "Ses çalınamadı: {0}",
+    "More Settings": "Diğer Ayarlar",
+    "SOCKS5 Proxy": "SOCKS5 Proxy",
+    "Host": "Sunucu",
+    "Port": "Port",
+    "Username": "Kullanıcı Adı",
+    "Online play connects through this proxy. Leave Host empty to connect directly.": "Çevrimiçi oyun bu proxy üzerinden bağlanır. Doğrudan bağlanmak için Sunucu alanını boş bırak."
   }
 }

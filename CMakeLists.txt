@@ -607,6 +607,8 @@ list(APPEND JPEG_LIB src/core/libraries/gr2_photo/gr2_photo.cpp
 # Online play of Gravity Rush 2
 list(APPEND NETWORK_LIBS src/core/libraries/gr2_online/gr2_online.cpp
                          src/core/libraries/gr2_online/gr2_online.h
+                         src/core/libraries/gr2_online/online_client.cpp
+                         src/core/libraries/gr2_online/online_client.h
                          src/core/libraries/gr2_online/online_host.cpp
                          src/core/libraries/gr2_online/online_host.h
                          src/core/libraries/gr2_online/online_http.cpp
@@ -619,6 +621,8 @@ list(APPEND NETWORK_LIBS src/core/libraries/gr2_online/gr2_online.cpp
                          src/core/libraries/gr2_online/online_np_web_api.h
                          src/core/libraries/gr2_online/online_patches.cpp
                          src/core/libraries/gr2_online/online_patches.h
+                         src/core/libraries/gr2_online/online_proxy.cpp
+                         src/core/libraries/gr2_online/online_proxy.h
                          src/core/libraries/gr2_online/online_secure.cpp
                          src/core/libraries/gr2_online/online_secure.h
                          src/core/libraries/gr2_online/online_session.cpp

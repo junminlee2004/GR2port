@@ -406,6 +406,12 @@
     "Playing on {0}.": "Se redă pe {0}.",
     "Playing on the default audio device, as the game does for this controller.": "Se redă pe dispozitivul audio implicit, cum face jocul pentru acest controler.",
     "No sound plays: the DS4 Speaker Device is None.": "Nu se redă niciun sunet: Difuzor DS4 este setat la Niciunul.",
-    "The sound could not play: {0}": "Sunetul nu a putut fi redat: {0}"
+    "The sound could not play: {0}": "Sunetul nu a putut fi redat: {0}",
+    "More Settings": "Mai multe setări",
+    "SOCKS5 Proxy": "Proxy SOCKS5",
+    "Host": "Gazdă",
+    "Port": "Port",
+    "Username": "Nume de utilizator",
+    "Online play connects through this proxy. Leave Host empty to connect directly.": "Jocul online se conectează prin acest proxy. Lasă câmpul Gazdă gol pentru a te conecta direct."
   }
 }

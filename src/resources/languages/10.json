@@ -485,6 +485,12 @@
     "Playing on {0}.": "正在 {0} 上播放。",
     "Playing on the default audio device, as the game does for this controller.": "正在預設音訊裝置上播放，與遊戲對此控制器的做法相同。",
     "No sound plays: the DS4 Speaker Device is None.": "不會播放聲音：DS4 揚聲器裝置設為「無」。",
-    "The sound could not play: {0}": "無法播放聲音：{0}"
+    "The sound could not play: {0}": "無法播放聲音：{0}",
+    "More Settings": "更多設定",
+    "SOCKS5 Proxy": "SOCKS5 代理",
+    "Host": "主機",
+    "Port": "連接埠",
+    "Username": "使用者名稱",
+    "Online play connects through this proxy. Leave Host empty to connect directly.": "線上遊玩會透過此代理連線。若要直接連線，請將主機留空。"
   }
 }

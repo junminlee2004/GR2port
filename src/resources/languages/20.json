@@ -94,6 +94,7 @@
     "Test Controller Input": "Probar entradas del control",
     "Hold {0} to close.": "Mantén presionado {0} para cerrar.",
     "Playing on the controller's speaker.": "Sonando en el altavoz del control.",
-    "Playing on the default audio device, as the game does for this controller.": "Sonando en el dispositivo de audio predeterminado, como hace el juego con este control."
+    "Playing on the default audio device, as the game does for this controller.": "Sonando en el dispositivo de audio predeterminado, como hace el juego con este control.",
+    "Online play connects through this proxy. Leave Host empty to connect directly.": "El juego en línea se conecta a través de este proxy. Deja Host vacío para conectarte directamente."
   }
 }

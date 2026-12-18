@@ -485,6 +485,12 @@
     "Playing on {0}.": "Lecture sur {0}.",
     "Playing on the default audio device, as the game does for this controller.": "Lecture sur le périphérique audio par défaut, comme le jeu pour cette manette.",
     "No sound plays: the DS4 Speaker Device is None.": "Aucun son : Haut-parleur DS4 est réglé sur Aucun.",
-    "The sound could not play: {0}": "Le son n'a pas pu être lu : {0}"
+    "The sound could not play: {0}": "Le son n'a pas pu être lu : {0}",
+    "More Settings": "Plus de paramètres",
+    "SOCKS5 Proxy": "Proxy SOCKS5",
+    "Host": "Hôte",
+    "Port": "Port",
+    "Username": "Nom d'utilisateur",
+    "Online play connects through this proxy. Leave Host empty to connect directly.": "Le jeu en ligne se connecte via ce proxy. Laissez Hôte vide pour une connexion directe."
   }
 }

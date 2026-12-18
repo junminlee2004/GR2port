@@ -184,6 +184,28 @@ inline constexpr u32 OnScreenSizeHigh = 200;
 inline constexpr u32 OnScreenOpacityLow = 10;
 inline constexpr u32 OnScreenHideHigh = 60;
 
+inline constexpr u32 ProxyPortDefault = 1080;
+/// The most characters the launcher's fields take. SOCKS5 carries a username and a password in at
+/// most 255 bytes each, and a proxy set with a longer one makes no connection.
+inline constexpr size_t ProxyHostLongest = 255;
+inline constexpr size_t ProxyAccountLongest = 255;
+
+/// The SOCKS5 proxy online play connects through: the shadNet session and the requests to the
+/// game's server. Without a host both connect directly.
+struct Proxy {
+    std::string host;
+    /// 1 to 65535.
+    u32 port{ProxyPortDefault};
+    /// The account for a proxy that asks for one. Without a username none is offered.
+    std::string username;
+    std::string password;
+};
+
+/// Whether online play connects through the proxy.
+inline bool ProxyOn(const Proxy& proxy) {
+    return !proxy.host.empty();
+}
+
 /// A pass's quality: Original draws it as the game does, the lower ones cost less and show less.
 /// High and Max, which only the shadows offer, draw finer than the game; Lowest, which only the
 /// shadows offer too, is Low with a coarser last cascade.
@@ -644,6 +666,7 @@ struct Values {
     Mouse mouse;
     Graphics graphics;
     OnScreen on_screen;
+    Proxy proxy;
 };
 
 /// Any thread: the settings, read from config.json on first use.
@@ -656,7 +679,8 @@ bool Set(const Values& values);
 /// writes them to config.json.
 bool Update(const std::function<void(Values&)>& change);
 
-/// The settings in use, with the keys config.json holds them under, on one line.
+/// The settings in use, with the keys config.json holds them under, on one line. The proxy's
+/// account is left out: the line goes to the log.
 std::string Describe();
 
 /// Any thread: whether this run draws with the experimental speedups, as the settings had them when

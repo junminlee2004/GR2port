@@ -20,6 +20,7 @@
 #include <QFileDialog>
 #include <QFrame>
 #include <QGroupBox>
+#include <QIntValidator>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -127,6 +128,18 @@ constexpr int OnlineIdTop = 121;
 constexpr int PasswordTop = 150;
 constexpr int AvatarTop = 192;
 constexpr Area AvatarChooseButton{338, 252, 448, 274};
+// More Settings below the profile picture's note, closed at first. Open, it shows the proxy's
+// group below it and the page scrolls down to OnlineMoreBottom.
+constexpr Area MoreSettingsButton{18, 356, 218, 379};
+constexpr Area ProxyGroup{18, 388, 577, 565};
+constexpr int ProxyHostTop = 410;
+constexpr int ProxyPortTop = 439;
+constexpr int ProxyUsernameTop = 468;
+constexpr int ProxyPasswordTop = 497;
+constexpr int ProxyPortWidth = 70;
+constexpr int ProxyNoteTop = 527;
+constexpr int ProxyNoteHeight = 32;
+constexpr int OnlineMoreBottom = 573;
 
 // The Paths tab: the game's folder, and the user folder's two modes with the folder of each.
 constexpr Area GameFolderGroup{18, 88, 577, 146};
@@ -645,6 +658,14 @@ struct Dialog {
     ClickLabel* avatar_picture = nullptr;
     // The Online tab's controls for an account, off when there is no user.
     std::vector<QWidget*> account_controls;
+    // More Settings, what it shows, and the Online page's height while it shows them.
+    QPushButton* more_settings = nullptr;
+    std::vector<QWidget*> more_controls;
+    int more_height = 0;
+    QLineEdit* proxy_host = nullptr;
+    QLineEdit* proxy_port = nullptr;
+    QLineEdit* proxy_username = nullptr;
+    QLineEdit* proxy_password = nullptr;
     QCheckBox* screenshot_popup = nullptr;
     QTreeWidget* extras_list = nullptr;
     // The row of each of extras.
@@ -714,6 +735,44 @@ void ShowOnline(Dialog& dialog) {
     dialog.online_id->setText(QString::fromStdString(dialog.player->shadnet_npid));
     dialog.password->setText(QString::fromStdString(dialog.player->shadnet_password));
     ShowAvatar(dialog, Avatar::Make(Avatar::Path(dialog.player->user_id)));
+}
+
+// Opens or closes More Settings: its controls show below it and the page grows to hold them.
+void ShowMoreSettings(Dialog& dialog, bool open) {
+    Phrase text{"More Settings"};
+    text.after = open ? " \u25B2" : " \u25BC";
+    SetText(dialog, dialog.more_settings, std::move(text));
+    for (QWidget* const control : dialog.more_controls) {
+        control->setVisible(open);
+    }
+    dialog.more_settings->parentWidget()->setMinimumHeight(open ? dialog.more_height : 0);
+}
+
+bool MoreSettingsOpen(const Dialog& dialog) {
+    return dialog.more_controls.front()->isVisibleTo(dialog.more_settings->parentWidget());
+}
+
+// The proxy online play connects through. More Settings opens on one that is set.
+void ShowProxy(Dialog& dialog, const Settings::Proxy& proxy) {
+    dialog.proxy_host->setText(QString::fromStdString(proxy.host));
+    dialog.proxy_port->setText(QString::number(proxy.port));
+    dialog.proxy_username->setText(QString::fromStdString(proxy.username));
+    dialog.proxy_password->setText(QString::fromStdString(proxy.password));
+    ShowMoreSettings(dialog, Settings::ProxyOn(proxy));
+}
+
+// A port that is none reads as the default one.
+Settings::Proxy ReadProxy(const Dialog& dialog) {
+    Settings::Proxy proxy;
+    proxy.host = dialog.proxy_host->text().toStdString();
+    proxy.host.erase(0, proxy.host.find_first_not_of(' '));
+    proxy.host.erase(proxy.host.find_last_not_of(' ') + 1);
+    if (const int port = dialog.proxy_port->text().toInt(); port >= 1 && port <= 65535) {
+        proxy.port = static_cast<u32>(port);
+    }
+    proxy.username = dialog.proxy_username->text().toStdString();
+    proxy.password = dialog.proxy_password->text().toStdString();
+    return proxy;
 }
 
 void ChooseAvatar(Dialog& dialog) {
@@ -2007,6 +2066,46 @@ void BuildOnline(Dialog& dialog, QWidget* page) {
                                avatar_label, dialog.avatar_picture, choose,         note};
     QObject::connect(choose, &QPushButton::clicked, dialog.window,
                      [&dialog] { ChooseAvatar(dialog); });
+
+    dialog.more_settings = MakeButton(dialog, page, "More Settings", MoreSettingsButton);
+    dialog.more_height = OnlineMoreBottom + PageDrop - page->y();
+    dialog.more_controls.push_back(MakeGroup(dialog, page, "SOCKS5 Proxy", ProxyGroup));
+    const int proxy_left = ProxyGroup.left + GroupInset;
+    const auto row = [&](std::string_view text, int top, int width) {
+        dialog.more_controls.push_back(
+            MakeLabel(dialog, page, text, Qt::AlignLeft | Qt::AlignVCenter,
+                      Place(page, proxy_left, top, ComboLeft - proxy_left, ComboHeight)));
+        auto* const edit = new QLineEdit{page};
+        edit->setGeometry(Place(page, ComboLeft, top, width, ComboHeight));
+        dialog.more_controls.push_back(edit);
+        return edit;
+    };
+    dialog.proxy_host = row("Host", ProxyHostTop, ComboWidth);
+    dialog.proxy_host->setMaxLength(static_cast<int>(Settings::ProxyHostLongest));
+    dialog.proxy_port = row("Port", ProxyPortTop, ProxyPortWidth);
+    dialog.proxy_port->setValidator(new QIntValidator{1, 65535, dialog.proxy_port});
+    dialog.proxy_username = row("Username", ProxyUsernameTop, ComboWidth);
+    dialog.proxy_username->setMaxLength(static_cast<int>(Settings::ProxyAccountLongest));
+    dialog.proxy_password = row("Password", ProxyPasswordTop, ComboWidth);
+    dialog.proxy_password->setMaxLength(static_cast<int>(Settings::ProxyAccountLongest));
+    dialog.proxy_password->setEchoMode(QLineEdit::Password);
+    dialog.more_controls.push_back(
+        MakeNote(dialog, page,
+                 "Online play connects through this proxy. Leave Host empty to connect directly.",
+                 Place(page, proxy_left, ProxyNoteTop, ProxyGroup.right - GroupInset - proxy_left,
+                       ProxyNoteHeight)));
+    // The page scrolls to the group once the layout has grown it.
+    QObject::connect(dialog.more_settings, &QPushButton::clicked, dialog.window, [&dialog] {
+        const bool open = !MoreSettingsOpen(dialog);
+        ShowMoreSettings(dialog, open);
+        if (open) {
+            QTimer::singleShot(0, dialog.window, [&dialog] {
+                if (auto* const area = qobject_cast<QScrollArea*>(dialog.pages[OnlinePage])) {
+                    area->ensureWidgetVisible(dialog.more_controls.back(), 0, PageDrop);
+                }
+            });
+        }
+    });
 }
 
 void BuildTrophies(Dialog& dialog, QWidget* page) {
@@ -2322,6 +2421,7 @@ void Save(Dialog& dialog) {
     dialog.values.game = ReadGame(dialog);
     dialog.values.graphics = ReadGraphics(dialog);
     dialog.values.mouse = ReadMouse(dialog);
+    dialog.values.proxy = ReadProxy(dialog);
     Settings::Set(dialog.values);
     // The game starts in the language the launcher shows; SaveController saves it, the volume, the
     // audio backend and devices and the trophy pop-ups' switch.
@@ -2442,6 +2542,7 @@ void Build(Dialog& dialog) {
     scroll(MousePage, MousePageBottom);
     BuildDlc(dialog, dialog.pages[DlcPage]);
     BuildOnline(dialog, dialog.pages[OnlinePage]);
+    scroll(OnlinePage, OnlineMoreBottom);
     BuildTrophies(dialog, dialog.pages[TrophiesPage]);
     BuildExtras(dialog, dialog.pages[ExtrasPage]);
     BuildPaths(dialog, dialog.pages[PathsPage]);
@@ -2537,6 +2638,7 @@ void Build(Dialog& dialog) {
     ShowMouse(dialog, dialog.values.mouse);
     ShowTrophyList(dialog);
     ShowOnline(dialog);
+    ShowProxy(dialog, dialog.values.proxy);
 
     QObject::connect(dialog.tab, &QTabBar::currentChanged, window, [&dialog](int shown) {
         if (shown == ControllerPage) {

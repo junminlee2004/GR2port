@@ -406,6 +406,12 @@
     "Playing on {0}.": "Αναπαραγωγή στη συσκευή {0}.",
     "Playing on the default audio device, as the game does for this controller.": "Αναπαραγωγή στην προεπιλεγμένη συσκευή ήχου, όπως στο παιχνίδι για αυτό το χειριστήριο.",
     "No sound plays: the DS4 Speaker Device is None.": "Δεν αναπαράγεται ήχος: το Ηχείο DS4 έχει οριστεί σε Κανένα.",
-    "The sound could not play: {0}": "Δεν ήταν δυνατή η αναπαραγωγή του ήχου: {0}"
+    "The sound could not play: {0}": "Δεν ήταν δυνατή η αναπαραγωγή του ήχου: {0}",
+    "More Settings": "Περισσότερες ρυθμίσεις",
+    "SOCKS5 Proxy": "Διακομιστής μεσολάβησης SOCKS5",
+    "Host": "Κεντρικός υπολογιστής",
+    "Port": "Θύρα",
+    "Username": "Όνομα χρήστη",
+    "Online play connects through this proxy. Leave Host empty to connect directly.": "Το online παιχνίδι συνδέεται μέσω αυτού του διακομιστή μεσολάβησης. Αφήστε το πεδίο «Κεντρικός υπολογιστής» κενό για απευθείας σύνδεση."
   }
 }

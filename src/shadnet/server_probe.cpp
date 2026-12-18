@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include "common/logging/log.h"
+#include "core/libraries/gr2_online/online_proxy.h"
 #include "shadnet/client.h" // socket platform typedefs + protocol constants
 #include "shadnet/server_probe.h"
 
@@ -41,6 +42,10 @@ static bool ProbeRecvN(ShadSocketHandle sock, u8* buf, u32 n) {
     return true;
 }
 
+// GR2port: the ServerInfo read on a connected socket, which it closes.
+static ProbeInfo ProbeServerInfo(ShadSocketHandle sock, const std::string& host, u16 port,
+                                 u32 timeout_ms);
+
 ProbeInfo ProbeServer(const std::string& host, u16 port, u32 timeout_ms) {
     ProbeInfo info{};
 
@@ -50,6 +55,18 @@ ProbeInfo ProbeServer(const std::string& host, u16 port, u32 timeout_ms) {
     }
 
     ProbePlatformInit();
+
+    // GR2port: the probe goes the session's way, through the player's proxy while one is set.
+    if (Libraries::Gr2Online::Proxy::On()) {
+        const ShadSocketHandle proxied =
+            Libraries::Gr2Online::Proxy::Connect(host, port, std::chrono::milliseconds{timeout_ms});
+        if (proxied == SHAD_INVALID_SOCK) {
+            LOG_WARNING(ShadNet, "probe: server {}:{} is unreachable through the proxy", host,
+                        port);
+            return info; // Unreachable
+        }
+        return ProbeServerInfo(proxied, host, port, timeout_ms);
+    }
 
     struct addrinfo hints{}, *res_list = nullptr;
     hints.ai_family = AF_INET;
@@ -110,6 +127,12 @@ ProbeInfo ProbeServer(const std::string& host, u16 port, u32 timeout_ms) {
         return info; // Unreachable
     }
 
+    return ProbeServerInfo(sock, host, port, timeout_ms);
+}
+
+static ProbeInfo ProbeServerInfo(ShadSocketHandle sock, const std::string& host, u16 port,
+                                 u32 timeout_ms) {
+    ProbeInfo info{};
     // Restore blocking mode and apply a receive timeout for the ServerInfo read.
 #ifdef _WIN32
     {

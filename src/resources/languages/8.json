@@ -485,6 +485,12 @@
     "Playing on {0}.": "Воспроизведение: {0}.",
     "Playing on the default audio device, as the game does for this controller.": "Воспроизведение через аудиоустройство по умолчанию, как в игре для этого контроллера.",
     "No sound plays: the DS4 Speaker Device is None.": "Звук не воспроизводится: для «Динамик DS4» выбрано «Нет».",
-    "The sound could not play: {0}": "Не удалось воспроизвести звук: {0}"
+    "The sound could not play: {0}": "Не удалось воспроизвести звук: {0}",
+    "More Settings": "Дополнительные настройки",
+    "SOCKS5 Proxy": "Прокси SOCKS5",
+    "Host": "Хост",
+    "Port": "Порт",
+    "Username": "Имя пользователя",
+    "Online play connects through this proxy. Leave Host empty to connect directly.": "Сетевая игра подключается через этот прокси. Оставьте поле «Хост» пустым для прямого подключения."
   }
 }
