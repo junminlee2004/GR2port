@@ -1,0 +1,67 @@
+SPDX-FileCopyrightText: Copyright 2026 GR2port
+SPDX-License-Identifier: MIT
+
+Turnip, for GR2port's window: with TU_SWAPCHAIN_UBWC=1 in the environment, the swapchain's buffers
+are asked for with the private usage bit by which Qualcomm's gralloc compresses a buffer (UBWC), as
+Qualcomm's own driver asks for its swapchains' and the system for its windows'. The buffer's handle
+then names it compressed, and the image over it is made as one, as before. Without the variable
+nothing changes: the buffers are plain, which the GPU writes more slowly than its own compressed
+layout. For Mesa fe8e268fa378c2fde8f1109e710fccda15566139
+(.github/workflows/scripts/android-turnip.sh).
+
+--- a/src/freedreno/vulkan/tu_image.cc
++++ b/src/freedreno/vulkan/tu_image.cc
+@@ -928,6 +928,53 @@
+ 
+    return VK_SUCCESS;
+ }
++
++/* TU_SWAPCHAIN_UBWC=1: the swapchain's buffers are asked for with the private usage bit by which Qualcomm's
++ * gralloc compresses (UBWC) a buffer, as Qualcomm's own driver asks for its swapchains'. The buffer's handle
++ * then names it compressed, and the image over it is made as one. Only for an image the driver could have
++ * compressed had it made the image itself.
++ */
++#define TU_QCOM_GRALLOC_USAGE_PRIVATE_ALLOC_UBWC (UINT64_C(1) << 28)
++
++static bool
++tu_swapchain_ubwc(VkDevice _device, VkFormat format, VkImageUsageFlags usage)
++{
++   VK_FROM_HANDLE(tu_device, device, _device);
++   const char *option = os_get_option("TU_SWAPCHAIN_UBWC");
++
++   return option && !strcmp(option, "1") && !TU_DEBUG(NOUBWC) &&
++          ubwc_possible(device, format, VK_IMAGE_TYPE_2D, 0, usage, 0, device->physical_device->info,
++                        VK_SAMPLE_COUNT_1_BIT, 1, device->use_z24uint_s8uint);
++}
++
++VKAPI_ATTR VkResult VKAPI_CALL
++tu_GetSwapchainGrallocUsageANDROID(VkDevice device,
++                                   VkFormat format,
++                                   VkImageUsageFlags imageUsage,
++                                   int *grallocUsage)
++{
++   VkResult result = vk_common_GetSwapchainGrallocUsageANDROID(device, format, imageUsage, grallocUsage);
++   if (result == VK_SUCCESS && tu_swapchain_ubwc(device, format, imageUsage))
++      *grallocUsage |= (int) TU_QCOM_GRALLOC_USAGE_PRIVATE_ALLOC_UBWC;
++   return result;
++}
++
++#if ANDROID_API_LEVEL >= 26
++VKAPI_ATTR VkResult VKAPI_CALL
++tu_GetSwapchainGrallocUsage2ANDROID(VkDevice device,
++                                    VkFormat format,
++                                    VkImageUsageFlags imageUsage,
++                                    VkSwapchainImageUsageFlagsANDROID swapchainImageUsage,
++                                    uint64_t *grallocConsumerUsage,
++                                    uint64_t *grallocProducerUsage)
++{
++   VkResult result = vk_common_GetSwapchainGrallocUsage2ANDROID(
++      device, format, imageUsage, swapchainImageUsage, grallocConsumerUsage, grallocProducerUsage);
++   if (result == VK_SUCCESS && tu_swapchain_ubwc(device, format, imageUsage))
++      *grallocProducerUsage |= TU_QCOM_GRALLOC_USAGE_PRIVATE_ALLOC_UBWC;
++   return result;
++}
++#endif
+ #endif /* VK_USE_PLATFORM_ANDROID_KHR */
+ 
+ VKAPI_ATTR VkResult VKAPI_CALL
