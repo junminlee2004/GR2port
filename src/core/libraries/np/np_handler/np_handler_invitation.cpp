@@ -8,10 +8,10 @@
 #include <cstring>
 #include <httplib.h>
 #include "common/logging/log.h"
-#include "core/emulator_settings.h"
 #include "core/libraries/invitation_dialog/invitation_dialog.h"
 #include "core/libraries/np/np_handler/np_handler.h"
 #include "core/libraries/system/systemservice.h"
+#include "core/settings.h"
 #include "imgui/invitation_prompt_layer.h"
 
 namespace Libraries::Np {
@@ -58,7 +58,7 @@ bool NpHandler::SendSessionInvitation(s32 user_id, const std::string& session_id
         LOG_ERROR(NpHandler, "empty session_id or recipient list");
         return false;
     }
-    const std::string base_url = EmulatorSettings.GetShadNetWebApiServer();
+    const std::string base_url = CoreSettings.GetShadNetWebApiServer();
     if (base_url.empty()) {
         LOG_ERROR(NpHandler, "WebAPI server address is empty");
         return false;

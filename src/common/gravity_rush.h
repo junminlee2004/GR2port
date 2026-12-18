@@ -18,13 +18,4 @@ inline bool IsGravityRush2() {
     return std::ranges::contains(serials, ElfInfo::Instance().GameSerial());
 }
 
-/// Whether the running title is Gravity Rush Remastered, any release.
-inline bool IsGravityRushRemastered() {
-    static constexpr std::array<std::string_view, 12> serials = {
-        "CUSA01112", "CUSA01113", "CUSA01113P", "CUSA01130", "CUSA02318", "CUSA00546",
-        "CUSA02443", "CUSA04246", "PCJS50004",  "PCJS50008", "PCJS66015", "PCJS66029",
-    };
-    return std::ranges::contains(serials, ElfInfo::Instance().GameSerial());
-}
-
 } // namespace Common

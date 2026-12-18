@@ -29,10 +29,10 @@ extern "C" {
 
 #include "common/logging/log.h"
 #include "common/singleton.h"
-#include "core/emulator_settings.h"
 #include "core/file_sys/fs.h"
 #include "core/libraries/error_codes.h"
 #include "core/libraries/libs.h"
+#include "core/settings.h"
 #include "music_player_service.h"
 
 namespace Libraries::MusicPlayerService {
@@ -670,8 +670,7 @@ private:
 
                 SDL_ResumeAudioStreamDevice(stream);
 
-                float vol =
-                    (m_volume.load() / 25.0f) * (EmulatorSettings.GetVolumeSlider() * 0.01f);
+                float vol = (m_volume.load() / 25.0f) * (CoreSettings.GetVolumeSlider() * 0.01f);
                 SDL_SetAudioStreamGain(stream, vol);
 
                 int queued = SDL_GetAudioStreamQueued(stream);

@@ -12,8 +12,8 @@
 
 #include "common/logging/log.h"
 #include "common/string_util.h"
-#include "core/emulator_settings.h"
 #include "core/game_check/start_report.h"
+#include "core/settings.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/renderer_vulkan/vk_common.h"
 #ifdef _WIN32
@@ -36,9 +36,8 @@ bool g_terminal = false;
 std::string g_output;
 std::vector<std::string> g_options;
 
-// The sections of config.json that EmulatorSettings holds.
-constexpr std::array EmulatorSections{"General", "Network", "Log", "Debug",
-                                      "Input",   "Audio",   "GPU", "Vulkan"};
+// The sections of config.json that CoreSettings holds.
+constexpr std::array CoreSections{"General", "Network", "Log", "Debug", "Input", "Audio", "GPU"};
 
 #ifdef _WIN32
 std::string ParentName() {
@@ -196,9 +195,9 @@ void LogLaunch() {
 void LogStart() {
     LogLaunch();
     LOG_INFO(Config, "GR2port: settings GR2port: {}", Settings::Describe());
-    for (const char* section : EmulatorSections) {
+    for (const char* section : CoreSections) {
         LOG_INFO(Config, "GR2port: settings {}: {}", section,
-                 EmulatorSettings.GetGroupValues(section).dump(
+                 CoreSettings.GetGroupValues(section).dump(
                      -1, ' ', false, nlohmann::json::error_handler_t::replace));
     }
 }

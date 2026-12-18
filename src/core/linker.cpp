@@ -16,7 +16,6 @@
 #include "core/aerolib/aerolib.h"
 #include "core/aerolib/stubs.h"
 #include "core/devtools/widget/module_list.h"
-#include "core/emulator_settings.h"
 #include "core/file_sys/backends/host_fs.h"
 #include "core/file_sys/fs.h"
 #include "core/libraries/kernel/kernel.h"
@@ -28,6 +27,7 @@
 #include "core/linker.h"
 #include "core/memory.h"
 #include "core/recompiled/recompiled.h"
+#include "core/settings.h"
 #include "core/tls.h"
 #include "graphics/gr2port/gr2port.h"
 #include "ipc/ipc.h"
@@ -80,7 +80,7 @@ Linker::Linker() : memory{Memory::Instance()} {}
 Linker::~Linker() = default;
 
 void Linker::Execute(const std::vector<std::string>& args) {
-    if (EmulatorSettings.IsDebugDump() && Common::DebugFiles()) {
+    if (CoreSettings.IsDebugDump() && Common::DebugFiles()) {
         DebugDump();
     }
 

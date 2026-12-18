@@ -11,8 +11,8 @@
 #include <dxgi.h>
 
 #include "common/types.h"
-#include "core/emulator_settings.h"
 #include "core/language/language.h"
+#include "core/settings.h"
 #include "launcher/driver_notice.h"
 
 #pragma comment(lib, "dxgi.lib")
@@ -80,7 +80,7 @@ std::wstring Dotted(u64 version) {
 } // namespace
 
 void ShowDriverNotice(HWND owner) {
-    if (!EmulatorSettings.IsNvidiaDriverNotice()) {
+    if (!CoreSettings.IsNvidiaDriverNotice()) {
         return;
     }
     const std::optional<LARGE_INTEGER> driver = DriverVersion(NvidiaVendor, L"RTX");
@@ -109,13 +109,13 @@ void ShowDriverNotice(HWND owner) {
     config.pszVerificationText = box.c_str();
     BOOL ticked = FALSE;
     if (SUCCEEDED(TaskDialogIndirect(&config, nullptr, nullptr, &ticked)) && ticked) {
-        EmulatorSettings.SetNvidiaDriverNotice(false);
-        EmulatorSettings.Save();
+        CoreSettings.SetNvidiaDriverNotice(false);
+        CoreSettings.Save();
     }
 }
 
 void ShowIntelDriverNotice(HWND owner) {
-    if (!EmulatorSettings.IsIntelDriverNotice()) {
+    if (!CoreSettings.IsIntelDriverNotice()) {
         return;
     }
     const std::optional<LARGE_INTEGER> driver = DriverVersion(IntelVendor, L"Iris(R) Xe");
@@ -154,8 +154,8 @@ void ShowIntelDriverNotice(HWND owner) {
     config.nDefaultButton = IDOK;
     int chosen = IDOK;
     if (SUCCEEDED(TaskDialogIndirect(&config, &chosen, nullptr, nullptr)) && chosen == DontShow) {
-        EmulatorSettings.SetIntelDriverNotice(false);
-        EmulatorSettings.Save();
+        CoreSettings.SetIntelDriverNotice(false);
+        CoreSettings.Save();
     }
 }
 

@@ -7,8 +7,8 @@
 #include <utility>
 
 #include "common/types.h"
-#include "core/emulator_settings.h"
 #include "core/libraries/pad/pad.h"
+#include "core/settings.h"
 #include "input/controller.h"
 
 namespace Input {
@@ -60,18 +60,18 @@ void State::OnGyro(const float gyro[3]) {
     // A handheld held upright (Steam Deck, ROG Ally) instead of flat like a DualShock measures
     // the game's yaw on its roll channel and vice versa; the swap puts them back. Each inversion
     // negates its resolved channel, so they compose with the swap.
-    const bool swap = EmulatorSettings.IsGyroSwapYawRoll();
+    const bool swap = CoreSettings.IsGyroSwapYawRoll();
     const float yaw = swap ? gyro[2] : gyro[1];
     const float roll = swap ? gyro[1] : gyro[2];
-    angularVelocity.x = EmulatorSettings.IsGyroInvertX() ? -gyro[0] : gyro[0];
-    angularVelocity.y = EmulatorSettings.IsGyroInvertYaw() ? -yaw : yaw;
-    angularVelocity.z = EmulatorSettings.IsGyroInvertRoll() ? -roll : roll;
+    angularVelocity.x = CoreSettings.IsGyroInvertX() ? -gyro[0] : gyro[0];
+    angularVelocity.y = CoreSettings.IsGyroInvertYaw() ? -yaw : yaw;
+    angularVelocity.z = CoreSettings.IsGyroInvertRoll() ? -roll : roll;
 }
 
 void State::OnAccel(const float accel[3]) {
     // Mirror the yaw/roll swap so the motion frame stays consistent for titles that read the
     // raw acceleration; the accelerometer cannot sense rotation about gravity, so no inversions.
-    const bool swap = EmulatorSettings.IsGyroSwapYawRoll();
+    const bool swap = CoreSettings.IsGyroSwapYawRoll();
     acceleration.x = accel[0];
     acceleration.y = swap ? accel[2] : accel[1];
     acceleration.z = swap ? accel[1] : accel[2];

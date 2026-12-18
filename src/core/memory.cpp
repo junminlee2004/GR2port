@@ -11,12 +11,12 @@
 #include "common/assert.h"
 #include "common/debug.h"
 #include "common/elf_info.h"
-#include "core/emulator_settings.h"
 #include "core/file_sys/fs.h"
 #include "core/libraries/kernel/memory.h"
 #include "core/libraries/kernel/orbis_error.h"
 #include "core/libraries/kernel/process.h"
 #include "core/memory.h"
+#include "core/settings.h"
 
 namespace Core {
 
@@ -31,11 +31,11 @@ MemoryManager::MemoryManager() {
         LOG_INFO(Kernel_Vmm, "{:#x} - {:#x}", region.lower(), region.upper());
     }
     RefreshVmaBounds();
-    backing_write_memo_ = EmulatorSettings.IsBackingWriteMemo();
+    backing_write_memo_ = CoreSettings.IsBackingWriteMemo();
 
     // Pre-initialize direct backing
     auto total_size = ORBIS_KERNEL_TOTAL_MEM_DEV_PRO;
-    s32 extra_dmem = EmulatorSettings.GetExtraDmemInMBytes();
+    s32 extra_dmem = CoreSettings.GetExtraDmemInMBytes();
     if (extra_dmem != 0) {
         total_size += extra_dmem * 1_MB;
     }
@@ -45,7 +45,7 @@ MemoryManager::MemoryManager() {
 
     // Pre-initialize flexible backing: the rest of the backing, with the extra flexible memory.
     total_flexible_size =
-        ORBIS_KERNEL_FLEXIBLE_MEMORY_SIZE + EmulatorSettings.GetExtraFmemInMBytes() * 1_MB;
+        ORBIS_KERNEL_FLEXIBLE_MEMORY_SIZE + CoreSettings.GetExtraFmemInMBytes() * 1_MB;
     fmem_map.clear();
     fmem_map.emplace(total_size, PhysicalMemoryArea{total_size, total_flexible_size});
 
@@ -60,17 +60,17 @@ void MemoryManager::SetupMemoryRegions(u64 flexible_size, bool use_extended_mem1
     // Calculate actual direct and flexible memory sizes
     const bool is_neo = ::Libraries::Kernel::sceKernelIsNeoMode();
     auto total_size = is_neo ? ORBIS_KERNEL_TOTAL_MEM_PRO : ORBIS_KERNEL_TOTAL_MEM;
-    if (EmulatorSettings.IsDevKit()) {
+    if (CoreSettings.IsDevKit()) {
         total_size = is_neo ? ORBIS_KERNEL_TOTAL_MEM_DEV_PRO : ORBIS_KERNEL_TOTAL_MEM_DEV;
     }
-    s32 extra_dmem = EmulatorSettings.GetExtraDmemInMBytes();
+    s32 extra_dmem = CoreSettings.GetExtraDmemInMBytes();
     if (extra_dmem != 0) {
         LOG_WARNING(Kernel_Vmm,
                     "extraDmemInMbytes is {} MB! Old Direct Size: {:#x} -> New Direct Size: {:#x}",
                     extra_dmem, total_size, total_size + extra_dmem * 1_MB);
         total_size += extra_dmem * 1_MB;
     }
-    s32 extra_fmem = EmulatorSettings.GetExtraFmemInMBytes();
+    s32 extra_fmem = CoreSettings.GetExtraFmemInMBytes();
     if (extra_fmem != 0) {
         LOG_WARNING(Kernel_Vmm, "extraFmemInMbytes is {} MB! Old Size: {:#x} -> New Size: {:#x}",
                     extra_fmem, ORBIS_KERNEL_FLEXIBLE_MEMORY_SIZE,

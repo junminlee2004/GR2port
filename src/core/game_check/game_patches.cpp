@@ -17,9 +17,9 @@
 
 #include "common/logging/log.h"
 #include "common/memory_patcher.h"
-#include "core/emulator_settings.h"
 #include "core/game_check/game_check.h"
 #include "core/game_check/game_patches.h"
+#include "core/settings.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/window.h"
 
@@ -985,7 +985,7 @@ bool IsEnabled(std::string_view name, std::string_view category, bool listed_on)
 void ApplySettings() {
     const u32 fps = Settings::Get().game.frame_rate;
     // The game's own 30 frames run with the PS4's 60 Hz vblank.
-    EmulatorSettings.SetVblankFrequency(FrameRatePatch(fps).empty() ? 60 : fps, true);
+    CoreSettings.SetVblankFrequency(FrameRatePatch(fps).empty() ? 60 : fps, true);
     const Settings::Graphics graphics = Settings::Get().graphics;
     const u32 margin = MarginPercent(graphics.far_environment_detail);
     if (margin < graphics.far_environment_detail) {
@@ -997,18 +997,18 @@ void ApplySettings() {
     // The heap's growth for the picture and the areas' margins comes out of direct memory too.
     const u32 heap_growth = VideoHeapGrowth(margin);
     const int dmem = ResolutionDmem() + static_cast<int>(heap_growth);
-    if (dmem > EmulatorSettings.GetExtraDmemInMBytes()) {
-        EmulatorSettings.SetExtraDmemInMBytes(dmem, true);
+    if (dmem > CoreSettings.GetExtraDmemInMBytes()) {
+        CoreSettings.SetExtraDmemInMBytes(dmem, true);
     }
     const int fmem = static_cast<int>(AreaFlexibleMegabytes(margin));
-    if (fmem > EmulatorSettings.GetExtraFmemInMBytes()) {
-        EmulatorSettings.SetExtraFmemInMBytes(fmem, true);
+    if (fmem > CoreSettings.GetExtraFmemInMBytes()) {
+        CoreSettings.SetExtraFmemInMBytes(fmem, true);
     }
-    EmulatorSettings.SetConnectedToNetwork(true, true);
-    EmulatorSettings.SetShadNetEnabled(true, true);
-    EmulatorSettings.SetShadNetServer(std::string(ShadNetServer), true);
-    EmulatorSettings.SetShadNetWebApiServer(std::string(ShadNetWebApiServer), true);
-    EmulatorSettings.SetP2PPort(P2pPort, true);
+    CoreSettings.SetConnectedToNetwork(true, true);
+    CoreSettings.SetShadNetEnabled(true, true);
+    CoreSettings.SetShadNetServer(std::string(ShadNetServer), true);
+    CoreSettings.SetShadNetWebApiServer(std::string(ShadNetWebApiServer), true);
+    CoreSettings.SetP2PPort(P2pPort, true);
     if (Settings::Get().game.render_internal) {
         QueueWindowPicture();
     }

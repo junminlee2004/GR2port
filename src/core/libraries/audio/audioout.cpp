@@ -13,12 +13,12 @@
 #include "common/assert.h"
 #include "common/logging/log.h"
 #include "common/thread.h"
-#include "core/emulator_settings.h"
 #include "core/libraries/audio/audioout.h"
 #include "core/libraries/audio/audioout_backend.h"
 #include "core/libraries/audio/audioout_error.h"
 #include "core/libraries/kernel/time.h"
 #include "core/libraries/libs.h"
+#include "core/settings.h"
 #include "input/pad_speaker.h"
 
 namespace Libraries::AudioOut {
@@ -220,7 +220,7 @@ s32 PS4_SYSV_ABI sceAudioOutInit() {
         return ORBIS_AUDIO_OUT_ERROR_ALREADY_INIT;
     }
 
-    if (EmulatorSettings.GetAudioBackend() == AudioBackend::OpenAL) {
+    if (CoreSettings.GetAudioBackend() == AudioBackend::OpenAL) {
         audio = std::make_unique<OpenALAudioOut>();
     } else {
         audio = std::make_unique<SDLAudioOut>();

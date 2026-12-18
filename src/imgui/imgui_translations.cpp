@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#include "core/emulator_settings.h"
+#include "core/settings.h"
 #include "imgui_translations.h"
 
 namespace ImguiTranslate {
@@ -42,11 +42,11 @@ const std::map<u32, std::map<std::string, std::string>> langMap = {
 
 std::string tr(std::string input) {
     // since we're coding in English
-    if (EmulatorSettings.GetConsoleLanguage() == 1 || EmulatorSettings.GetConsoleLanguage() == 18)
+    if (CoreSettings.GetConsoleLanguage() == 1 || CoreSettings.GetConsoleLanguage() == 18)
         return input;
 
     const std::map<std::string, std::string> translationTable =
-        langMap.at(EmulatorSettings.GetConsoleLanguage());
+        langMap.at(CoreSettings.GetConsoleLanguage());
 
     if (!translationTable.contains(input)) {
         return input;

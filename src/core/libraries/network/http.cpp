@@ -25,13 +25,13 @@
 #include "common/elf_info.h"
 #include "common/logging/log.h"
 #include "common/path_util.h"
-#include "core/emulator_settings.h"
 #include "core/libraries/error_codes.h"
 #include "core/libraries/kernel/kernel.h"
 #include "core/libraries/kernel/orbis_error.h"
 #include "core/libraries/kernel/process.h"
 #include "core/libraries/libs.h"
 #include "core/libraries/network/http.h"
+#include "core/settings.h"
 #include "http_error.h"
 
 #if __has_include(<httplib.h>)
@@ -865,7 +865,7 @@ static s32 RunRealHttpRequest(const SendRequestPlan& plan_in, HttpResponse& out_
 
 #ifdef CPPHTTPLIB_OPENSSL_SUPPORT
         if (plan.scheme == "https") {
-            const bool config_disabled_verify = EmulatorSettings.IsForcedHttpsDisabled();
+            const bool config_disabled_verify = CoreSettings.IsForcedHttpsDisabled();
             const bool game_disabled_verify =
                 (plan.settings.ssl_flags & ORBIS_HTTPS_FLAG_SERVER_VERIFY) == 0;
             bool verify_server = !config_disabled_verify && !game_disabled_verify;
@@ -1769,7 +1769,7 @@ int PS4_SYSV_ABI sceHttpSendRequest(int reqId, const void* postData, u64 size) {
         }
     }
 
-    const bool online = EmulatorSettings.IsConnectedToNetwork();
+    const bool online = CoreSettings.IsConnectedToNetwork();
     LOG_INFO(Lib_Http, "reqId={} dispatched to async worker [{} {} {}://{}:{}{}]", reqId,
              online ? "ONLINE" : "OFFLINE", HttpMethodName(plan.method), plan.scheme, plan.host,
              plan.port, plan.path);
@@ -2607,7 +2607,7 @@ int PS4_SYSV_ABI sceHttpsDisableOptionPrivate(int id, u32 sslFlags) {
 
 int PS4_SYSV_ABI sceHttpsEnableOption(int id, u32 sslFlags) {
     LOG_INFO(Lib_Http, "called id={}, sslFlags={:#x}", id, sslFlags);
-    if (EmulatorSettings.IsForcedHttpsDisabled()) {
+    if (CoreSettings.IsForcedHttpsDisabled()) {
         LOG_INFO(Lib_Http, "HTTPS is forced disabled, disabling options for id={}", id);
         return sceHttpsDisableOption(id, sslFlags);
     }
@@ -2634,7 +2634,7 @@ int PS4_SYSV_ABI sceHttpsEnableOption(int id, u32 sslFlags) {
 
 int PS4_SYSV_ABI sceHttpsEnableOptionPrivate(int id, u32 sslFlags) {
     LOG_INFO(Lib_Http, "called id={}, sslFlags={:#x}", id, sslFlags);
-    if (EmulatorSettings.IsForcedHttpsDisabled()) {
+    if (CoreSettings.IsForcedHttpsDisabled()) {
         return sceHttpsDisableOptionPrivate(id, sslFlags);
     }
     // Same as sceHttpsEnableOption but accepts the wider Private

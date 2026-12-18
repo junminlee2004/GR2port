@@ -6,13 +6,13 @@
 #include "GR2port.h"
 #include "common/elf_info.h"
 #include "common/singleton.h"
-#include "core/emulator_settings.h"
 #include "core/file_sys/fs.h"
 #include "core/libraries/kernel/process.h"
 #include "core/libraries/libs.h"
 #include "core/libraries/music/music_player_service.h"
 #include "core/libraries/system/systemservice.h"
 #include "core/libraries/system/systemservice_error.h"
+#include "core/settings.h"
 #include "imgui/trophy_list_layer.h"
 
 namespace Libraries::SystemService {
@@ -23,7 +23,7 @@ std::mutex g_event_queue_mutex;
 s32 g_sdk_version{};
 
 bool IsSplashVisible() {
-    return EmulatorSettings.IsShowSplash() && g_splash_status;
+    return CoreSettings.IsShowSplash() && g_splash_status;
 }
 
 int PS4_SYSV_ABI sceAppMessagingClearEventFlag() {
@@ -1934,7 +1934,7 @@ s32 PS4_SYSV_ABI sceSystemServiceParamGetInt(OrbisSystemServiceParamId param_id,
     }
     switch (param_id) {
     case OrbisSystemServiceParamId::Lang: {
-        s32 lang = EmulatorSettings.GetConsoleLanguage();
+        s32 lang = CoreSettings.GetConsoleLanguage();
         if (lang == 0x15 && g_sdk_version < Common::ElfInfo::FW_200) {
             lang = 0x12;
         }
@@ -1988,8 +1988,8 @@ s32 PS4_SYSV_ABI sceSystemServiceParamGetInt(OrbisSystemServiceParamId param_id,
         *value = u32(OrbisSystemParamGameParentalLevel::Off);
         break;
     case OrbisSystemServiceParamId::EnterButtonAssign:
-        *value = u32(EmulatorSettings.IsCircleEnter() ? OrbisSystemParamEnterButtonAssign::Circle
-                                                      : OrbisSystemParamEnterButtonAssign::Cross);
+        *value = u32(CoreSettings.IsCircleEnter() ? OrbisSystemParamEnterButtonAssign::Circle
+                                                  : OrbisSystemParamEnterButtonAssign::Cross);
         break;
     default:
         LOG_ERROR(Lib_SystemService, "param_id {} unsupported!", u32(param_id));

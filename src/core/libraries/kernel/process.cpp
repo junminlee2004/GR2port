@@ -3,12 +3,12 @@
 
 #include "common/elf_info.h"
 #include "common/logging/log.h"
-#include "core/emulator_settings.h"
 #include "core/file_sys/fs.h"
 #include "core/libraries/kernel/orbis_error.h"
 #include "core/libraries/kernel/process.h"
 #include "core/libraries/libs.h"
 #include "core/linker.h"
+#include "core/settings.h"
 
 namespace Libraries::Kernel {
 
@@ -19,24 +19,24 @@ s32 PS4_SYSV_ABI sceKernelIsInSandbox() {
 }
 
 s32 PS4_SYSV_ABI sceKernelHasNeoMode() {
-    return EmulatorSettings.IsNeo();
+    return CoreSettings.IsNeo();
 }
 
 s32 PS4_SYSV_ABI sceKernelIsAuthenticNeo() {
-    return EmulatorSettings.IsNeo();
+    return CoreSettings.IsNeo();
 }
 
 s32 PS4_SYSV_ABI sceKernelIsNeoMode() {
     if (g_neo_mode == -1) {
-        g_neo_mode = EmulatorSettings.IsNeo() &&
-                     Common::ElfInfo::Instance().GetPSFAttributes().support_neo_mode;
+        g_neo_mode =
+            CoreSettings.IsNeo() && Common::ElfInfo::Instance().GetPSFAttributes().support_neo_mode;
     }
     return g_neo_mode;
 }
 
 s32 PS4_SYSV_ABI sceKernelSwitchToNeoMode(u32 flags) {
     LOG_INFO(Lib_Kernel, "called with flags: {:#x}", flags);
-    if (!EmulatorSettings.IsNeo()) {
+    if (!CoreSettings.IsNeo()) {
         return ORBIS_KERNEL_ERROR_ENODEV;
     }
     g_neo_mode = 1;
@@ -44,8 +44,8 @@ s32 PS4_SYSV_ABI sceKernelSwitchToNeoMode(u32 flags) {
 }
 
 s32 PS4_SYSV_ABI sceKernelIsDevkit() {
-    LOG_INFO(Lib_Kernel, "called, isDevkit: {}", EmulatorSettings.IsDevKit());
-    return EmulatorSettings.IsDevKit();
+    LOG_INFO(Lib_Kernel, "called, isDevkit: {}", CoreSettings.IsDevKit());
+    return CoreSettings.IsDevKit();
 }
 
 s32 PS4_SYSV_ABI sceKernelIsProspero() {
@@ -61,7 +61,7 @@ s32 PS4_SYSV_ABI sceKernelGetMainSocId() {
     // These hardcoded values are based on hardware observations.
     // Different models of PS4/PS4 Pro likely return slightly different values.
     LOG_DEBUG(Lib_Kernel, "called");
-    if (EmulatorSettings.IsNeo()) {
+    if (CoreSettings.IsNeo()) {
         return 0x740f30;
     }
     return 0x710f10;

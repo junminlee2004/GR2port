@@ -5,7 +5,7 @@
 #include <SDL3/SDL_gamepad.h>
 
 #include "common/types.h"
-#include "core/emulator_settings.h"
+#include "core/settings.h"
 #include "input/selected_pad.h"
 
 namespace Input::SelectedPad {
@@ -24,7 +24,7 @@ std::string Guid() {
             return g_picked;
         }
     }
-    return EmulatorSettings.GetDefaultControllerId();
+    return CoreSettings.GetDefaultControllerId();
 }
 
 void Set(std::string guid) {

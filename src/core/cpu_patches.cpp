@@ -25,7 +25,7 @@
 #include "common/decoder.h"
 #include "common/signal_context.h"
 #include "common/types.h"
-#include "core/emulator_settings.h"
+#include "core/settings.h"
 #include "core/signals.h"
 #include "core/tls.h"
 #include "cpu_patches.h"
@@ -594,7 +594,7 @@ static void ReplaceMOVNTSD(void* address, const ZydisDecodedInstruction&,
 }
 
 static bool LegacyCpuPatchesForced() {
-    static const bool forced = EmulatorSettings.IsLegacyCpuPatchesEnabled();
+    static const bool forced = CoreSettings.IsLegacyCpuPatchesEnabled();
     return forced;
 }
 

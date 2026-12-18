@@ -17,7 +17,6 @@
 
 #include "common/logging/log.h"
 #include "common/path_util.h"
-#include "core/emulator_settings.h"
 #include "core/file_format/npbind.h"
 #include "core/file_format/psf.h"
 #include "core/file_sys/fs.h"
@@ -26,6 +25,7 @@
 #include "core/game_check/game_check.h"
 #include "core/language/language.h"
 #include "core/loader/elf.h"
+#include "core/settings.h"
 #if (defined(_WIN32) || defined(__linux__) || defined(__APPLE__)) && !defined(__ANDROID__)
 #include "launcher/launcher.h"
 #endif
@@ -627,7 +627,7 @@ std::vector<std::string> TitleIds() {
 
 std::optional<Game> Find() {
     const std::filesystem::path beside = Common::FS::GetExecutableDirectory();
-    std::filesystem::path chosen = EmulatorSettings.GetGameDirectory();
+    std::filesystem::path chosen = CoreSettings.GetGameDirectory();
     std::optional<Game> game;
     for (;;) {
         // The searched folders' folders named as dumps that hold no param.sfo.
@@ -635,9 +635,9 @@ std::optional<Game> Find() {
         // The folder the player chose counts before the executable's.
         if (!chosen.empty() && CheckIn(chosen, game, unusable)) {
             // The settings keep a chosen folder once its dump passes the checks.
-            if (game && chosen != EmulatorSettings.GetGameDirectory()) {
-                EmulatorSettings.SetGameDirectory(chosen);
-                EmulatorSettings.Save();
+            if (game && chosen != CoreSettings.GetGameDirectory()) {
+                CoreSettings.SetGameDirectory(chosen);
+                CoreSettings.Save();
             }
             break;
         }
@@ -664,7 +664,7 @@ bool HoldsGame(const std::filesystem::path& folder) {
 std::string DumpTitleId() {
     const std::vector<std::string> ids = TitleIds();
     for (const std::filesystem::path& folder :
-         {EmulatorSettings.GetGameDirectory(), Common::FS::GetExecutableDirectory()}) {
+         {CoreSettings.GetGameDirectory(), Common::FS::GetExecutableDirectory()}) {
         if (folder.empty()) {
             continue;
         }

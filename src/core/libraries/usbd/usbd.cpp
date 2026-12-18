@@ -9,7 +9,7 @@
 #include <fmt/format.h>
 #include <libusb.h>
 
-#include "core/emulator_settings.h"
+#include "core/settings.h"
 
 namespace Libraries::Usbd {
 
@@ -457,7 +457,7 @@ int PS4_SYSV_ABI Func_D56B43060720B1E0() {
 }
 
 void RegisterLib(Core::Loader::SymbolsResolver* sym) {
-    switch (EmulatorSettings.GetUsbDeviceBackend()) {
+    switch (CoreSettings.GetUsbDeviceBackend()) {
     case UsbBackendType::SkylandersPortal:
         usb_backend = std::make_shared<SkylandersPortalBackend>();
         break;

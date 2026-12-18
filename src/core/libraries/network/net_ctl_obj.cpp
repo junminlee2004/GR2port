@@ -3,9 +3,9 @@
 
 #include <algorithm>
 #include "common/logging/log.h"
-#include "core/emulator_settings.h"
 #include "core/libraries/network/net_ctl_codes.h"
 #include "core/libraries/network/net_ctl_obj.h"
+#include "core/settings.h"
 #include "core/tls.h"
 
 namespace Libraries::NetCtl {
@@ -46,9 +46,8 @@ s32 NetCtlInternal::RegisterNpToolkitCallback(OrbisNetCtlCallbackForNpToolkit fu
 
 void NetCtlInternal::CheckCallback() {
     std::scoped_lock lock{m_mutex};
-    const auto event = EmulatorSettings.IsConnectedToNetwork()
-                           ? ORBIS_NET_CTL_EVENT_TYPE_IPOBTAINED
-                           : ORBIS_NET_CTL_EVENT_TYPE_DISCONNECTED;
+    const auto event = CoreSettings.IsConnectedToNetwork() ? ORBIS_NET_CTL_EVENT_TYPE_IPOBTAINED
+                                                           : ORBIS_NET_CTL_EVENT_TYPE_DISCONNECTED;
     for (const auto [func, arg] : callbacks) {
         if (func != nullptr) {
             func(event, arg);
@@ -58,9 +57,8 @@ void NetCtlInternal::CheckCallback() {
 
 void NetCtlInternal::CheckNpToolkitCallback() {
     std::scoped_lock lock{m_mutex};
-    const auto event = EmulatorSettings.IsConnectedToNetwork()
-                           ? ORBIS_NET_CTL_EVENT_TYPE_IPOBTAINED
-                           : ORBIS_NET_CTL_EVENT_TYPE_DISCONNECTED;
+    const auto event = CoreSettings.IsConnectedToNetwork() ? ORBIS_NET_CTL_EVENT_TYPE_IPOBTAINED
+                                                           : ORBIS_NET_CTL_EVENT_TYPE_DISCONNECTED;
     for (const auto [func, arg] : nptool_callbacks) {
         if (func != nullptr) {
             func(event, arg);

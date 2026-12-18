@@ -38,7 +38,6 @@
 #include "common/singleton.h"
 #include "common/string_util.h"
 #include "common/types.h"
-#include "core/emulator_settings.h"
 #include "core/file_sys/fs.h"
 #include "core/game_check/game_patches.h"
 #include "core/prompt_packs/gnf.h"
@@ -49,6 +48,7 @@
 #include "core/prompt_packs/photo_prompts.h"
 #include "core/prompt_packs/prompt_packs.h"
 #include "core/recompiled/recompiled.h"
+#include "core/settings.h"
 #include "input/input_handler.h"
 #include "input/selected_pad.h"
 
@@ -149,15 +149,14 @@ struct PackSet {
     bool back_prompts{};
 };
 
-// A mod pack of Gravity Rush 2 and the GR2Fork setting that turns it off. Mods are on unless the
-// setting is false.
+// A mod pack of Gravity Rush 2 and the setting that turns it on.
 struct ModPack {
     const char* folder;
-    const char* key;
+    bool (*on)();
 };
 
 constexpr std::array Gr2ModPacks{
-    ModPack{"halloween", "gr2HalloweenItems"},
+    ModPack{"halloween", Gr2Port::GamePatches::HalloweenItems},
 };
 
 // Button prompt layouts; each one's pack is the folder of the same name.
@@ -343,8 +342,7 @@ std::string ConnectedPadLayout(bool* gyro = nullptr) {
 // The player's input config.
 std::filesystem::path PlayerInputConfig() {
     const std::string serial{Common::ElfInfo::Instance().GameSerial()};
-    return Input::GetInputConfigFile(EmulatorSettings.IsUseUnifiedInputConfig() ? "default"
-                                                                                : serial);
+    return Input::GetInputConfigFile(CoreSettings.IsUseUnifiedInputConfig() ? "default" : serial);
 }
 
 // The pad bindings of the player's input config.
@@ -535,42 +533,6 @@ std::optional<std::vector<u8>> ReadHostFile(const std::filesystem::path& path) {
         return std::nullopt;
     }
     return bytes;
-}
-
-// Reads a GR2Fork setting from config.json, like the other GR2Fork settings. A value of another
-// type is ignored.
-template <typename T>
-std::optional<T> ReadSetting(const char* key) {
-    const std::array files{
-        Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "config.json",
-    };
-    for (const auto& path : files) {
-        std::ifstream file{path};
-        if (!file) {
-            continue;
-        }
-        const auto root = nlohmann::json::parse(file, nullptr, false);
-        if (!root.is_object()) {
-            continue;
-        }
-        const auto section = root.find("GR2Fork");
-        if (section == root.end() || !section->is_object()) {
-            continue;
-        }
-        if (const auto value = Field<T>(*section, key)) {
-            return value;
-        }
-        if (section->contains(key)) {
-            LOG_WARNING(Loader, "Prompt packs: ignoring {} = {} in {}", key,
-                        section->at(key).dump(), Common::FS::PathToUTF8String(path));
-        }
-    }
-    return std::nullopt;
-}
-
-std::string ReadLayout(const char* key) {
-    const auto layout = ReadSetting<std::string>(key);
-    return layout ? Common::ToLower(*layout) : "off";
 }
 
 bool IsSafeRelative(const std::filesystem::path& path) {
@@ -801,7 +763,7 @@ PackSet LoadLayoutPacks(const std::string& game, const std::string& layout, bool
     if (std::find(Layouts.begin(), Layouts.end(), layout) != Layouts.end() ||
         (is_gr2 && layout == "off")) {
         if (auto pack = LoadPack(game, layout == "off" ? "playstation" : layout, "layout")) {
-            if (is_gr2 && layout == "xbox" && gyro && EmulatorSettings.IsMotionControlsEnabled()) {
+            if (is_gr2 && layout == "xbox" && gyro && CoreSettings.IsMotionControlsEnabled()) {
                 TakeMotionText(game, *pack);
             }
             set.layout = set.packs.size();
@@ -843,18 +805,14 @@ PackSet LoadLayoutPacks(const std::string& game, const std::string& layout, bool
 }
 
 PackSet LoadPacks() {
-    const bool is_gr2 = Common::IsGravityRush2();
-    if (!is_gr2 && !Common::IsGravityRushRemastered()) {
+    if (!Common::IsGravityRush2()) {
         return {};
     }
-    const std::string game = is_gr2 ? "GR2" : "GRR";
+    const std::string game = "GR2";
     // GR2 shows the buttons of the pad that plays it.
     bool gyro = false;
-    const std::string layout = is_gr2 ? StartLayout(gyro) : ReadLayout("grrPromptLayout");
+    const std::string layout = StartLayout(gyro);
     PackSet set = LoadLayoutPacks(game, layout, gyro);
-    if (!is_gr2) {
-        return set;
-    }
     set.back_prompts = true;
     // Under the keyboard prompts the Control Layout page is the mouse and keyboard's.
     if (layout == "keyboard" || IsAutomatic()) {
@@ -863,11 +821,7 @@ PackSet LoadPacks() {
     }
     const auto mods = Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "prompt_mods" / game;
     for (const ModPack& mod : Gr2ModPacks) {
-        // GR2port's launcher holds the Halloween items' switch.
-        const bool on = std::string_view{mod.folder} == "halloween"
-                            ? Gr2Port::GamePatches::HalloweenItems()
-                            : ReadSetting<bool>(mod.key).value_or(true);
-        if (!on) {
+        if (!mod.on()) {
             continue;
         }
         std::error_code ec;

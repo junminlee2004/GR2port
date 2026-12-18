@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "common/logging/log.h"
-#include "core/emulator_settings.h"
 #include "core/libraries/kernel/time.h"
+#include "core/settings.h"
 #include "sdl_mouse.h"
 
 namespace Libraries::Mouse {
@@ -34,7 +34,7 @@ constexpr u32 OrbisButtonFromSDL(Uint8 button) {
 
 bool PushSDLEvent(SDL_Event const& e) {
     static OrbisMouseData current_state[2]{{.connected = true}, {.connected = true}};
-    if (!EmulatorSettings.IsMiceUsedAsMice()) {
+    if (!CoreSettings.IsMiceUsedAsMice()) {
         return false;
     }
     if (!g_lib_init) {

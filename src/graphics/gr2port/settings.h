@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <nlohmann/json_fwd.hpp>
 
 #include "common/arch.h"
 #include "common/types.h"
@@ -102,7 +103,7 @@ struct Game {
     /// the scene's size itself, so it runs only without render_internal (DynamicResolutionOn).
     DynamicResolution dynamic_resolution{DynamicResolution::Off};
     bool dlc_entitlements{true};
-    /// The Halloween photo items mod pack. GR2Fork's setting gr2HalloweenItems holds it.
+    /// The Halloween photo items mod pack.
     bool halloween_items{true};
     /// If screenshot_popup is true, a screenshot shows a notice with its picture and its path.
     bool screenshot_popup{true};
@@ -674,6 +675,10 @@ Values Get();
 
 /// Any thread: stores the settings and writes them to config.json, keeping its other sections.
 bool Set(const Values& values);
+
+/// Any thread: what a writer of config.json's other sections keeps of root, the file's contents:
+/// the GR2port section, holding the Halloween items' switch that older builds kept outside it.
+nlohmann::json StoredSections(const nlohmann::json& root);
 
 /// Any thread: changes the stored settings with change, under the lock that Get and Set take, and
 /// writes them to config.json.

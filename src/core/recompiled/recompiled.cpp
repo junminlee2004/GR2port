@@ -14,9 +14,9 @@
 #include "common/assert.h"
 #include "common/logging/log.h"
 #include "common/path_util.h"
-#include "core/emulator_settings.h"
 #include "core/memory.h"
 #include "core/recompiled/recompiled.h"
+#include "core/settings.h"
 #include "core/signals.h"
 
 #ifdef ENABLE_RECOMPILED_MODE
@@ -164,7 +164,7 @@ RecompiledFiberStart:
 
 void Configure() {
 #ifdef ENABLE_RECOMPILED_MODE
-    std::string library = EmulatorSettings.GetRecompiledLibrary();
+    std::string library = CoreSettings.GetRecompiledLibrary();
 #ifndef ARCH_X86_64
     // Without the setting, the libraries made from the game on this machine (build.h).
     if (library.empty()) {

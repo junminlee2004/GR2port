@@ -11,10 +11,10 @@
 #include FT_OUTLINE_H
 #include FT_TRUETYPE_TABLES_H
 
-#include "core/emulator_settings.h"
 #include "core/libraries/font/fontft_internal.h"
 #include "core/libraries/kernel/kernel.h"
 #include "core/recompiled/recompiled.h"
+#include "core/settings.h"
 #include "imgui/notifications_layer.h"
 #include "imgui/renderer/font_data.h"
 
@@ -2013,7 +2013,7 @@ static bool DirectoryContainsAnyFontFiles(const std::filesystem::path& dir) {
 }
 
 static std::filesystem::path GetSysFontBaseDirImpl(bool log_errors) {
-    std::filesystem::path base = EmulatorSettings.GetFontsDir();
+    std::filesystem::path base = CoreSettings.GetFontsDir();
     std::error_code ec;
     if (base.empty()) {
         if (log_errors) {
@@ -2337,7 +2337,7 @@ std::string ReportSystemFaceRequest(FontState& st, Libraries::Font::OrbisFontHan
     }
     if (!st.system_requested) {
         st.system_requested = true;
-        const auto configured = EmulatorSettings.GetFontsDir();
+        const auto configured = CoreSettings.GetFontsDir();
         return fmt::format("SystemFace: handle={} requested internal font but fontsPath ('{}') "
                            "could not be loaded",
                            static_cast<const void*>(handle), configured.string());

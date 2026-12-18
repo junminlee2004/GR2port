@@ -25,8 +25,8 @@
 #include "common/logging/log.h"
 #include "common/singleton.h"
 #include "common/thread.h"
-#include "core/emulator_settings.h"
 #include "core/libraries/audio/audioout.h"
+#include "core/settings.h"
 #include "input/controller.h"
 #include "input/pad_speaker.h"
 #include "input/sbc_encoder.h"
@@ -140,9 +140,9 @@ bool IsBluetoothAddress(std::string_view phys) {
 
 /// The pad speaker port plays on the pad while its output device is the default one.
 bool PlaysOnPad() {
-    const std::string device = EmulatorSettings.GetAudioBackend() == AudioBackend::OpenAL
-                                   ? EmulatorSettings.GetOpenALPadSpkOutputDevice()
-                                   : EmulatorSettings.GetSDLPadSpkOutputDevice();
+    const std::string device = CoreSettings.GetAudioBackend() == AudioBackend::OpenAL
+                                   ? CoreSettings.GetOpenALPadSpkOutputDevice()
+                                   : CoreSettings.GetSDLPadSpkOutputDevice();
     return device.empty() || device == "Default Device";
 }
 
@@ -399,7 +399,7 @@ void Push(Lane& lane, const Libraries::AudioOut::PortOut& port) {
         gain = std::max(gain, static_cast<float>(port.volume[ch]) /
                                   Libraries::AudioOut::ORBIS_AUDIO_OUT_VOLUME_0DB);
     }
-    gain *= EmulatorSettings.GetVolumeSlider() * 0.01f / mixed;
+    gain *= CoreSettings.GetVolumeSlider() * 0.01f / mixed;
 
     std::scoped_lock lock{lane.mutex};
     for (u32 frame = 0; frame < port.buffer_frames; ++frame) {

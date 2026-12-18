@@ -14,7 +14,7 @@
 // Everything the online play of Gravity Rush 2 takes from the rest of the emulator: the running
 // title, the local user, the shadNet session that NpHandler owns, two settings and the on-screen
 // notices. No other file of this folder includes np_handler.h, user_settings.h, elf_info.h or
-// emulator_settings.h.
+// core/settings.h.
 namespace Libraries::Gr2Online::Host {
 
 /// Version of the online protocol, sent as X-GR2-Version. The server turns away a client whose
@@ -62,8 +62,7 @@ struct Server {
     int port;
 };
 
-/// Where the game's requests go: GR2port's server, at httpHostOverridePort of the "GR2Fork"
-/// section from the per-game file or config.json, else 8443. Read once.
+/// Where the game's requests go: GR2port's server.
 const Server& GetServer();
 
 /// Calls cb after every sign-in and sign-out of a user, on the thread that changed the state.

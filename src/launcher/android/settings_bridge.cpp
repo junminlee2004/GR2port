@@ -24,11 +24,11 @@
 #include "common/logging/log.h"
 #include "common/path_util.h"
 #include "common/scm_rev.h"
-#include "core/emulator_settings.h"
 #include "core/game_check/game_check.h"
 #include "core/game_check/game_patches.h"
 #include "core/language/language.h"
 #include "core/recompiled/recompiled.h"
+#include "core/settings.h"
 #include "core/user_settings.h"
 #include "input/game_functions.h"
 #include "input/input_handler.h"
@@ -59,25 +59,25 @@ constexpr std::string_view ClockRow = "Max GPU Clock";
 
 struct Toggle {
     std::string_view text;
-    bool (EmulatorSettingsImpl::*get)() const;
-    void (EmulatorSettingsImpl::*set)(bool, bool);
+    bool (CoreSettingsImpl::*get)() const;
+    void (CoreSettingsImpl::*set)(bool, bool);
     bool fallback;
 };
 
 // The desktop Setup dialog's controller switches, the settings they show and their defaults.
 constexpr std::array Toggles{
-    Toggle{"Enable Motion Controls", &EmulatorSettingsImpl::IsMotionControlsEnabled,
-           &EmulatorSettingsImpl::SetMotionControlsEnabled, true},
-    Toggle{"Swap Gyro Yaw/Roll (Handheld)", &EmulatorSettingsImpl::IsGyroSwapYawRoll,
-           &EmulatorSettingsImpl::SetGyroSwapYawRoll, false},
-    Toggle{"Invert Gyro Yaw", &EmulatorSettingsImpl::IsGyroInvertYaw,
-           &EmulatorSettingsImpl::SetGyroInvertYaw, false},
-    Toggle{"Invert Gyro Pitch", &EmulatorSettingsImpl::IsGyroInvertX,
-           &EmulatorSettingsImpl::SetGyroInvertX, false},
-    Toggle{"Invert Gyro Roll", &EmulatorSettingsImpl::IsGyroInvertRoll,
-           &EmulatorSettingsImpl::SetGyroInvertRoll, false},
-    Toggle{"Enable Vibration", &EmulatorSettingsImpl::IsVibrationEnabled,
-           &EmulatorSettingsImpl::SetVibrationEnabled, true},
+    Toggle{"Enable Motion Controls", &CoreSettingsImpl::IsMotionControlsEnabled,
+           &CoreSettingsImpl::SetMotionControlsEnabled, true},
+    Toggle{"Swap Gyro Yaw/Roll (Handheld)", &CoreSettingsImpl::IsGyroSwapYawRoll,
+           &CoreSettingsImpl::SetGyroSwapYawRoll, false},
+    Toggle{"Invert Gyro Yaw", &CoreSettingsImpl::IsGyroInvertYaw,
+           &CoreSettingsImpl::SetGyroInvertYaw, false},
+    Toggle{"Invert Gyro Pitch", &CoreSettingsImpl::IsGyroInvertX, &CoreSettingsImpl::SetGyroInvertX,
+           false},
+    Toggle{"Invert Gyro Roll", &CoreSettingsImpl::IsGyroInvertRoll,
+           &CoreSettingsImpl::SetGyroInvertRoll, false},
+    Toggle{"Enable Vibration", &CoreSettingsImpl::IsVibrationEnabled,
+           &CoreSettingsImpl::SetVibrationEnabled, true},
 };
 // The switches a handheld preset turns on.
 constexpr size_t GyroSwapToggle = 1;
@@ -241,8 +241,8 @@ Row MenuRow(size_t setting) {
                 GraphicsMenu::ChooseSetting(setting, g_model.values, picked);
                 // As on the desktop, a handheld preset also turns the handheld's gyro switches on.
                 if (label == PresetRow && Settings::Presets[picked].handheld) {
-                    (EmulatorSettings.*Toggles[GyroSwapToggle].set)(true, false);
-                    (EmulatorSettings.*Toggles[GyroYawToggle].set)(true, false);
+                    (CoreSettings.*Toggles[GyroSwapToggle].set)(true, false);
+                    (CoreSettings.*Toggles[GyroYawToggle].set)(true, false);
                 }
             }};
 }
@@ -345,17 +345,16 @@ Page ControllerPage() {
     Page page{"Controller", {}};
     page.rows.push_back({Heading("Controller"), nullptr});
     for (size_t i = 0; i < Toggles.size(); i++) {
-        page.rows.push_back({Switch(Toggles[i].text, (EmulatorSettings.*Toggles[i].get)()),
-                             [i](const std::string& value) {
-                                 (EmulatorSettings.*Toggles[i].set)(On(value), false);
-                             }});
+        page.rows.push_back(
+            {Switch(Toggles[i].text, (CoreSettings.*Toggles[i].get)()),
+             [i](const std::string& value) { (CoreSettings.*Toggles[i].set)(On(value), false); }});
     }
-    page.rows.push_back(
-        {Slider("Gyro Deadzone", 0, MaxGyroDeadzone, EmulatorSettings.GetGyroDeadzone(),
-                InputSettings{}.gyro_deadzone.value, "\u00b0/s"),
-         [](const std::string& value) {
-             EmulatorSettings.SetGyroDeadzone(std::clamp(Number(value), 0, MaxGyroDeadzone), false);
-         }});
+    page.rows.push_back({Slider("Gyro Deadzone", 0, MaxGyroDeadzone, CoreSettings.GetGyroDeadzone(),
+                                InputSettings{}.gyro_deadzone.value, "\u00b0/s"),
+                         [](const std::string& value) {
+                             CoreSettings.SetGyroDeadzone(
+                                 std::clamp(Number(value), 0, MaxGyroDeadzone), false);
+                         }});
     if (m.input_config.empty()) {
         page.rows.push_back({Note("The deadzones show once the game is in its folder."), nullptr});
     } else {
@@ -568,7 +567,7 @@ Page GeneralPage() {
     int language = 0;
     for (size_t i = 0; i < languages.size(); i++) {
         names.push_back(Language::Name(languages[i]));
-        if (languages[i] == EmulatorSettings.GetConsoleLanguage()) {
+        if (languages[i] == CoreSettings.GetConsoleLanguage()) {
             language = static_cast<int>(i);
         }
     }
@@ -577,18 +576,17 @@ Page GeneralPage() {
                              const std::span<const int> listed = Language::Listed();
                              const int picked = Number(value);
                              if (picked >= 0 && picked < static_cast<int>(listed.size())) {
-                                 EmulatorSettings.SetConsoleLanguage(listed[picked]);
+                                 CoreSettings.SetConsoleLanguage(listed[picked]);
                              }
                          }});
-    page.rows.push_back({Slider("Volume", 0, MaxVolume, EmulatorSettings.GetVolumeSlider(),
+    page.rows.push_back({Slider("Volume", 0, MaxVolume, CoreSettings.GetVolumeSlider(),
                                 GeneralSettings{}.volume_slider.value, "%"),
                          [](const std::string& value) {
-                             EmulatorSettings.SetVolumeSlider(
-                                 std::clamp(Number(value), 0, MaxVolume));
+                             CoreSettings.SetVolumeSlider(std::clamp(Number(value), 0, MaxVolume));
                          }});
     page.rows.push_back(
-        {Switch("Show Trophy Pop-ups", !EmulatorSettings.IsTrophyPopupDisabled()),
-         [](const std::string& value) { EmulatorSettings.SetTrophyPopupDisabled(!On(value)); }});
+        {Switch("Show Trophy Pop-ups", !CoreSettings.IsTrophyPopupDisabled()),
+         [](const std::string& value) { CoreSettings.SetTrophyPopupDisabled(!On(value)); }});
     page.rows.push_back(
         {Switch("Enable DLC Entitlements", m.values.game.dlc_entitlements),
          [](const std::string& value) { g_model.values.game.dlc_entitlements = On(value); }});
@@ -706,7 +704,7 @@ Page ExtrasPage() {
 
 // The game's folder: the app's own unless the player picked another.
 std::filesystem::path GameFolder() {
-    const std::filesystem::path chosen = EmulatorSettings.GetGameDirectory();
+    const std::filesystem::path chosen = CoreSettings.GetGameDirectory();
     return chosen.empty() ? Common::FS::GetExecutableDirectory() : chosen;
 }
 
@@ -716,7 +714,7 @@ std::filesystem::path GameFolder() {
 Page PathsPage() {
     Model& m = g_model;
     Page page{"Paths", {}};
-    const std::filesystem::path chosen = EmulatorSettings.GetGameDirectory();
+    const std::filesystem::path chosen = CoreSettings.GetGameDirectory();
     const std::filesystem::path folder = GameFolder();
     page.rows.push_back({Heading("Game Folder"), nullptr});
     page.rows.push_back({Note(Common::FS::PathToUTF8String(folder)), nullptr});
@@ -737,13 +735,13 @@ Page PathsPage() {
              }
              g_model.folder_refusal.clear();
              // No folder stands for the app's own.
-             EmulatorSettings.SetGameDirectory(
+             CoreSettings.SetGameDirectory(
                  picked == Common::FS::GetExecutableDirectory() ? std::filesystem::path{} : picked);
          }});
     if (!chosen.empty()) {
         page.rows.push_back({Button("Use the App's Folder", ""), [](const std::string&) {
                                  g_model.folder_refusal.clear();
-                                 EmulatorSettings.SetGameDirectory(std::filesystem::path{});
+                                 CoreSettings.SetGameDirectory(std::filesystem::path{});
                              }});
     }
     page.rows.push_back({Heading("Userdata Folder"), nullptr});
@@ -797,13 +795,13 @@ Deadzones DefaultDeadzones() {
 // Reads the settings as the game will: config.json, the users and the game's input config.
 void Open() {
     Model& m = g_model;
-    EmulatorSettings.Load();
+    CoreSettings.Load();
     UserSettings.Load();
     Core::Recompiled::Configure();
     GraphicsMenu::SetTurnip(TurnipLoads());
     m.values = Settings::Get();
     const std::string title =
-        EmulatorSettings.IsUseUnifiedInputConfig() ? "default" : GameCheck::DumpTitleId();
+        CoreSettings.IsUseUnifiedInputConfig() ? "default" : GameCheck::DumpTitleId();
     m.input_config = title.empty() ? std::filesystem::path{} : Input::GetInputConfigFile(title);
     m.deadzones = m.input_config.empty() ? DefaultDeadzones() : ReadDeadzones(m.input_config);
     m.saved_deadzones = m.deadzones;
@@ -831,13 +829,13 @@ void SetDefaults() {
     m.values.graphics.pass_times = pass_times;
     m.values.mouse = {};
     m.values.on_screen = {};
-    EmulatorSettings.SetVolumeSlider(GeneralSettings{}.volume_slider.value);
-    EmulatorSettings.SetConsoleLanguage(GeneralSettings{}.console_language.value);
-    EmulatorSettings.SetTrophyPopupDisabled(GeneralSettings{}.trophy_popup_disabled.value);
+    CoreSettings.SetVolumeSlider(GeneralSettings{}.volume_slider.value);
+    CoreSettings.SetConsoleLanguage(GeneralSettings{}.console_language.value);
+    CoreSettings.SetTrophyPopupDisabled(GeneralSettings{}.trophy_popup_disabled.value);
     for (const Toggle& toggle : Toggles) {
-        (EmulatorSettings.*toggle.set)(toggle.fallback, false);
+        (CoreSettings.*toggle.set)(toggle.fallback, false);
     }
-    EmulatorSettings.SetGyroDeadzone(InputSettings{}.gyro_deadzone.value, false);
+    CoreSettings.SetGyroDeadzone(InputSettings{}.gyro_deadzone.value, false);
     m.deadzones = DefaultDeadzones();
     m.pad = DefaultPadBindings();
 }
@@ -845,7 +843,7 @@ void SetDefaults() {
 bool Save() {
     Model& m = g_model;
     bool saved = Settings::Set(m.values);
-    saved = EmulatorSettings.Save() && saved;
+    saved = CoreSettings.Save() && saved;
     if (!m.input_config.empty() && m.deadzones != m.saved_deadzones) {
         if (SaveConfigLines(m.input_config, DeadzoneLines(m.deadzones))) {
             m.saved_deadzones = m.deadzones;

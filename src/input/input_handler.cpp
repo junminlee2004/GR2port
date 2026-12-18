@@ -27,9 +27,9 @@
 #include "common/path_util.h"
 #include "common/singleton.h"
 #include "core/devtools/layer.h"
-#include "core/emulator_settings.h"
 #include "core/emulator_state.h"
 #include "core/prompt_packs/prompt_packs.h"
+#include "core/settings.h"
 #include "graphics/gr2port/photo_tilt.h"
 #include "graphics/gr2port/photo_ui.h"
 #include "graphics/gr2port/screenshot.h"
@@ -560,8 +560,7 @@ static PhotoBinding ParsePhotoBinding(const std::string& inputs, std::string_vie
 }
 
 void ParseInputConfig(const std::string game_id = "") {
-    std::string game_id_or_default =
-        EmulatorSettings.IsUseUnifiedInputConfig() ? "default" : game_id;
+    std::string game_id_or_default = CoreSettings.IsUseUnifiedInputConfig() ? "default" : game_id;
     const auto config_file = GetInputConfigFile(game_id_or_default);
     const auto global_config_file = GetInputConfigFile("global");
 
@@ -1233,15 +1232,15 @@ void ControllerOutput::FinalizeUpdate(u8 gamepad_index) {
             break;
         case HOTKEY_VOLUME_UP:
             if (new_button_state) {
-                EmulatorSettings.SetVolumeSlider(
-                    std::clamp(EmulatorSettings.GetVolumeSlider() + 10, 0, 500));
+                CoreSettings.SetVolumeSlider(
+                    std::clamp(CoreSettings.GetVolumeSlider() + 10, 0, 500));
                 Overlay::ShowVolume();
             }
             break;
         case HOTKEY_VOLUME_DOWN:
             if (new_button_state) {
-                EmulatorSettings.SetVolumeSlider(
-                    std::clamp(EmulatorSettings.GetVolumeSlider() - 10, 0, 500));
+                CoreSettings.SetVolumeSlider(
+                    std::clamp(CoreSettings.GetVolumeSlider() - 10, 0, 500));
                 Overlay::ShowVolume();
             }
             break;

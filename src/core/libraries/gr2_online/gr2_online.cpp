@@ -24,8 +24,7 @@ void RegisterLib(Core::Loader::SymbolsResolver* sym) {
     // module. No user is logged in yet: what needs the user or the shadNet session waits for the
     // sign-in or for the first call of the game.
     if (const auto& server = Host::GetServer(); server.host.empty()) {
-        LOG_WARNING(Lib_Http, "Gravity Rush 2: no server configured, online play is off "
-                              "(GR2Fork.httpHostOverride)");
+        LOG_WARNING(Lib_Http, "Gravity Rush 2: no server configured, online play is off");
     } else {
         LOG_INFO(Lib_Http, "Gravity Rush 2: online play on its own libraries, server {}:{}",
                  server.host, server.port);

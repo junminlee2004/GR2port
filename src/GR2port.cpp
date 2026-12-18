@@ -29,7 +29,6 @@
 #include "core/cpu_patches.h" // Windows static guest red-zone protection
 #include "core/debugger.h"
 #include "core/devtools/widget/module_list.h"
-#include "core/emulator_settings.h"
 #include "core/emulator_state.h"
 #include "core/file_format/psf.h"
 #include "core/file_format/trp.h"
@@ -47,6 +46,7 @@
 #include "core/libraries/usbd/usbstorage.h"
 #include "core/linker.h"
 #include "core/memory.h"
+#include "core/settings.h"
 #include "core/user_settings.h"
 #include "graphics/gr2_fsr3/dlss_ngx.h"
 #include "graphics/gr2port/start_error.h"
@@ -441,7 +441,7 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
         }
     }
 
-    EmulatorSettings.Load(id);
+    CoreSettings.Load(id);
     Gr2Port::GamePatches::ApplySettings();
     // The game's log replaces what was logged before it in the same file.
     Common::Log::Switch(Common::FS::LOG_FILE, append_log);
@@ -513,7 +513,7 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
 
 #ifdef _WIN32
     // Enable red-zone patching if the setting is enabled
-    if (EmulatorSettings.IsRedZonePatchingEnabled()) {
+    if (CoreSettings.IsRedZonePatchingEnabled()) {
         WindowsGuestRedZoneProtection::SetActiveMode(
             WindowsGuestRedZoneProtectionMode::StaticPatching);
     }
@@ -588,7 +588,7 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
         std::quick_exit(0);
     }
 
-    if (EmulatorSettings.IsConnectedToNetwork() && EmulatorSettings.IsDeviceDiscoveryEnabled()) {
+    if (CoreSettings.IsConnectedToNetwork() && CoreSettings.IsDeviceDiscoveryEnabled()) {
         Libraries::Net::DiscoveryResponder::Instance().Start();
     }
 

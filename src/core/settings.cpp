@@ -12,16 +12,17 @@
 #include "common/assert.h"
 #include "common/logging/formatter.h"
 #include "common/logging/log.h"
-#include "emulator_settings.h"
 #include "emulator_state.h"
+#include "graphics/gr2port/settings.h"
+#include "settings.h"
 
 #include <SDL3/SDL_messagebox.h>
 
 using json = nlohmann::json;
 
 // ── Singleton storage ─────────────────────────────────────────────────
-std::shared_ptr<EmulatorSettingsImpl> EmulatorSettingsImpl::s_instance = nullptr;
-std::mutex EmulatorSettingsImpl::s_mutex;
+std::shared_ptr<CoreSettingsImpl> CoreSettingsImpl::s_instance = nullptr;
+std::mutex CoreSettingsImpl::s_mutex;
 
 // ── nlohmann helpers for std::filesystem::path ───────────────────────
 namespace nlohmann {
@@ -89,7 +90,7 @@ std::optional<T> get_optional(const toml::value& v, const std::string& key) {
 
 // ── Helpers ───────────────────────────────────────────────────────────
 
-void EmulatorSettingsImpl::PrintChangedSummary(const std::vector<std::string>& changed) {
+void CoreSettingsImpl::PrintChangedSummary(const std::vector<std::string>& changed) {
     if (changed.empty()) {
         return;
     }
@@ -99,18 +100,18 @@ void EmulatorSettingsImpl::PrintChangedSummary(const std::vector<std::string>& c
 }
 
 // ── Singleton ────────────────────────────────────────────────────────
-EmulatorSettingsImpl::EmulatorSettingsImpl() = default;
+CoreSettingsImpl::CoreSettingsImpl() = default;
 
-EmulatorSettingsImpl::~EmulatorSettingsImpl() {}
+CoreSettingsImpl::~CoreSettingsImpl() {}
 
-std::shared_ptr<EmulatorSettingsImpl> EmulatorSettingsImpl::GetInstance() {
+std::shared_ptr<CoreSettingsImpl> CoreSettingsImpl::GetInstance() {
     std::lock_guard lock(s_mutex);
     if (!s_instance)
-        s_instance = std::make_shared<EmulatorSettingsImpl>();
+        s_instance = std::make_shared<CoreSettingsImpl>();
     return s_instance;
 }
 
-void EmulatorSettingsImpl::SetInstance(std::shared_ptr<EmulatorSettingsImpl> instance) {
+void CoreSettingsImpl::SetInstance(std::shared_ptr<CoreSettingsImpl> instance) {
     std::lock_guard lock(s_mutex);
     s_instance = std::move(instance);
 }
@@ -118,83 +119,24 @@ void EmulatorSettingsImpl::SetInstance(std::shared_ptr<EmulatorSettingsImpl> ins
 // --------------------
 // General helpers
 // --------------------
-bool EmulatorSettingsImpl::AddGameInstallDir(const std::filesystem::path& dir, bool enabled) {
-    for (const auto& d : m_general.install_dirs.value)
-        if (d.path == dir)
-            return false;
-    m_general.install_dirs.value.push_back({dir, enabled});
-    return true;
-}
-
-std::vector<std::filesystem::path> EmulatorSettingsImpl::GetGameInstallDirs() const {
-    std::vector<std::filesystem::path> out;
-    for (const auto& d : m_general.install_dirs.value)
-        if (d.enabled)
-            out.push_back(d.path);
-    return out;
-}
-
-const std::vector<GameInstallDir>& EmulatorSettingsImpl::GetAllGameInstallDirs() const {
-    return m_general.install_dirs.value;
-}
-
-void EmulatorSettingsImpl::SetAllGameInstallDirs(const std::vector<GameInstallDir>& dirs) {
-    m_general.install_dirs.value = dirs;
-}
-
-void EmulatorSettingsImpl::RemoveGameInstallDir(const std::filesystem::path& dir) {
-    auto iterator =
-        std::find_if(m_general.install_dirs.value.begin(), m_general.install_dirs.value.end(),
-                     [&dir](const GameInstallDir& install_dir) { return install_dir.path == dir; });
-    if (iterator != m_general.install_dirs.value.end()) {
-        m_general.install_dirs.value.erase(iterator);
-    }
-}
-
-void EmulatorSettingsImpl::SetGameInstallDirEnabled(const std::filesystem::path& dir,
-                                                    bool enabled) {
-    auto iterator =
-        std::find_if(m_general.install_dirs.value.begin(), m_general.install_dirs.value.end(),
-                     [&dir](const GameInstallDir& install_dir) { return install_dir.path == dir; });
-    if (iterator != m_general.install_dirs.value.end()) {
-        iterator->enabled = enabled;
-    }
-}
-
-void EmulatorSettingsImpl::SetGameInstallDirs(
-    const std::vector<std::filesystem::path>& dirs_config) {
-    m_general.install_dirs.value.clear();
-    for (const auto& dir : dirs_config) {
-        m_general.install_dirs.value.push_back({dir, true});
-    }
-}
-
-const std::vector<bool> EmulatorSettingsImpl::GetGameInstallDirsEnabled() {
-    std::vector<bool> enabled_dirs;
-    for (const auto& dir : m_general.install_dirs.value) {
-        enabled_dirs.push_back(dir.enabled);
-    }
-    return enabled_dirs;
-}
-
-std::filesystem::path EmulatorSettingsImpl::GetFontsDir() {
+std::filesystem::path CoreSettingsImpl::GetFontsDir() {
     return m_general.font_dir.value;
 }
 
-void EmulatorSettingsImpl::SetFontsDir(const std::filesystem::path& dir) {
+void CoreSettingsImpl::SetFontsDir(const std::filesystem::path& dir) {
     m_general.font_dir.value = dir;
 }
 
-std::filesystem::path EmulatorSettingsImpl::GetAddonInstallDir() {
+std::filesystem::path CoreSettingsImpl::GetAddonInstallDir() {
     return m_general.addon_install_dir.value;
 }
 
-void EmulatorSettingsImpl::SetAddonInstallDir(const std::filesystem::path& dir) {
+void CoreSettingsImpl::SetAddonInstallDir(const std::filesystem::path& dir) {
     m_general.addon_install_dir.value = dir;
 }
 
 // ── Game-specific override management ────────────────────────────────
-void EmulatorSettingsImpl::ClearGameSpecificOverrides() {
+void CoreSettingsImpl::ClearGameSpecificOverrides() {
     ClearGroupOverrides(m_general);
     ClearGroupOverrides(m_network);
     ClearGroupOverrides(m_log);
@@ -202,62 +144,21 @@ void EmulatorSettingsImpl::ClearGameSpecificOverrides() {
     ClearGroupOverrides(m_input);
     ClearGroupOverrides(m_audio);
     ClearGroupOverrides(m_gpu);
-    ClearGroupOverrides(m_vulkan);
 }
 
 namespace {
-// The Qt launcher keeps the gyro toggles in its private "GR2Fork" section under camelCase names,
-// in both config.json and the per-game files. That section is treated as the canonical source
-// when present, and the emulator mirrors its own values back into it on save.
-constexpr std::pair<const char*, const char*> kLauncherGyroKeys[] = {
-    {"gyroSwapYawRoll", "gyro_swap_yaw_roll"},
-    {"gyroInvertYaw", "gyro_invert_yaw"},
-    {"gyroInvertX", "gyro_invert_x"},
-    {"gyroInvertRoll", "gyro_invert_roll"},
-};
-
-json TranslateLauncherGyroKeys(const json& root) {
-    json out = json::object();
-    if (!root.contains("GR2Fork") || !root.at("GR2Fork").is_object()) {
-        return out;
+// The file's contents, or an empty object for no file or one that does not parse.
+json ReadFile(const std::filesystem::path& path) {
+    std::ifstream in{path};
+    if (!in.good()) {
+        return json::object();
     }
-    const json& section = root.at("GR2Fork");
-    for (const auto& [launcher_key, key] : kLauncherGyroKeys) {
-        if (section.contains(launcher_key) && section.at(launcher_key).is_boolean()) {
-            out[key] = section.at(launcher_key);
-        }
-    }
-    return out;
-}
-
-void MirrorGyroKeysForLauncher(json& root, const json& input) {
-    for (const auto& [launcher_key, key] : kLauncherGyroKeys) {
-        if (input.contains(key)) {
-            root["GR2Fork"][launcher_key] = input.at(key);
-        }
-    }
-}
-
-// Merges the freshly serialized sections over the file's current contents so keys and sections
-// unknown to this build (the launcher's) survive a save. A key that is null in fresh is removed.
-json MergeOverExisting(const std::filesystem::path& path, const json& fresh) {
-    json existing = json::object();
-    if (std::ifstream existingIn{path}; existingIn.good()) {
-        try {
-            existingIn >> existing;
-        } catch (...) {
-            existing = json::object();
-        }
-    }
-    if (!existing.is_object()) {
-        existing = json::object();
-    }
-    existing.merge_patch(fresh); // overwrites known keys, keeps unknown ones
-    return existing;
+    json root = json::parse(in, nullptr, false);
+    return root.is_object() ? root : json::object();
 }
 } // namespace
 
-bool EmulatorSettingsImpl::Save(const std::string& serial) {
+bool CoreSettingsImpl::Save(const std::string& serial) {
     try {
         // ── Global config.json ─────────────────────────────────────
         const auto path = Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "config.json";
@@ -272,21 +173,16 @@ bool EmulatorSettingsImpl::Save(const std::string& serial) {
         j["Input"] = m_input;
         j["Audio"] = m_audio;
         j["GPU"] = m_gpu;
-        j["Vulkan"] = m_vulkan;
-
-        // Preserve keys unknown to this build and keep the launcher's copy of the gyro
-        // toggles in step with ours.
-        json existing = MergeOverExisting(path, j);
-        MirrorGyroKeysForLauncher(existing, existing["Input"]);
-        // Builds without the Network section read the network settings from General.
-        existing["General"].update(j["Network"]);
+        // The file holds these sections and GR2port's own, each with the keys this build reads.
+        // What else it held, from other builds, is left out.
+        j.update(Gr2Port::Settings::StoredSections(ReadFile(path)));
 
         std::ofstream out(path);
         if (!out) {
             LOG_ERROR(Config, "Failed to open config for writing: {}", path.string());
             return false;
         }
-        out << std::setw(2) << existing;
+        out << std::setw(2) << j;
         return !out.fail();
     } catch (const std::exception& e) {
         LOG_ERROR(Config, "Error saving settings: {}", e.what());
@@ -294,32 +190,9 @@ bool EmulatorSettingsImpl::Save(const std::string& serial) {
     }
 }
 
-void EmulatorSettingsImpl::MigrateNetworkKeys(const json& general, const json& network) {
-    json current = m_network;
-    bool found = false;
-    for (const auto& item : m_network.GetOverrideableFields()) {
-        if (general.contains(item.key) && !network.contains(item.key)) {
-            current[item.key] = general.at(item.key);
-            found = true;
-        }
-    }
-    if (found) {
-        m_network = current.get<NetworkSettings>();
-    }
-}
-
-void EmulatorSettingsImpl::SyncLegacyNetworkKeys(const json& old_general, json& general,
-                                                 const json& network) {
-    for (const auto& [key, value] : network.items()) {
-        if (old_general.contains(key)) {
-            general[key] = value;
-        }
-    }
-}
-
 // ── Load ──────────────────────────────────────────────────────────────
 
-bool EmulatorSettingsImpl::Load(const std::string& serial) {
+bool CoreSettingsImpl::Load(const std::string& serial) {
     // A newly loaded profile replaces, rather than extends, the previous profile.
     ClearGameSpecificOverrides();
 
@@ -346,21 +219,11 @@ bool EmulatorSettingsImpl::Load(const std::string& serial) {
 
             mergeGroup(m_general, "General");
             mergeGroup(m_network, "Network");
-            if (gj.contains("General") && gj["General"].is_object()) {
-                MigrateNetworkKeys(gj["General"], gj.value("Network", json::object()));
-            }
             mergeGroup(m_log, "Log");
             mergeGroup(m_debug, "Debug");
             mergeGroup(m_input, "Input");
             mergeGroup(m_audio, "Audio");
             mergeGroup(m_gpu, "GPU");
-            mergeGroup(m_vulkan, "Vulkan");
-
-            if (const json launcher = TranslateLauncherGyroKeys(gj); !launcher.empty()) {
-                json current = m_input;
-                current.update(launcher);
-                m_input = current.get<InputSettings>();
-            }
         } else {
             if (std::filesystem::exists(Common::FS::GetUserPath(Common::FS::PathType::UserDir) /
                                         "config.toml")) {
@@ -405,7 +268,7 @@ bool EmulatorSettingsImpl::Load(const std::string& serial) {
     }
 }
 
-void EmulatorSettingsImpl::SetDefaultValues() {
+void CoreSettingsImpl::SetDefaultValues() {
     m_general = GeneralSettings{};
     m_network = NetworkSettings{};
     m_log = LogSettings{};
@@ -413,10 +276,9 @@ void EmulatorSettingsImpl::SetDefaultValues() {
     m_input = InputSettings{};
     m_audio = AudioSettings{};
     m_gpu = GPUSettings{};
-    m_vulkan = VulkanSettings{};
 }
 
-bool EmulatorSettingsImpl::TransferSettings() {
+bool CoreSettingsImpl::TransferSettings() {
     toml::value og_data;
     json new_data = json::object();
     try {
@@ -443,7 +305,6 @@ bool EmulatorSettingsImpl::TransferSettings() {
         setFromToml(s.trophy_notification_duration, general, "trophyNotificationDuration");
         setFromToml(s.show_splash, general, "showSplash");
         setFromToml(s.trophy_notification_side, general, "sideTrophy");
-        setFromToml(m_network.connected_to_network, general, "isConnectedToNetwork");
         setFromToml(s.font_dir, general, "fontsPath");
         // setFromToml(, general, "userName");
         // setFromToml(s.defaultControllerID, general, "defaultControllerID");
@@ -457,7 +318,6 @@ bool EmulatorSettingsImpl::TransferSettings() {
         setFromToml(s.enable, log, "enable");
         setFromToml(s.filter, log, "filter");
         setFromToml(s.max_skip_duration, log, "maxSkipDuration");
-        setFromToml(s.separate, log, "separate");
         setFromToml(s.size_limit, log, "sizeLimit");
         setFromToml(s.skip_duplicate, log, "skipDuplicate");
         setFromToml(s.sync, log, "sync");
@@ -486,7 +346,6 @@ bool EmulatorSettingsImpl::TransferSettings() {
         auto& s = m_log;
 
         setFromToml(s.enable, debug, "logEnabled");
-        setFromToml(s.separate, debug, "isSeparateLogFilesEnabled");
     }
 
     if (og_data.contains("Input")) {
@@ -524,20 +383,6 @@ bool EmulatorSettingsImpl::TransferSettings() {
 
         setFromToml(s.internal_screen_width, gpu, "internalScreenWidth");
         setFromToml(s.internal_screen_height, gpu, "internalScreenHeight");
-        setFromToml(s.vblank_frequency, gpu, "vblankFrequency");
-    }
-
-    if (og_data.contains("Vulkan")) {
-        const toml::value& vk = og_data.at("Vulkan");
-        auto& s = m_vulkan;
-
-        setFromToml(s.gpu_id, vk, "gpuId");
-        setFromToml(s.vkvalidation_enabled, vk, "validation");
-        setFromToml(s.vkvalidation_core_enabled, vk, "validation_core");
-        setFromToml(s.vkvalidation_sync_enabled, vk, "validation_sync");
-        setFromToml(s.vkvalidation_gpu_enabled, vk, "validation_gpu");
-        setFromToml(s.vkcrash_diagnostic_enabled, vk, "crashDiagnostic");
-        setFromToml(s.vkhost_markers, vk, "hostMarkers");
     }
 
     if (og_data.contains("Debug")) {
@@ -557,33 +402,6 @@ bool EmulatorSettingsImpl::TransferSettings() {
     if (og_data.contains("GUI")) {
         const toml::value& gui = og_data.at("GUI");
         auto& s = m_general;
-
-        // Transfer install directories
-        try {
-            const auto install_dir_array =
-                toml::find_or<std::vector<std::string>>(gui, "installDirs", {});
-            std::vector<bool> install_dirs_enabled;
-
-            try {
-                install_dirs_enabled = toml::find<std::vector<bool>>(gui, "installDirsEnabled");
-            } catch (...) {
-                // If it does not exist, assume that all are enabled.
-                install_dirs_enabled.resize(install_dir_array.size(), true);
-            }
-
-            if (install_dirs_enabled.size() < install_dir_array.size()) {
-                install_dirs_enabled.resize(install_dir_array.size(), true);
-            }
-
-            std::vector<GameInstallDir> settings_install_dirs;
-            for (size_t i = 0; i < install_dir_array.size(); i++) {
-                settings_install_dirs.push_back(
-                    {std::filesystem::path{install_dir_array[i]}, install_dirs_enabled[i]});
-            }
-            s.install_dirs.value = settings_install_dirs;
-        } catch (const std::exception& e) {
-            LOG_WARNING(Config, "Failed to transfer install directories: {}", e.what());
-        }
 
         // Transfer addon install directory
         try {
@@ -624,7 +442,7 @@ bool EmulatorSettingsImpl::TransferSettings() {
     return true;
 }
 
-std::vector<std::string> EmulatorSettingsImpl::GetAllOverrideableKeys() const {
+std::vector<std::string> CoreSettingsImpl::GetAllOverrideableKeys() const {
     std::vector<std::string> keys;
     auto addGroup = [&keys](const auto& fields) {
         for (const auto& item : fields)
@@ -637,11 +455,10 @@ std::vector<std::string> EmulatorSettingsImpl::GetAllOverrideableKeys() const {
     addGroup(m_input.GetOverrideableFields());
     addGroup(m_audio.GetOverrideableFields());
     addGroup(m_gpu.GetOverrideableFields());
-    addGroup(m_vulkan.GetOverrideableFields());
     return keys;
 }
 
-json EmulatorSettingsImpl::GetGroupValues(std::string_view section) const {
+json CoreSettingsImpl::GetGroupValues(std::string_view section) const {
     return VisitGroup(*this, section, [this]<typename Group>(const Group& group) -> json {
         if (m_configMode == ConfigMode::Clean) {
             return Group{};
@@ -656,8 +473,7 @@ json EmulatorSettingsImpl::GetGroupValues(std::string_view section) const {
     });
 }
 
-bool EmulatorSettingsImpl::SetGroupValues(std::string_view section, const json& values,
-                                          bool specific) {
+bool CoreSettingsImpl::SetGroupValues(std::string_view section, const json& values, bool specific) {
     try {
         return VisitGroup(*this, section, [&](auto& group) {
             json current = group;
