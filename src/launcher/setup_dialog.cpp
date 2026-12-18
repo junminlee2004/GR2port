@@ -146,6 +146,18 @@ enum Control : int {
     IdAvatar,
     IdAvatarChoose,
     IdAvatarNote,
+    IdMoreSettings,
+    // What More Settings shows, from the proxy's group to its note.
+    IdProxyGroup,
+    IdProxyHostLabel,
+    IdProxyHost,
+    IdProxyPortLabel,
+    IdProxyPort,
+    IdProxyUsernameLabel,
+    IdProxyUsername,
+    IdProxyPasswordLabel,
+    IdProxyPassword,
+    IdProxyNote,
     IdTrophies,
     IdTrophyPopups,
     IdTrophyViewer,
@@ -336,6 +348,18 @@ constexpr int OnlineIdTop = 121;
 constexpr int PasswordTop = 150;
 constexpr int AvatarTop = 192;
 constexpr RECT AvatarChooseButton{338, 252, 448, 274};
+// More Settings below the profile picture's note, closed at first. Open, it shows the proxy's
+// group below it and the page scrolls down to OnlineMoreBottom.
+constexpr RECT MoreSettingsButton{18, 356, 218, 379};
+constexpr RECT ProxyGroup{18, 388, 577, 565};
+constexpr int ProxyHostTop = 410;
+constexpr int ProxyPortTop = 439;
+constexpr int ProxyUsernameTop = 468;
+constexpr int ProxyPasswordTop = 497;
+constexpr int ProxyPortWidth = 70;
+constexpr int ProxyNoteTop = 527;
+constexpr int ProxyNoteHeight = 32;
+constexpr int OnlineMoreBottom = 573;
 
 // The Paths tab: the game's folder, and the user folder's two modes with the folder of each.
 constexpr RECT GameFolderGroup{18, 88, 577, 146};
@@ -796,6 +820,9 @@ struct Dialog {
     SIZE built{};
     int tallest = 0;
     int page_height = 0;
+    // Whether More Settings is open, and the Online page's scroll range while it is.
+    bool more_open = false;
+    int more_scroll = 0;
     std::vector<GamePatches::Extra> extras;
     // The row of each of extras.
     std::vector<HTREEITEM> extra_items;
@@ -1012,6 +1039,52 @@ void ShowOnline(Dialog& dialog) {
     const std::unique_ptr<Gdiplus::Bitmap> saved =
         Avatar::Make(Avatar::Path(dialog.player->user_id));
     ShowAvatar(dialog, saved.get());
+}
+
+void ScrollPage(HWND page, int distance);
+
+// Opens or closes More Settings: its controls show below it and the page's scroll bar reaches down
+// to them. A page that closes scrolls back up first, while they still scroll with it.
+void ShowMoreSettings(Dialog& dialog, bool open) {
+    const HWND page = dialog.pages[OnlinePage];
+    if (!open) {
+        ScrollPage(page, -GetScrollPos(page, SB_VERT));
+    }
+    dialog.more_open = open;
+    Phrase text{L"More Settings"};
+    text.after = open ? L" \u25B2" : L" \u25BC";
+    SetText(Item(dialog, IdMoreSettings), std::move(text));
+    for (int id = IdProxyGroup; id <= IdProxyNote; ++id) {
+        ShowWindow(Item(dialog, id), open ? SW_SHOW : SW_HIDE);
+    }
+    SCROLLINFO scroll{sizeof(scroll), SIF_RANGE};
+    scroll.nMax = open ? dialog.more_scroll : 0;
+    SetScrollInfo(page, SB_VERT, &scroll, TRUE);
+}
+
+// The proxy online play connects through. More Settings opens on one that is set.
+void ShowProxy(Dialog& dialog, const Settings::Proxy& proxy) {
+    SetWindowTextW(Item(dialog, IdProxyHost), Wide(proxy.host).c_str());
+    SetWindowTextW(Item(dialog, IdProxyPort), std::to_wstring(proxy.port).c_str());
+    SetWindowTextW(Item(dialog, IdProxyUsername), Wide(proxy.username).c_str());
+    SetWindowTextW(Item(dialog, IdProxyPassword), Wide(proxy.password).c_str());
+    ShowMoreSettings(dialog, Settings::ProxyOn(proxy));
+}
+
+// A port that is none reads as the default one.
+Settings::Proxy ReadProxy(const Dialog& dialog) {
+    const auto read = [&dialog](int id) { return Utf8(Text(Item(dialog, id))); };
+    Settings::Proxy proxy;
+    proxy.host = read(IdProxyHost);
+    proxy.host.erase(0, proxy.host.find_first_not_of(' '));
+    proxy.host.erase(proxy.host.find_last_not_of(' ') + 1);
+    if (const long port = std::wcstol(Text(Item(dialog, IdProxyPort)).c_str(), nullptr, 10);
+        port >= 1 && port <= 65535) {
+        proxy.port = static_cast<u32>(port);
+    }
+    proxy.username = read(IdProxyUsername);
+    proxy.password = read(IdProxyPassword);
+    return proxy;
 }
 
 void ChooseAvatar(HWND window, Dialog& dialog) {
@@ -2388,14 +2461,15 @@ void Build(HWND window, Dialog& dialog) {
     RECT page_area{0, 0, tab_width, tab_height};
     TabCtrl_AdjustRect(tab, FALSE, &page_area);
     for (size_t i = 0; i < PageCount; ++i) {
-        dialog.pages[i] = CreateWindowExW(
-            WS_EX_CONTROLPARENT, PageClass, L"",
-            WS_CHILD | (i == DisplayPage ? WS_VISIBLE : 0) |
-                (i == DisplayPage || i == GraphicsPage || i == ControllerPage || i == MousePage
-                     ? WS_VSCROLL
-                     : 0),
-            page_area.left, page_area.top, page_area.right - page_area.left,
-            page_area.bottom - page_area.top, tab, nullptr, instance, nullptr);
+        dialog.pages[i] =
+            CreateWindowExW(WS_EX_CONTROLPARENT, PageClass, L"",
+                            WS_CHILD | (i == DisplayPage ? WS_VISIBLE : 0) |
+                                (i == DisplayPage || i == GraphicsPage || i == ControllerPage ||
+                                         i == MousePage || i == OnlinePage
+                                     ? WS_VSCROLL
+                                     : 0),
+                            page_area.left, page_area.top, page_area.right - page_area.left,
+                            page_area.bottom - page_area.top, tab, nullptr, instance, nullptr);
     }
     dialog.page_height = page_area.bottom - page_area.top;
     const POINT page_origin{Scaled(dialog, TabArea.left) + page_area.left,
@@ -2744,7 +2818,50 @@ void Build(HWND window, Dialog& dialog) {
                     L"Gravity Rush 2 sends it to its server the next time you sign in to shadNet.",
                     SS_LEFT, IdAvatarNote, ComboLeft, AvatarTop + Avatar::Side + 10,
                     ExtrasList.right - ComboLeft, CheckHeight),
+        MakeControl(dialog, online_page, page_origin, WC_BUTTONW, L"More Settings",
+                    BS_PUSHBUTTON | WS_TABSTOP, IdMoreSettings, MoreSettingsButton.left,
+                    MoreSettingsButton.top, MoreSettingsButton.right - MoreSettingsButton.left,
+                    MoreSettingsButton.bottom - MoreSettingsButton.top),
+        MakeControl(dialog, online_page, page_origin, WC_BUTTONW, L"SOCKS5 Proxy", BS_GROUPBOX,
+                    IdProxyGroup, ProxyGroup.left, ProxyGroup.top,
+                    ProxyGroup.right - ProxyGroup.left, ProxyGroup.bottom - ProxyGroup.top),
     });
+    struct ProxyRow {
+        const wchar_t* label;
+        int id;
+        int top;
+        int width;
+        DWORD style;
+        size_t longest;
+    };
+    // Each row's edit box takes the id after its label's.
+    const int proxy_left = ProxyGroup.left + GroupInset;
+    std::vector<HWND> proxy_order;
+    for (const ProxyRow& row :
+         {ProxyRow{L"Host", IdProxyHostLabel, ProxyHostTop, ComboWidth, 0,
+                   Settings::ProxyHostLongest},
+          ProxyRow{L"Port", IdProxyPortLabel, ProxyPortTop, ProxyPortWidth, ES_NUMBER, 5},
+          ProxyRow{L"Username", IdProxyUsernameLabel, ProxyUsernameTop, ComboWidth, 0,
+                   Settings::ProxyAccountLongest},
+          ProxyRow{L"Password", IdProxyPasswordLabel, ProxyPasswordTop, ComboWidth, ES_PASSWORD,
+                   Settings::ProxyAccountLongest}}) {
+        proxy_order.push_back(MakeControl(dialog, online_page, page_origin, WC_STATICW, row.label,
+                                          SS_LEFT | SS_CENTERIMAGE, row.id, proxy_left, row.top,
+                                          ComboLeft - proxy_left, ComboHeight));
+        const HWND edit = MakeControl(dialog, online_page, page_origin, WC_EDITW, L"",
+                                      WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL | row.style,
+                                      row.id + 1, ComboLeft, row.top, row.width, ComboHeight);
+        SendMessageW(edit, EM_SETLIMITTEXT, row.longest, 0);
+        proxy_order.push_back(edit);
+    }
+    proxy_order.push_back(MakeControl(
+        dialog, online_page, page_origin, WC_STATICW,
+        L"Online play connects through this proxy. Leave Host empty to connect directly.", SS_LEFT,
+        IdProxyNote, proxy_left, ProxyNoteTop, ProxyGroup.right - GroupInset - proxy_left,
+        ProxyNoteHeight));
+    KeepTabOrder(proxy_order);
+    set_scroll(online_page, OnlineMoreBottom);
+    dialog.more_scroll = Scaled(dialog, OnlineMoreBottom) - page_origin.y - 1;
 
     const Phrase trophies{L"Sign in to <a href=\"{0}\">shadNet Trophies</a> to view your trophies.",
                           {Wide(GamePatches::ShadNetTrophies)}};
@@ -2966,6 +3083,7 @@ void Build(HWND window, Dialog& dialog) {
     ShowMouse(dialog, dialog.values.mouse);
     ShowTrophyList(dialog);
     ShowOnline(dialog);
+    ShowProxy(dialog, dialog.values.proxy);
     SendMessageW(window, DM_SETDEFID, IDOK, 0);
     SetFocus(GetDlgItem(window, IDOK));
 }
@@ -3181,6 +3299,15 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
             ChooseAvatar(window, dialog);
         }
         break;
+    case IdMoreSettings:
+        // An opened page scrolls down to what it shows.
+        if (code == BN_CLICKED) {
+            ShowMoreSettings(dialog, !dialog.more_open);
+            if (dialog.more_open) {
+                ScrollPage(dialog.pages[OnlinePage], dialog.more_scroll);
+            }
+        }
+        break;
     case IdTrophyViewer:
         if (code == BN_CLICKED) {
             Trophies::Extract();
@@ -3225,6 +3352,7 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
         dialog.values.game = ReadGame(dialog);
         dialog.values.graphics = ReadGraphics(dialog);
         dialog.values.mouse = ReadMouse(dialog);
+        dialog.values.proxy = ReadProxy(dialog);
         Settings::Set(dialog.values);
         // The game starts in the language the launcher shows; SaveController saves it, the
         // volume, the audio backend and devices and the trophy pop-ups' switch.
@@ -3283,7 +3411,6 @@ void PaintBanner(HWND window, const Dialog& dialog) {
 }
 
 // The dialog and its page are white, as in the original.
-void ScrollPage(HWND page, int distance);
 
 // Stretches the tab control and its pages down to the window's bottom, with the buttons below
 // them; a page with a scroll bar shows more of itself, scrolled back up as far as it needs.
@@ -3387,8 +3514,9 @@ void ScrollPage(HWND page, int distance) {
     if (!GetScrollInfo(page, SB_VERT, &scroll)) {
         return;
     }
-    const int position = std::clamp(scroll.nPos + distance, scroll.nMin,
-                                    scroll.nMax + 1 - static_cast<int>(scroll.nPage));
+    // A page that shows all of itself has nowhere to scroll.
+    const int last = std::max(scroll.nMin, scroll.nMax + 1 - static_cast<int>(scroll.nPage));
+    const int position = std::clamp(scroll.nPos + distance, scroll.nMin, last);
     ScrollWindowEx(page, 0, scroll.nPos - position, nullptr, nullptr, nullptr, nullptr,
                    SW_SCROLLCHILDREN | SW_INVALIDATE | SW_ERASE);
     SetScrollPos(page, SB_VERT, position, TRUE);

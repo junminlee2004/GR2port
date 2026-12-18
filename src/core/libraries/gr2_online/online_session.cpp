@@ -16,6 +16,7 @@
 #include <httplib.h>
 #include "common/logging/log.h"
 #include "common/path_util.h"
+#include "core/libraries/gr2_online/online_client.h"
 #include "core/libraries/gr2_online/online_host.h"
 #include "core/libraries/gr2_online/online_session.h"
 
@@ -43,7 +44,7 @@ httplib::Headers Headers() {
     return headers;
 }
 
-void SetTimeouts(httplib::Client& client) {
+void SetTimeouts(ServerClient& client) {
     client.set_connection_timeout(5, 0);
     client.set_read_timeout(5, 0);
     client.set_write_timeout(5, 0);
@@ -65,8 +66,7 @@ struct Gate {
 // server that cannot be reached keeps nobody from playing offline.
 Gate AskGate() {
     Gate gate;
-    const auto& server = Host::GetServer();
-    httplib::Client client{server.host, server.port};
+    ServerClient client;
     SetTimeouts(client);
     const auto res = client.Get("/clientgate?v=" + std::to_string(Host::OnlineVersion), Headers());
     if (!res) {
@@ -181,8 +181,7 @@ void UploadAvatar(s32 user_id) {
     if (!headers.contains("X-GR2-Player")) {
         return;
     }
-    const auto& server = Host::GetServer();
-    httplib::Client client{server.host, server.port};
+    ServerClient client;
     SetTimeouts(client);
     const auto res =
         client.Post("/uploadavatar", headers, body.data(), body.size(), "application/octet-stream");
@@ -205,8 +204,7 @@ void CheckDustyTokens(s32 user_id) {
     if (!headers.contains("X-GR2-Player")) {
         return;
     }
-    const auto& server = Host::GetServer();
-    httplib::Client client{server.host, server.port};
+    ServerClient client;
     SetTimeouts(client);
     const auto res = client.Get("/gr2token", headers);
     if (!res || res->status != 200) {

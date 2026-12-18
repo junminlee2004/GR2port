@@ -16,6 +16,7 @@
 #include <httplib.h>
 #include "common/logging/log.h"
 #include "core/libraries/error_codes.h"
+#include "core/libraries/gr2_online/online_client.h"
 #include "core/libraries/gr2_online/online_host.h"
 #include "core/libraries/gr2_online/online_http.h"
 #include "core/libraries/gr2_online/online_patches.h"
@@ -132,7 +133,7 @@ private:
             sent = true;
         }
         const auto& server = Host::GetServer();
-        httplib::Client cli(server.host, server.port);
+        ServerClient cli;
         cli.set_connection_timeout(5, 0);
         cli.set_read_timeout(10, 0);
         cli.set_write_timeout(10, 0);

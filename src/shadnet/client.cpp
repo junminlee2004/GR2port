@@ -13,6 +13,7 @@
 #include "common/logging/log.h"
 #include "common/scm_rev.h"
 #include "common/thread.h"
+#include "core/libraries/gr2_online/online_proxy.h"
 #include "shadnet.pb.h"
 
 #ifdef _WIN32
@@ -294,6 +295,21 @@ void ShadNetClient::WriterThread() {
 
 bool ShadNetClient::DoConnect() {
     m_state = ShadNetState::Ok; // reset; this attempt sets a failure code only on error
+    // GR2port: the session goes through the player's proxy while one is set.
+    if (Libraries::Gr2Online::Proxy::On()) {
+        m_sock = Libraries::Gr2Online::Proxy::Connect(
+            m_host, m_port, std::chrono::milliseconds{SHAD_CONNECT_TIMEOUT_MS});
+        if (m_sock == SHAD_INVALID_SOCK) {
+            m_state = ShadNetState::FailureConnect;
+            return false;
+        }
+    } else if (!ConnectDirect()) {
+        return false;
+    }
+    return FinishConnect();
+}
+
+bool ShadNetClient::ConnectDirect() {
     struct addrinfo hints{}, *res_list = nullptr;
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
@@ -368,7 +384,10 @@ bool ShadNetClient::DoConnect() {
         ::fcntl(m_sock, F_SETFL, fl & ~O_NONBLOCK);
     }
 #endif
+    return true;
+}
 
+bool ShadNetClient::FinishConnect() {
     struct sockaddr_in local{};
     socklen_t alen = sizeof(local);
     if (::getsockname(m_sock, reinterpret_cast<struct sockaddr*>(&local), &alen) == 0)

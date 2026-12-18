@@ -380,6 +380,10 @@ private:
     void ReaderThread();
     void WriterThread();
     bool DoConnect();
+    // GR2port: DoConnect's two halves, the TCP connection without a proxy and the ServerInfo
+    // handshake on the connected socket.
+    bool ConnectDirect();
+    bool FinishConnect();
     void DoDisconnect();
     bool RecvN(u8* buf, u32 n);
     bool SendAll(const std::vector<u8>& data);

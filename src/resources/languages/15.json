@@ -406,6 +406,12 @@
     "Playing on {0}.": "Spilles av på {0}.",
     "Playing on the default audio device, as the game does for this controller.": "Spilles av på standard lydenhet, slik spillet gjør for denne kontrolleren.",
     "No sound plays: the DS4 Speaker Device is None.": "Ingen lyd spilles av: DS4-høyttaler er Ingen.",
-    "The sound could not play: {0}": "Lyden kunne ikke spilles av: {0}"
+    "The sound could not play: {0}": "Lyden kunne ikke spilles av: {0}",
+    "More Settings": "Flere innstillinger",
+    "SOCKS5 Proxy": "SOCKS5-proxy",
+    "Host": "Vert",
+    "Port": "Port",
+    "Username": "Brukernavn",
+    "Online play connects through this proxy. Leave Host empty to connect directly.": "Onlinespill kobler til via denne proxyen. La Vert stå tomt for å koble til direkte."
   }
 }

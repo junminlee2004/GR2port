@@ -12,6 +12,7 @@
 #include <httplib.h>
 #include "common/logging/log.h"
 #include "core/libraries/error_codes.h"
+#include "core/libraries/gr2_online/online_client.h"
 #include "core/libraries/gr2_online/online_host.h"
 #include "core/libraries/gr2_online/online_np_web_api.h"
 #include "core/libraries/libs.h"
@@ -181,7 +182,7 @@ s32 PS4_SYSV_ABI sceNpWebApiSendRequest2(s64 request_id, const void* data, u64 d
     }
 
     const auto& server = Host::GetServer();
-    httplib::Client client{server.host, server.port};
+    ServerClient client;
     client.set_connection_timeout(5, 0);
     client.set_read_timeout(5, 0);
     client.set_write_timeout(5, 0);

@@ -406,6 +406,12 @@
     "Playing on {0}.": "กำลังเล่นที่ {0}",
     "Playing on the default audio device, as the game does for this controller.": "กำลังเล่นที่อุปกรณ์เสียงเริ่มต้น เช่นเดียวกับที่เกมทำกับคอนโทรลเลอร์นี้",
     "No sound plays: the DS4 Speaker Device is None.": "ไม่มีเสียงเล่น: ลำโพง DS4 ตั้งเป็น ไม่มี",
-    "The sound could not play: {0}": "ไม่สามารถเล่นเสียงได้: {0}"
+    "The sound could not play: {0}": "ไม่สามารถเล่นเสียงได้: {0}",
+    "More Settings": "การตั้งค่าเพิ่มเติม",
+    "SOCKS5 Proxy": "พร็อกซี SOCKS5",
+    "Host": "โฮสต์",
+    "Port": "พอร์ต",
+    "Username": "ชื่อผู้ใช้",
+    "Online play connects through this proxy. Leave Host empty to connect directly.": "การเล่นออนไลน์จะเชื่อมต่อผ่านพร็อกซีนี้ เว้นช่องโฮสต์ว่างไว้เพื่อเชื่อมต่อโดยตรง"
   }
 }
