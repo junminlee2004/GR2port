@@ -21477,6 +21477,9 @@
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Episode Select (All Complete)" Category="Debug and hidden levels" Note="Starts the game at its debug episode select with every episode open, and turns on 'Print+DebugPrint Fixes', which draws the select's text. GR2port serves the dump's args.txt with the launch script free_all_comp; the dump's file stays as it is." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList/>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Episode Select (Granular)" Category="Debug and hidden levels" Note="Starts the game at its debug story select, which lists every episode and each of its parts, so an episode can start at any part: D-pad up and down move, L1 and R1 move ten rows, right goes in and starts, left goes back. Turns on 'Print+DebugPrint Fixes', which draws the select's text, and takes the place of 'Episode Select (All Complete)' when both are on. GR2port serves the dump's args.txt with the launch script story; the dump's file stays as it is." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList/>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Demo Timer Never Expires" Category="Debug and hidden levels" Author="illusion" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x0171ef33" Value="b800000000"/>

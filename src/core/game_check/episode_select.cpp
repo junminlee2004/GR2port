@@ -18,15 +18,19 @@ using Core::FileSys::IFile;
 
 constexpr std::string_view ArgsPath = "/app0/args.txt";
 
+// The launch scripts of the debug selects: free_all_comp opens the episode select with every
+// episode complete, story the select of every episode's parts.
+constexpr std::string_view AllCompleteScript = "free_all_comp";
+constexpr std::string_view GranularScript = "story";
+
 // The game's command line: the dump's own words without -disable_sce_dbg, which the game reads and
-// ignores, with "-region Free" for the dump's region and, if episode_select is true,
-// "-enter_world LaunchScript free_all_comp" for the dump's "-enter_world LaunchScript root", the
-// launch script that opens the episode select with every episode complete. The game splits the
-// line at spaces, returns and line feeds, and a separator after a separator starts a word, so the
-// words take one space each.
-constexpr std::string ArgsLine(std::string_view dump, bool episode_select) {
+// ignores, with "-region Free" for the dump's region and, unless launch_script is empty,
+// "-enter_world LaunchScript <launch_script>" for the dump's "-enter_world LaunchScript root". The
+// game splits the line at spaces, returns and line feeds, and a separator after a separator starts
+// a word, so the words take one space each.
+constexpr std::string ArgsLine(std::string_view dump, std::string_view launch_script) {
     constexpr std::string_view Separators{" \r\n\0", 4};
-    constexpr std::string_view World = "-enter_world LaunchScript free_all_comp";
+    const std::string enter_world = "-enter_world LaunchScript " + std::string(launch_script);
     std::string line;
     const auto add = [&line](std::string_view word) {
         line += line.empty() ? "" : " ";
@@ -43,16 +47,16 @@ constexpr std::string ArgsLine(std::string_view dump, bool episode_select) {
         } else if (word == "-region") {
             add("-region Free");
             skipped = 1;
-        } else if (episode_select && word == "-enter_world") {
-            add(World);
+        } else if (!launch_script.empty() && word == "-enter_world") {
+            add(enter_world);
             world = true;
             skipped = 2;
         } else if (word != "-disable_sce_dbg") {
             add(word);
         }
     }
-    if (episode_select && !world) {
-        add(World);
+    if (!launch_script.empty() && !world) {
+        add(enter_world);
     }
     return line + "\r\n";
 }
@@ -60,14 +64,17 @@ constexpr std::string ArgsLine(std::string_view dump, bool episode_select) {
 // The US dump's args.txt gives the line its player made by hand.
 static_assert(ArgsLine("-region A -disable_sce_dbg -enter_world LaunchScript root -contentid "
                        "UP9000-CUSA03694_00-GRAVITYRUSH20000\r\n",
-                       true) == "-region Free -enter_world LaunchScript free_all_comp -contentid "
-                                "UP9000-CUSA03694_00-GRAVITYRUSH20000\r\n");
+                       AllCompleteScript) ==
+              "-region Free -enter_world LaunchScript free_all_comp -contentid "
+              "UP9000-CUSA03694_00-GRAVITYRUSH20000\r\n");
 static_assert(ArgsLine("-region A -disable_sce_dbg -enter_world LaunchScript root -contentid "
                        "UP9000-CUSA03694_00-GRAVITYRUSH20000\r\n",
-                       false) == "-region Free -enter_world LaunchScript root -contentid "
-                                 "UP9000-CUSA03694_00-GRAVITYRUSH20000\r\n");
-static_assert(ArgsLine("-region J", true) ==
+                       {}) == "-region Free -enter_world LaunchScript root -contentid "
+                              "UP9000-CUSA03694_00-GRAVITYRUSH20000\r\n");
+static_assert(ArgsLine("-region J", AllCompleteScript) ==
               "-region Free -enter_world LaunchScript free_all_comp\r\n");
+static_assert(ArgsLine("-region J", GranularScript) ==
+              "-region Free -enter_world LaunchScript story\r\n");
 
 // The changed args.txt: its bytes in memory, the dump's file for the rest of a stat.
 class ArgsFile final : public IFile {
@@ -151,8 +158,13 @@ std::unique_ptr<IFile> WrapArgs(std::string_view guest_path, std::unique_ptr<IFi
         file->Seek(0, Common::FS::SeekOrigin::SetOrigin);
         return file;
     }
-    std::string line =
-        ArgsLine(dump, GamePatches::IsEnabled(GamePatches::EpisodeSelectPatch, {}, false));
+    const std::string_view launch_script =
+        GamePatches::IsEnabled(GamePatches::EpisodeSelectGranularPatch, {}, false)
+            ? GranularScript
+            : (GamePatches::IsEnabled(GamePatches::EpisodeSelectPatch, {}, false)
+                   ? AllCompleteScript
+                   : "");
+    std::string line = ArgsLine(dump, launch_script);
     LOG_INFO(Loader, "GR2port: the game reads args.txt as \"{}\"",
              std::string_view{line}.substr(0, line.size() - 2));
     return std::make_unique<ArgsFile>(std::move(file), std::move(line));

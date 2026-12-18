@@ -130,7 +130,8 @@ void AddStep(Input::GameController* controller, OrbisPadButtonDataOffset button)
 } // namespace
 
 void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
-    if (!GamePatches::IsEnabled(GamePatches::EpisodeSelectPatch, {}, false)) {
+    if (!GamePatches::IsEnabled(GamePatches::EpisodeSelectPatch, {}, false) &&
+        !GamePatches::IsEnabled(GamePatches::EpisodeSelectGranularPatch, {}, false)) {
         return;
     }
     if (!Hooks::Hooked(

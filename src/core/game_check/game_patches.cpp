@@ -974,7 +974,8 @@ bool IsEnabled(std::string_view name, std::string_view category, bool listed_on)
     if (name == DlcPatch) {
         return game.dlc_entitlements;
     }
-    if (name == DebugPrintPatch && IsEnabled(EpisodeSelectPatch, {}, false)) {
+    if (name == DebugPrintPatch && (IsEnabled(EpisodeSelectPatch, {}, false) ||
+                                    IsEnabled(EpisodeSelectGranularPatch, {}, false))) {
         return true;
     }
     const auto extra = game.extras.find(std::string(name));

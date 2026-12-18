@@ -12,11 +12,12 @@
 // dump's file stays as it is. Its -region sets the languages the game shows: every dump holds the
 // text of all of them, and with the region Free the game shows the console language's. The Cheats
 // & Extras switch Episode Select (All Complete) also starts the game at its debug episode select
-// with every episode open.
+// with every episode open, and Episode Select (Granular) at its debug select of every episode's
+// parts, in place of the other's when both are on.
 namespace Gr2Port::EpisodeSelect {
 
 /// The handle the game reads guest_path through: /app0/args.txt is served with the region Free
-/// and, with the switch on, the launch script free_all_comp; any other file as file itself.
+/// and, with a switch on, the launch script free_all_comp or story; any other file as file itself.
 std::unique_ptr<Core::FileSys::IFile> WrapArgs(std::string_view guest_path,
                                                std::unique_ptr<Core::FileSys::IFile> file);
 

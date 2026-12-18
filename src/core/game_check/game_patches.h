@@ -99,6 +99,9 @@ inline constexpr std::string_view GnfCheckPatch = "30 fps Crash fix (GNF readine
 /// Starts the game at its debug episode select with every episode open (EpisodeSelect::WrapArgs),
 /// and turns on DebugPrintPatch, which draws the select's text.
 inline constexpr std::string_view EpisodeSelectPatch = "Episode Select (All Complete)";
+/// Starts the game at its debug select of every episode's parts in place of EpisodeSelectPatch's
+/// select, and turns on DebugPrintPatch.
+inline constexpr std::string_view EpisodeSelectGranularPatch = "Episode Select (Granular)";
 inline constexpr std::string_view DebugPrintPatch = "Print+DebugPrint Fixes";
 
 /// The game keeps the auto save in slot 0 and its Game Data saves in slots 1 to 19. Slot 20 holds
