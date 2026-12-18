@@ -15,6 +15,7 @@
 #include "common/logging/log.h"
 #include "common/memory_patcher.h"
 #include "graphics/gr2port/capture_math.h"
+#include "graphics/gr2port/field_of_view.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/meshes.h"
 #include "graphics/gr2port/particle_capture.h"
@@ -122,6 +123,11 @@ constexpr u64 EmitterState = 0x74;
 constexpr u32 EmitterStateMask = 0xf;
 constexpr u32 EmitterStateHidden = 2;
 constexpr u64 EmitterSystem = 0x78;
+// A description puts its particles in their emitter's frame where its word 18 is 1 (the programs'
+// DescriptionWord(description, 18u)); the table holds DescriptionCount.
+constexpr u64 DescriptionEmitterFrame = 18 * 4;
+constexpr u32 EmitterFrame = 1;
+constexpr u32 DescriptionCount = 0x8000;
 constexpr u64 SystemAttribute = 0x60;
 // The system's models: entries that name an item's key and a resource's, each with a set of
 // objects.
@@ -1499,16 +1505,40 @@ void Write(VAddr fx, VAddr view, u8* packet, Scene::Header& header) {
     // The programs multiply by columns: FUN_014b4100 ends by transposing what it took.
     const Matrix game_view = Load<Matrix>(context + ContextView);
     const Matrix game_projection = Load<Matrix>(context + ContextProjection);
-    const Camera camera{
+    const Camera frame_camera{
         .view = Transposed(game_view),
         .projection = Transposed(game_projection),
         .screen = Load<std::array<float, 2>>(context + ContextScreen),
         .clip = Load<std::array<float, 2>>(context + ContextClip),
     };
+    // The camera's screen effects project with the game's own field of view: the view position's
+    // x and y scaled. Only the particles their descriptions put in their emitter's frame ride with
+    // the camera; the others are the world's. An item's object is its emitter's base less its key.
+    const FieldOfView::ScreenEffects screen_effects = FieldOfView::ScreenEffectsOf(view);
+    Camera screen_camera = frame_camera;
+    for (u32 row = 0; row < 4; row++) {
+        screen_camera.projection[row * 4] *= screen_effects.scale;
+        screen_camera.projection[row * 4 + 1] *= screen_effects.scale;
+    }
+    const auto rides_camera = [&](VAddr item, VAddr emitter) {
+        if (std::ranges::find(screen_effects.emitters, emitter) == screen_effects.emitters.end() ||
+            out.description_source == 0) {
+            return false;
+        }
+        const u32 object = Load<u32>(emitter + EmitterObjectBase) - Load<u32>(item + ItemModelKey);
+        if (object >= out.objects) {
+            return false;
+        }
+        std::array<u32, 2> owner;
+        std::memcpy(owner.data(), owners_out + u64{object} * OwnerBytes, sizeof(owner));
+        return owner[1] < DescriptionCount &&
+               Load<u32>(out.description_source + u64{owner[1]} * Scene::ParticleDescriptionBytes +
+                         DescriptionEmitterFrame) == EmitterFrame;
+    };
     // The shadow passes take a cascade's matrices.
     std::array<Camera, Scene::Cascades> cascades;
     for (u32 c = 0; c < Scene::Cascades; c++) {
-        cascades[c] = camera;
+        cascades[c] = frame_camera;
         cascades[c].view =
             Transposed(Load<Matrix>(context + ContextCascadeViews + c * ContextCascadeStride));
         cascades[c].projection = Transposed(
@@ -1541,6 +1571,7 @@ void Write(VAddr fx, VAddr view, u8* packet, Scene::Header& header) {
             (Load<u8>(emitter + EmitterState) & EmitterStateMask) == EmitterStateHidden) {
             continue;
         }
+        const Camera& camera = rides_camera(item, emitter) ? screen_camera : frame_camera;
         const u32 kind = Load<u32>(item + ItemKind);
         const u32 mode = Load<u32>(item + ItemMode);
         if (mode < CensusModes && kind < CensusKinds) {

@@ -380,3 +380,5 @@
 # table's loop and the loop's call of a widget's drawing, in the function at 0x85e330
 0x861ab0 7
 0x861aef 6
+# field_of_view.cpp MoveEffect: the entry of the effects' move, which the camera manager's screen effects take
+0xd6a470 6
