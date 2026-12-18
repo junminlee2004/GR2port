@@ -436,6 +436,10 @@ void SetMesaOptions() {
     // Concurrent binning bins the next tiled pass while the GPU draws this one: on the Adreno 740
     // the world's surfaces took 2.8 ms less and the shadow maps 1.1 ms more.
     setenv("tu_allow_concurrent_binning", "true", 0);
+    // Turnip asks for the window's buffers in the GPU's compressed layout, as Qualcomm's driver
+    // does for its own: on the Adreno 740 the pass that draws the picture into one takes 0.21 ms
+    // at 1080p in place of 0.35 (android/turnip/swapchain-ubwc.patch).
+    setenv("TU_SWAPCHAIN_UBWC", "1", 0);
 }
 #endif
 
