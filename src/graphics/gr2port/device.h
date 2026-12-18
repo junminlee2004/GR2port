@@ -142,6 +142,11 @@ bool RemakeDevice(SDL_Window* window, Device& device);
 /// frames presented to the old one never reach the screen.
 bool SurfaceReplaced(SDL_Window* window, const Device& device);
 
+/// Whether the surface's size is no longer extent, the swapchain's. Android scales the images to
+/// the surface, and the surface tells its new size only after a present: a swapchain made as the
+/// window turns, such as back from a call answered in portrait, may take the size from before.
+bool SurfaceResized(const Device& device, vk::Extent2D extent);
+
 /// With the GPU idle and no swapchain on the surface: makes the surface again, for window's
 /// native window now. False when it could not.
 bool RemakeSurface(SDL_Window* window, Device& device);

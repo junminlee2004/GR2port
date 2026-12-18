@@ -615,6 +615,11 @@ bool SurfaceReplaced(SDL_Window* window, const Device& d) {
     return now != nullptr && now != d.surface_window;
 }
 
+bool SurfaceResized(const Device& d, vk::Extent2D extent) {
+    const auto [result, caps] = d.gpu.getSurfaceCapabilitiesKHR(d.surface, d.dispatch);
+    return result == vk::Result::eSuccess && caps.currentExtent != extent;
+}
+
 bool RemakeSurface(SDL_Window* window, Device& d) {
     VkSurfaceKHR surface = VK_NULL_HANDLE;
     if (!MakeAndroidSurface(window, d, surface)) {
