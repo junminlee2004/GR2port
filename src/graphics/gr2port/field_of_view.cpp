@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <xbyak/xbyak.h>
 
 #include "common/logging/log.h"
+#include "graphics/gr2port/capture_math.h"
 #include "graphics/gr2port/field_of_view.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/settings.h"
@@ -38,6 +41,25 @@ constexpr VAddr SphereQueryReturn = 0x13ad2e5;
 // a script switches to its camera, and the node's release clears it.
 constexpr VAddr EventCamera = 0x1ec3b20;
 
+// FUN_00d6a470(effect, matrix) moves an effect: a model, where its word +0x38 is 0x811c9dc5, or
+// else the particle system *(*(effect + 0x30) + 0x28), which FUN_014ab970 places by its one emitter
+// *(system + 0x20) (FUN_014a6990 makes the two together). The camera manager's frame moves each of
+// its screen effects with the camera in the call that returns at 0x15da344, after its stub.
+constexpr Hooks::Entry MoveEffect{0xd6a470, 6, Hooks::FramePrologue};
+constexpr VAddr ScreenEffectMoved = 0x15da344;
+constexpr u64 EffectModel = 0x38;
+constexpr u32 ModelMark = 0x811c9dc5;
+constexpr u64 EffectParticles = 0x30;
+constexpr u64 ParticlesSystem = 0x28;
+constexpr u64 SystemEmitter = 0x20;
+
+// The game's frame data, DAT_01f20930: its frame's number +0xc69c, which FUN_01421f60 writes into
+// the view it fills after the camera manager's frame (+0x1070), with the field of view (+0x128).
+constexpr VAddr FrameData = 0x1f20930;
+constexpr u64 FrameNumber = 0xc69c;
+constexpr u64 ViewFrameNumber = 0x1070;
+constexpr u64 ViewFieldOfView = 0x128;
+
 // The two stubs and their data.
 constexpr size_t StubBytes = 256;
 
@@ -50,6 +72,52 @@ struct FieldOfViews {
 };
 FieldOfViews g_field_of_views;
 static_assert(std::atomic_ref<float>::is_always_lock_free);
+
+// The screen effects the camera manager moved in a frame, with the field of view the manager's
+// stub last wrote and the game's own it replaced, kept by the frame's number. The game's thread
+// writes a frame's record in that frame; the draw thread reads it while it draws the frame's view,
+// before the game's thread is four frames on. frame is invalid while the record changes.
+constexpr u32 InvalidFrame = ~0u;
+struct MovedEffects {
+    std::atomic<u32> frame{InvalidFrame};
+    std::atomic<u32> count{0};
+    std::array<std::atomic<VAddr>, MaxScreenEffects> emitters{};
+    std::atomic<float> scaled{0.0f};
+    std::atomic<float> own{0.0f};
+};
+std::array<MovedEffects, 4> g_moved_effects;
+VAddr g_screen_effect_moved = 0;
+VAddr g_frame_data = 0;
+
+void PS4_SYSV_ABI OnMoveEffect(u32, const Hooks::Registers* registers, u64) {
+    using Capture::Load;
+    if (registers->ret != g_screen_effect_moved) {
+        return;
+    }
+    const VAddr effect = registers->rdi;
+    const VAddr particles =
+        Load<u32>(effect + EffectModel) != ModelMark ? Load<VAddr>(effect + EffectParticles) : 0;
+    const VAddr system = particles != 0 ? Load<VAddr>(particles + ParticlesSystem) : 0;
+    const VAddr emitter = system != 0 ? Load<VAddr>(system + SystemEmitter) : 0;
+    if (emitter == 0) {
+        return;
+    }
+    const u32 frame = Load<u32>(Load<VAddr>(g_frame_data) + FrameNumber);
+    MovedEffects& moved = g_moved_effects[frame % g_moved_effects.size()];
+    if (moved.frame.load(std::memory_order_relaxed) != frame) {
+        moved.frame.store(InvalidFrame, std::memory_order_relaxed);
+        std::atomic_thread_fence(std::memory_order_release);
+        moved.count.store(0, std::memory_order_relaxed);
+        moved.scaled.store(g_field_of_views.scaled, std::memory_order_relaxed);
+        moved.own.store(g_field_of_views.own, std::memory_order_relaxed);
+        moved.frame.store(frame, std::memory_order_release);
+    }
+    const u32 count = moved.count.load(std::memory_order_relaxed);
+    if (count < MaxScreenEffects) {
+        moved.emitters[count].store(emitter, std::memory_order_relaxed);
+        moved.count.store(count + 1, std::memory_order_release);
+    }
+}
 
 } // namespace
 
@@ -125,7 +193,40 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         LOG_ERROR(Render_Vulkan, "GR2port: the camera's field of view is not the expected code");
         return false;
     }
+    g_screen_effect_moved = game(ScreenEffectMoved);
+    g_frame_data = game(FrameData);
+    if (!Hooks::Hooked(
+            Hooks::ObserveEntry(module_base, MoveEffect, c, capacity, &OnMoveEffect, 0))) {
+        LOG_ERROR(Render_Vulkan, "GR2port: the move of an effect is not the expected code");
+        return false;
+    }
     return true;
+}
+
+ScreenEffects ScreenEffectsOf(VAddr view) {
+    using Capture::Load;
+    const u32 frame = Load<u32>(view + ViewFrameNumber);
+    const MovedEffects& moved = g_moved_effects[frame % g_moved_effects.size()];
+    if (moved.frame.load(std::memory_order_acquire) != frame) {
+        return {};
+    }
+    ScreenEffects effects;
+    const u32 count = std::min<u32>(moved.count.load(std::memory_order_acquire), MaxScreenEffects);
+    for (u32 i = 0; i < count; i++) {
+        effects.emitters[i] = moved.emitters[i].load(std::memory_order_relaxed);
+    }
+    const float scaled = moved.scaled.load(std::memory_order_relaxed);
+    const float own = moved.own.load(std::memory_order_relaxed);
+    std::atomic_thread_fence(std::memory_order_acquire);
+    // The view's field of view is the one the stub wrote in place of the game's own, or another
+    // camera's.
+    const float field_of_view = Load<float>(view + ViewFieldOfView);
+    if (moved.frame.load(std::memory_order_relaxed) != frame || count == 0 ||
+        field_of_view != scaled || own == scaled || !(own > 0.0f)) {
+        return {};
+    }
+    effects.scale = std::tan(0.5f * field_of_view) / std::tan(0.5f * own);
+    return effects;
 }
 
 void Set(u32 percent) {
