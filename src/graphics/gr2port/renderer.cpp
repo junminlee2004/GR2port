@@ -78,6 +78,7 @@
 #include "graphics/gr2port/shaders/character_frag.h"
 #include "graphics/gr2port/shaders/character_motion_speedups_vert.h"
 #include "graphics/gr2port/shaders/character_motion_vert.h"
+#include "graphics/gr2port/shaders/character_speedups_frag.h"
 #include "graphics/gr2port/shaders/character_speedups_vert.h"
 #include "graphics/gr2port/shaders/character_vert.h"
 #include "graphics/gr2port/shaders/character_warp_speedups_vert.h"
@@ -646,6 +647,9 @@ bool Thread::Make(bool first) {
     const std::array set_layouts{Textures::SetLayout(), Shadows::SetLayout(),
                                  SelfTranslucent::SetLayout()};
     std::span<const u32> character_fragment{CHARACTER_FRAG};
+    if (Settings::Speedups()) {
+        character_fragment = CHARACTER_SPEEDUPS_FRAG;
+    }
     std::span<const u32> character_depth_fragment{CHARACTER_DEPTH_FRAG};
     std::span<const u32> character_motion_fragment{CHARACTER_DEPTH_MOTION_FRAG};
     // The catcher's builds count the lanes the per-draw loop's turns do not reach.
