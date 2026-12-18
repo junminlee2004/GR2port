@@ -25,12 +25,14 @@
 #include "graphics/gr2port/shaders/occlusion_depth_comp.h"
 #include "graphics/gr2port/shaders/world_alpha_catcher_frag.h"
 #include "graphics/gr2port/shaders/world_alpha_frag.h"
+#include "graphics/gr2port/shaders/world_alpha_speedups_frag.h"
 #include "graphics/gr2port/shaders/world_catcher_frag.h"
 #include "graphics/gr2port/shaders/world_decal_frag.h"
 #include "graphics/gr2port/shaders/world_decal_speedups_frag.h"
 #include "graphics/gr2port/shaders/world_decal_vert.h"
 #include "graphics/gr2port/shaders/world_frag.h"
 #include "graphics/gr2port/shaders/world_lines_comp.h"
+#include "graphics/gr2port/shaders/world_speedups_frag.h"
 #include "graphics/gr2port/shaders/world_speedups_vert.h"
 #include "graphics/gr2port/shaders/world_vert.h"
 #include "graphics/gr2port/shadow_trace.h"
@@ -406,6 +408,12 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
     constexpr auto None = vk::CullModeFlagBits::eNone;
     std::span<const u32> opaque{WORLD_FRAG};
     std::span<const u32> tested{WORLD_ALPHA_FRAG};
+    // With the experimental speedups, the builds whose lane by lane pass is the per-draw loop's
+    // last turn (world_surface.glsl's SPEEDUPS): the same pixels in fewer registers.
+    if (Settings::Speedups()) {
+        opaque = WORLD_SPEEDUPS_FRAG;
+        tested = WORLD_ALPHA_SPEEDUPS_FRAG;
+    }
     // The catcher's builds count the lanes the per-draw loop's turns do not reach.
     if (Catcher::On) {
         opaque = WORLD_CATCHER_FRAG;
