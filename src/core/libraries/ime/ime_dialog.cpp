@@ -7,11 +7,11 @@
 #include <cstdint>
 #include <new>
 #include "common/logging/log.h"
+#include "core/core_settings.h"
 #include "core/libraries/error_codes.h"
 #include "core/libraries/kernel/kernel.h"
 #include "core/libraries/kernel/process.h"
 #include "core/libraries/libs.h"
-#include "core/settings.h"
 #include "ime_dialog.h"
 #include "ime_dialog_ui.h"
 

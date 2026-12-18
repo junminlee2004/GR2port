@@ -5,7 +5,7 @@
 #include <SDL3/SDL_gamepad.h>
 
 #include "common/types.h"
-#include "core/settings.h"
+#include "core/core_settings.h"
 #include "input/selected_pad.h"
 
 namespace Input::SelectedPad {

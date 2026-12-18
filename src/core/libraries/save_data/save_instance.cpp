@@ -9,8 +9,8 @@
 #include "common/assert.h"
 #include "common/path_util.h"
 #include "common/singleton.h"
+#include "core/core_settings.h"
 #include "core/file_sys/fs.h"
-#include "core/settings.h"
 #include "save_backup.h"
 #include "save_instance.h"
 

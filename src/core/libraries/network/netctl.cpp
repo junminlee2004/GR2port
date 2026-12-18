@@ -14,12 +14,12 @@
 
 #include <common/singleton.h>
 #include "common/logging/log.h"
+#include "core/core_settings.h"
 #include "core/libraries/error_codes.h"
 #include "core/libraries/libs.h"
 #include "core/libraries/net/net_util.h"
 #include "core/libraries/network/net_ctl_codes.h"
 #include "core/libraries/network/netctl.h"
-#include "core/settings.h"
 
 namespace Libraries::NetCtl {
 

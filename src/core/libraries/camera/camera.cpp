@@ -3,6 +3,7 @@
 
 #include "common/elf_info.h"
 #include "common/logging/log.h"
+#include "core/core_settings.h"
 #include "core/libraries/camera/camera.h"
 #include "core/libraries/camera/camera_helpers.h"
 #include "core/libraries/error_codes.h"
@@ -10,7 +11,6 @@
 #include "core/libraries/kernel/process.h"
 #include "core/libraries/libs.h"
 #include "core/memory.h"
-#include "core/settings.h"
 
 #include <utility>
 

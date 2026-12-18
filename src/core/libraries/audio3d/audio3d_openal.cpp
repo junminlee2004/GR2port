@@ -16,6 +16,7 @@
 
 #include "common/assert.h"
 #include "common/logging/log.h"
+#include "core/core_settings.h"
 #include "core/libraries/audio/audioout.h"
 #include "core/libraries/audio/audioout_error.h"
 #include "core/libraries/audio/openal_manager.h"
@@ -24,7 +25,6 @@
 #include "core/libraries/error_codes.h"
 #include "core/libraries/kernel/time.h"
 #include "core/libraries/libs.h"
-#include "core/settings.h"
 
 // Fallbacks in case the alext.h in use predates these extensions.
 #ifndef ALC_OUTPUT_MODE_SOFT

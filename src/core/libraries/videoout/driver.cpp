@@ -5,11 +5,11 @@
 #include "common/assert.h"
 #include "common/debug.h"
 #include "common/thread.h"
+#include "core/core_settings.h"
 #include "core/debug_state.h"
 #include "core/libraries/kernel/time.h"
 #include "core/libraries/videoout/driver.h"
 #include "core/libraries/videoout/videoout_error.h"
-#include "core/settings.h"
 #include "imgui/renderer/imgui_core.h"
 
 #include "graphics/gr2port/low_latency.h"

@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 #include "common/types.h"
+#include "core/core_settings.h"
 #include "core/loader/elf.h"
 #include "core/loader/symbols_resolver.h"
-#include "core/settings.h"
 
 namespace Core {
 

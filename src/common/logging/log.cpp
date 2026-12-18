@@ -34,7 +34,7 @@ using spdlog_stdout = spdlog::sinks::stdout_color_sink_mt;
 #include "common/path_util.h"
 #include "common/thread.h"
 #include "common/types.h"
-#include "core/settings.h"
+#include "core/core_settings.h"
 
 namespace Common::Log {
 

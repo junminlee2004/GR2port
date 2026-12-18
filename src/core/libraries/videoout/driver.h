@@ -7,6 +7,7 @@
 #include "common/polyfill_thread.h"
 #include "core/libraries/videoout/video_out.h"
 
+#include <algorithm>
 #include <condition_variable>
 #include <mutex>
 #include <queue>

@@ -3,12 +3,12 @@
 
 #include "common/elf_info.h"
 #include "common/logging/log.h"
+#include "core/core_settings.h"
 #include "core/file_sys/fs.h"
 #include "core/libraries/kernel/orbis_error.h"
 #include "core/libraries/kernel/process.h"
 #include "core/libraries/libs.h"
 #include "core/linker.h"
-#include "core/settings.h"
 
 namespace Libraries::Kernel {
 

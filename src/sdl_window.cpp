@@ -19,6 +19,7 @@
 #include "common/io_file.h"
 #include "common/logging/formatter.h"
 #include "common/scope_exit.h"
+#include "core/core_settings.h"
 #include "core/debug_state.h"
 #include "core/devtools/layer.h"
 #include "core/game_check/arrival_hang.h"
@@ -26,7 +27,6 @@
 #include "core/libraries/pad/pad.h"
 #include "core/libraries/system/userservice.h"
 #include "core/prompt_packs/prompt_packs.h"
-#include "core/settings.h"
 #include "imgui/renderer/imgui_core.h"
 #include "input/controller.h"
 #include "input/input_handler.h"
@@ -40,7 +40,7 @@
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/window.h"
 
-#include <core/settings.h>
+#include <core/core_settings.h>
 #include "core/libraries/keyboard/keyboard.h"
 #include "core/libraries/mouse/sdl_mouse.h"
 

@@ -11,10 +11,10 @@
 #include FT_OUTLINE_H
 #include FT_TRUETYPE_TABLES_H
 
+#include "core/core_settings.h"
 #include "core/libraries/font/fontft_internal.h"
 #include "core/libraries/kernel/kernel.h"
 #include "core/recompiled/recompiled.h"
-#include "core/settings.h"
 #include "imgui/notifications_layer.h"
 #include "imgui/renderer/font_data.h"
 

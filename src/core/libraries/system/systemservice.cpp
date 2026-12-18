@@ -6,13 +6,13 @@
 #include "GR2port.h"
 #include "common/elf_info.h"
 #include "common/singleton.h"
+#include "core/core_settings.h"
 #include "core/file_sys/fs.h"
 #include "core/libraries/kernel/process.h"
 #include "core/libraries/libs.h"
 #include "core/libraries/music/music_player_service.h"
 #include "core/libraries/system/systemservice.h"
 #include "core/libraries/system/systemservice_error.h"
-#include "core/settings.h"
 #include "imgui/trophy_list_layer.h"
 
 namespace Libraries::SystemService {

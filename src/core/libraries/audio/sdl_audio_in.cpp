@@ -4,7 +4,7 @@
 #include <cstring>
 #include <SDL3/SDL.h>
 #include <common/logging/log.h>
-#include <core/settings.h>
+#include <core/core_settings.h>
 #include "audioin.h"
 #include "audioin_backend.h"
 

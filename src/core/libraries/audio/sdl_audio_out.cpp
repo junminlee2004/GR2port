@@ -20,10 +20,10 @@
 #endif
 
 #include "common/logging/log.h"
+#include "core/core_settings.h"
 #include "core/libraries/audio/audioout.h"
 #include "core/libraries/audio/audioout_backend.h"
 #include "core/libraries/kernel/threads.h"
-#include "core/settings.h"
 
 // SIMD support detection
 #if defined(__x86_64__) || defined(_M_X64)

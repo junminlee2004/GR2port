@@ -7,6 +7,7 @@
 
 #include "common/logging/log.h"
 #include "common/singleton.h"
+#include "core/core_settings.h"
 #include "core/file_sys/fs.h"
 #include "core/libraries/kernel/file_system.h"
 #include "core/libraries/kernel/kernel.h"
@@ -19,7 +20,6 @@
 #include "core/libraries/net/net_upnp.h"
 #include "core/libraries/net/net_util.h"
 #include "core/net/guest_net.h"
-#include "core/settings.h"
 
 namespace Libraries::Net {
 

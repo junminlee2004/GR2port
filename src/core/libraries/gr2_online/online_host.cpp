@@ -11,10 +11,10 @@
 #include <type_traits>
 #include "common/elf_info.h"
 #include "common/gravity_rush.h"
+#include "core/core_settings.h"
 #include "core/game_check/game_patches.h"
 #include "core/libraries/gr2_online/online_host.h"
 #include "core/libraries/np/np_handler/np_handler.h"
-#include "core/settings.h"
 #include "core/user_settings.h"
 #include "imgui/shadnet_notifications_layer.h"
 

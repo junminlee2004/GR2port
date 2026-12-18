@@ -10,8 +10,8 @@
 #include <vector>
 
 #include "common/elf_info.h"
+#include "core/core_settings.h"
 #include "core/prompt_packs/keyboard_prompts.h"
-#include "core/settings.h"
 #include "input/game_functions.h"
 #include "input/input_handler.h"
 

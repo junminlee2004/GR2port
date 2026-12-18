@@ -12,8 +12,8 @@
 
 #include "common/logging/log.h"
 #include "common/string_util.h"
+#include "core/core_settings.h"
 #include "core/game_check/start_report.h"
-#include "core/settings.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/renderer_vulkan/vk_common.h"
 #ifdef _WIN32

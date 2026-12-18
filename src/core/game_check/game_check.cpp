@@ -17,6 +17,7 @@
 
 #include "common/logging/log.h"
 #include "common/path_util.h"
+#include "core/core_settings.h"
 #include "core/file_format/npbind.h"
 #include "core/file_format/psf.h"
 #include "core/file_sys/fs.h"
@@ -25,7 +26,6 @@
 #include "core/game_check/game_check.h"
 #include "core/language/language.h"
 #include "core/loader/elf.h"
-#include "core/settings.h"
 #if (defined(_WIN32) || defined(__linux__) || defined(__APPLE__)) && !defined(__ANDROID__)
 #include "launcher/launcher.h"
 #endif

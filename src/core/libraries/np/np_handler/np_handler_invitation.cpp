@@ -8,10 +8,10 @@
 #include <cstring>
 #include <httplib.h>
 #include "common/logging/log.h"
+#include "core/core_settings.h"
 #include "core/libraries/invitation_dialog/invitation_dialog.h"
 #include "core/libraries/np/np_handler/np_handler.h"
 #include "core/libraries/system/systemservice.h"
-#include "core/settings.h"
 #include "imgui/invitation_prompt_layer.h"
 
 namespace Libraries::Np {

@@ -5,8 +5,8 @@
 #include "frame_graph.h"
 
 #include "common/singleton.h"
+#include "core/core_settings.h"
 #include "core/debug_state.h"
-#include "core/settings.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 

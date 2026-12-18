@@ -38,6 +38,7 @@
 #include "common/singleton.h"
 #include "common/string_util.h"
 #include "common/types.h"
+#include "core/core_settings.h"
 #include "core/file_sys/fs.h"
 #include "core/game_check/game_patches.h"
 #include "core/prompt_packs/gnf.h"
@@ -48,7 +49,6 @@
 #include "core/prompt_packs/photo_prompts.h"
 #include "core/prompt_packs/prompt_packs.h"
 #include "core/recompiled/recompiled.h"
-#include "core/settings.h"
 #include "input/input_handler.h"
 #include "input/selected_pad.h"
 

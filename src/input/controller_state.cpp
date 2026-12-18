@@ -7,8 +7,8 @@
 #include <utility>
 
 #include "common/types.h"
+#include "core/core_settings.h"
 #include "core/libraries/pad/pad.h"
-#include "core/settings.h"
 #include "input/controller.h"
 
 namespace Input {

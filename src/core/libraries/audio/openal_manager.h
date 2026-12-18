@@ -10,7 +10,7 @@
 #include <AL/alc.h>
 
 #include "common/logging/log.h"
-#include "core/settings.h"
+#include "core/core_settings.h"
 
 // ALC_SOFT_output_mode constants, in case the alext.h in use predates them.
 #ifndef ALC_OUTPUT_MODE_SOFT

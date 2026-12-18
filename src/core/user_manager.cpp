@@ -9,8 +9,8 @@
 #include <utility>
 #include <common/assert.h>
 #include <common/path_util.h>
+#include "core_settings.h"
 #include "libraries/system/userservice.h"
-#include "settings.h"
 #include "user_manager.h"
 #include "user_settings.h"
 

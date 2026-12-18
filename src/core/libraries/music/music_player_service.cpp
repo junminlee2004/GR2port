@@ -29,10 +29,10 @@ extern "C" {
 
 #include "common/logging/log.h"
 #include "common/singleton.h"
+#include "core/core_settings.h"
 #include "core/file_sys/fs.h"
 #include "core/libraries/error_codes.h"
 #include "core/libraries/libs.h"
-#include "core/settings.h"
 #include "music_player_service.h"
 
 namespace Libraries::MusicPlayerService {

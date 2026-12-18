@@ -11,8 +11,8 @@
 #include <nlohmann/json.hpp>
 
 #include "common/logging/log.h"
+#include "core/core_settings.h"
 #include "core/language/language.h"
-#include "core/settings.h"
 
 #ifdef _WIN32
 #include <windows.h>

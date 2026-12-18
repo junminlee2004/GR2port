@@ -17,9 +17,9 @@
 
 #include "common/logging/log.h"
 #include "common/memory_patcher.h"
+#include "core/core_settings.h"
 #include "core/game_check/game_check.h"
 #include "core/game_check/game_patches.h"
-#include "core/settings.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/window.h"
 

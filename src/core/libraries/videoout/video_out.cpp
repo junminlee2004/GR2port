@@ -5,12 +5,12 @@
 #include "common/assert.h"
 #include "common/elf_info.h"
 #include "common/logging/log.h"
+#include "core/core_settings.h"
 #include "core/libraries/libs.h"
 #include "core/libraries/system/userservice.h"
 #include "core/libraries/videoout/driver.h"
 #include "core/libraries/videoout/video_out.h"
 #include "core/libraries/videoout/videoout_error.h"
-#include "core/settings.h"
 #include "graphics/gr2port/presenter.h"
 
 extern std::unique_ptr<Gr2Port::Presenter> presenter;

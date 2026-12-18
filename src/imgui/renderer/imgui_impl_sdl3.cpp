@@ -5,9 +5,9 @@
 // Based on imgui_impl_sdl3.cpp from Dear ImGui repository
 
 #include <imgui.h>
+#include "core/core_settings.h"
 #include "core/debug_state.h"
 #include "core/memory.h"
-#include "core/settings.h"
 #include "imgui_impl_sdl3.h"
 #include "input/controller.h"
 #include "input/input_handler.h"
