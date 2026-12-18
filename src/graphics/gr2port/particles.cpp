@@ -1619,6 +1619,30 @@ void CopyScene(vk::CommandBuffer cmd, vk::Extent2D extent) {
                          dl);
 }
 
+// Outside rendering: turns the scene from the attachment its draws write into the image the half
+// target's draws read, if read is true, or back.
+void TurnScene(vk::CommandBuffer cmd, bool read) {
+    constexpr auto Output = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
+    constexpr auto Fragment = vk::PipelineStageFlagBits2::eFragmentShader;
+    constexpr auto Writes =
+        vk::AccessFlagBits2::eColorAttachmentRead | vk::AccessFlagBits2::eColorAttachmentWrite;
+    const vk::ImageMemoryBarrier2 turn{
+        .srcStageMask = read ? Output : Fragment,
+        .srcAccessMask =
+            read ? vk::AccessFlagBits2::eColorAttachmentWrite : vk::AccessFlagBits2::eNone,
+        .dstStageMask = read ? Fragment : Output,
+        .dstAccessMask = read ? vk::AccessFlagBits2::eShaderSampledRead : Writes,
+        .oldLayout = read ? vk::ImageLayout::eColorAttachmentOptimal
+                          : vk::ImageLayout::eShaderReadOnlyOptimal,
+        .newLayout = read ? vk::ImageLayout::eShaderReadOnlyOptimal
+                          : vk::ImageLayout::eColorAttachmentOptimal,
+        .image = Look::SceneImage(),
+        .subresourceRange = ColorRange,
+    };
+    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &turn},
+                         g_device->dispatch);
+}
+
 void WriteCombinedImage(vk::DescriptorSet set, vk::ImageView view, vk::ImageLayout layout) {
     const vk::DescriptorImageInfo info{.imageView = view, .imageLayout = layout};
     const vk::WriteDescriptorSet write{
@@ -2134,7 +2158,8 @@ bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent, cons
                            vk::ImageLayout::eDepthStencilReadOnlyOptimal);
         WriteCombinedImage(g_merge_before_set, g_half_depth_copy.view,
                            vk::ImageLayout::eDepthStencilReadOnlyOptimal);
-        WriteSampledImage(g_half_set, 5, g_background.view,
+        // The half target's draws read the scene itself, which no draw writes while they do.
+        WriteSampledImage(g_half_set, 5, Look::SceneView(),
                           vk::ImageLayout::eShaderReadOnlyOptimal);
         if (fog) {
             WriteSampledImage(g_half_set, 4, fog, vk::ImageLayout::eGeneral);
@@ -2934,10 +2959,16 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
     // The half depth is made before the first half draw, and again after a draw at full size writes
     // the depth.
     bool half_depth_stale = true;
+    // Whether the scene is the image the half target's draws read, and not an attachment.
+    bool scene_read = false;
     const auto composite_half = [&] {
         if (half_begun) {
             cmd.endRendering(dl);
             half_begun = false;
+            if (scene_read) {
+                scene_read = false;
+                TurnScene(cmd, false);
+            }
             CompositeHalf(cmd, scene, extent);
             bound = ~0u;
         }
@@ -3068,7 +3099,14 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
             begun = false;
         }
         composite_half();
-        CopyScene(cmd, extent);
+        if (half) {
+            // Every draw from here on goes to the half target, so the scene stays as its copy
+            // would be until their composite: they read it in the copy's place.
+            scene_read = true;
+            TurnScene(cmd, true);
+        } else {
+            CopyScene(cmd, extent);
+        }
     }
     draw_modes(modes.of_copy);
     draw_modes(modes.after_copy);
@@ -3076,6 +3114,9 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
         cmd.endRendering(dl);
     }
     composite_half();
+    if (scene_read) {
+        TurnScene(cmd, false);
+    }
     if (half_wrote) {
         MergeHalfDepth(cmd, depth, extent);
     }
