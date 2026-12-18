@@ -6,6 +6,7 @@
 #include "common/assert.h"
 #include "common/elf_info.h"
 #include "common/logging/log.h"
+#include "core/core_settings.h"
 #include "core/file_sys/fs.h"
 #include "core/libraries/avplayer/avplayer.h"
 #include "core/libraries/disc_map/disc_map.h"
@@ -27,7 +28,6 @@
 #include "core/libraries/sysmodule/sysmodule_table.h"
 #include "core/libraries/system_gesture/system_gesture.h"
 #include "core/linker.h"
-#include "core/settings.h"
 
 namespace Libraries::SysModule {
 

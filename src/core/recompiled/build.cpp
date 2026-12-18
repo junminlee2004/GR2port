@@ -12,9 +12,9 @@
 #include "common/logging/log.h"
 #include "common/path_util.h"
 #include "core/address_space.h"
+#include "core/core_settings.h"
 #include "core/game_check/game_check.h"
 #include "core/recompiled/build.h"
-#include "core/settings.h"
 
 namespace Core::Recompiled::Build {
 

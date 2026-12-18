@@ -18,6 +18,7 @@
 #include "common/logging/log.h"
 #include "common/memory_patcher.h"
 #include "common/path_util.h"
+#include "core/core_settings.h"
 #include "core/debugger.h"
 #include "core/emulator_state.h"
 #include "core/file_sys/fs.h"
@@ -26,7 +27,6 @@
 #include "core/ipc/ipc.h"
 #include "core/prompt_packs/prompt_packs.h"
 #include "core/recompiled/recompiled.h"
-#include "core/settings.h"
 #include "core/user_settings.h"
 #if defined(ENABLE_RECOMPILED_MODE) && !defined(ARCH_X86_64)
 #include "core/recompiled/build.h"

@@ -14,9 +14,9 @@
 #include "common/assert.h"
 #include "common/logging/log.h"
 #include "common/path_util.h"
+#include "core/core_settings.h"
 #include "core/memory.h"
 #include "core/recompiled/recompiled.h"
-#include "core/settings.h"
 #include "core/signals.h"
 
 #ifdef ENABLE_RECOMPILED_MODE

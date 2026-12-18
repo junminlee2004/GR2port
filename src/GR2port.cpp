@@ -26,6 +26,7 @@
 #include "common/singleton.h"
 #include "common/string_util.h"
 #include "common/thread.h"
+#include "core/core_settings.h"
 #include "core/cpu_patches.h" // Windows static guest red-zone protection
 #include "core/debugger.h"
 #include "core/devtools/widget/module_list.h"
@@ -46,7 +47,6 @@
 #include "core/libraries/usbd/usbstorage.h"
 #include "core/linker.h"
 #include "core/memory.h"
-#include "core/settings.h"
 #include "core/user_settings.h"
 #include "graphics/gr2_fsr3/dlss_ngx.h"
 #include "graphics/gr2port/start_error.h"

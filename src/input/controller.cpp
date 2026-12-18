@@ -15,10 +15,10 @@
 #include <SDL3/SDL.h>
 
 #include "common/logging/log.h"
+#include "core/core_settings.h"
 #include "core/libraries/kernel/time.h"
 #include "core/libraries/system/userservice.h"
 #include "core/prompt_packs/prompt_packs.h"
-#include "core/settings.h"
 #include "core/user_settings.h"
 #include "input/controller.h"
 #include "input/pad_speaker.h"

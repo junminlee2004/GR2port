@@ -25,7 +25,7 @@
 #include "common/decoder.h"
 #include "common/signal_context.h"
 #include "common/types.h"
-#include "core/settings.h"
+#include "core/core_settings.h"
 #include "core/signals.h"
 #include "core/tls.h"
 #include "cpu_patches.h"

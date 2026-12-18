@@ -5,8 +5,8 @@
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_init.h>
 
+#include "core/core_settings.h"
 #include "core/libraries/audio/openal_manager.h"
-#include "core/settings.h"
 #include "launcher/audio_devices.h"
 
 namespace Gr2Port::Launcher::AudioDevices {

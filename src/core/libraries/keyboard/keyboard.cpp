@@ -8,7 +8,7 @@
 #include "core/libraries/libs.h"
 
 #include "SDL3/SDL_keyboard.h"
-#include "core/settings.h"
+#include "core/core_settings.h"
 #include "keyboard.h"
 
 namespace Libraries::Keyboard {

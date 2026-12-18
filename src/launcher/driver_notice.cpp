@@ -11,8 +11,8 @@
 #include <dxgi.h>
 
 #include "common/types.h"
+#include "core/core_settings.h"
 #include "core/language/language.h"
-#include "core/settings.h"
 #include "launcher/driver_notice.h"
 
 #pragma comment(lib, "dxgi.lib")

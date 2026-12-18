@@ -11,12 +11,12 @@
 #include <string_view>
 #include <magic_enum/magic_enum.hpp>
 #include "common/elf_info.h"
+#include "core/core_settings.h"
 #include "core/libraries/kernel/process.h"
 #include "core/libraries/kernel/time.h"
 #include "core/libraries/network/http.h"
 #include "core/libraries/np/np_error.h"
 #include "core/libraries/np/np_handler/np_handler.h"
-#include "core/settings.h"
 #include "np_web_api_internal.h"
 
 namespace Libraries::Np::NpWebApi {

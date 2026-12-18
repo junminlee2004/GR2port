@@ -13,9 +13,9 @@
 #include "SDL3/SDL_log.h"
 #include "common/singleton.h"
 #include "common/types.h"
+#include "core/core_settings.h"
 #include "core/debug_state.h"
 #include "core/emulator_state.h"
-#include "core/settings.h"
 #include "imgui/imgui_std.h"
 #include "imgui_internal.h"
 

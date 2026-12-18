@@ -17,8 +17,8 @@
 
 #include "common/logging/formatter.h"
 #include "common/path_util.h"
+#include "core/core_settings.h"
 #include "core/libraries/np/trophy_ui.h"
-#include "core/settings.h"
 
 CMRC_DECLARE(res);
 namespace fs = std::filesystem;

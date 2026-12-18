@@ -12,9 +12,9 @@
 #include "common/assert.h"
 #include "common/logging/formatter.h"
 #include "common/logging/log.h"
+#include "core_settings.h"
 #include "emulator_state.h"
 #include "graphics/gr2port/settings.h"
-#include "settings.h"
 
 #include <SDL3/SDL_messagebox.h>
 

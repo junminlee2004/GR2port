@@ -9,12 +9,12 @@
 #include <core/user_settings.h>
 #include <queue>
 #include "common/singleton.h"
+#include "core/core_settings.h"
 #include "core/libraries/libs.h"
 #include "core/libraries/np/np_handler/np_handler.h"
 #include "core/libraries/np/np_manager.h"
 #include "core/libraries/system/userservice.h"
 #include "core/libraries/system/userservice_error.h"
-#include "core/settings.h"
 #include "core/tls.h"
 #include "input/controller.h"
 

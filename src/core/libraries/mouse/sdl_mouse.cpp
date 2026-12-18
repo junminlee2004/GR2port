@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "common/logging/log.h"
+#include "core/core_settings.h"
 #include "core/libraries/kernel/time.h"
-#include "core/settings.h"
 #include "sdl_mouse.h"
 
 namespace Libraries::Mouse {

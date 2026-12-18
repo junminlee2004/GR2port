@@ -9,7 +9,7 @@
 #include <fmt/format.h>
 #include <libusb.h>
 
-#include "core/settings.h"
+#include "core/core_settings.h"
 
 namespace Libraries::Usbd {
 

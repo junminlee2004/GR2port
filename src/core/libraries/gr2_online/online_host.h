@@ -14,7 +14,7 @@
 // Everything the online play of Gravity Rush 2 takes from the rest of the emulator: the running
 // title, the local user, the shadNet session that NpHandler owns, two settings and the on-screen
 // notices. No other file of this folder includes np_handler.h, user_settings.h, elf_info.h or
-// core/settings.h.
+// core/core_settings.h.
 namespace Libraries::Gr2Online::Host {
 
 /// Version of the online protocol, sent as X-GR2-Version. The server turns away a client whose

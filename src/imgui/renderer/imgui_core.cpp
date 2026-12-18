@@ -14,9 +14,9 @@
 
 #include "common/debug_files.h"
 #include "common/path_util.h"
+#include "core/core_settings.h"
 #include "core/debug_state.h"
 #include "core/devtools/layer.h"
-#include "core/settings.h"
 #include "font_data.h"
 #include "font_stack.h"
 #include "imgui/imgui_layer.h"

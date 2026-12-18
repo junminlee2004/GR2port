@@ -3,8 +3,8 @@
 
 #include "common/elf_info.h"
 #include "common/logging/log.h"
+#include "core/core_settings.h"
 #include "core/libraries/camera/camera.h"
-#include "core/settings.h"
 
 namespace Libraries::Camera {
 
