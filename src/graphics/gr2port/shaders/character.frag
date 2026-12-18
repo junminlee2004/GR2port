@@ -66,6 +66,32 @@ const vec2 FirstCascadeTaps[9] = vec2[9](vec2(6.7226e-4, 7.6843e-4), vec2(3.3259
 const vec2 SecondCascadeTaps[4] = vec2[4](vec2(1.3e-4, 3.64e-4), vec2(3.56e-4, 1.01e-4),
                                           vec2(-2.24e-4, 7.96e-5), vec2(2.02e-4, -4.23e-4));
 
+#ifdef SPEEDUPS
+// The light block's values the pixels read, which main loads before the turns: a load inside a
+// turn runs for every wave, while the driver makes one ahead of them all once for the draw. The
+// cascade then picks among matrices already loaded.
+mat4 g_shadow_projection[Cascades];
+struct LightValues {
+    vec4 inverse_projection;
+    vec4 split_depths;
+    vec4 sh[7];
+    vec2 scene_size;
+    uint point_lights;
+};
+LightValues g_light;
+
+mat4 ShadowProjection(uint cascade) {
+    return cascade == 0u   ? g_shadow_projection[0]
+           : cascade == 1u ? g_shadow_projection[1]
+                           : g_shadow_projection[2];
+}
+#define LIGHT g_light
+#define SHADOW_PROJECTION(cascade) ShadowProjection(cascade)
+#else
+#define LIGHT light
+#define SHADOW_PROJECTION(cascade) light.shadow_projection[cascade]
+#endif
+
 vec4 Sample(uint handle, vec2 uv) {
     return texture(sampler2D(textures[nonuniformEXT(handle & TextureSlotMask)], texture_sampler),
                    uv);
@@ -84,8 +110,8 @@ float CascadeTap(uint cascade, vec3 coord, vec2 offset) {
 // and one in the last.
 float KeyShadow() {
     const float depth = -view_position.z;
-    const uint cascade = depth < light.split_depths.y ? 0u : depth < light.split_depths.z ? 1u : 2u;
-    const vec4 clip = light.shadow_projection[cascade] * vec4(view_position, 1.0);
+    const uint cascade = depth < LIGHT.split_depths.y ? 0u : depth < LIGHT.split_depths.z ? 1u : 2u;
+    const vec4 clip = SHADOW_PROJECTION(cascade) * vec4(view_position, 1.0);
     const vec3 coord = clip.xyz / clip.w;
     if (cascade == 2u) {
         return CascadeTap(cascade, coord, vec2(0.0));
@@ -113,10 +139,10 @@ float SoftStep(float start, float end, float value) {
 vec3 AmbientOn(vec3 n) {
     const vec4 linear = vec4(n, 1.0);
     const vec4 quadratic = vec4(n.x * n.y, n.y * n.z, n.z * n.z, n.x * n.z);
-    return vec3(dot(light.sh[0], linear), dot(light.sh[1], linear), dot(light.sh[2], linear)) +
-           vec3(dot(light.sh[3], quadratic), dot(light.sh[4], quadratic),
-                dot(light.sh[5], quadratic)) +
-           light.sh[6].rgb * (n.x * n.x - n.y * n.y);
+    return vec3(dot(LIGHT.sh[0], linear), dot(LIGHT.sh[1], linear), dot(LIGHT.sh[2], linear)) +
+           vec3(dot(LIGHT.sh[3], quadratic), dot(LIGHT.sh[4], quadratic),
+                dot(LIGHT.sh[5], quadratic)) +
+           LIGHT.sh[6].rgb * (n.x * n.x - n.y * n.y);
 }
 
 // The game's G2_CH_Main pixel programs, in the order they run: bands of the toon light, ambient
@@ -232,15 +258,15 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
     // Point lights from the pixel's cell of the grid: each wraps round the surface as the camera's
     // light does and fades over the end of its range, less where the key light is shadowed or
     // faces away.
-    if (light.point_lights > 0u) {
+    if (LIGHT.point_lights > 0u) {
         const uint entries = grid.light_indices[0];
         const uint first =
             GridCellFirst(gl_FragCoord.xy * abs(target_inverse), -view_position.z,
-                          1.0 / (light.inverse_projection.w - light.inverse_projection.z), entries);
+                          1.0 / (LIGHT.inverse_projection.w - LIGHT.inverse_projection.z), entries);
         const float key_lit = max(-dot(travel, n), 0.0) * shadow;
         const float key_reach = 1.0 + table.characters[index].shadow_influence * (key_lit - 1.0);
         const float scale = table.characters[index].light_intensity_scale * key_reach;
-        for (uint i = 0u; i < min(light.point_lights, entries); i++) {
+        for (uint i = 0u; i < min(LIGHT.point_lights, entries); i++) {
             const uint light_index = grid.light_indices[first + i];
             // ~0 ends the cell's list; an index past the lights ends it too.
             if (light_index >= MaxPointLights) {
@@ -343,7 +369,7 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
     const float translucency = table.characters[index].self_translucency;
     if (translucency > 0.0) {
         // It drew the frame's size, and a glow draw's target is smaller.
-        const vec2 size = light.scene_size;
+        const vec2 size = LIGHT.scene_size;
         const ivec2 pixel = ivec2(gl_FragCoord.xy * abs(target_inverse) * size);
         const vec3 inside =
             table.characters[index].self_translucency_scale *
@@ -378,6 +404,14 @@ void main() {
     // Taken before the turns, where every pixel of each quad runs.
     const vec2 decal_dx = dFdx(decal_texcoord);
     const vec2 decal_dy = dFdy(decal_texcoord);
+#ifdef SPEEDUPS
+    g_shadow_projection = light.shadow_projection;
+    g_light.inverse_projection = light.inverse_projection;
+    g_light.split_depths = light.split_depths;
+    g_light.sh = light.sh;
+    g_light.scene_size = light.scene_size;
+    g_light.point_lights = light.point_lights;
+#endif
     for (uint turn = 0u; turn < gl_SubgroupSize; turn++) {
         const uint draw = subgroupBroadcastFirst(draw_index);
         const uvec4 words = subgroupBroadcastFirst(draw_words);

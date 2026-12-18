@@ -299,6 +299,7 @@ gr2port_add_shader(character.vert character_motion_vert -DCHARACTER_MOTION)
 gr2port_add_shader(character.vert character_warp_vert -DCHARACTER_MOTION -DCHARACTER_WARP)
 # The experimental speedups' programs (Settings::Speedups).
 gr2port_add_shader(character.vert character_speedups_vert -DSPEEDUPS)
+gr2port_add_shader(character.frag character_speedups_frag -DSPEEDUPS)
 gr2port_add_shader(character.vert character_motion_speedups_vert -DCHARACTER_MOTION -DSPEEDUPS)
 gr2port_add_shader(character.vert character_warp_speedups_vert -DCHARACTER_MOTION -DCHARACTER_WARP
                    -DSPEEDUPS)
