@@ -16,6 +16,11 @@ layout(push_constant) uniform Constants {
     Casters scene_casters;
     Shadows shadows;
     uint cascade;
+#ifdef PUSHED
+    // With SPEEDUPS, the cascade's view-projection of each table: registers hold these, where
+    // each vertex would load the shadows' own from memory.
+    mat4 table_projection[CasterTables];
+#endif
 };
 
 #ifdef ALPHA_TEST
@@ -41,10 +46,16 @@ void main() {
     const Address skin = casters.casters[i].skin;
     const Address palette = casters.casters[i].palette;
     const mat4 world_matrix = casters.casters[i].world;
+#ifdef PUSHED
+    const mat4 projection0 = table_projection[0];
+    const mat4 projection1 = table_projection[1];
+    const mat4 projection2 = table_projection[2];
+#else
     const uint first_table = cascade * CasterTables;
     const mat4 projection0 = shadows.view_projection[first_table];
     const mat4 projection1 = shadows.view_projection[first_table + 1u];
     const mat4 projection2 = shadows.view_projection[first_table + 2u];
+#endif
 #endif
     // A blanked record, or a caster of a table past the cascade's, draws nothing.
 #ifdef SPEEDUPS

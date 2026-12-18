@@ -14,14 +14,18 @@
 #include "graphics/gr2port/pass_times.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/settings.h"
+#include "graphics/gr2port/shaders/shadow_alpha_budget_pushed_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_budget_speedups_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_budget_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_frag.h"
+#include "graphics/gr2port/shaders/shadow_alpha_pushed_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_speedups_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_vert.h"
 #include "graphics/gr2port/shaders/shadow_budget_comp.h"
+#include "graphics/gr2port/shaders/shadow_budget_pushed_vert.h"
 #include "graphics/gr2port/shaders/shadow_budget_speedups_vert.h"
 #include "graphics/gr2port/shaders/shadow_budget_vert.h"
+#include "graphics/gr2port/shaders/shadow_pushed_vert.h"
 #include "graphics/gr2port/shaders/shadow_speedups_vert.h"
 #include "graphics/gr2port/shaders/shadow_vert.h"
 #include "graphics/gr2port/shadows.h"
@@ -58,8 +62,11 @@ struct PushConstants {
     u64 casters;
     u64 shadows;
     u32 cascade;
-    u32 padding;
+    u32 padding[3];
+    // With g_pushed: the cascade's view-projection of each table.
+    float projections[Scene::CasterTables][16];
 };
+static_assert(sizeof(PushConstants) == 224 && offsetof(PushConstants, projections) == 32);
 
 const Device* g_device = nullptr;
 Memory* g_memory = nullptr;
@@ -74,6 +81,15 @@ vk::DescriptorPool g_pool;
 vk::DescriptorSet g_set;
 // Indexed by caster list.
 std::array<Pipeline, Scene::CasterLists> g_pipelines;
+// Whether the casters' vertex programs read their cascade's view-projections from the push
+// constants: the experimental speedups', on a device whose push constants hold them (128 bytes
+// are all a device must have). Each vertex loads them from the packet otherwise.
+bool g_pushed = false;
+
+// The casters' push constants: without g_pushed, up to the view-projections.
+u32 PushBytes() {
+    return g_pushed ? sizeof(PushConstants) : offsetof(PushConstants, projections);
+}
 
 // The pass's time budget: over a hundred times a normal pass on an RTX A2000 (1.5 ms), and an
 // eighth of Windows' 2 s timeout. A pass past it draws the rest of its vertices outside the maps.
@@ -315,15 +331,20 @@ bool Start(const Device& device, Memory& memory, u32 frames_in_flight) {
     const std::array texture_set{Textures::SetLayout()};
     // The vertex programs by alpha test, then by time budget and experimental speedups.
     const bool speedups = Settings::Speedups();
+    g_pushed = speedups && device.gpu.getProperties(device.dispatch).limits.maxPushConstantsSize >=
+                               sizeof(PushConstants);
+    const auto program = [speedups](std::span<const u32> plain, std::span<const u32> sped_up,
+                                    std::span<const u32> pushed) {
+        return g_pushed ? pushed : speedups ? sped_up : plain;
+    };
     const std::array<std::span<const u32>, 2> vertex{
-        g_budgeted ? (speedups ? std::span<const u32>{SHADOW_BUDGET_SPEEDUPS_VERT}
-                               : std::span<const u32>{SHADOW_BUDGET_VERT})
-                   : (speedups ? std::span<const u32>{SHADOW_SPEEDUPS_VERT}
-                               : std::span<const u32>{SHADOW_VERT}),
-        g_budgeted ? (speedups ? std::span<const u32>{SHADOW_ALPHA_BUDGET_SPEEDUPS_VERT}
-                               : std::span<const u32>{SHADOW_ALPHA_BUDGET_VERT})
-                   : (speedups ? std::span<const u32>{SHADOW_ALPHA_SPEEDUPS_VERT}
-                               : std::span<const u32>{SHADOW_ALPHA_VERT}),
+        g_budgeted
+            ? program(SHADOW_BUDGET_VERT, SHADOW_BUDGET_SPEEDUPS_VERT, SHADOW_BUDGET_PUSHED_VERT)
+            : program(SHADOW_VERT, SHADOW_SPEEDUPS_VERT, SHADOW_PUSHED_VERT),
+        g_budgeted
+            ? program(SHADOW_ALPHA_BUDGET_VERT, SHADOW_ALPHA_BUDGET_SPEEDUPS_VERT,
+                      SHADOW_ALPHA_BUDGET_PUSHED_VERT)
+            : program(SHADOW_ALPHA_VERT, SHADOW_ALPHA_SPEEDUPS_VERT, SHADOW_ALPHA_PUSHED_VERT),
     };
     for (u32 list = 0; list < Scene::CasterLists; list++) {
         const bool alpha_tested = AlphaTested(list);
@@ -339,7 +360,7 @@ bool Start(const Device& device, Memory& memory, u32 frames_in_flight) {
                 .depth_test = true,
                 .depth_compare = vk::CompareOp::eLessOrEqual,
                 .depth_bias = true,
-                .push_constant_bytes = sizeof(PushConstants),
+                .push_constant_bytes = PushBytes(),
                 .set_layouts = alpha_tested ? std::span<const vk::DescriptorSetLayout>{texture_set}
                                             : std::span<const vk::DescriptorSetLayout>{},
             });
@@ -420,6 +441,12 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
         cmd.setDepthBias(header.depth_bias[c][0], 0.0f,
                          header.depth_bias[c][1] * SlopeScale * Finer(c), dl);
         push.cascade = c;
+        if (g_pushed) {
+            std::memcpy(push.projections,
+                        packet + Scene::ShadowsOffset + offsetof(Scene::Shadows, view_projection) +
+                            c * sizeof(push.projections),
+                        sizeof(push.projections));
+        }
         for (u32 list = 0; list < Scene::CasterLists; list++) {
             if (list == 2) {
                 MarkPart(cmd, c, 0);
@@ -435,7 +462,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
                                        Textures::Set(), {}, dl);
             }
             cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
-                              sizeof(push), &push, dl);
+                              PushBytes(), &push, dl);
             MergedDraws::DrawCasters(cmd, c, list, scene_slot);
         }
         MarkPart(cmd, c, 1);
