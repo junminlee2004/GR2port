@@ -368,6 +368,9 @@ gr2port_add_shader(world.vert world_vert)
 gr2port_add_shader(world.vert world_speedups_vert -DSPEEDUPS)
 gr2port_add_shader(world.frag world_frag)
 gr2port_add_shader(world_alpha.frag world_alpha_frag)
+# The speedups' world pixel programs: the lane by lane pass as the per-draw loop's last turn.
+gr2port_add_shader(world.frag world_speedups_frag -DSPEEDUPS)
+gr2port_add_shader(world_alpha.frag world_alpha_speedups_frag -DSPEEDUPS)
 # The programs whose loops have limits once more, for the GPU Crash Catcher: they count the limits
 # they reach.
 gr2port_add_shader(character.frag character_catcher_frag -DCATCHER)
