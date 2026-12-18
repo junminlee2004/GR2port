@@ -2421,8 +2421,9 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     }
 #ifdef __ANDROID__
     // Presents to the native window from before the background still succeed, so only the
-    // window tells that the app came back.
-    if (SurfaceReplaced(window, d)) {
+    // window tells that the app came back, and only the surface that it turned after the
+    // swapchain was made: the window's size may be the one from before it turned and back.
+    if (SurfaceReplaced(window, d) || SurfaceResized(d, swapchain->Extent())) {
         needs_swapchain = true;
     }
 #endif
