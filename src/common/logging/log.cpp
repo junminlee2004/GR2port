@@ -34,7 +34,7 @@ using spdlog_stdout = spdlog::sinks::stdout_color_sink_mt;
 #include "common/path_util.h"
 #include "common/thread.h"
 #include "common/types.h"
-#include "core/emulator_settings.h"
+#include "core/settings.h"
 
 namespace Common::Log {
 
@@ -54,7 +54,7 @@ static Level FromSpdlog(spdlog::level l) {
 
 // GR2port: the log's size limit, which settings can lower but not raise above MaxLogSize.
 static u64 SizeLimit() {
-    const u64 configured = EmulatorSettings.GetLogSizeLimit();
+    const u64 configured = CoreSettings.GetLogSizeLimit();
     return configured == 0 ? MaxLogSize : std::min<u64>(configured, MaxLogSize);
 }
 
@@ -133,7 +133,7 @@ void Setup(std::string_view log_filename) {
     // Setup console
 
 #ifdef _WIN32
-    if (EmulatorSettings.GetLogType() == "wincolor") {
+    if (CoreSettings.GetLogType() == "wincolor") {
         g_console_sink = std::make_shared<spdlog::sinks::wincolor_stdout_sink_mt>();
     } else {
         g_console_sink = std::make_shared<spdlog::sinks::msvc_sink_mt>();
@@ -156,12 +156,12 @@ void Setup(std::string_view log_filename) {
 
 void Switch(std::string_view game_filename, bool append_log) {
     UpdateSinks();
-    UpdateLogLevels(EmulatorSettings.GetLogFilter());
-    UpdateLogFlushLevel(EmulatorSettings.GetLogFlushLevel());
+    UpdateLogLevels(CoreSettings.GetLogFilter());
+    UpdateLogFlushLevel(CoreSettings.GetLogFlushLevel());
 
     // GR2port: the game's log replaces the lines from before the game in the same file.
     g_shad_file_sink->BeginGameLog(GetUserPath(Common::FS::PathType::LogDir) / game_filename,
-                                   append_log || EmulatorSettings.IsLogAppend(), SizeLimit());
+                                   append_log || CoreSettings.IsLogAppend(), SizeLimit());
 }
 
 void Shutdown() {
@@ -191,13 +191,13 @@ void UpdateSinks() {
 
     std::initializer_list<spdlog::sink_ptr> dup_filter{
         std::make_shared<spdlog::sinks::dup_filter_sink_mt>(
-            std::chrono::milliseconds(EmulatorSettings.GetLogMaxSkipDuration()),
-            EmulatorSettings.IsLogSync() ? sinks : async_sink)};
+            std::chrono::milliseconds(CoreSettings.GetLogMaxSkipDuration()),
+            CoreSettings.IsLogSync() ? sinks : async_sink)};
 
     for (auto& logger : ALL_LOGGERS) {
-        logger->sinks() = EmulatorSettings.IsLogSkipDuplicate()
+        logger->sinks() = CoreSettings.IsLogSkipDuplicate()
                               ? dup_filter
-                              : (EmulatorSettings.IsLogSync() ? sinks : async_sink);
+                              : (CoreSettings.IsLogSync() ? sinks : async_sink);
     }
 }
 
@@ -205,7 +205,7 @@ void UpdateLogLevels(std::string_view log_filter) {
     spdlog::level default_log_level = spdlog::level::info;
     std::unordered_map<std::string, spdlog::level> log_level_per_class;
 
-    if (EmulatorSettings.IsLogEnable()) {
+    if (CoreSettings.IsLogEnable()) {
         for (const auto class_level : std::views::split(log_filter, ' ')) {
             const auto class_level_pair =
                 std::views::split(class_level, ':') | std::ranges::to<std::vector<std::string>>();
@@ -229,7 +229,7 @@ void UpdateLogLevels(std::string_view log_filter) {
     for (u32 i = 0; i < ALL_LOGGERS.size(); ++i) {
         const auto log_class = static_cast<Class>(i);
         auto& logger = ALL_LOGGERS[i];
-        if (EmulatorSettings.IsLogEnable()) {
+        if (CoreSettings.IsLogEnable()) {
             const auto level_it = log_level_per_class.find(std::string(NameOf(log_class)));
             const auto log_level =
                 level_it != log_level_per_class.end() ? level_it->second : default_log_level;

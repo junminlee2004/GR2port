@@ -19,7 +19,6 @@
 #include "common/memory_patcher.h"
 #include "common/path_util.h"
 #include "core/debugger.h"
-#include "core/emulator_settings.h"
 #include "core/emulator_state.h"
 #include "core/file_sys/fs.h"
 #include "core/game_check/game_check.h"
@@ -27,6 +26,7 @@
 #include "core/ipc/ipc.h"
 #include "core/prompt_packs/prompt_packs.h"
 #include "core/recompiled/recompiled.h"
+#include "core/settings.h"
 #include "core/user_settings.h"
 #if defined(ENABLE_RECOMPILED_MODE) && !defined(ARCH_X86_64)
 #include "core/recompiled/build.h"
@@ -127,7 +127,6 @@ int main(int argc, char* argv[]) {
     bool debugFiles = false;
     bool gpuTrace = false;
 
-    std::optional<std::filesystem::path> addGameFolder;
     std::optional<std::filesystem::path> setAddonFolder;
     std::optional<std::filesystem::path> gameFolder;
     std::optional<std::string> patchFile;
@@ -156,7 +155,6 @@ int main(int argc, char* argv[]) {
     app.add_flag("--gpu-trace", gpuTrace,
                  "Trace the passes the GPU begins, for the log of a lost device");
 
-    app.add_option("--add-game-folder", addGameFolder)->check(CLI::ExistingDirectory);
     app.add_option("--set-addon-folder", setAddonFolder)->check(CLI::ExistingDirectory);
     app.add_option("--game", gameFolder,
                    "Folder that holds the game dump and its 1.11 update (same as Setup > Paths)")
@@ -216,28 +214,21 @@ int main(int argc, char* argv[]) {
     IPC::Instance().Init();
 
     // Load configurations
-    EmulatorSettings.Load();
+    CoreSettings.Load();
     UserSettings.Load();
     Core::Recompiled::Configure();
 
     // ---- Utility commands ----
-    if (addGameFolder) {
-        EmulatorSettings.AddGameInstallDir(*addGameFolder);
-        EmulatorSettings.Save();
-        LOG_INFO(Config, "Game folder successfully saved.");
-        return 0;
-    }
-
     if (setAddonFolder) {
-        EmulatorSettings.SetAddonInstallDir(*setAddonFolder);
-        EmulatorSettings.Save();
+        CoreSettings.SetAddonInstallDir(*setAddonFolder);
+        CoreSettings.Save();
         LOG_INFO(Config, "Addon folder successfully saved.");
         return 0;
     }
 
     // --game takes the place of the folder the Paths tab sets.
     if (gameFolder) {
-        EmulatorSettings.SetGameDirectory(*gameFolder);
+        CoreSettings.SetGameDirectory(*gameFolder);
     }
 
     if (!Gr2Port::GameCheck::HoldUserFolder()) {
@@ -314,13 +305,13 @@ int main(int argc, char* argv[]) {
         Core::FileSys::MntPoints::ignore_game_patches = true;
 
     if (showFps)
-        EmulatorSettings.SetShowFpsCounter(true);
+        CoreSettings.SetShowFpsCounter(true);
 
     if (configClean)
-        EmulatorSettings.SetConfigMode(ConfigMode::Clean);
+        CoreSettings.SetConfigMode(ConfigMode::Clean);
 
     if (configGlobal)
-        EmulatorSettings.SetConfigMode(ConfigMode::Global);
+        CoreSettings.SetConfigMode(ConfigMode::Global);
 
     auto* emulator = Common::Singleton<Core::Emulator>::Instance();
 #ifdef _WIN32

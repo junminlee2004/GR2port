@@ -16,7 +16,6 @@
 
 #include "common/assert.h"
 #include "common/logging/log.h"
-#include "core/emulator_settings.h"
 #include "core/libraries/audio/audioout.h"
 #include "core/libraries/audio/audioout_error.h"
 #include "core/libraries/audio/openal_manager.h"
@@ -25,6 +24,7 @@
 #include "core/libraries/error_codes.h"
 #include "core/libraries/kernel/time.h"
 #include "core/libraries/libs.h"
+#include "core/settings.h"
 
 // Fallbacks in case the alext.h in use predates these extensions.
 #ifndef ALC_OUTPUT_MODE_SOFT
@@ -316,7 +316,7 @@ static void SpatialUpdateVolumeLocked(Port& port) {
     }
     port.last_volume_check_us = now;
 
-    const float slider_gain = EmulatorSettings.GetVolumeSlider() * 0.01f;
+    const float slider_gain = CoreSettings.GetVolumeSlider() * 0.01f;
     if (std::abs(slider_gain - port.current_gain) < 0.001f) {
         return;
     }
@@ -377,7 +377,7 @@ static bool EnsureSpatial(Port& port) {
     }
     port.spatial_init_attempted = true;
 
-    port.device_name = EmulatorSettings.GetOpenALMainOutputDevice();
+    port.device_name = CoreSettings.GetOpenALMainOutputDevice();
     auto& device = AudioOut::OpenALDevice::GetInstance();
 
     if (!device.RegisterPort(port.device_name)) {
@@ -430,7 +430,7 @@ static bool EnsureSpatial(Port& port) {
         return false;
     }
 
-    const float slider_gain = EmulatorSettings.GetVolumeSlider() * 0.01f;
+    const float slider_gain = CoreSettings.GetVolumeSlider() * 0.01f;
     alSourcef(port.bed.source, AL_GAIN, slider_gain);
     port.current_gain = slider_gain;
     if (port.direct_channels_supported) {

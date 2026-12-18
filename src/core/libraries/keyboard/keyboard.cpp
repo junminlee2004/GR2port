@@ -8,7 +8,7 @@
 #include "core/libraries/libs.h"
 
 #include "SDL3/SDL_keyboard.h"
-#include "core/emulator_settings.h"
+#include "core/settings.h"
 #include "keyboard.h"
 
 namespace Libraries::Keyboard {
@@ -83,7 +83,7 @@ s32 PS4_SYSV_ABI sceKeyboardReadState(s32 handle, OrbisKeyboardData* data) {
     if (handle != 1) {
         return ORBIS_KEYBOARD_ERROR_INVALID_HANDLE;
     }
-    if (!EmulatorSettings.IsKeyboardUsedAsKeyboard()) {
+    if (!CoreSettings.IsKeyboardUsedAsKeyboard()) {
         data->nkeys = 0;
         return ORBIS_OK;
     }
@@ -145,7 +145,7 @@ s32 PS4_SYSV_ABI sceDbgKeyboardReadState() {
 }
 
 bool PushSDLEvent(SDL_Event& e) {
-    if (!EmulatorSettings.IsKeyboardUsedAsKeyboard()) {
+    if (!CoreSettings.IsKeyboardUsedAsKeyboard()) {
         return false;
     }
     return e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP;

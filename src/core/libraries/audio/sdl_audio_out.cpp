@@ -20,10 +20,10 @@
 #endif
 
 #include "common/logging/log.h"
-#include "core/emulator_settings.h"
 #include "core/libraries/audio/audioout.h"
 #include "core/libraries/audio/audioout_backend.h"
 #include "core/libraries/kernel/threads.h"
+#include "core/settings.h"
 
 // SIMD support detection
 #if defined(__x86_64__) || defined(_M_X64)
@@ -315,7 +315,7 @@ public:
         }
         game_gain.store(max_channel_gain, std::memory_order_release);
 
-        const float slider_gain = EmulatorSettings.GetVolumeSlider() * 0.01f; // Faster than /100.0f
+        const float slider_gain = CoreSettings.GetVolumeSlider() * 0.01f; // Faster than /100.0f
         const float total_gain = max_channel_gain * slider_gain;
 
         const float current = current_gain.load(std::memory_order_acquire);
@@ -361,7 +361,7 @@ private:
         }
 
         // Initialize current gain
-        current_gain.store(EmulatorSettings.GetVolumeSlider() * 0.01f, std::memory_order_relaxed);
+        current_gain.store(CoreSettings.GetVolumeSlider() * 0.01f, std::memory_order_relaxed);
 
         if (!OpenDevice(type)) {
             FreeAlignedBuffer();
@@ -409,7 +409,7 @@ private:
         last_volume_check_time = current_time;
 
         const float config_volume =
-            EmulatorSettings.GetVolumeSlider() * 0.01f * game_gain.load(std::memory_order_acquire);
+            CoreSettings.GetVolumeSlider() * 0.01f * game_gain.load(std::memory_order_acquire);
         const float stored_gain = current_gain.load(std::memory_order_acquire);
 
         // Only update if the difference is significant
@@ -625,11 +625,11 @@ private:
         switch (type) {
         case OrbisAudioOutPort::Main:
         case OrbisAudioOutPort::Bgm:
-            return EmulatorSettings.GetSDLMainOutputDevice();
+            return CoreSettings.GetSDLMainOutputDevice();
         case OrbisAudioOutPort::PadSpk:
-            return EmulatorSettings.GetSDLPadSpkOutputDevice();
+            return CoreSettings.GetSDLPadSpkOutputDevice();
         default:
-            return EmulatorSettings.GetSDLMainOutputDevice();
+            return CoreSettings.GetSDLMainOutputDevice();
         }
     }
 

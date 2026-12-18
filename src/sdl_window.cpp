@@ -21,12 +21,12 @@
 #include "common/scope_exit.h"
 #include "core/debug_state.h"
 #include "core/devtools/layer.h"
-#include "core/emulator_settings.h"
 #include "core/game_check/arrival_hang.h"
 #include "core/libraries/kernel/time.h"
 #include "core/libraries/pad/pad.h"
 #include "core/libraries/system/userservice.h"
 #include "core/prompt_packs/prompt_packs.h"
+#include "core/settings.h"
 #include "imgui/renderer/imgui_core.h"
 #include "input/controller.h"
 #include "input/input_handler.h"
@@ -40,7 +40,7 @@
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/window.h"
 
-#include <core/emulator_settings.h>
+#include <core/settings.h>
 #include "core/libraries/keyboard/keyboard.h"
 #include "core/libraries/mouse/sdl_mouse.h"
 
@@ -154,7 +154,7 @@ WindowSDL::WindowSDL(Input::GameControllers* controllers_) : controllers{*contro
         SDL_SetWindowRelativeMouseMode(this->GetSDLWindow(), true);
     }
 
-    if (EmulatorSettings.IsBackgroundControllerInput()) {
+    if (CoreSettings.IsBackgroundControllerInput()) {
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     }
     Input::SteamOverlay::Start();

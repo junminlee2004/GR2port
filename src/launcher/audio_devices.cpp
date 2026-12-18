@@ -5,8 +5,8 @@
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_init.h>
 
-#include "core/emulator_settings.h"
 #include "core/libraries/audio/openal_manager.h"
+#include "core/settings.h"
 #include "launcher/audio_devices.h"
 
 namespace Gr2Port::Launcher::AudioDevices {
@@ -34,25 +34,25 @@ std::vector<std::string> SdlDevices() {
 } // namespace
 
 u32 Backend() {
-    return EmulatorSettings.GetAudioBackend() == AudioBackend::OpenAL ? AudioBackend::OpenAL
-                                                                      : AudioBackend::SDL;
+    return CoreSettings.GetAudioBackend() == AudioBackend::OpenAL ? AudioBackend::OpenAL
+                                                                  : AudioBackend::SDL;
 }
 
 Chosen Get(u32 backend) {
     if (backend == AudioBackend::OpenAL) {
-        return {EmulatorSettings.GetOpenALMainOutputDevice(),
-                EmulatorSettings.GetOpenALPadSpkOutputDevice()};
+        return {CoreSettings.GetOpenALMainOutputDevice(),
+                CoreSettings.GetOpenALPadSpkOutputDevice()};
     }
-    return {EmulatorSettings.GetSDLMainOutputDevice(), EmulatorSettings.GetSDLPadSpkOutputDevice()};
+    return {CoreSettings.GetSDLMainOutputDevice(), CoreSettings.GetSDLPadSpkOutputDevice()};
 }
 
 void Set(u32 backend, const Chosen& chosen) {
     if (backend == AudioBackend::OpenAL) {
-        EmulatorSettings.SetOpenALMainOutputDevice(chosen.main);
-        EmulatorSettings.SetOpenALPadSpkOutputDevice(chosen.pad_speaker);
+        CoreSettings.SetOpenALMainOutputDevice(chosen.main);
+        CoreSettings.SetOpenALPadSpkOutputDevice(chosen.pad_speaker);
     } else {
-        EmulatorSettings.SetSDLMainOutputDevice(chosen.main);
-        EmulatorSettings.SetSDLPadSpkOutputDevice(chosen.pad_speaker);
+        CoreSettings.SetSDLMainOutputDevice(chosen.main);
+        CoreSettings.SetSDLPadSpkOutputDevice(chosen.pad_speaker);
     }
 }
 

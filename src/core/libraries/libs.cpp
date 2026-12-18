@@ -108,7 +108,7 @@ void LinkSymbolImpl(Core::Loader::SymbolsResolver* sym, char const* nid, char co
 namespace Libraries {
 
 static void RegisterAudio3d(Core::Loader::SymbolsResolver* sym) {
-    if (EmulatorSettings.GetAudioBackend() == AudioBackend::OpenAL) {
+    if (CoreSettings.GetAudioBackend() == AudioBackend::OpenAL) {
         Libraries::Audio3dOpenAL::RegisterLib(sym);
     } else {
         Libraries::Audio3d::RegisterLib(sym);

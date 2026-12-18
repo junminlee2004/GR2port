@@ -22,9 +22,11 @@ namespace {
 using json = nlohmann::json;
 
 constexpr const char* Section = "GR2port";
-// The prompt packs read the Halloween items mod pack's switch from here.
-constexpr const char* ForkSection = "GR2Fork";
-constexpr const char* HalloweenKey = "gr2HalloweenItems";
+constexpr const char* HalloweenKey = "halloween_items";
+// Builds that kept the Halloween items' switch outside the section held it here, in the section
+// of the game's former launcher.
+constexpr const char* OldSection = "GR2Fork";
+constexpr const char* OldHalloweenKey = "gr2HalloweenItems";
 // Saved configs can hold the Raven 2.0 costume toggle under its former name.
 constexpr std::string_view OldRavenExtra = "Shifter 1.0 costume -> Raven";
 constexpr std::string_view RavenExtra = "Shifter 1.0 costume -> Raven 2.0";
@@ -275,11 +277,24 @@ void ReadGame(const json& section, Game& game) {
     }
 }
 
+// The Halloween items' switch as a file holds it: in the section, else where older builds kept it.
+std::optional<bool> StoredHalloween(const json& root) {
+    for (const auto& [name, key] :
+         {std::pair{Section, HalloweenKey}, std::pair{OldSection, OldHalloweenKey}}) {
+        const auto section = root.find(name);
+        if (section == root.end() || !section->is_object()) {
+            continue;
+        }
+        if (const auto on = section->find(key); on != section->end() && on->is_boolean()) {
+            return on->get<bool>();
+        }
+    }
+    return std::nullopt;
+}
+
 Values FromJson(const json& root) {
     Values values;
-    if (const auto fork = root.find(ForkSection); fork != root.end() && fork->is_object()) {
-        values.game.halloween_items = ReadBool(*fork, HalloweenKey, values.game.halloween_items);
-    }
+    values.game.halloween_items = StoredHalloween(root).value_or(values.game.halloween_items);
     const auto it = root.find(Section);
     if (it == root.end() || !it->is_object()) {
         return values;
@@ -400,6 +415,7 @@ json ToJson(const Values& values) {
         {"render_internal", game.render_internal},
         {"dynamic_resolution", NameOf(game.dynamic_resolution, DynamicResolutionNames)},
         {"dlc_entitlements", game.dlc_entitlements},
+        {HalloweenKey, game.halloween_items},
         {"screenshot_popup", game.screenshot_popup},
         {"low_energy_alert_volume", game.low_energy_alert},
         {"extras", std::move(extras)},
@@ -472,10 +488,7 @@ bool Write(const Values& values) {
     g_values = values;
     json root = ReadConfig();
     root[Section] = ToJson(values);
-    if (!root.contains(ForkSection) || !root[ForkSection].is_object()) {
-        root[ForkSection] = json::object();
-    }
-    root[ForkSection][HalloweenKey] = values.game.halloween_items;
+    root.erase(OldSection);
     // The file is written beside config.json and then takes its name, so a quit while it is
     // written leaves the old file whole.
     std::filesystem::path written = ConfigPath();
@@ -569,10 +582,20 @@ bool Set(const Values& values) {
     return Write(values);
 }
 
+json StoredSections(const json& root) {
+    json kept = json::object();
+    if (const auto section = root.find(Section); section != root.end() && section->is_object()) {
+        kept[Section] = *section;
+    }
+    if (const auto halloween = StoredHalloween(root)) {
+        kept[Section][HalloweenKey] = *halloween;
+    }
+    return kept;
+}
+
 std::string Describe() {
     std::scoped_lock lock{g_mutex};
     json values = ToJson(Loaded());
-    values[HalloweenKey] = Loaded().game.halloween_items;
     values.erase("proxy_username");
     values.erase("proxy_password");
     return values.dump(-1, ' ', false, json::error_handler_t::replace);

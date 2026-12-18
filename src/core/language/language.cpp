@@ -11,8 +11,8 @@
 #include <nlohmann/json.hpp>
 
 #include "common/logging/log.h"
-#include "core/emulator_settings.h"
 #include "core/language/language.h"
+#include "core/settings.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -85,7 +85,7 @@ void Load(int console_language) {
 // Holds g_mutex.
 const std::string* Find(std::string_view english) {
     if (g_current < 0) {
-        Load(EmulatorSettings.GetConsoleLanguage());
+        Load(CoreSettings.GetConsoleLanguage());
     }
     const auto found = g_table.find(std::string{english});
     return found != g_table.end() ? &found->second : nullptr;
@@ -146,7 +146,7 @@ std::string Name(int console_language) {
 int Current() {
     std::scoped_lock lock{g_mutex};
     if (g_current < 0) {
-        Load(EmulatorSettings.GetConsoleLanguage());
+        Load(CoreSettings.GetConsoleLanguage());
     }
     return g_current;
 }

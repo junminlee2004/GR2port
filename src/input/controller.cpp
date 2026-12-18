@@ -15,10 +15,10 @@
 #include <SDL3/SDL.h>
 
 #include "common/logging/log.h"
-#include "core/emulator_settings.h"
 #include "core/libraries/kernel/time.h"
 #include "core/libraries/system/userservice.h"
 #include "core/prompt_packs/prompt_packs.h"
+#include "core/settings.h"
 #include "core/user_settings.h"
 #include "input/controller.h"
 #include "input/pad_speaker.h"
@@ -193,7 +193,7 @@ void GameController::UpdateGyro(const float gyro[3]) {
 void GameController::UpdateSensorGyro(const float gyro[3]) {
     // The setting is in degrees per second.
     const float deadzone =
-        static_cast<float>(EmulatorSettings.GetGyroDeadzone()) * std::numbers::pi_v<float> / 180.0f;
+        static_cast<float>(CoreSettings.GetGyroDeadzone()) * std::numbers::pi_v<float> / 180.0f;
     constexpr float still[3]{};
     UpdateGyro(std::hypot(gyro[0], gyro[1], gyro[2]) < deadzone ? still : gyro);
 }
@@ -421,7 +421,7 @@ void GameControllers::ResetLightbarColors() {
 }
 
 bool GameController::SetVibration(u8 smallMotor, u8 largeMotor) {
-    if (m_sdl_gamepad != nullptr && EmulatorSettings.IsVibrationEnabled()) {
+    if (m_sdl_gamepad != nullptr && CoreSettings.IsVibrationEnabled()) {
         return PadSpeaker::Rumble(m_sdl_gamepad, (smallMotor / 255.0f) * 0xFFFF,
                                   (largeMotor / 255.0f) * 0xFFFF, -1);
     }
@@ -538,7 +538,7 @@ void GameControllers::TryOpenSDLControllers() {
                 UserManagement.LoginUser(u, i + 1);
                 c->ConnectController(pad);
                 PadSpeaker::Attach(pad);
-                if (EmulatorSettings.IsMotionControlsEnabled() && PromptPacks::MotionAllowed()) {
+                if (CoreSettings.IsMotionControlsEnabled() && PromptPacks::MotionAllowed()) {
                     if (SDL_SetGamepadSensorEnabled(c->m_sdl_gamepad, SDL_SENSOR_GYRO, true)) {
                         c->m_gyro = true;
                         const float poll_rate =
@@ -576,7 +576,7 @@ void GameControllers::TryOpenSDLControllers() {
     GameController* player = controllers[0];
     const bool device_motion = (player->m_sdl_gamepad == nullptr ||
                                 !SDL_GamepadHasSensor(player->m_sdl_gamepad, SDL_SENSOR_GYRO)) &&
-                               EmulatorSettings.IsMotionControlsEnabled() &&
+                               CoreSettings.IsMotionControlsEnabled() &&
                                PromptPacks::MotionAllowed();
     if (device_motion && g_device_gyro == nullptr) {
         g_device_gyro = OpenDeviceSensor(SDL_SENSOR_GYRO);

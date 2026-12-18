@@ -10,8 +10,8 @@
 #include <vector>
 
 #include "common/elf_info.h"
-#include "core/emulator_settings.h"
 #include "core/prompt_packs/keyboard_prompts.h"
+#include "core/settings.h"
 #include "input/game_functions.h"
 #include "input/input_handler.h"
 
@@ -235,7 +235,7 @@ Label MoveLabel(const std::array<std::optional<Label>, 4>& keys) {
 std::map<std::string, Label> BoundLabels() {
     const std::string serial{Common::ElfInfo::Instance().GameSerial()};
     const auto path =
-        Input::GetInputConfigFile(EmulatorSettings.IsUseUnifiedInputConfig() ? "default" : serial);
+        Input::GetInputConfigFile(CoreSettings.IsUseUnifiedInputConfig() ? "default" : serial);
     const u32 type = Gr2Port::Settings::Get().mouse.control_type;
     std::map<std::string, Label> labels;
     std::map<std::string, Label> outputs;

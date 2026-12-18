@@ -6,8 +6,8 @@
 
 #include <imgui.h>
 #include "core/debug_state.h"
-#include "core/emulator_settings.h"
 #include "core/memory.h"
+#include "core/settings.h"
 #include "imgui_impl_sdl3.h"
 #include "input/controller.h"
 #include "input/input_handler.h"
@@ -399,7 +399,7 @@ bool ProcessEvent(const SDL_Event* event) {
         if (mouse_pos.x != bd->prev_mouse_pos.x || mouse_pos.y != bd->prev_mouse_pos.y) {
             bd->prev_mouse_pos.x = mouse_pos.x;
             bd->prev_mouse_pos.y = mouse_pos.y;
-            if (EmulatorSettings.GetCursorState() == HideCursorState::Idle) {
+            if (CoreSettings.GetCursorState() == HideCursorState::Idle) {
                 bd->lastCursorMoveTime = bd->time;
             }
         }
@@ -636,7 +636,7 @@ static void UpdateMouseCursor() {
         return;
     SdlData* bd = GetBackendData();
 
-    s16 cursorState = EmulatorSettings.GetCursorState();
+    s16 cursorState = CoreSettings.GetCursorState();
     ImGuiMouseCursor imgui_cursor = ImGui::GetMouseCursor();
     if (io.MouseDrawCursor || imgui_cursor == ImGuiMouseCursor_None ||
         cursorState == HideCursorState::Always) {
@@ -645,7 +645,7 @@ static void UpdateMouseCursor() {
 
     } else if (cursorState == HideCursorState::Idle &&
                bd->time - bd->lastCursorMoveTime >=
-                   EmulatorSettings.GetCursorHideTimeout() * SDL_GetPerformanceFrequency()) {
+                   CoreSettings.GetCursorHideTimeout() * SDL_GetPerformanceFrequency()) {
 
         bool wasCursorVisible = SDL_CursorVisible();
         SDL_HideCursor();

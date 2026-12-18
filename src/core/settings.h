@@ -17,7 +17,7 @@
 #include "common/logging/log.h"
 #include "common/types.h"
 
-#define EmulatorSettings (*EmulatorSettingsImpl::GetInstance())
+#define CoreSettings (*CoreSettingsImpl::GetInstance())
 
 enum HideCursorState : int {
     Never,
@@ -162,15 +162,6 @@ inline OverrideItem make_override(const char* key, Setting<T> Struct::* member) 
 }
 
 // -------------------------------
-// Support types
-// -------------------------------
-struct GameInstallDir {
-    std::filesystem::path path;
-    bool enabled;
-};
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GameInstallDir, path, enabled)
-
-// -------------------------------
 // General settings
 // -------------------------------
 
@@ -178,9 +169,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GameInstallDir, path, enabled)
 inline constexpr int MaxVolume = 500;
 
 struct GeneralSettings {
-    Setting<std::vector<GameInstallDir>> install_dirs;
     Setting<std::filesystem::path> addon_install_dir;
-    Setting<std::filesystem::path> home_dir;
     Setting<std::filesystem::path> font_dir;
     // The folder the player chose that holds the game and its update, for when none is beside
     // the executable.
@@ -226,10 +215,10 @@ struct GeneralSettings {
     }
 };
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GeneralSettings, install_dirs, addon_install_dir, home_dir,
-                                   font_dir, game_directory, volume_slider, neo_mode, dev_kit_mode,
-                                   extra_dmem_in_mbytes, extra_fmem_in_mbytes,
-                                   trophy_popup_disabled, trophy_notification_duration, show_splash,
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GeneralSettings, addon_install_dir, font_dir, game_directory,
+                                   volume_slider, neo_mode, dev_kit_mode, extra_dmem_in_mbytes,
+                                   extra_fmem_in_mbytes, trophy_popup_disabled,
+                                   trophy_notification_duration, show_splash,
                                    trophy_notification_side, show_fps_counter, console_language,
                                    redzone_patches, legacy_cpu_patches, nvidia_driver_notice,
                                    intel_driver_notice)
@@ -238,6 +227,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GeneralSettings, install_dirs, addon_install_
 // Network settings
 // -------------------------------
 struct NetworkSettings {
+    // The game's patches set connected_to_network, shad_net_enabled, both servers and p2p_port at
+    // every start (GamePatches::ApplySettings), so config.json holds the other three only.
     Setting<bool> connected_to_network{false};
     Setting<bool> shad_net_enabled{false};
     Setting<std::string> shadnet_server{"srv.shadps4.net:31313"};
@@ -264,9 +255,8 @@ struct NetworkSettings {
     }
 };
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(NetworkSettings, connected_to_network, shad_net_enabled,
-                                   shadnet_server, shadnet_webapi_server, enable_upnp, p2p_port,
-                                   disable_https, enable_device_discovery)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(NetworkSettings, enable_upnp, disable_https,
+                                   enable_device_discovery)
 
 // -------------------------------
 // Log settings
@@ -277,7 +267,6 @@ struct LogSettings {
     Setting<std::string> filter{""};
     Setting<std::string> flush_level{""};
     Setting<u32> max_skip_duration{5'000};
-    Setting<bool> separate{false}; // specific
     Setting<unsigned long long> size_limit{100_MB};
     Setting<bool> skip_duplicate{true};
     Setting<bool> sync{true};
@@ -293,7 +282,6 @@ struct LogSettings {
             make_override<LogSettings>("filter", &LogSettings::filter),
             make_override<LogSettings>("flush_level", &LogSettings::flush_level),
             make_override<LogSettings>("max_skip_duration", &LogSettings::max_skip_duration),
-            make_override<LogSettings>("separate", &LogSettings::separate),
             make_override<LogSettings>("size_limit", &LogSettings::size_limit),
             make_override<LogSettings>("skip_duplicate", &LogSettings::skip_duplicate),
             make_override<LogSettings>("sync", &LogSettings::sync),
@@ -305,11 +293,10 @@ struct LogSettings {
 };
 #ifdef _WIN32
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LogSettings, append, enable, filter, flush_level,
-                                   max_skip_duration, separate, size_limit, skip_duplicate, sync,
-                                   type)
+                                   max_skip_duration, size_limit, skip_duplicate, sync, type)
 #else
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LogSettings, append, enable, filter, flush_level,
-                                   max_skip_duration, separate, size_limit, skip_duplicate, sync)
+                                   max_skip_duration, size_limit, skip_duplicate, sync)
 #endif
 
 // -------------------------------
@@ -406,7 +393,6 @@ struct AudioSettings {
     Setting<std::string> sdl_mic_device{"Default Device"};
     Setting<std::string> sdl_main_output_device{"Default Device"};
     Setting<std::string> sdl_padSpk_output_device{"Default Device"};
-    Setting<std::string> openal_mic_device{"Default Device"};
     Setting<std::string> openal_main_output_device{"Default Device"};
     Setting<std::string> openal_padSpk_output_device{"Default Device"};
     Setting<u32> openal_hrtf{OpenALHrtfMode::HrtfAuto};
@@ -420,7 +406,6 @@ struct AudioSettings {
                                          &AudioSettings::sdl_main_output_device),
             make_override<AudioSettings>("sdl_padSpk_output_device",
                                          &AudioSettings::sdl_padSpk_output_device),
-            make_override<AudioSettings>("openal_mic_device", &AudioSettings::openal_mic_device),
             make_override<AudioSettings>("openal_main_output_device",
                                          &AudioSettings::openal_main_output_device),
             make_override<AudioSettings>("openal_padSpk_output_device",
@@ -432,8 +417,8 @@ struct AudioSettings {
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(AudioSettings, audio_backend, sdl_mic_device,
                                    sdl_main_output_device, sdl_padSpk_output_device,
-                                   openal_mic_device, openal_main_output_device,
-                                   openal_padSpk_output_device, openal_hrtf, openal_output_mode)
+                                   openal_main_output_device, openal_padSpk_output_device,
+                                   openal_hrtf, openal_output_mode)
 
 // -------------------------------
 // GPU settings
@@ -441,115 +426,34 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(AudioSettings, audio_backend, sdl_mic_device,
 struct GPUSettings {
     Setting<u32> internal_screen_width{1280};
     Setting<u32> internal_screen_height{720};
-    // Record the draw scheduler's Vulkan commands and issue its queue submits on a dedicated
-    // thread; the GPU command thread stores each call as a closure instead of calling the driver.
-    Setting<bool> vk_record_thread{true};
-    // The faulting thread performs its readback and the GPU command thread never waits for it:
-    // retired GPU writes are read straight out of a host visible arena, otherwise a copy lane with
-    // a queue of its own copies them; a GPU write marked in the window meanwhile keeps its pages
-    // GPU modified.
-    Setting<bool> readback_offload{false};
-    // While a deferred operation waits out its GPU tick, attempt the pending
-    // pop (a lock plus a fence-query ioctl) once per this many draw-rate
-    // polls instead of every draw. 0 polls every call.
-    Setting<u32> pending_pop_throttle{64};
     // Serve guest-visible backing writes from a per-thread memo of the last
     // resolved physical chunks, revalidated by the memory map generation; the
     // map descent runs only on a miss.
     Setting<bool> backing_write_memo{true};
-    // Bakes the color write mask into the pipeline's blend state instead of
-    // declaring it dynamic. The mask is already a pipeline key field, so the
-    // pipeline count is unchanged.
-    Setting<bool> static_color_write_mask{true};
-    // Hands a heap descriptor set out again once the tick that recorded it retired,
-    // instead of allocating a fresh one per push and resetting whole pools.
-    // Pools are never reset in this mode.
-    Setting<bool> desc_heap_recycle{true};
+    // The game's frame rate sets it at every start (GamePatches::ApplySettings), so config.json
+    // does not hold it.
     Setting<u32> vblank_frequency{60};
 
-#define GPU_OVERRIDE(field) make_override<GPUSettings>(#field, &GPUSettings::field)
     std::vector<OverrideItem> GetOverrideableFields() const {
         return std::vector<OverrideItem>{
-            GPU_OVERRIDE(vk_record_thread),
-            GPU_OVERRIDE(readback_offload),
-            GPU_OVERRIDE(pending_pop_throttle),
-            GPU_OVERRIDE(backing_write_memo),
-            GPU_OVERRIDE(static_color_write_mask),
-            GPU_OVERRIDE(desc_heap_recycle),
+            make_override<GPUSettings>("backing_write_memo", &GPUSettings::backing_write_memo),
             make_override<GPUSettings>("vblank_frequency", &GPUSettings::vblank_frequency),
         };
     }
-#undef GPU_OVERRIDE
 };
-// nlohmann's field macros take at most 63 names, so the GPU settings are
-// serialized in two groups; new settings go at the end of the second.
-// clang-format off
-#define GPU_SETTINGS_JSON_FIELDS_A \
-    internal_screen_width, internal_screen_height, vblank_frequency, \
-    backing_write_memo
-#define GPU_SETTINGS_JSON_FIELDS_B \
-    static_color_write_mask, desc_heap_recycle, pending_pop_throttle, \
-    readback_offload, vk_record_thread
-// clang-format on
-template <
-    typename BasicJsonType,
-    nlohmann::detail::enable_if_t<nlohmann::detail::is_basic_json<BasicJsonType>::value, int> = 0>
-void to_json(BasicJsonType& nlohmann_json_j, const GPUSettings& nlohmann_json_t) {
-    NLOHMANN_JSON_EXPAND(NLOHMANN_JSON_PASTE(NLOHMANN_JSON_TO, GPU_SETTINGS_JSON_FIELDS_A))
-    NLOHMANN_JSON_EXPAND(NLOHMANN_JSON_PASTE(NLOHMANN_JSON_TO, GPU_SETTINGS_JSON_FIELDS_B))
-}
-template <
-    typename BasicJsonType,
-    nlohmann::detail::enable_if_t<nlohmann::detail::is_basic_json<BasicJsonType>::value, int> = 0>
-void from_json(const BasicJsonType& nlohmann_json_j, GPUSettings& nlohmann_json_t) {
-    NLOHMANN_JSON_EXPAND(NLOHMANN_JSON_PASTE(NLOHMANN_JSON_FROM, GPU_SETTINGS_JSON_FIELDS_A))
-    NLOHMANN_JSON_EXPAND(NLOHMANN_JSON_PASTE(NLOHMANN_JSON_FROM, GPU_SETTINGS_JSON_FIELDS_B))
-}
-
-// -------------------------------
-// Vulkan settings
-// -------------------------------
-struct VulkanSettings {
-    Setting<s32> gpu_id{-1};
-    Setting<bool> vkvalidation_enabled{false};
-    Setting<bool> vkvalidation_core_enabled{true};
-    Setting<bool> vkvalidation_sync_enabled{false};
-    Setting<bool> vkvalidation_gpu_enabled{false};
-    Setting<bool> vkcrash_diagnostic_enabled{false};
-    Setting<bool> vkhost_markers{false};
-
-    std::vector<OverrideItem> GetOverrideableFields() const {
-        return std::vector<OverrideItem>{
-            make_override<VulkanSettings>("gpu_id", &VulkanSettings::gpu_id),
-            make_override<VulkanSettings>("vkvalidation_enabled",
-                                          &VulkanSettings::vkvalidation_enabled),
-            make_override<VulkanSettings>("vkvalidation_core_enabled",
-                                          &VulkanSettings::vkvalidation_core_enabled),
-            make_override<VulkanSettings>("vkvalidation_sync_enabled",
-                                          &VulkanSettings::vkvalidation_sync_enabled),
-            make_override<VulkanSettings>("vkvalidation_gpu_enabled",
-                                          &VulkanSettings::vkvalidation_gpu_enabled),
-            make_override<VulkanSettings>("vkcrash_diagnostic_enabled",
-                                          &VulkanSettings::vkcrash_diagnostic_enabled),
-            make_override<VulkanSettings>("vkhost_markers", &VulkanSettings::vkhost_markers),
-        };
-    }
-};
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(VulkanSettings, gpu_id, vkvalidation_enabled,
-                                   vkvalidation_core_enabled, vkvalidation_sync_enabled,
-                                   vkvalidation_gpu_enabled, vkcrash_diagnostic_enabled,
-                                   vkhost_markers)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GPUSettings, internal_screen_width, internal_screen_height,
+                                   backing_write_memo)
 
 // -------------------------------
 // Main manager
 // -------------------------------
-class EmulatorSettingsImpl {
+class CoreSettingsImpl {
 public:
-    EmulatorSettingsImpl();
-    ~EmulatorSettingsImpl();
+    CoreSettingsImpl();
+    ~CoreSettingsImpl();
 
-    static std::shared_ptr<EmulatorSettingsImpl> GetInstance();
-    static void SetInstance(std::shared_ptr<EmulatorSettingsImpl> instance);
+    static std::shared_ptr<CoreSettingsImpl> GetInstance();
+    static void SetInstance(std::shared_ptr<CoreSettingsImpl> instance);
 
     bool Save(const std::string& serial = "");
     bool Load(const std::string& serial = "");
@@ -571,15 +475,6 @@ public:
     void ClearGameSpecificOverrides();
 
     // general accessors
-    bool AddGameInstallDir(const std::filesystem::path& dir, bool enabled = true);
-    std::vector<std::filesystem::path> GetGameInstallDirs() const;
-    void SetAllGameInstallDirs(const std::vector<GameInstallDir>& dirs);
-    void RemoveGameInstallDir(const std::filesystem::path& dir);
-    void SetGameInstallDirEnabled(const std::filesystem::path& dir, bool enabled);
-    void SetGameInstallDirs(const std::vector<std::filesystem::path>& dirs_config);
-    const std::vector<bool> GetGameInstallDirsEnabled();
-    const std::vector<GameInstallDir>& GetAllGameInstallDirs() const;
-
     /// The folder the settings name for dumped system fonts, or empty.
     std::filesystem::path GetFontsDir();
     void SetFontsDir(const std::filesystem::path& dir);
@@ -595,14 +490,13 @@ private:
     InputSettings m_input{};
     AudioSettings m_audio{};
     GPUSettings m_gpu{};
-    VulkanSettings m_vulkan{};
     ConfigMode m_configMode{ConfigMode::Default};
 
     // Runtime-only override: when true, IsShadNetEnabled() reports false for the
     // rest of this run regardless of the persisted setting
     std::atomic<bool> m_shadnet_session_disabled{false};
 
-    static std::shared_ptr<EmulatorSettingsImpl> s_instance;
+    static std::shared_ptr<CoreSettingsImpl> s_instance;
     static std::mutex s_mutex;
 
     /// Apply overrideable fields from groupJson into group.game_specific_value.
@@ -622,6 +516,10 @@ private:
     static void SaveGroupGameSpecific(const Group& group, nlohmann::json& out) {
         const nlohmann::json global = group;
         for (auto& item : group.GetOverrideableFields()) {
+            // A field the file does not hold takes no value from a file either.
+            if (!global.contains(item.key)) {
+                continue;
+            }
             out[item.key] = item.get_for_save(&group);
             if (out[item.key] == global.at(item.key)) {
                 out[item.key] = nullptr;
@@ -654,19 +552,14 @@ private:
             return fn(self.m_audio);
         if (section == "GPU")
             return fn(self.m_gpu);
-        if (section == "Vulkan")
-            return fn(self.m_vulkan);
         return decltype(fn(self.m_general)){};
     }
 
     static void PrintChangedSummary(const std::vector<std::string>& changed);
-    void MigrateNetworkKeys(const nlohmann::json& general, const nlohmann::json& network);
-    static void SyncLegacyNetworkKeys(const nlohmann::json& old_general, nlohmann::json& general,
-                                      const nlohmann::json& network);
 
 public:
     // Used by the launcher to back up / restore settings (e.g. per-game settings dialog)
-    EmulatorSettingsImpl& operator=(const EmulatorSettingsImpl& other) {
+    CoreSettingsImpl& operator=(const CoreSettingsImpl& other) {
         if (this != &other) {
             m_shadnet_session_disabled.store(other.m_shadnet_session_disabled.load());
             m_general = other.m_general;
@@ -676,7 +569,6 @@ public:
             m_input = other.m_input;
             m_audio = other.m_audio;
             m_gpu = other.m_gpu;
-            m_vulkan = other.m_vulkan;
             m_configMode = other.m_configMode;
         }
         return *this;
@@ -700,9 +592,6 @@ public:
     }
     std::vector<OverrideItem> GetGPUOverrideableFields() const {
         return m_gpu.GetOverrideableFields();
-    }
-    std::vector<OverrideItem> GetVulkanOverrideableFields() const {
-        return m_vulkan.GetOverrideableFields();
     }
     std::vector<std::string> GetAllOverrideableKeys() const;
 
@@ -794,7 +683,6 @@ public:
     SETTING_FORWARD(m_log, LogFilter, filter)
     SETTING_FORWARD(m_log, LogFlushLevel, flush_level)
     SETTING_FORWARD(m_log, LogMaxSkipDuration, max_skip_duration)
-    SETTING_FORWARD_BOOL(m_log, LogSeparate, separate)
     SETTING_FORWARD(m_log, LogSizeLimit, size_limit)
     SETTING_FORWARD_BOOL(m_log, LogSkipDuplicate, skip_duplicate)
     SETTING_FORWARD_BOOL(m_log, LogSync, sync)
@@ -807,7 +695,6 @@ public:
     SETTING_FORWARD(m_audio, SDLMicDevice, sdl_mic_device)
     SETTING_FORWARD(m_audio, SDLMainOutputDevice, sdl_main_output_device)
     SETTING_FORWARD(m_audio, SDLPadSpkOutputDevice, sdl_padSpk_output_device)
-    SETTING_FORWARD(m_audio, OpenALMicDevice, openal_mic_device)
     SETTING_FORWARD(m_audio, OpenALMainOutputDevice, openal_main_output_device)
     SETTING_FORWARD(m_audio, OpenALPadSpkOutputDevice, openal_padSpk_output_device)
     SETTING_FORWARD(m_audio, OpenALHrtf, openal_hrtf)
@@ -819,12 +706,7 @@ public:
     SETTING_FORWARD(m_debug, RecompiledLibrary, recompiled_library)
 
     // GPU Settings
-    SETTING_FORWARD_BOOL(m_gpu, VkRecordThread, vk_record_thread)
-    SETTING_FORWARD_BOOL(m_gpu, ReadbackOffload, readback_offload)
-    SETTING_FORWARD(m_gpu, PendingPopThrottle, pending_pop_throttle)
     SETTING_FORWARD_BOOL(m_gpu, BackingWriteMemo, backing_write_memo)
-    SETTING_FORWARD_BOOL(m_gpu, StaticColorWriteMask, static_color_write_mask)
-    SETTING_FORWARD_BOOL(m_gpu, DescHeapRecycle, desc_heap_recycle)
     SETTING_FORWARD(m_gpu, InternalScreenHeight, internal_screen_height)
     SETTING_FORWARD(m_gpu, InternalScreenWidth, internal_screen_width)
 
@@ -865,15 +747,6 @@ public:
     SETTING_FORWARD_BOOL(m_input, MiceUsedAsMice, use_mice_as_mice)
     SETTING_FORWARD_BOOL(m_input, KeyboardUsedAsKeyboard, use_keyboard_as_keyboard)
     SETTING_FORWARD_BOOL(m_input, VibrationEnabled, vibration_enabled)
-
-    // Vulkan settings
-    SETTING_FORWARD(m_vulkan, GpuId, gpu_id)
-    SETTING_FORWARD_BOOL(m_vulkan, VkValidationEnabled, vkvalidation_enabled)
-    SETTING_FORWARD_BOOL(m_vulkan, VkValidationCoreEnabled, vkvalidation_core_enabled)
-    SETTING_FORWARD_BOOL(m_vulkan, VkValidationSyncEnabled, vkvalidation_sync_enabled)
-    SETTING_FORWARD_BOOL(m_vulkan, VkValidationGpuEnabled, vkvalidation_gpu_enabled)
-    SETTING_FORWARD_BOOL(m_vulkan, VkCrashDiagnosticEnabled, vkcrash_diagnostic_enabled)
-    SETTING_FORWARD_BOOL(m_vulkan, VkHostMarkersEnabled, vkhost_markers)
 
 #undef SETTING_FORWARD
 #undef SETTING_FORWARD_BOOL

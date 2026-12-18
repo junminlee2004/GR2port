@@ -6,18 +6,15 @@
 #include <atomic>
 #include <chrono>
 #include <cstring>
-#include <fstream>
 #include <mutex>
 #include <thread>
 #include <type_traits>
-#include <nlohmann/json.hpp>
 #include "common/elf_info.h"
 #include "common/gravity_rush.h"
-#include "common/path_util.h"
-#include "core/emulator_settings.h"
 #include "core/game_check/game_patches.h"
 #include "core/libraries/gr2_online/online_host.h"
 #include "core/libraries/np/np_handler/np_handler.h"
+#include "core/settings.h"
 #include "core/user_settings.h"
 #include "imgui/shadnet_notifications_layer.h"
 
@@ -36,8 +33,8 @@ static_assert(std::is_same_v<decltype(&Np::NpHandler::SyncTrophies),
 
 namespace {
 
-// The port the server of the game listens on unless it is told otherwise.
-constexpr int DefaultPort = 8443;
+// The port the server of the game listens on.
+constexpr int ServerPort = 8443;
 
 // A token that is on its way is asked for in steps of 50 ms, for 2.5 s in all.
 constexpr int TokenWaitSteps = 50;
@@ -118,37 +115,6 @@ void OnSessionState(s32 user_id, Np::NpManager::OrbisNpState state) {
     }
 }
 
-// The launcher of the game keeps the server's port in its "GR2Fork" section, in both files.
-void ReadPort(const std::filesystem::path& path, Server& server, bool& have_port) {
-    std::ifstream file{path};
-    if (!file) {
-        return;
-    }
-    const auto root = nlohmann::json::parse(file, nullptr, false);
-    if (!root.is_object() || !root.contains("GR2Fork") || !root.at("GR2Fork").is_object()) {
-        return;
-    }
-    const auto& section = root.at("GR2Fork");
-    if (!have_port && section.contains("httpHostOverridePort") &&
-        section.at("httpHostOverridePort").is_number_integer()) {
-        // A number that is no port counts as not set.
-        const int port = section.at("httpHostOverridePort").get<int>();
-        if (port > 0 && port <= 65535) {
-            server.port = port;
-            have_port = true;
-        }
-    }
-}
-
-// GR2port always plays on the same server.
-Server LoadServer() {
-    Server server{std::string(Gr2Port::GamePatches::GameServerHost), DefaultPort};
-    bool have_port = false;
-    ReadPort(Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "config.json", server,
-             have_port);
-    return server;
-}
-
 } // Anonymous namespace
 
 bool IsGravityRush2() {
@@ -165,7 +131,7 @@ s32 UserId() {
 }
 
 bool Connected() {
-    return EmulatorSettings.IsConnectedToNetwork() && !GetServer().host.empty();
+    return CoreSettings.IsConnectedToNetwork() && !GetServer().host.empty();
 }
 
 bool SignedIn() {
@@ -233,7 +199,8 @@ std::vector<std::pair<std::string, std::string>> IdentityHeaders() {
 }
 
 const Server& GetServer() {
-    static const Server server = LoadServer();
+    // GR2port always plays on the same server.
+    static const Server server{std::string(Gr2Port::GamePatches::GameServerHost), ServerPort};
     return server;
 }
 

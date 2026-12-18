@@ -14,7 +14,7 @@
 
 union SDL_Event;
 
-// Button prompt packs and mod packs for Gravity Rush 2 and Gravity Rush Remastered. A pack replaces
+// Button prompt packs and mod packs for Gravity Rush 2. A pack replaces
 // members of the game's PSARC archives: a button prompt pack with Xbox or Switch Pro button art and
 // text, a mod pack with its own content, applied after the button prompt pack. The game files stay
 // as they are: the archive the game opens is served with a patched table of contents and the new

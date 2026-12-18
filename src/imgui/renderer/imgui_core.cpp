@@ -16,7 +16,7 @@
 #include "common/path_util.h"
 #include "core/debug_state.h"
 #include "core/devtools/layer.h"
-#include "core/emulator_settings.h"
+#include "core/settings.h"
 #include "font_data.h"
 #include "font_stack.h"
 #include "imgui/imgui_layer.h"
@@ -116,7 +116,7 @@ void Initialize(const Frontend::WindowSDL& window) {
     font_cfg.OversampleH = 2;
     font_cfg.OversampleV = 1;
     io.Fonts->Flags |= ImFontAtlasFlags_NoPowerOfTwoHeight;
-    const int console_language = EmulatorSettings.GetConsoleLanguage();
+    const int console_language = CoreSettings.GetConsoleLanguage();
     io.FontDefault = FontStack::AddPrimaryUiFont(io.Fonts, 32.0f, console_language, font_cfg, true);
 
     io.Fonts->AddFontFromMemoryCompressedTTF(imgui_font_proggyvector_regular_compressed_data,

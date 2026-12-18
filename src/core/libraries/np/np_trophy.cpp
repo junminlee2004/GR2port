@@ -12,7 +12,6 @@
 #include "common/logging/log.h"
 #include "common/path_util.h"
 #include "common/slot_vector.h"
-#include "core/emulator_settings.h"
 #include "core/libraries/libs.h"
 #include "core/libraries/np/np_error.h"
 #include "core/libraries/np/np_handler/np_handler.h"
@@ -20,6 +19,7 @@
 #include "core/libraries/np/trophy_ui.h"
 #include "core/libraries/system/userservice.h"
 #include "core/memory.h"
+#include "core/settings.h"
 
 namespace Libraries::Np::NpTrophy {
 
@@ -1017,7 +1017,7 @@ int PS4_SYSV_ABI sceNpTrophyRegisterContext(OrbisNpTrophyContext context,
             Common::FS::GetUserPath(Common::FS::PathType::TrophyDir) / (np_comm_id + ".xml");
         ctx.xml_dir = trophy_base / "Xml";
         ctx.icons_dir = trophy_base / "Icons";
-        ctx.trophy_xml_path = GetTrophyXmlPath(ctx.xml_dir, EmulatorSettings.GetConsoleLanguage());
+        ctx.trophy_xml_path = GetTrophyXmlPath(ctx.xml_dir, CoreSettings.GetConsoleLanguage());
 
         if (!std::filesystem::exists(ctx.trophy_xml_path)) {
             LOG_ERROR(Lib_NpTrophy, "Could not find trophy files.");
@@ -1219,7 +1219,7 @@ int PS4_SYSV_ABI sceNpTrophyUnlockTrophy(OrbisNpTrophyContext context, OrbisNpTr
     if (unlock_platinum) {
         std::thread plat_popup_thread{[=]() {
             std::this_thread::sleep_for(std::chrono::milliseconds(
-                (s32)EmulatorSettings.GetTrophyNotificationDuration() * 1000 + 250));
+                (s32)CoreSettings.GetTrophyNotificationDuration() * 1000 + 250));
             AddTrophyToQueue(platinum_icon_path, platinum_name, "P");
         }};
         plat_popup_thread.detach();

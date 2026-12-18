@@ -9,8 +9,8 @@
 #include "common/assert.h"
 #include "common/path_util.h"
 #include "common/singleton.h"
-#include "core/emulator_settings.h"
 #include "core/file_sys/fs.h"
+#include "core/settings.h"
 #include "save_backup.h"
 #include "save_instance.h"
 
@@ -73,7 +73,7 @@ fs::path SaveInstance::GetParamSFOPath(const fs::path& dir_path) {
 
 void SaveInstance::SetupDefaultParamSFO(PSF& param_sfo, std::string dir_name,
                                         std::string game_serial) {
-    int locale = EmulatorSettings.GetConsoleLanguage();
+    int locale = CoreSettings.GetConsoleLanguage();
     if (!default_title.contains(locale)) {
         locale = 1; // default to en_US if not found
     }

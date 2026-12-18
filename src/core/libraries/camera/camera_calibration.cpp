@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "common/logging/log.h"
-#include "core/emulator_settings.h"
 #include "core/libraries/camera/camera.h"
+#include "core/settings.h"
 
 namespace Libraries::Camera {
 
@@ -58,7 +58,7 @@ s32 PS4_SYSV_ABI sceCameraGetCalibrationData(const OrbisCameraGetCalibrationData
                 ORBIS_CAMERA_CALIBRATION_DATA_FUNCTION_TYPE_IMAGE_INVERSE_RECTIFICATION) {
         return ORBIS_CAMERA_ERROR_PARAM;
     }
-    if (EmulatorSettings.GetCameraId() == -1) {
+    if (CoreSettings.GetCameraId() == -1) {
         return ORBIS_CAMERA_ERROR_NOT_CONNECTED;
     }
 

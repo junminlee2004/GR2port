@@ -39,13 +39,13 @@
 
 #include "common/path_util.h"
 #include "common/types.h"
-#include "core/emulator_settings.h"
 #include "core/game_check/dump_reference.h"
 #include "core/game_check/game_check.h"
 #include "core/game_check/game_patches.h"
 #include "core/game_check/trophy_list.h"
 #include "core/language/language.h"
 #include "core/prompt_packs/prompt_packs.h"
+#include "core/settings.h"
 #include "core/user_settings.h"
 #include "input/input_handler.h"
 #include "input/selected_pad.h"
@@ -186,27 +186,27 @@ constexpr int NitValueWidth = 110;
 
 struct Toggle {
     std::string_view text;
-    bool (EmulatorSettingsImpl::*get)() const;
-    void (EmulatorSettingsImpl::*set)(bool, bool);
+    bool (CoreSettingsImpl::*get)() const;
+    void (CoreSettingsImpl::*set)(bool, bool);
     bool fallback;
 };
 
 // GR2Launcher's controller check boxes, the settings they show and those settings' defaults.
 constexpr std::array Toggles{
-    Toggle{"Enable Motion Controls", &EmulatorSettingsImpl::IsMotionControlsEnabled,
-           &EmulatorSettingsImpl::SetMotionControlsEnabled, true},
-    Toggle{"Swap Gyro Yaw/Roll (Handheld)", &EmulatorSettingsImpl::IsGyroSwapYawRoll,
-           &EmulatorSettingsImpl::SetGyroSwapYawRoll, false},
-    Toggle{"Invert Gyro Yaw", &EmulatorSettingsImpl::IsGyroInvertYaw,
-           &EmulatorSettingsImpl::SetGyroInvertYaw, false},
-    Toggle{"Invert Gyro Pitch", &EmulatorSettingsImpl::IsGyroInvertX,
-           &EmulatorSettingsImpl::SetGyroInvertX, false},
-    Toggle{"Invert Gyro Roll", &EmulatorSettingsImpl::IsGyroInvertRoll,
-           &EmulatorSettingsImpl::SetGyroInvertRoll, false},
-    Toggle{"Enable Vibration", &EmulatorSettingsImpl::IsVibrationEnabled,
-           &EmulatorSettingsImpl::SetVibrationEnabled, true},
-    Toggle{"Enable Background Controller Input", &EmulatorSettingsImpl::IsBackgroundControllerInput,
-           &EmulatorSettingsImpl::SetBackgroundControllerInput, false},
+    Toggle{"Enable Motion Controls", &CoreSettingsImpl::IsMotionControlsEnabled,
+           &CoreSettingsImpl::SetMotionControlsEnabled, true},
+    Toggle{"Swap Gyro Yaw/Roll (Handheld)", &CoreSettingsImpl::IsGyroSwapYawRoll,
+           &CoreSettingsImpl::SetGyroSwapYawRoll, false},
+    Toggle{"Invert Gyro Yaw", &CoreSettingsImpl::IsGyroInvertYaw,
+           &CoreSettingsImpl::SetGyroInvertYaw, false},
+    Toggle{"Invert Gyro Pitch", &CoreSettingsImpl::IsGyroInvertX, &CoreSettingsImpl::SetGyroInvertX,
+           false},
+    Toggle{"Invert Gyro Roll", &CoreSettingsImpl::IsGyroInvertRoll,
+           &CoreSettingsImpl::SetGyroInvertRoll, false},
+    Toggle{"Enable Vibration", &CoreSettingsImpl::IsVibrationEnabled,
+           &CoreSettingsImpl::SetVibrationEnabled, true},
+    Toggle{"Enable Background Controller Input", &CoreSettingsImpl::IsBackgroundControllerInput,
+           &CoreSettingsImpl::SetBackgroundControllerInput, false},
 };
 // The toggles a handheld preset checks.
 constexpr size_t GyroSwapToggle = 1;
@@ -1004,12 +1004,12 @@ void ShowPads(Dialog& dialog) {
 // is shown.
 void ShowController(Dialog& dialog) {
     for (size_t i = 0; i < Toggles.size(); ++i) {
-        dialog.toggles[i]->setChecked((EmulatorSettings.*Toggles[i].get)());
+        dialog.toggles[i]->setChecked((CoreSettings.*Toggles[i].get)());
     }
-    dialog.gyro_deadzone->setValue(EmulatorSettings.GetGyroDeadzone());
-    dialog.trophy_popups->setChecked(!EmulatorSettings.IsTrophyPopupDisabled());
+    dialog.gyro_deadzone->setValue(CoreSettings.GetGyroDeadzone());
+    dialog.trophy_popups->setChecked(!CoreSettings.IsTrophyPopupDisabled());
     dialog.input_config = Input::GetInputConfigFile(
-        EmulatorSettings.IsUseUnifiedInputConfig() ? "default" : GameCheck::TitleId());
+        CoreSettings.IsUseUnifiedInputConfig() ? "default" : GameCheck::TitleId());
     dialog.deadzones = ReadDeadzones(dialog.input_config);
     ShowDeadzones(dialog, dialog.deadzones);
     dialog.touch_swipe = ReadTouchSwipe(dialog.input_config);
@@ -1019,7 +1019,7 @@ void ShowController(Dialog& dialog) {
     dialog.trophy_list = dialog.trophy_list_saved;
     dialog.hotkeys_saved = ReadHotkeys(dialog.global_config);
     dialog.hotkeys = dialog.hotkeys_saved;
-    dialog.default_pad = EmulatorSettings.GetDefaultControllerId();
+    dialog.default_pad = CoreSettings.GetDefaultControllerId();
 }
 
 // Saves the check boxes, the gyro deadzone and the default gamepad to config.json and the stick
@@ -1027,11 +1027,11 @@ void ShowController(Dialog& dialog) {
 // 1 in this run.
 void SaveController(const Dialog& dialog) {
     for (size_t i = 0; i < Toggles.size(); ++i) {
-        (EmulatorSettings.*Toggles[i].set)(dialog.toggles[i]->isChecked(), false);
+        (CoreSettings.*Toggles[i].set)(dialog.toggles[i]->isChecked(), false);
     }
-    EmulatorSettings.SetGyroDeadzone(dialog.gyro_deadzone->value(), false);
-    EmulatorSettings.SetDefaultControllerId(dialog.default_pad);
-    EmulatorSettings.Save();
+    CoreSettings.SetGyroDeadzone(dialog.gyro_deadzone->value(), false);
+    CoreSettings.SetDefaultControllerId(dialog.default_pad);
+    CoreSettings.Save();
     const int pad = dialog.active_pad->currentIndex();
     if (dialog.pad_picked && pad >= 0 && pad < static_cast<int>(dialog.pads.size())) {
         Input::SelectedPad::Set(dialog.pads[pad].guid);
@@ -2376,7 +2376,7 @@ void BuildPaths(Dialog& dialog, QWidget* page) {
                      [&dialog] { UpdateWholeRead(dialog, false); });
     QObject::connect(dialog.verify, &QPushButton::clicked, dialog.window,
                      [&dialog] { ToggleWholeRead(dialog); });
-    ShowPaths(dialog, EmulatorSettings.GetGameDirectory(),
+    ShowPaths(dialog, CoreSettings.GetGameDirectory(),
               Common::FS::GetUserFolderMode() == Common::FS::UserFolderMode::Global);
     QObject::connect(browse, &QPushButton::clicked, dialog.window, [&dialog] {
         const QString folder = QFileDialog::getExistingDirectory(
@@ -2402,9 +2402,9 @@ bool SavePaths(const Dialog& dialog) {
     if (game == Common::FS::GetExecutableDirectory()) {
         game.clear();
     }
-    const bool game_changed = game != EmulatorSettings.GetGameDirectory();
+    const bool game_changed = game != CoreSettings.GetGameDirectory();
     if (game_changed) {
-        EmulatorSettings.SetGameDirectory(game);
+        CoreSettings.SetGameDirectory(game);
     }
     const auto mode = dialog.global_folder->isChecked() ? Common::FS::UserFolderMode::Global
                                                         : Common::FS::UserFolderMode::Portable;
@@ -2425,14 +2425,14 @@ void Save(Dialog& dialog) {
     Settings::Set(dialog.values);
     // The game starts in the language the launcher shows; SaveController saves it, the volume, the
     // audio backend and devices and the trophy pop-ups' switch.
-    EmulatorSettings.SetConsoleLanguage(Language::Current());
-    EmulatorSettings.SetVolumeSlider(dialog.volume->value());
+    CoreSettings.SetConsoleLanguage(Language::Current());
+    CoreSettings.SetVolumeSlider(dialog.volume->value());
     const u32 audio_backend = static_cast<u32>(dialog.audio_backend->currentIndex());
-    EmulatorSettings.SetAudioBackend(audio_backend);
+    CoreSettings.SetAudioBackend(audio_backend);
     AudioDevices::Set(audio_backend,
                       {dialog.audio_devices[dialog.audio_device->currentIndex()],
                        dialog.audio_devices[dialog.pad_speaker_device->currentIndex()]});
-    EmulatorSettings.SetTrophyPopupDisabled(!dialog.trophy_popups->isChecked());
+    CoreSettings.SetTrophyPopupDisabled(!dialog.trophy_popups->isChecked());
     dialog.restart = SavePaths(dialog);
     SaveOnline(dialog);
     SaveController(dialog);
@@ -2625,7 +2625,7 @@ void Build(Dialog& dialog) {
     }
     ShowLanguage(dialog, Language::Current());
     Show(dialog, dialog.values.display);
-    dialog.volume->setValue(EmulatorSettings.GetVolumeSlider());
+    dialog.volume->setValue(CoreSettings.GetVolumeSlider());
     const u32 audio_backend = AudioDevices::Backend();
     ShowAudioBackend(dialog, audio_backend, AudioDevices::Get(audio_backend));
     ShowGame(dialog, dialog.values.game);
@@ -2707,7 +2707,7 @@ void Build(Dialog& dialog) {
     QObject::connect(cancel, &QPushButton::clicked, window, &QDialog::reject);
     // Cancel, and closing the window, go back to the saved language.
     QObject::connect(window, &QDialog::rejected, window,
-                     [] { Language::Use(EmulatorSettings.GetConsoleLanguage()); });
+                     [] { Language::Use(CoreSettings.GetConsoleLanguage()); });
     ok->setDefault(true);
     ok->setFocus();
 }

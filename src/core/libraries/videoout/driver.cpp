@@ -6,10 +6,10 @@
 #include "common/debug.h"
 #include "common/thread.h"
 #include "core/debug_state.h"
-#include "core/emulator_settings.h"
 #include "core/libraries/kernel/time.h"
 #include "core/libraries/videoout/driver.h"
 #include "core/libraries/videoout/videoout_error.h"
+#include "core/settings.h"
 #include "imgui/renderer/imgui_core.h"
 
 #include "graphics/gr2port/low_latency.h"
@@ -318,7 +318,7 @@ void VideoOutDriver::SubmitFlipInternal(VideoOutPort* port, s32 index, s64 flip_
 }
 
 void VideoOutDriver::PresentThread(std::stop_token token) {
-    const u32 frame_rate = EmulatorSettings.GetVblankFrequency();
+    const u32 frame_rate = CoreSettings.GetVblankFrequency();
     std::chrono::nanoseconds vblank_period = Gr2Port::Vblank::Period(frame_rate);
 
     Common::SetCurrentThreadName("GR2port:PresentThread");

@@ -3,7 +3,6 @@
 
 #include "common/elf_info.h"
 #include "common/logging/log.h"
-#include "core/emulator_settings.h"
 #include "core/libraries/camera/camera.h"
 #include "core/libraries/camera/camera_helpers.h"
 #include "core/libraries/error_codes.h"
@@ -11,6 +10,7 @@
 #include "core/libraries/kernel/process.h"
 #include "core/libraries/libs.h"
 #include "core/memory.h"
+#include "core/settings.h"
 
 #include <utility>
 
@@ -93,7 +93,7 @@ s32 PS4_SYSV_ABI sceCameraGetFrameData(s32 handle, OrbisCameraFrameData* frame_d
     if (!g_library_opened || !sdl_camera) {
         return ORBIS_CAMERA_ERROR_NOT_OPEN;
     }
-    if (EmulatorSettings.GetCameraId() == -1) {
+    if (CoreSettings.GetCameraId() == -1) {
         return ORBIS_CAMERA_ERROR_NOT_CONNECTED;
     }
     Uint64 timestampNS = 0;
@@ -196,7 +196,7 @@ s32 PS4_SYSV_ABI sceCameraIsAttached(s32 index) {
         return ORBIS_CAMERA_ERROR_PARAM;
     }
     // 0 = disconnected, 1 = connected
-    return EmulatorSettings.GetCameraId() == -1 ? 0 : 1;
+    return CoreSettings.GetCameraId() == -1 ? 0 : 1;
 }
 
 s32 PS4_SYSV_ABI sceCameraIsConfigChangeDone() {
@@ -314,7 +314,7 @@ s32 PS4_SYSV_ABI sceCameraStart(s32 handle, OrbisCameraStartParameter* param) {
     cam_spec.width = c_width;
     cam_spec.framerate_numerator = 60;
     cam_spec.framerate_denominator = 1;
-    sdl_camera = SDL_OpenCamera(devices[EmulatorSettings.GetCameraId()], &cam_spec);
+    sdl_camera = SDL_OpenCamera(devices[CoreSettings.GetCameraId()], &cam_spec);
 
     if (!sdl_camera) {
         LOG_ERROR(Lib_Camera, "Failed to open camera: {}", SDL_GetError());
@@ -322,7 +322,7 @@ s32 PS4_SYSV_ABI sceCameraStart(s32 handle, OrbisCameraStartParameter* param) {
     }
 
     LOG_INFO(Lib_Camera, "SDL backend in use: {}", SDL_GetCurrentCameraDriver());
-    char const* camera_name = SDL_GetCameraName(devices[EmulatorSettings.GetCameraId()]);
+    char const* camera_name = SDL_GetCameraName(devices[CoreSettings.GetCameraId()]);
     if (camera_name)
         LOG_INFO(Lib_Camera, "SDL camera name: {}", camera_name);
     SDL_CameraSpec spec;
