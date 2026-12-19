@@ -148,6 +148,16 @@ void main() {
         if ((feedback & 2u) != 0u) {
             list_sum += keep * texture(last_list_bloom, uv).rgb;
         }
+        // The game's bloom images are 10_11_11 FLOAT, which holds nothing under 0: the fade stops
+        // there, for the bloom without the list's change as well, and the change is what lies
+        // between the two.
+        const vec3 world = max(sum - list_sum, vec3(0.0));
+        sum = max(sum, vec3(0.0));
+        list_sum = sum - world;
+#else
+        // The game's bloom images are 10_11_11 FLOAT, which holds nothing under 0: the fade stops
+        // there.
+        sum = max(sum, vec3(0.0));
 #endif
     }
     for (int c = 0; c < 3; c++) {
