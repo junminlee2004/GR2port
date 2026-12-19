@@ -31,7 +31,8 @@ layout(push_constant) uniform Constants {
     vec2 target_inverse;
     PointLights lights;
     LightGrid grid;
-    // 1 for the bloom's glow draws, category 9.
+    // 1 for the bloom's glow draws, category 9, and 2 where the bloom keeps the characters' light
+    // apart for Motion Warp (bloom_blur.frag).
     uint glow_pass;
     CATCHER_PUSH
 };
@@ -394,6 +395,10 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
     // A glow draw takes the game's blend constant.
     if (glow_pass != 0u) {
         color = vec4(result * table.characters[index].glow, glow_alpha);
+        // The sign marks the texel as the characters' (bloom_extract.frag's ListLeast).
+        if (glow_pass == 2u) {
+            color.a = -max(glow_alpha, 1.0 / 16384.0);
+        }
     }
 }
 

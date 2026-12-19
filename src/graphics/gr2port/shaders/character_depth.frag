@@ -40,9 +40,9 @@ layout(location = 0) out vec4 colour;
 // The surface shows where its depth is at least this share of the scene's.
 const float ShownDepth = 0.995;
 #else
-// The pixel's place in the last frame's clip space less its place in this frame's, and in z how
-// much of that motion Motion Warp carries on (character.vert's Steadiness). A place behind the last
-// frame's camera, or a motion past MaxMotion, is unmeasured.
+// The pixel's place in the last frame's clip space less its place in this frame's, in z how much of
+// that motion Motion Warp carries on (character.vert's Steadiness), and 1 in alpha. A place behind
+// the last frame's camera, or a motion past MaxMotion, is unmeasured: zeros.
 layout(location = 11) in float steadiness;
 layout(location = 0) out vec4 motion;
 #endif
@@ -54,8 +54,10 @@ vec4 Sample(uint handle, vec2 uv) {
 }
 
 // A character's depth for the ambient occlusion: the pixels G2_CH_Main keeps, past its alpha step
-// and its screen door, as character.frag decides them.
+// and its screen door, as character.frag decides them. With INTERIOR, a G2_CH_Interior draw's,
+// which keeps every pixel: its Character holds other constants in their place.
 void Shade(uint draw) {
+#ifndef INTERIOR
     Characters table = scene_characters;
     const uint index = scene_draws.draws[draw].material - 1u;
     const vec2 uv = texcoord;
@@ -68,6 +70,7 @@ void Shade(uint draw) {
             discard;
         }
     }
+#endif
 #ifdef CHARACTER_WARP
     // The screen door's holes show what is behind in the frame, which the depth below finds.
     const vec2 ndc = current_clip.xy / current_clip.z;
@@ -81,17 +84,19 @@ void Shade(uint draw) {
         gl_FragCoord.z >= ShownDepth * textureLod(scene_depth, scene_shown, 0.0).r;
     colour = vec4(textureLod(picture, shown, 0.0).rgb, showing ? 1.0 : 0.0);
 #else
+#ifndef INTERIOR
     const vec2 punch = table.characters[index].punch_through;
     const float seed =
         256.0 * punch.x * (0.0771356 * gl_FragCoord.x + 0.00888381 * gl_FragCoord.y) + 1e-7;
     if (punch.y < fract(fract(abs(123456792.0 / seed)) * abs(seed))) {
         discard;
     }
+#endif
 #ifdef CHARACTER_MOTION
     const vec2 moved = last_clip.xy / last_clip.z - current_clip.xy / current_clip.z;
     motion = last_clip.z > 0.0 && all(lessThan(abs(moved), vec2(MaxMotion)))
-                 ? vec4(moved, steadiness, 0.0)
-                 : vec4(vec2(UnmeasuredMotion), 1.0, 0.0);
+                 ? vec4(moved, steadiness, 1.0)
+                 : vec4(0.0);
 #endif
 #endif
 }

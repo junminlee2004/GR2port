@@ -1608,7 +1608,10 @@ public:
             material_index = AddCharacter(item, constants, material, category.glow, clip);
         }
         if (category.interior) {
-            material_index = AddInterior(item, material);
+            const VAddr mesh_key =
+                vertex_buffer != shape + ShapeVertexBuffer ? vertex_buffer : shape;
+            material_index = AddInterior(item, material,
+                                         ClipHistory(mesh_key, first, *mesh, skin, constants, 0));
         }
         if (category.lambert) {
             material_index = AddLambert(constants, material);
@@ -3670,16 +3673,20 @@ private:
     // itself in the last frame by its mesh and part, nearest to where it is. The draw's origin is
     // the vertex constants' world-view origin under the view inverse that starts the pixel
     // constants. A skinned draw not found there can take over from another shape of its character
-    // (TakeSwappedClips).
+    // (TakeSwappedClips). An Interior list draw's vertex constants start with its world matrix,
+    // whose origin is the draw's: pixel_constants is 0 for it.
     std::pair<u32, u32> ClipHistory(VAddr mesh_key, u32 part, const Meshes::Mesh& mesh,
                                     const Skin& skin, VAddr vertex_constants,
                                     VAddr pixel_constants) {
         const auto world_view = Load<Matrix>(vertex_constants);
-        const auto view_inverse = Load<Matrix>(pixel_constants);
-        std::array<float, 3> position;
-        for (u32 j = 0; j < 3; j++) {
-            position[j] = world_view[12] * view_inverse[j] + world_view[13] * view_inverse[4 + j] +
-                          world_view[14] * view_inverse[8 + j] + view_inverse[12 + j];
+        std::array<float, 3> position{world_view[12], world_view[13], world_view[14]};
+        if (pixel_constants != 0) {
+            const auto view_inverse = Load<Matrix>(pixel_constants);
+            for (u32 j = 0; j < 3; j++) {
+                position[j] = world_view[12] * view_inverse[j] +
+                              world_view[13] * view_inverse[4 + j] +
+                              world_view[14] * view_inverse[8 + j] + view_inverse[12 + j];
+            }
         }
         return ClipPlace(
             {
@@ -3782,8 +3789,9 @@ private:
     }
 
     // Writes a G2_CH_Interior item's constants and cube maps to a Character and returns its index
-    // plus 1. A cube map not converted yet has handle 0.
-    u32 AddInterior(VAddr item, VAddr pixel_constants) {
+    // plus 1. A cube map not converted yet has handle 0. clip is the draw's place in the clip
+    // history and in the last frame's (ClipHistory).
+    u32 AddInterior(VAddr item, VAddr pixel_constants, std::pair<u32, u32> clip) {
         const auto cube = [item](u64 field) {
             return Textures::GetCube(Load<VAddr>(item + field));
         };
@@ -3794,6 +3802,8 @@ private:
         out.bend_bias = 0.0f;
         out.normal_map = cube(InteriorCube0);
         out.reflection = cube(InteriorCube1);
+        out.clip_history = clip.first;
+        out.last_clip_history = clip.second;
         return ++header.characters;
     }
 

@@ -245,10 +245,19 @@ const uint NoClipHistory = 0xffffffffu;
 // Scene::ClipSwap: a last clip history that counts the palette rows from the draw's palette to the
 // last frame's world-view-projection matrix and palette of the shape it took over from.
 const uint ClipSwap = 0x80000000u;
-// The characters' depth pass's motion: a pixel that no Character list draw measured holds
-// UnmeasuredMotion, a measured one less than MaxMotion each way.
+// The characters' depth pass's motion: a measured pixel holds a motion less than MaxMotion each
+// way and 1 in alpha, and a pixel that no Character list draw measured holds zeros, as the pass's
+// clear leaves it: a GPU clears to zeros without writing the pixels.
 const float MaxMotion = 1024.0;
-const float UnmeasuredMotion = 4096.0;
+// Motion Warp's marks of the scene's motion, a texel for each MotionMarkPixels by MotionMarkPixels
+// of the scene's pixels and a bit of MotionMarkBit a pixel: where a character stood in front of the
+// scene's depth at the velocity pass (velocity.comp) and, MovingMarkShift bits higher, where the
+// Moving list drew its motion (world_motion.frag).
+const int MotionMarkPixels = 4;
+const uint MovingMarkShift = 16u;
+uint MotionMarkBit(ivec2 pixel) {
+    return 1u << uint(4 * (pixel.y & 3) + (pixel.x & 3));
+}
 
 // The start of a G2_CH_Interior draw's Character: the game's pixel constants.
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer InteriorConstants {

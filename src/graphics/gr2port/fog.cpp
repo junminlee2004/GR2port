@@ -20,6 +20,7 @@
 #include "graphics/gr2port/shaders/fog_density_comp.h"
 #include "graphics/gr2port/shaders/fog_density_speedups_comp.h"
 #include "graphics/gr2port/shaders/fog_scatter_comp.h"
+#include "graphics/gr2port/shaders/fog_scatter_moving_comp.h"
 #include "graphics/gr2port/shaders/fog_shadow_comp.h"
 #include "graphics/gr2port/shaders/fullscreen_vert.h"
 #include "graphics/gr2port/shadows.h"
@@ -41,6 +42,8 @@ constexpr vk::Format CellFormat = vk::Format::eR8Unorm;
 // The clouds' density in red and darkness in green.
 constexpr vk::Format CloudFormat = vk::Format::eR8G8Unorm;
 constexpr vk::Format ScatterFormat = vk::Format::eR16G16B16A16Sfloat;
+// The fog's shapes for Motion Warp, a cell for each column (fog_scatter.comp's MOVING).
+constexpr vk::Format MovingFormat = vk::Format::eR16G16B16A16Sfloat;
 // The stratus and region maps; the Perlin and fbm noise.
 constexpr u32 Layers = 2;
 constexpr u32 Noises = 2;
@@ -75,6 +78,9 @@ vk::Sampler g_nearest_sampler;
 std::array<Image, 2> g_clouds;
 std::array<Image, 2> g_shadow;
 Image g_scattered;
+Image g_moving;
+// Whether the last scattering filled g_moving.
+bool g_moves = false;
 std::array<Image, Layers> g_maps;
 std::array<Image, Layers> g_map_darkness;
 std::array<Image, Noises> g_noise;
@@ -115,6 +121,7 @@ Pipeline g_darkness_pipeline;
 Pipeline g_cells_pipeline;
 Pipeline g_shadow_pipeline;
 Pipeline g_scatter;
+Pipeline g_scatter_moving;
 Pipeline g_apply;
 Pipeline g_behind;
 
@@ -171,6 +178,8 @@ bool CreateVolumes() {
         g_shadow[i] = g_memory->CreateVolume(CellFormat, g_cells_extent, usage);
     }
     g_scattered = g_memory->CreateVolume(ScatterFormat, g_cells_extent, usage);
+    g_moving = g_memory->CreateImage(MovingFormat, {g_cells_extent.width, g_cells_extent.height},
+                                     usage, vk::ImageAspectFlagBits::eColor);
     for (u32 i = 0; i < Layers; i++) {
         g_maps[i] = g_memory->CreateVolume(CellFormat, MapExtent, usage);
         g_map_darkness[i] = g_memory->CreateVolume(CellFormat, MapExtent, usage);
@@ -194,7 +203,7 @@ bool CreateVolumes() {
             return false;
         }
     }
-    return g_scattered.image && g_staging.mapped != nullptr;
+    return g_scattered.image && g_moving.image && g_staging.mapped != nullptr;
 }
 
 bool CreateSets() {
@@ -213,11 +222,12 @@ bool CreateSets() {
         {5, Combined, 1, Compute},
         {6, Storage, 1, Compute},
     }};
-    const std::array<vk::DescriptorSetLayoutBinding, 4> scatter{{
+    const std::array<vk::DescriptorSetLayoutBinding, 5> scatter{{
         {0, Combined, 1, Compute},
         {1, Combined, 1, Compute},
         {3, Combined, 1, Compute},
         {4, Storage, 1, Compute},
+        {5, Storage, 1, Compute},
     }};
     const std::array<vk::DescriptorSetLayoutBinding, 3> apply{{
         {0, Combined, 1, vk::ShaderStageFlagBits::eFragment},
@@ -234,7 +244,7 @@ bool CreateSets() {
     constexpr u32 Sets = 14;
     const std::array<vk::DescriptorPoolSize, 2> sizes{{
         {Combined, 2 + 2 + 2 * 5 + 2 + 4 * 3 + 2 * 3},
-        {Storage, 2 + 2 + 2 + 2 + 4},
+        {Storage, 2 + 2 + 2 + 2 + 4 * 2},
     }};
     g_pool = d.device
                  .createDescriptorPool({.maxSets = Sets,
@@ -289,6 +299,7 @@ bool CreateSets() {
             Write(set, 1, 0, Combined, g_clouds[i], g_nearest_sampler);
             Write(set, 3, 0, Combined, g_shadow[s], g_nearest_sampler);
             Write(set, 4, 0, Storage, g_scattered, {});
+            Write(set, 5, 0, Storage, g_moving, {});
         }
     }
     Write(g_apply_set, 1, 0, Combined, g_scattered, g_clamp_sampler);
@@ -300,7 +311,7 @@ bool CreateSets() {
 // sunlit, nothing scattered and everything shown.
 void Clear(vk::CommandBuffer cmd) {
     const auto& dl = g_device->dispatch;
-    std::vector<const Image*> volumes{&g_scattered};
+    std::vector<const Image*> volumes{&g_scattered, &g_moving};
     for (const auto* set : {&g_clouds, &g_shadow, &g_maps, &g_map_darkness}) {
         for (const Image& image : *set) {
             volumes.push_back(&image);
@@ -335,9 +346,39 @@ void Clear(vk::CommandBuffer cmd) {
         clear(g_shadow[i], 1.0f, 1.0f);
     }
     clear(g_scattered, 0.0f, 1.0f);
+    clear(g_moving, 0.0f, 0.0f);
     ComputeBarrier(cmd, vk::PipelineStageFlagBits2::eClear, vk::AccessFlagBits2::eTransferWrite,
                    vk::PipelineStageFlagBits2::eComputeShader |
                        vk::PipelineStageFlagBits2::eFragmentShader);
+}
+
+// Without the fog: moves the cells Motion Warp's programs hold samplers of to the general layout,
+// nothing scattered and no shape.
+void ClearUnused(vk::CommandBuffer cmd) {
+    const auto& dl = g_device->dispatch;
+    const vk::ImageSubresourceRange range{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
+    std::array<vk::ImageMemoryBarrier2, 2> barriers;
+    const std::array images{g_scattered.image, g_moving.image};
+    for (u32 i = 0; i < 2; i++) {
+        barriers[i] = {
+            .dstStageMask = vk::PipelineStageFlagBits2::eClear,
+            .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
+            .oldLayout = vk::ImageLayout::eUndefined,
+            .newLayout = vk::ImageLayout::eGeneral,
+            .image = images[i],
+            .subresourceRange = range,
+        };
+    }
+    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
+                          .pImageMemoryBarriers = barriers.data()},
+                         dl);
+    for (const vk::Image image : images) {
+        cmd.clearColorImage(image, vk::ImageLayout::eGeneral,
+                            vk::ClearColorValue{.float32 = std::array{0.0f, 0.0f, 0.0f, 1.0f}},
+                            range, dl);
+    }
+    ComputeBarrier(cmd, vk::PipelineStageFlagBits2::eClear, vk::AccessFlagBits2::eTransferWrite,
+                   vk::PipelineStageFlagBits2::eComputeShader);
 }
 
 // Leaves the sun's shadow of every cell clear: all sunlit.
@@ -445,6 +486,14 @@ vk::ImageView ScatteredView() {
     return g_scattered.view;
 }
 
+vk::ImageView MovingView() {
+    return g_moving.view;
+}
+
+bool Moves() {
+    return g_moves;
+}
+
 bool Start(const Device& device, Memory& memory, vk::Format scene_format) {
     g_device = &device;
     g_memory = &memory;
@@ -453,7 +502,13 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format) {
     g_sun_shadow = graphics.fog_shadows;
     if (!device.storage_extended_formats) {
         LOG_WARNING(Render_Vulkan, "GR2port: no 8-bit storage images, so no fog");
-        return true;
+        // Motion Warp's programs hold samplers of the scattered fog and of its shapes: a cell of
+        // each for them, which they never read.
+        const vk::ImageUsageFlags usage =
+            vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst;
+        g_scattered = memory.CreateVolume(ScatterFormat, {1, 1, 1}, usage);
+        g_moving = memory.CreateImage(MovingFormat, {1, 1}, usage, vk::ImageAspectFlagBits::eColor);
+        return g_scattered.image && g_moving.image;
     }
     g_clamp_sampler = CreateSampler(vk::Filter::eLinear, vk::SamplerAddressMode::eClampToEdge,
                                     vk::SamplerAddressMode::eClampToEdge);
@@ -501,6 +556,8 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format) {
         CreateComputePipeline(device, FOG_SHADOW_COMP, sizeof(CellPush), shadow_sets, &grid_info);
     g_scatter =
         CreateComputePipeline(device, FOG_SCATTER_COMP, sizeof(FogPush), scatter_sets, &grid_info);
+    g_scatter_moving = CreateComputePipeline(device, FOG_SCATTER_MOVING_COMP, sizeof(FogPush),
+                                             scatter_sets, &grid_info);
     g_apply = CreateGraphicsPipeline(device, {
                                                  .vertex = FULLSCREEN_VERT,
                                                  .fragment = FOG_APPLY_FRAG,
@@ -517,8 +574,8 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format) {
                                                   .set_layouts = apply_sets,
                                               });
     g_enabled = g_bake.pipeline && g_darkness_pipeline.pipeline && g_cells_pipeline.pipeline &&
-                g_shadow_pipeline.pipeline && g_scatter.pipeline && g_apply.pipeline &&
-                g_behind.pipeline;
+                g_shadow_pipeline.pipeline && g_scatter.pipeline && g_scatter_moving.pipeline &&
+                g_apply.pipeline && g_behind.pipeline;
     return g_enabled;
 }
 
@@ -552,8 +609,12 @@ void Choose(bool sun_shadow) {
     g_sun_shadow = sun_shadow;
 }
 
-void RecordVolumes(vk::CommandBuffer cmd, const Scene::Header& header, u64 address) {
+void RecordVolumes(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, bool moving) {
     if (!g_enabled) {
+        if (!g_cleared && g_scattered.image) {
+            g_cleared = true;
+            ClearUnused(cmd);
+        }
         return;
     }
     const auto& dl = g_device->dispatch;
@@ -606,15 +667,16 @@ void RecordVolumes(vk::CommandBuffer cmd, const Scene::Header& header, u64 addre
                    vk::PipelineStageFlagBits2::eComputeShader);
 
     const FogPush push{.fog = fog};
-    cmd.bindPipeline(compute, g_scatter.pipeline, dl);
-    cmd.bindDescriptorSets(compute, g_scatter.layout, 0, g_scatter_sets[g_cells][g_shadows], {},
-                           dl);
-    cmd.pushConstants(g_scatter.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
+    const Pipeline& scatter = moving ? g_scatter_moving : g_scatter;
+    cmd.bindPipeline(compute, scatter.pipeline, dl);
+    cmd.bindDescriptorSets(compute, scatter.layout, 0, g_scatter_sets[g_cells][g_shadows], {}, dl);
+    cmd.pushConstants(scatter.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
                       dl);
     cmd.dispatch(Groups(g_cells_extent.width, ScatterGroupSize), g_cells_extent.height, 1, dl);
-    ComputeBarrier(cmd, vk::PipelineStageFlagBits2::eComputeShader,
-                   vk::AccessFlagBits2::eShaderStorageWrite,
-                   vk::PipelineStageFlagBits2::eFragmentShader);
+    g_moves = moving;
+    ComputeBarrier(
+        cmd, vk::PipelineStageFlagBits2::eComputeShader, vk::AccessFlagBits2::eShaderStorageWrite,
+        vk::PipelineStageFlagBits2::eFragmentShader | vk::PipelineStageFlagBits2::eComputeShader);
 }
 
 namespace {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
+#include <array>
 #include <utility>
 #include <vector>
 
@@ -11,6 +12,7 @@
 #include "graphics/gr2port/meshes.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/settings.h"
+#include "graphics/gr2port/shaders/contour_carried_frag.h"
 #include "graphics/gr2port/shaders/contour_edges_comp.h"
 #include "graphics/gr2port/shaders/contour_edges_speedups_comp.h"
 #include "graphics/gr2port/shaders/contour_frag.h"
@@ -48,6 +50,10 @@ const Device* g_device = nullptr;
 bool g_listed = false;
 Pipeline g_edges;
 Pipeline g_pipeline;
+// The outlines' pipeline whose lines mark their pixels in Motion Warp's image, pushed with each
+// frame, on a device whose pixel shaders may write one.
+vk::DescriptorSetLayout g_carried_layout;
+Pipeline g_carried_pipeline;
 Memory* g_memory = nullptr;
 Buffer g_masks;
 Buffer g_ribbons;
@@ -173,6 +179,39 @@ bool Start(const Device& device, Memory& memory, vk::Format color_format, vk::Fo
                     .clear_target_alpha = true,
                     .push_constant_bytes = push_bytes,
                 });
+    g_carried_layout = nullptr;
+    g_carried_pipeline = {};
+    if (device.fragment_stores) {
+        const vk::DescriptorSetLayoutBinding carried{
+            .binding = 0,
+            .descriptorType = vk::DescriptorType::eStorageImage,
+            .descriptorCount = 1,
+            .stageFlags = vk::ShaderStageFlagBits::eFragment,
+        };
+        g_carried_layout =
+            device.device
+                .createDescriptorSetLayout(
+                    {.flags = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR,
+                     .bindingCount = 1,
+                     .pBindings = &carried},
+                    nullptr, device.dispatch)
+                .value;
+        g_carried_pipeline = CreateGraphicsPipeline(
+            device, {
+                        .vertex = g_listed ? std::span<const u32>{CONTOUR_SPEEDUPS_VERT}
+                                           : std::span<const u32>{CONTOUR_VERT},
+                        .fragment = CONTOUR_CARRIED_FRAG,
+                        .color = color_format,
+                        .depth = depth_format,
+                        .depth_test = true,
+                        .depth_write = false,
+                        .depth_compare = vk::CompareOp::eGreaterOrEqual,
+                        .alpha_blend = true,
+                        .clear_target_alpha = true,
+                        .push_constant_bytes = push_bytes,
+                        .set_layouts = std::array{g_carried_layout},
+                    });
+    }
     return buffers && g_edges.pipeline && g_pipeline.pipeline;
 }
 
@@ -198,23 +237,36 @@ void RecordEdges(vk::CommandBuffer cmd, const Scene::Header& header, u64 address
 }
 
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-            u64 offset, vk::Extent2D extent) {
+            u64 offset, vk::Extent2D extent, vk::ImageView carried) {
     if (!g_pipeline.pipeline || header.contour_triangles == 0) {
         return;
     }
     const auto& dl = g_device->dispatch;
+    const Pipeline& pipeline =
+        carried && g_carried_pipeline.pipeline ? g_carried_pipeline : g_pipeline;
     // A negative height keeps the game's y-up clip space.
     const vk::Viewport viewport = Upscaler::SceneViewport(extent);
-    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_pipeline.pipeline, dl);
+    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
     cmd.setViewport(0, viewport, dl);
     cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
+    if (pipeline.pipeline == g_carried_pipeline.pipeline) {
+        const vk::DescriptorImageInfo image{.imageView = carried,
+                                            .imageLayout = vk::ImageLayout::eGeneral};
+        const vk::WriteDescriptorSet write{
+            .dstBinding = 0,
+            .descriptorCount = 1,
+            .descriptorType = vk::DescriptorType::eStorageImage,
+            .pImageInfo = &image,
+        };
+        cmd.pushDescriptorSetKHR(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, write, dl);
+    }
     if (g_listed) {
         const RibbonPush push{
             .contours = address + Scene::ContoursOffset(header.room),
             .indices = Meshes::IndexAddress(),
             .ribbons = g_ribbons.address,
         };
-        cmd.pushConstants(g_pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
+        cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                           &push, dl);
         cmd.drawIndirect(g_draws.buffer, 0, header.contours, sizeof(Scene::VertexCommand), dl);
         return;
@@ -224,7 +276,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk:
         .indices = Meshes::IndexAddress(),
         .masks = g_masks.address,
     };
-    cmd.pushConstants(g_pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
+    cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                       &push, dl);
     cmd.drawIndirect(buffer, offset + Scene::ContourCommandsOffset(header.room), header.contours,
                      sizeof(Scene::VertexCommand), dl);

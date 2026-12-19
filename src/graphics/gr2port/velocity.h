@@ -40,17 +40,30 @@ vk::ImageView View();
 
 /// The upscaler's and frame generation's motion, R16G16 like View's but with characters moving
 /// with the camera where CharacterMotion does not measure them, in the general layout after Record.
+/// With Motion Warp and no upscaler, on a GPU whose pixel shaders may write storage images, Record
+/// leaves the image be: MotionFilled is false, and the image holds the Moving list's motion alone,
+/// at the pixels MotionMarksView marks.
 vk::Image MotionImage();
 vk::ImageView MotionView();
+bool MotionFilled();
+/// With MotionMarked, which Motion Warp has on a GPU whose pixel shaders may write storage images
+/// or without CharacterMotion: the marks of where a drawn frame's motion is not the camera's at
+/// the scene's depth, a texel for each MotionMarkPixels by MotionMarkPixels of the scene's pixels
+/// with a bit a pixel (scene.glsl's MotionMarkBit), where a character stood in front of the
+/// scene's depth at Record, whose motion CharacterMotionImage or the camera at the characters'
+/// depth gives, and 16 bits higher where RecordMovingDraws drew, whose motion MotionImage holds.
+/// R32Uint, in the general layout after Record for the compute shader to sample.
+inline constexpr u32 MotionMarkPixels = 4;
+bool MotionMarked();
+vk::ImageView MotionMarksView();
 
 /// With an upscaler or frame generation, on a GPU whose vertex shaders may write storage buffers,
 /// the characters' depth pass measures the Character list's own motion for MotionImage.
 bool CharacterMotion();
 /// The image of that motion, in CharacterMotionFormat at the scene's size, which the pass clears to
-/// UnmeasuredMotion and leaves in the shader read-only layout for Record: the motion in x and y,
-/// and in z how much of it Motion Warp carries on (character.vert's Steadiness).
+/// zeros and leaves in the shader read-only layout for Record: at a measured pixel the motion in x
+/// and y, in z how much of it Motion Warp carries on (character.vert's Steadiness), and 1 in alpha.
 inline constexpr vk::Format CharacterMotionFormat = vk::Format::eR16G16B16A16Sfloat;
-inline constexpr float UnmeasuredMotion = 4096.0f;
 vk::Image CharacterMotionImage();
 vk::ImageView CharacterMotionView();
 /// With CharacterMotion and Motion Warp, the blocks of CharacterBlockPixels by CharacterBlockPixels

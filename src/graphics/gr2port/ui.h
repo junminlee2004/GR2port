@@ -81,6 +81,10 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
             vk::Buffer buffer, u64 offset, u32 first = 0, u32 end = ~0u,
             const Image* hudless = nullptr);
 
+/// The part of a window of extent that shows the frame's back buffer: its own shape, centred.
+/// Empty without a back buffer.
+vk::Rect2D PresentArea(const Scene::Header& header, vk::Extent2D extent);
+
 /// Inside the window's rendering: draws the frame's back buffer at its own shape, centred in
 /// extent. If generated is true, it draws frame generation's picture of the back buffer's size in
 /// its place.

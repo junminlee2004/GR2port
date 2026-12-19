@@ -1461,13 +1461,10 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
     }
 }
 
-void RecordPresent(vk::CommandBuffer cmd, const Scene::Header& header, vk::Extent2D extent,
-                   bool generated) {
-    const auto& dl = g_device->dispatch;
+vk::Rect2D PresentArea(const Scene::Header& header, vk::Extent2D extent) {
     if (!HasImage(header, header.ui.picture) || extent.width == 0 || extent.height == 0) {
-        return;
+        return {};
     }
-    const u32 picture = generated ? Scene::GeneratedHandle : g_handles[header.ui.picture];
     // The back buffer keeps its shape, centred in the window.
     const vk::Extent2D source = g_images[header.ui.picture].extent;
     const float scale =
@@ -1479,14 +1476,24 @@ void RecordPresent(vk::CommandBuffer cmd, const Scene::Header& header, vk::Exten
         std::clamp(static_cast<u32>(std::lround(scale * static_cast<float>(source.height))), 1u,
                    extent.height),
     };
-    const vk::Rect2D area{{static_cast<s32>((extent.width - fitted.width) / 2),
-                           static_cast<s32>((extent.height - fitted.height) / 2)},
-                          fitted};
+    return {{static_cast<s32>((extent.width - fitted.width) / 2),
+             static_cast<s32>((extent.height - fitted.height) / 2)},
+            fitted};
+}
+
+void RecordPresent(vk::CommandBuffer cmd, const Scene::Header& header, vk::Extent2D extent,
+                   bool generated) {
+    const auto& dl = g_device->dispatch;
+    const vk::Rect2D area = PresentArea(header, extent);
+    if (area.extent.width == 0) {
+        return;
+    }
+    const u32 picture = generated ? Scene::GeneratedHandle : g_handles[header.ui.picture];
     const vk::Viewport viewport{
         .x = static_cast<float>(area.offset.x),
         .y = static_cast<float>(area.offset.y),
-        .width = static_cast<float>(fitted.width),
-        .height = static_cast<float>(fitted.height),
+        .width = static_cast<float>(area.extent.width),
+        .height = static_cast<float>(area.extent.height),
         .maxDepth = 1.0f,
     };
     const std::array sets{Textures::Set(), g_sampler_set};

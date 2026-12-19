@@ -1,0 +1,147 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+#extension GL_GOOGLE_include_directive : require
+
+#include "warp_edge.glsl"
+
+// Motion Warp's nearest surface that goes on to each tile of the nearest surfaces: the motion and
+// depth the warp tries for the tile's pixels beside each pixel's own. A surface covers pixels of
+// the generated frame where it goes on to, however far that is from where the frame shows it: a
+// wall the camera flies past covers the sky a long way ahead of its edge. With VOTE, each tile's
+// nearest surface (frame_generation_near.comp) leaves its depth and its tile, as one number that
+// grows nearer, in the 3 by 3 tiles around the one it goes on to, unless the pixel it goes on to
+// finds it from its own motion as the warp looks for it: a surface that moves as the ones around
+// it needs no second search. Without, each tile takes the surface of the greatest number left in
+// it, or none. And each cell of 2 by 2 tiles takes the motion of the Character list around it:
+// the list's bloom, which the blur spreads as far as 16 texels of a quarter of the scene's size,
+// moves with the list, and the warp takes it from where that motion brings it. The fronts' alpha
+// tells a tile whose cell has the list within list_reach cells.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D tiles;
+layout(set = 0, binding = 1) uniform sampler2D near;
+layout(set = 0, binding = 2, r32ui) uniform uimage2D votes;
+layout(set = 0, binding = 3, rgba16f) uniform writeonly image2D fronts;
+#ifndef VOTE
+// Each cell's mean motion of its surfaces of the list, with how many they are
+// (frame_generation_tiles.comp).
+layout(set = 0, binding = 4) uniform sampler2D cell_motions;
+// For each cell with the list within list_reach cells: the motion of the list that goes on to
+// around it, the nearer the more, and 1 in alpha; zeros elsewhere.
+layout(set = 0, binding = 5, rgba16f) uniform writeonly image2D list_motions;
+#endif
+
+layout(push_constant) uniform Constants {
+    // The texels of the near image the frame's nearest surfaces take, in its top left.
+    ivec2 near_frame;
+    // The share of the frame's motion the generated frame goes on by.
+    float share;
+    // The cells each way a cell takes the list's motion from: as far as the list's bloom reaches,
+    // and a cell more for the list's own way on.
+    int list_reach;
+};
+
+#ifndef VOTE
+// Whether each cell of a group's tiles has the list within list_reach cells.
+shared float g_list_around[16];
+#endif
+
+// The pixel a surface goes on to finds it where its own search ends at most this many texels of
+// the nearest surfaces from it.
+const float Found = 1.0;
+
+// The way a surface at uv with clip_motion goes on, as the frame's edges let it
+// (frame_generation_warp.comp's AheadAt).
+vec2 AheadAt(vec2 uv, vec2 clip_motion) {
+    return AheadFromEdge(0.5 * share * vec2(-clip_motion.x, clip_motion.y), uv, 1.0 - uv);
+}
+
+// The motion ahead of the nearest surface at uv (frame_generation_warp.comp's MotionAhead).
+vec2 MotionAhead(vec2 uv) {
+    const ivec2 texel = clamp(ivec2(uv * vec2(near_frame)), ivec2(0), near_frame - 1);
+    return AheadAt(uv, texelFetch(near, texel, 0).xy);
+}
+
+void main() {
+    const ivec2 tile = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 tile_count = (near_frame + 7) / 8;
+#ifndef VOTE
+    // A cell's first tile finds the list's motion around the cell: each cell of the list around
+    // counts by its surfaces, and less the farther from the cell its own motion takes it on.
+    if ((tile.x & 1) == 0 && (tile.y & 1) == 0) {
+        const ivec2 cell = tile / 2;
+        const ivec2 cell_count = (tile_count + 1) / 2;
+        vec3 list_motion = vec3(0.0);
+        if (all(lessThan(cell, cell_count))) {
+            const vec2 cells = vec2(near_frame) / 16.0;
+            for (int y = -list_reach; y <= list_reach; y++) {
+                for (int x = -list_reach; x <= list_reach; x++) {
+                    const ivec2 at = cell + ivec2(x, y);
+                    if (any(lessThan(at, ivec2(0))) || any(greaterThanEqual(at, cell_count))) {
+                        continue;
+                    }
+                    const vec3 here = texelFetch(cell_motions, at, 0).xyz;
+                    if (here.z > 0.0) {
+                        const vec2 uv = (vec2(at) + 0.5) / cells;
+                        const vec2 away = vec2(x, y) + AheadAt(uv, here.xy) * cells;
+                        const float apart = 1.0 + dot(away, away);
+                        list_motion += here.z / (apart * apart) * vec3(here.xy, 1.0);
+                    }
+                }
+            }
+            imageStore(list_motions, cell,
+                       list_motion.z > 0.0 ? vec4(list_motion.xy / list_motion.z, 0.0, 1.0)
+                                           : vec4(0.0));
+        }
+        const ivec2 local = ivec2(gl_LocalInvocationID.xy) / 2;
+        g_list_around[local.y * 4 + local.x] = list_motion.z > 0.0 ? 1.0 : 0.0;
+    }
+    barrier();
+    const ivec2 local_cell = ivec2(gl_LocalInvocationID.xy) / 2;
+    const float list_around = g_list_around[local_cell.y * 4 + local_cell.x];
+#endif
+    if (any(greaterThanEqual(tile, tile_count))) {
+        return;
+    }
+#ifdef VOTE
+    const vec4 front = texelFetch(tiles, tile, 0);
+    const int place = int(front.w);
+    const vec2 texels = vec2(near_frame);
+    const vec2 uv = (vec2(tile * 8 + ivec2(place & 7, place >> 3)) + 0.5) / texels;
+    const vec2 ahead = AheadAt(uv, front.xy);
+    const vec2 landed = uv + ahead;
+    const ivec2 landed_tile = ivec2(floor(landed * texels / 8.0));
+    if (any(lessThan(landed_tile, ivec2(0))) || any(greaterThanEqual(landed_tile, tile_count))) {
+        return;
+    }
+    // The warp's search from the pixel's own motion: Find's 3 steps.
+    vec2 at = landed - MotionAhead(landed);
+    at = landed - MotionAhead(at);
+    at = landed - MotionAhead(at);
+    if (all(lessThanEqual(abs(at - uv) * texels, vec2(Found)))) {
+        return;
+    }
+    // The depth is reversed: nearer is greater. Its fourth root spreads the far depths over the
+    // number's 16 bits.
+    const uint key = (uint(sqrt(sqrt(clamp(front.z, 0.0, 1.0))) * 65535.0) << 16) |
+                     uint(tile.y * tile_count.x + tile.x + 1);
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            const ivec2 to = landed_tile + ivec2(x, y);
+            if (all(greaterThanEqual(to, ivec2(0))) && all(lessThan(to, tile_count))) {
+                imageAtomicMax(votes, to, key);
+            }
+        }
+    }
+#else
+    const uint key = imageLoad(votes, tile).r;
+    vec4 front = vec4(0.0, 0.0, -1.0, list_around);
+    if (key != 0u) {
+        const int from = int(key & 0xffffu) - 1;
+        front.xyz = texelFetch(tiles, ivec2(from % tile_count.x, from / tile_count.x), 0).xyz;
+    }
+    imageStore(fronts, tile, front);
+#endif
+}

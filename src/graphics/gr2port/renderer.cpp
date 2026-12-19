@@ -84,6 +84,8 @@
 #include "graphics/gr2port/shaders/character_warp_speedups_vert.h"
 #include "graphics/gr2port/shaders/character_warp_vert.h"
 #include "graphics/gr2port/shaders/interior_frag.h"
+#include "graphics/gr2port/shaders/interior_motion_frag.h"
+#include "graphics/gr2port/shaders/interior_warp_frag.h"
 #include "graphics/gr2port/shaders/lambert_frag.h"
 #include "graphics/gr2port/shaders/lambert_speedups_vert.h"
 #include "graphics/gr2port/shaders/lambert_vert.h"
@@ -407,8 +409,8 @@ private:
     void LogLight(const SceneRing::Packet& packet);
     void DrawCharacters(vk::CommandBuffer cmd, Scene::DrawList list, const Pipeline& pipeline,
                         std::span<const vk::DescriptorSet> sets, const Scene::Header& header,
-                        const SceneRing::Packet& packet, vk::Extent2D extent,
-                        bool glow_pass = false, std::optional<float> warp_share = std::nullopt);
+                        const SceneRing::Packet& packet, vk::Extent2D extent, u32 glow_pass = 0,
+                        std::optional<float> warp_share = std::nullopt);
     u32 LastClipMode(const SceneRing::Packet& packet) const;
     void MeasureMotion(const SceneRing::Packet& packet);
     void RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& header,
@@ -439,7 +441,10 @@ private:
     std::unique_ptr<Swapchain> swapchain;
     std::array<Slot, FramesInFlight> slots;
     vk::QueryPool timestamps;
-    // With Dynamic Resolution: per slot, the GPU clock when the frame's scene commands end.
+    // With Dynamic Resolution: per slot, the GPU clock when the frame's scene commands end, then
+    // before and after the window's pass that draws Motion Warp's frame
+    // (FrameGeneration::DrawsWindow), which is the scene's work too.
+    static constexpr u32 SceneEnds = 3;
     vk::QueryPool scene_ends;
     // The size of the picture the scene's images make, 0 by 0 before they are made, and a size
     // they did not fit at. The scene draws at render_extent, which the upscaler makes smaller.
@@ -462,6 +467,10 @@ private:
     Pipeline character_warp_pipeline;
     Pipeline interior_pipeline;
     Pipeline interior_depth_pipeline;
+    // The Interior list's depth with its motion, and the list in Motion Warp's frame, as the
+    // Character list's.
+    Pipeline interior_motion_pipeline;
+    Pipeline interior_warp_pipeline;
     Pipeline lambert_pipeline;
     Pipeline lambert_depth_pipeline;
     Pipeline vision_pipeline;
@@ -615,9 +624,9 @@ bool Thread::Make(bool first) {
                              Upscaler::LeastScale());
     if (DynamicResolution::On() && timestamps) {
         scene_ends = d.device
-                         .createQueryPool(
-                             {.queryType = vk::QueryType::eTimestamp, .queryCount = FramesInFlight},
-                             nullptr, dl)
+                         .createQueryPool({.queryType = vk::QueryType::eTimestamp,
+                                           .queryCount = SceneEnds * FramesInFlight},
+                                          nullptr, dl)
                          .value;
     }
     FrameGeneration::Start(d, *memory, Upscaler::RenderExtent(first_extent), first_extent);
@@ -709,10 +718,35 @@ bool Thread::Make(bool first) {
                                           .push_constant_bytes = character_push,
                                           .set_layouts = depth_set_layouts,
                                       });
+        interior_motion_pipeline =
+            CreateGraphicsPipeline(d, {
+                                          .vertex = character_motion_vertex,
+                                          .fragment = INTERIOR_MOTION_FRAG,
+                                          .color = Velocity::CharacterMotionFormat,
+                                          .depth = DepthFormat,
+                                          .cull = vk::CullModeFlagBits::eBack,
+                                          .depth_test = true,
+                                          .depth_compare = vk::CompareOp::eGreaterOrEqual,
+                                          .push_constant_bytes = character_push,
+                                          .set_layouts = depth_set_layouts,
+                                      });
     }
     if (Velocity::CharacterMotion() && FrameGeneration::CharacterSetLayout()) {
         const std::array warp_set_layouts{Textures::SetLayout(),
                                           FrameGeneration::CharacterSetLayout()};
+        interior_warp_pipeline = CreateGraphicsPipeline(
+            d,
+            {
+                .vertex = Settings::Speedups() ? std::span<const u32>{CHARACTER_WARP_SPEEDUPS_VERT}
+                                               : std::span<const u32>{CHARACTER_WARP_VERT},
+                .fragment = INTERIOR_WARP_FRAG,
+                .color = Ui::TargetFormat,
+                .depth = FrameGeneration::CharacterDepthFormat,
+                .cull = vk::CullModeFlagBits::eBack,
+                .depth_test = true,
+                .push_constant_bytes = character_push,
+                .set_layouts = warp_set_layouts,
+            });
         character_warp_pipeline = CreateGraphicsPipeline(
             d,
             {
@@ -809,9 +843,10 @@ bool Thread::Make(bool first) {
         !interior_pipeline.pipeline || !interior_depth_pipeline.pipeline ||
         !lambert_pipeline.pipeline || !lambert_depth_pipeline.pipeline ||
         !vision_pipeline.pipeline || !character_glow_pipeline.pipeline ||
-        (Velocity::CharacterMotion() && !character_motion_pipeline.pipeline) ||
+        (Velocity::CharacterMotion() &&
+         (!character_motion_pipeline.pipeline || !interior_motion_pipeline.pipeline)) ||
         (FrameGeneration::CharacterSetLayout() && Velocity::CharacterMotion() &&
-         !character_warp_pipeline.pipeline)) {
+         (!character_warp_pipeline.pipeline || !interior_warp_pipeline.pipeline))) {
         return false;
     }
     std::array<SceneRing::Memory, SceneRing::Slots> slot_memory;
@@ -965,6 +1000,7 @@ bool Thread::Recreate() {
     hdr_peak = swapchain->Hdr() ? std::max(peak / paper_white, 1.0f) : 0.0f;
     needs_swapchain = needs_swapchain || !Ui::Resize(swapchain->Format(), white) ||
                       !ImGuiRelay::Resize(swapchain->Format(), white);
+    FrameGeneration::SetWindow(swapchain->Format());
     if (!needs_swapchain) {
         // The screen's pipelines take the window's format.
         SavePipelineCache(d);
@@ -1057,7 +1093,8 @@ bool Thread::ResizeScene(vk::Extent2D output) {
         !MotionBlur::Resize(extent, Velocity::View(), depth.view, character_depth.view,
                             Look::SceneImage(), Look::SceneView()) ||
         !ShadowTrace::Resize(extent, depth.view, MotionBlur::Lender(1)) ||
-        !Look::Resize(extent, output, Ui::TargetFormat, depth.view, MotionBlur::Lender(1)) ||
+        !Look::Resize(extent, output, Ui::TargetFormat, depth.view, character_depth.view,
+                      MotionBlur::Lender(1)) ||
         !World::Resize(extent, depth.view, character_depth.view, MotionBlur::Lender(0),
                        MotionBlur::Lender(1)) ||
         !Glass::Resize(extent) ||
@@ -1114,11 +1151,12 @@ u32 Thread::LastClipMode(const SceneRing::Packet& packet) const {
 }
 
 // Inside a rendering at extent: draws the packet's draws of a character list with pipeline, as
-// the bloom's glow draws when glow_pass is set. If warp_share holds a share, the list draws
+// the bloom's glow draws when glow_pass is 1, or 2 for ones that mark their texels as the
+// characters' (Look::GlowDraws). If warp_share holds a share, the list draws
 // unjittered into Motion Warp's frame, that share of its motion on from this frame's motion pass.
 void Thread::DrawCharacters(vk::CommandBuffer cmd, Scene::DrawList list, const Pipeline& pipeline,
                             std::span<const vk::DescriptorSet> sets, const Scene::Header& header,
-                            const SceneRing::Packet& packet, vk::Extent2D extent, bool glow_pass,
+                            const SceneRing::Packet& packet, vk::Extent2D extent, u32 glow_pass,
                             std::optional<float> warp_share) {
     const auto& dl = d.dispatch;
     const u32 count = header.draw_commands[static_cast<u32>(list)];
@@ -1126,7 +1164,7 @@ void Thread::DrawCharacters(vk::CommandBuffer cmd, Scene::DrawList list, const P
         return;
     }
     // A negative height keeps the game's y-up clip space.
-    const vk::Viewport viewport = Upscaler::SceneViewport(extent, !glow_pass && !warp_share);
+    const vk::Viewport viewport = Upscaler::SceneViewport(extent, glow_pass == 0 && !warp_share);
     const vk::Rect2D scissor{{0, 0}, extent};
     const CharacterPush push{
         .draws = packet.address + Scene::DrawsOffset,
@@ -1137,7 +1175,7 @@ void Thread::DrawCharacters(vk::CommandBuffer cmd, Scene::DrawList list, const P
                            -1.0f / static_cast<float>(extent.height)},
         .point_lights = packet.address + Scene::PointLightsOffset,
         .light_grid = PointLights::GridAddress(),
-        .glow_pass = glow_pass ? 1u : 0u,
+        .glow_pass = glow_pass,
         .last_clip_mode = warp_share ? kept_clip_mode : LastClipMode(packet),
         .clip_history = Velocity::ClipHistory(packet.frame),
         .last_clip_history = Velocity::ClipHistory(packet.frame - 1),
@@ -1173,12 +1211,22 @@ void Thread::ReadTimes(u32 slot_index) {
         stats.timed++;
         u64 scene_end = 0;
         if (slot.scale > 0.0f && scene_ends &&
-            d.device.getQueryPoolResults(scene_ends, slot_index, 1, sizeof(scene_end), &scene_end,
-                                         sizeof(u64), vk::QueryResultFlagBits::e64,
+            d.device.getQueryPoolResults(scene_ends, SceneEnds * slot_index, 1, sizeof(scene_end),
+                                         &scene_end, sizeof(u64), vk::QueryResultFlagBits::e64,
                                          d.dispatch) == vk::Result::eSuccess &&
             scene_end > ticks[0]) {
-            DynamicResolution::Measure(
-                static_cast<float>(static_cast<double>(scene_end - ticks[0]) * ms), slot.scale);
+            u64 scene_ticks = scene_end - ticks[0];
+            // Not ready where no pass drew Motion Warp's frame into the window.
+            std::array<u64, 2> window{};
+            if (d.device.getQueryPoolResults(scene_ends, SceneEnds * slot_index + 1, 2,
+                                             sizeof(window), window.data(), sizeof(u64),
+                                             vk::QueryResultFlagBits::e64,
+                                             d.dispatch) == vk::Result::eSuccess &&
+                window[1] > window[0]) {
+                scene_ticks += window[1] - window[0];
+            }
+            DynamicResolution::Measure(static_cast<float>(static_cast<double>(scene_ticks) * ms),
+                                       slot.scale);
         }
     }
 }
@@ -1540,8 +1588,7 @@ void Thread::RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& h
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
         .loadOp = vk::AttachmentLoadOp::eClear,
         .storeOp = vk::AttachmentStoreOp::eStore,
-        .clearValue = {.color = {.float32 = std::array{Velocity::UnmeasuredMotion,
-                                                       Velocity::UnmeasuredMotion, 1.0f, 0.0f}}},
+        .clearValue = {.color = {.float32 = std::array{0.0f, 0.0f, 0.0f, 0.0f}}},
     };
     const vk::RenderingAttachmentInfo depth{
         .imageView = character_depth.view,
@@ -1558,6 +1605,8 @@ void Thread::RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& h
     const std::array depth_sets{Textures::Set()};
     kept_clip_mode = LastClipMode(packet);
     DrawCharacters(cmd, Scene::DrawList::Character, character_motion_pipeline, depth_sets, header,
+                   packet, extent);
+    DrawCharacters(cmd, Scene::DrawList::Interior, interior_motion_pipeline, depth_sets, header,
                    packet, extent);
     Enemies::RecordMotion(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
                           extent,
@@ -1596,7 +1645,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     }
     Upscaler::SetFrame(frame, FramesInFlight);
     Upscaler::SetFrameExtent(extent);
-    FrameGeneration::SetFrameExtent(extent);
+    FrameGeneration::SetFrame(extent, packet.address);
     Look::SetFrameExtent(extent, packet.data);
     const std::array<float, 2> scene_size{static_cast<float>(extent.width),
                                           static_cast<float>(extent.height)};
@@ -1672,7 +1721,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     PassTimes::Mark(cmd, PassTimes::Pass::Shadows);
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::FogVolumes);
-        Fog::RecordVolumes(cmd, header, packet.address);
+        Fog::RecordVolumes(cmd, header, packet.address, FrameGeneration::Warps());
     }
     PassTimes::Mark(cmd, PassTimes::Pass::FogVolumes);
     if (timestamps) {
@@ -1752,14 +1801,14 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         // The screens' depth takes the interiors' pipeline: the same vertex program and state.
         DrawCharacters(cmd, Scene::DrawList::Vision, interior_depth_pipeline, depth_sets, header,
                        packet, extent);
-        // With their motion measured, the Character list and the enemies draw last, in a pass of
-        // their own.
+        // With their motion measured, the Character and Interior lists and the enemies draw last,
+        // in a pass of their own.
         if (!Velocity::CharacterMotion()) {
             DrawCharacters(cmd, Scene::DrawList::Character, character_depth_pipeline, depth_sets,
                            header, packet, extent);
+            DrawCharacters(cmd, Scene::DrawList::Interior, interior_depth_pipeline, depth_sets,
+                           header, packet, extent);
         }
-        DrawCharacters(cmd, Scene::DrawList::Interior, interior_depth_pipeline, depth_sets, header,
-                       packet, extent);
         cmd.endRendering(dl);
         if (Velocity::CharacterMotion()) {
             ImageBarrier(d, cmd, character_depth.image,
@@ -1776,7 +1825,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Occlusion);
         // Without ambient occlusion its images keep their clear: nothing is occluded.
         if (graphics.ambient_occlusion != Settings::Quality::Off) {
-            World::RecordOcclusion(cmd, packet.address, extent);
+            World::RecordOcclusion(cmd, packet.address, extent, FrameGeneration::CopiesBehind());
         }
     }
     PassTimes::Mark(cmd, PassTimes::Pass::Occlusion);
@@ -1893,9 +1942,32 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                 Look::RecordSky(cmd, packet.address);
             }
             cmd.endRendering(dl);
+            // The copy reads the depth of the world behind the list, and the draws over the copy
+            // test against it and read it.
+            depth_barrier(vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                          vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
+                          vk::PipelineStageFlagBits2::eComputeShader | depth_tests |
+                              vk::PipelineStageFlagBits2::eFragmentShader,
+                          vk::AccessFlagBits2::eShaderSampledRead |
+                              vk::AccessFlagBits2::eDepthStencilAttachmentRead);
             FrameGeneration::CopyBehind(cmd, fogs_once ? Glass::BehindImage() : Look::SceneImage(),
-                                        fogs_once ? Glass::BehindView() : Look::SceneView(), extent,
-                                        packet.address, packet.data);
+                                        fogs_once ? Glass::BehindView() : Look::SceneView(),
+                                        depth.view, extent, packet.address, packet.data,
+                                        graphics.motion_blur == Settings::Quality::Off
+                                            ? FrameGeneration::Blur::None
+                                        : MotionBlur::Low() ? FrameGeneration::Blur::Low
+                                                            : FrameGeneration::Blur::Game);
+            // The effects the frame draws over its fog draw over the copy too, the Character list
+            // not yet in the depth they test against.
+            Effects::RecordTopMost(cmd, header, packet.data, packet.address,
+                                   scene_slots[packet.slot].buffer, offset,
+                                   FrameGeneration::BehindView(), depth.view, extent, true);
+            FrameGeneration::EndBehind(cmd);
+            depth_barrier(vk::ImageLayout::eDepthStencilReadOnlyOptimal,
+                          vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                          vk::PipelineStageFlagBits2::eComputeShader | depth_tests |
+                              vk::PipelineStageFlagBits2::eFragmentShader,
+                          vk::AccessFlagBits2::eNone, depth_tests, depth_writes);
             cmd.beginRendering(rendering, dl);
         }
         DrawCharacters(cmd, Scene::DrawList::Character, character_pipeline, sets, header, packet,
@@ -1942,7 +2014,8 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                 cmd.beginRendering(rendering, dl);
             }
             Contours::Record(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
-                             extent);
+                             extent,
+                             copies_behind ? FrameGeneration::CarriedView() : vk::ImageView{});
         }
     }
     cmd.endRendering(dl);
@@ -2045,7 +2118,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         // Motion Warp's sprites that move with their emitter, but across a camera cut.
         if (FrameGeneration::Warps() && !Upscaler::FrameView().cut) {
             Particles::RecordSpriteMotion(cmd, header, packet.data, packet.address,
-                                          scene_slots[packet.slot].buffer, offset, extent);
+                                          scene_slots[packet.slot].buffer, offset);
         }
         PassTimes::Mark(cmd, PassTimes::Pass::Particles);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::EffectsTopMost);
@@ -2074,12 +2147,13 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     }
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Bloom);
     const std::array glow_sets{Textures::Set(), Shadows::Set(), SelfTranslucent::Set()};
-    Look::RecordBloom(cmd, header, packet.address, packet.slot,
-                      [&](vk::CommandBuffer glow_cmd, vk::Extent2D glow_extent) {
-                          DrawCharacters(glow_cmd, Scene::DrawList::CharacterGlow,
-                                         character_glow_pipeline, glow_sets, header, packet,
-                                         glow_extent, true);
-                      });
+    Look::RecordBloom(
+        cmd, header, packet.address, packet.slot,
+        [&](vk::CommandBuffer glow_cmd, vk::Extent2D glow_extent, bool list) {
+            DrawCharacters(glow_cmd, Scene::DrawList::CharacterGlow, character_glow_pipeline,
+                           glow_sets, header, packet, glow_extent, list ? 2u : 1u);
+        },
+        copies_behind);
     PassTimes::Mark(cmd, PassTimes::Pass::Bloom);
     if (timestamps) {
         cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
@@ -2106,11 +2180,16 @@ void Thread::RecordWindow(vk::CommandBuffer cmd, const Scene::Header& header, u3
                  vk::PipelineStageFlagBits2::eColorAttachmentOutput, vk::AccessFlagBits2::eNone,
                  vk::PipelineStageFlagBits2::eColorAttachmentOutput,
                  vk::AccessFlagBits2::eColorAttachmentWrite);
-    // Black around a back buffer of another shape than the window.
+    // Black around a back buffer of another shape than the window. One of the window's shape
+    // draws over every pixel of the window, which a clear before it would write a second time.
+    const vk::Extent2D window = swapchain->Extent();
+    const vk::Rect2D area = Ui::PresentArea(header, window);
+    const bool covered = area.offset.x == 0 && area.offset.y == 0 &&
+                         area.extent.width == window.width && area.extent.height == window.height;
     const vk::RenderingAttachmentInfo picture{
         .imageView = swapchain->View(index),
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
-        .loadOp = vk::AttachmentLoadOp::eClear,
+        .loadOp = covered ? vk::AttachmentLoadOp::eDontCare : vk::AttachmentLoadOp::eClear,
         .storeOp = vk::AttachmentStoreOp::eStore,
         .clearValue = {.color = vk::ClearColorValue{.float32 = std::array<float, 4>{0, 0, 0, 1}}},
     };
@@ -2120,7 +2199,13 @@ void Thread::RecordWindow(vk::CommandBuffer cmd, const Scene::Header& header, u3
                         .colorAttachmentCount = 1,
                         .pColorAttachments = &picture},
                        dl);
-    Ui::RecordPresent(cmd, header, swapchain->Extent(), generated);
+    // Motion Warp draws its frame itself where the window shows the picture pixel for pixel.
+    const bool warp = generated && FrameGeneration::DrawsWindow();
+    if (warp) {
+        FrameGeneration::DrawWindow(cmd, area);
+    } else {
+        Ui::RecordPresent(cmd, header, window, generated);
+    }
     ImGuiRelay::Record(cmd, swapchain->Extent());
     cmd.endRendering(dl);
 }
@@ -2140,7 +2225,7 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     }
     slot.scale = 0.0f;
     if (scene_ends) {
-        cmd.resetQueryPool(scene_ends, slot_index, 1, dl);
+        cmd.resetQueryPool(scene_ends, SceneEnds * slot_index, SceneEnds, dl);
     }
     // With Dynamic Resolution, the commands that draw into the swapchain's images go into a batch
     // of their own, which alone waits for the images: the scene's GPU time leaves the wait out.
@@ -2149,8 +2234,8 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
             return;
         }
         if (scene_ends) {
-            cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, scene_ends, slot_index,
-                                dl);
+            cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, scene_ends,
+                                SceneEnds * slot_index, dl);
         }
         (void)cmd.end(dl);
         cmd = slot.window_commands;
@@ -2227,6 +2312,15 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
         // Motion Warp draws the Character list and the enemies into its frame from this frame's
         // motion pass.
         if (world && kept_clip_frame == packet.frame && character_warp_pipeline.pipeline) {
+            // The characters read the clip positions that the frame's motion pass kept.
+            const vk::MemoryBarrier2 history{
+                .srcStageMask = vk::PipelineStageFlagBits2::eVertexShader,
+                .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
+                .dstStageMask = vk::PipelineStageFlagBits2::eVertexShader,
+                .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead,
+            };
+            cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &history},
+                                 d.dispatch);
             if (const std::optional<float> share = FrameGeneration::BeginCharacters(
                     cmd, character_warp_pipeline.layout, picture)) {
                 const std::array warp_sets{Textures::Set()};
@@ -2236,7 +2330,9 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
                 // pixels do (FrameGeneration::SetCameraSteadiness).
                 const float ahead = *share * FrameGeneration::CameraSteadiness();
                 DrawCharacters(cmd, Scene::DrawList::Character, character_warp_pipeline, warp_sets,
-                               header, packet, picture, false, ahead);
+                               header, packet, picture, 0, ahead);
+                DrawCharacters(cmd, Scene::DrawList::Interior, interior_warp_pipeline, warp_sets,
+                               header, packet, picture, 0, ahead);
                 Enemies::RecordWarp(cmd, header, packet.address, scene_slots[packet.slot].buffer,
                                     offset, picture,
                                     {
@@ -2252,9 +2348,22 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
         }
         const bool made = FrameGeneration::Record(
             cmd, frame, frame - FramesInFlight, depth.image, Velocity::MotionImage(),
-            Ui::TargetImage(header.ui.picture), Ui::TargetView(header.ui.picture), picture, world);
+            Ui::TargetImage(header.ui.picture), Ui::TargetView(header.ui.picture), picture, world,
+            Ui::PresentArea(header, swapchain->Extent()).extent);
         to_window();
+        // The scene's GPU time takes in the pass that draws Motion Warp's frame into the window.
+        const bool timed =
+            made && FrameGeneration::DrawsWindow() && scene_ends && cmd == slot.window_commands;
+        if (timed) {
+            cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, scene_ends,
+                                SceneEnds * slot_index + 1, dl);
+        }
         RecordWindow(cmd, header, *generated, made);
+        if (timed) {
+            cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, scene_ends,
+                                SceneEnds * slot_index + 2, dl);
+        }
+        FrameGeneration::EndWindow(cmd);
         ImageBarrier(d, cmd, swapchain->Image(*generated), vk::ImageLayout::eColorAttachmentOptimal,
                      vk::ImageLayout::ePresentSrcKHR,
                      vk::PipelineStageFlagBits2::eColorAttachmentOutput,

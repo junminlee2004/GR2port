@@ -22,7 +22,9 @@ layout(set = 0, binding = 5) uniform sampler2D character_depth;
 layout(push_constant) uniform Constants {
     Light light;
     int frame;
-    uint padding;
+    // Whether a texel behind a character holds the world's occlusion too: Motion Warp shows the
+    // world there (frame_generation_behind.comp).
+    uint behind;
     // The last frame's size over this frame's, and the texels of the history it wrote; the texels
     // of this frame's first depth level. Dynamic Resolution draws a frame into the top left of the
     // images.
@@ -95,7 +97,7 @@ void main() {
         return;
     }
     const float depth = texelFetch(scene_depth, pixel, 0).r;
-    if (!WorldAt(pixel, depth)) {
+    if (behind != 0u ? depth <= 0.0 : !WorldAt(pixel, depth)) {
         imageStore(occlusion, texel, vec4(0.0, 1.0, 0.0, 0.0));
         return;
     }

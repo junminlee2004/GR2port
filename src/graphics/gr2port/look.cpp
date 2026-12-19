@@ -8,6 +8,7 @@
 
 #include "common/logging/log.h"
 #include "graphics/gr2port/dynamic_resolution.h"
+#include "graphics/gr2port/frame_generation.h"
 #include "graphics/gr2port/look.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/merged_draws.h"
@@ -18,8 +19,11 @@
 #include "graphics/gr2port/shaders/antialias_comp.h"
 #include "graphics/gr2port/shaders/antialias_off_comp.h"
 #include "graphics/gr2port/shaders/bloom_blur_frag.h"
+#include "graphics/gr2port/shaders/bloom_blur_list_across_frag.h"
+#include "graphics/gr2port/shaders/bloom_blur_list_down_frag.h"
 #include "graphics/gr2port/shaders/bloom_depth_frag.h"
 #include "graphics/gr2port/shaders/bloom_extract_frag.h"
+#include "graphics/gr2port/shaders/bloom_extract_list_frag.h"
 #include "graphics/gr2port/shaders/character_speedups_vert.h"
 #include "graphics/gr2port/shaders/character_vert.h"
 #include "graphics/gr2port/shaders/composite_frag.h"
@@ -93,6 +97,13 @@ struct ExtractPush {
     std::array<float, 2> scene_pixel;
 };
 
+// bloom_extract.frag's with LIST.
+struct ListExtractPush {
+    u64 grade;
+    std::array<float, 2> scene_pixel;
+    u64 light;
+};
+
 struct BlurPush {
     u64 grade;
     std::array<float, 2> step;
@@ -120,7 +131,6 @@ constexpr vk::PipelineColorBlendAttachmentState NoColor{};
 // The bloom's images, a quarter of the scene's size, in a ring: a frame's bright pass and second
 // blur write the current one, its first blur the next, and the last frame's result is the third.
 constexpr u32 BloomImages = 3;
-constexpr u32 BloomDivisor = 4;
 // The game's antialias program: its groups, the two images it swaps each frame for its output and
 // its history, and its constants, as the frame graph sets them. It writes its own sRGB encoding and
 // reads back through sRGB. The source's size over the target's scales the velocity and stencil it
@@ -235,6 +245,24 @@ bool g_bloom_cleared = false;
 // The image that holds the last bloom, and whether the last frame ran bloom.
 u32 g_bloom_image = 0;
 bool g_bloom_ran = false;
+// For Motion Warp, which moves the bloom of the Character list and the enemies with them: the
+// bloom's passes that keep apart what they change of it (bloom_extract.frag's LIST and
+// bloom_blur.frag's), each with its set pushed, the bright pass of the world without them, the
+// first blur's change and the second's of this bloom and of the last, which of the two this
+// bloom's is, and whether the last bloom kept one.
+vk::DescriptorSetLayout g_list_extract_layout;
+vk::DescriptorSetLayout g_list_down_layout;
+Pipeline g_list_extract;
+Pipeline g_list_across;
+Pipeline g_list_down;
+Image g_world_extract;
+Image g_list_across_bloom;
+std::array<Image, 2> g_list_bloom;
+u32 g_list_bloom_image = 0;
+bool g_list_bloom_ran = false;
+// The scene's depth and the characters', which the bright pass tells the list's pixels by.
+vk::ImageView g_depth_view;
+vk::ImageView g_character_depth_view;
 // The game's glow draws into the bloom: the scene's depth at the bloom's size, which only they
 // test against, its copy, and the televisions' glow.
 vk::Format g_depth_format = vk::Format::eUndefined;
@@ -452,6 +480,66 @@ void BloomPass(vk::CommandBuffer cmd, const Image& target, const Pipeline& pipel
                    vk::PipelineStageFlagBits2::eFragmentShader, target.extent);
 }
 
+// A pass of the bloom that keeps apart what the list changes of it: into target and, the list's,
+// into list_target, with pipeline's set of images pushed, sampled but the one at storage. Both
+// are left for the next bloom pass, the tonemap and Motion Warp to read.
+void ListBloomPass(vk::CommandBuffer cmd, const Image& target, const Image& list_target,
+                   const Pipeline& pipeline, std::span<const vk::DescriptorImageInfo> images,
+                   const void* push, u32 push_bytes, u32 storage = ~0u) {
+    const auto& dl = g_device->dispatch;
+    constexpr auto Readers = vk::PipelineStageFlagBits2::eFragmentShader;
+    constexpr auto Output = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
+    std::array<vk::RenderingAttachmentInfo, 2> colors;
+    const std::array targets{&target, &list_target};
+    for (u32 i = 0; i < colors.size(); i++) {
+        ImageBarrier(*g_device, cmd, targets[i]->image, vk::ImageLayout::eUndefined,
+                     vk::ImageLayout::eColorAttachmentOptimal, Readers, vk::AccessFlagBits2::eNone,
+                     Output, vk::AccessFlagBits2::eColorAttachmentWrite);
+        colors[i] = {
+            .imageView = targets[i]->view,
+            .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
+            .loadOp = vk::AttachmentLoadOp::eDontCare,
+            .storeOp = vk::AttachmentStoreOp::eStore,
+        };
+    }
+    cmd.beginRendering({.renderArea = {{0, 0}, target.extent},
+                        .layerCount = 1,
+                        .colorAttachmentCount = static_cast<u32>(colors.size()),
+                        .pColorAttachments = colors.data()},
+                       dl);
+    std::array<vk::WriteDescriptorSet, 6> writes;
+    for (u32 binding = 0; binding < images.size(); binding++) {
+        writes[binding] = {
+            .dstBinding = binding,
+            .descriptorCount = 1,
+            .descriptorType = binding == storage ? vk::DescriptorType::eStorageImage
+                                                 : vk::DescriptorType::eCombinedImageSampler,
+            .pImageInfo = &images[binding],
+        };
+    }
+    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
+    cmd.pushDescriptorSetKHR(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0,
+                             vk::ArrayProxy<const vk::WriteDescriptorSet>(
+                                 static_cast<u32>(images.size()), writes.data()),
+                             dl);
+    cmd.setViewport(0,
+                    vk::Viewport{.width = static_cast<float>(target.extent.width),
+                                 .height = static_cast<float>(target.extent.height),
+                                 .maxDepth = 1.0f},
+                    dl);
+    cmd.setScissor(0, vk::Rect2D{{0, 0}, target.extent}, dl);
+    cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, push_bytes, push,
+                      dl);
+    cmd.draw(3, 1, 0, 0, dl);
+    cmd.endRendering(dl);
+    for (const Image* image : targets) {
+        ImageBarrier(*g_device, cmd, image->image, vk::ImageLayout::eColorAttachmentOptimal,
+                     vk::ImageLayout::eShaderReadOnlyOptimal, Output,
+                     vk::AccessFlagBits2::eColorAttachmentWrite, Readers,
+                     vk::AccessFlagBits2::eShaderSampledRead);
+    }
+}
+
 // Whether the frame is smaller than the scene's images.
 bool Shrunk() {
     return g_frame != g_extent;
@@ -587,6 +675,75 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
                                                 .push_constant_bytes = sizeof(BlurPush),
                                                 .set_layouts = pair_set,
                                             });
+    // Motion Warp moves the bloom of the characters whose motion it measures.
+    if (FrameGeneration::Warps() && Velocity::CharacterMotion()) {
+        constexpr auto Sampled = vk::DescriptorType::eCombinedImageSampler;
+        constexpr auto Fragment = vk::ShaderStageFlagBits::eFragment;
+        // The scene, its depth, the characters' depth and their measured motion, the blocks they
+        // may show in and the world behind them.
+        const std::array<vk::DescriptorSetLayoutBinding, 6> list_bindings{{
+            {0, Sampled, 1, Fragment, &g_scene_sampler},
+            {1, Sampled, 1, Fragment, &g_depth_sampler},
+            {2, Sampled, 1, Fragment, &g_depth_sampler},
+            {3, Sampled, 1, Fragment, &g_scene_sampler},
+            {4, vk::DescriptorType::eStorageImage, 1, Fragment},
+            {5, Sampled, 1, Fragment, &g_scene_sampler},
+        }};
+        g_list_extract_layout =
+            device.device
+                .createDescriptorSetLayout(
+                    {.flags = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR,
+                     .bindingCount = static_cast<u32>(list_bindings.size()),
+                     .pBindings = list_bindings.data()},
+                    nullptr, device.dispatch)
+                .value;
+        // The source, the last bloom, the list's source and the list's last bloom.
+        const std::array<vk::DescriptorSetLayoutBinding, 4> blur_bindings{{
+            {0, Sampled, 1, Fragment, &g_scene_sampler},
+            {1, Sampled, 1, Fragment, &g_scene_sampler},
+            {2, Sampled, 1, Fragment, &g_scene_sampler},
+            {3, Sampled, 1, Fragment, &g_scene_sampler},
+        }};
+        g_list_down_layout =
+            device.device
+                .createDescriptorSetLayout(
+                    {.flags = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR,
+                     .bindingCount = static_cast<u32>(blur_bindings.size()),
+                     .pBindings = blur_bindings.data()},
+                    nullptr, device.dispatch)
+                .value;
+        if (!g_list_extract_layout || !g_list_down_layout) {
+            return false;
+        }
+        const std::array list_formats{SceneFormat, SceneFormat};
+        g_list_extract =
+            CreateGraphicsPipeline(device, {
+                                               .vertex = FULLSCREEN_VERT,
+                                               .fragment = BLOOM_EXTRACT_LIST_FRAG,
+                                               .colors = list_formats,
+                                               .push_constant_bytes = sizeof(ListExtractPush),
+                                               .set_layouts = std::array{g_list_extract_layout},
+                                           });
+        g_list_across =
+            CreateGraphicsPipeline(device, {
+                                               .vertex = FULLSCREEN_VERT,
+                                               .fragment = BLOOM_BLUR_LIST_ACROSS_FRAG,
+                                               .colors = list_formats,
+                                               .push_constant_bytes = sizeof(BlurPush),
+                                               .set_layouts = std::array{g_list_down_layout},
+                                           });
+        g_list_down =
+            CreateGraphicsPipeline(device, {
+                                               .vertex = FULLSCREEN_VERT,
+                                               .fragment = BLOOM_BLUR_LIST_DOWN_FRAG,
+                                               .colors = list_formats,
+                                               .push_constant_bytes = sizeof(BlurPush),
+                                               .set_layouts = std::array{g_list_down_layout},
+                                           });
+        if (!g_list_extract.pipeline || !g_list_across.pipeline || !g_list_down.pipeline) {
+            return false;
+        }
+    }
     g_tonemap = CreateGraphicsPipeline(device, {
                                                    .vertex = FULLSCREEN_VERT,
                                                    .fragment = TONEMAP_FRAG,
@@ -668,6 +825,9 @@ void DeviceGone() {
     g_resampled = {};
     g_resampled_read = nullptr;
     g_bloom = {};
+    g_world_extract = {};
+    g_list_across_bloom = {};
+    g_list_bloom = {};
     g_glow_depth = {};
     g_composite = {};
     g_fused_composite = {};
@@ -750,8 +910,10 @@ bool MakeScene(vk::Extent2D extent) {
 }
 
 bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
-            vk::ImageView depth, const Image& lender) {
+            vk::ImageView depth, vk::ImageView character_depth, const Image& lender) {
     const auto& dl = g_device->dispatch;
+    g_depth_view = depth;
+    g_character_depth_view = character_depth;
     const vk::Extent2D bloom_extent{std::max(extent.width / BloomDivisor, 1u),
                                     std::max(extent.height / BloomDivisor, 1u)};
     for (Image& image : g_bloom) {
@@ -763,6 +925,20 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
                                       vk::ImageAspectFlagBits::eColor);
         if (!image.image) {
             return false;
+        }
+    }
+    g_list_bloom_ran = false;
+    if (g_list_extract.pipeline) {
+        for (Image* image :
+             {&g_world_extract, &g_list_across_bloom, &g_list_bloom[0], &g_list_bloom[1]}) {
+            g_memory->Destroy(*image);
+            *image = g_memory->CreateImage(SceneFormat, bloom_extent,
+                                           vk::ImageUsageFlagBits::eColorAttachment |
+                                               vk::ImageUsageFlagBits::eSampled,
+                                           vk::ImageAspectFlagBits::eColor);
+            if (!image->image) {
+                return false;
+            }
         }
     }
     g_memory->Destroy(g_glow_depth);
@@ -1013,6 +1189,14 @@ vk::ImageView BloomView() {
     return g_bloom[g_bloom_image].view;
 }
 
+vk::ImageView ListBloomView() {
+    return g_list_bloom_ran ? g_list_bloom[g_list_bloom_image].view : vk::ImageView{};
+}
+
+bool Resampled() {
+    return static_cast<bool>(g_resampled.image);
+}
+
 void SetFrameExtent(vk::Extent2D extent, u8* packet) {
     g_frame = extent;
     const std::array<float, 2> size{static_cast<float>(extent.width),
@@ -1090,10 +1274,12 @@ namespace {
 
 // The game's bloom passes 0 and 1b: the scene's depth at the bloom's size, then the televisions'
 // glow added into target where that depth shows them, which leaves target for the blur to read.
+// If world is true, the characters' glow stays out.
 void RecordGlow(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_address, u32 slot,
-                const Image& target, const GlowDraws& character_glow) {
+                const Image& target, const GlowDraws& character_glow, bool list, bool world) {
     const u32 count = header.draw_commands[static_cast<u32>(Scene::DrawList::VisionGlow)];
-    const u32 characters = header.draw_commands[static_cast<u32>(Scene::DrawList::CharacterGlow)];
+    const u32 characters =
+        world ? 0 : header.draw_commands[static_cast<u32>(Scene::DrawList::CharacterGlow)];
     if ((count == 0 && characters == 0) || !g_glow_depth.image) {
         return;
     }
@@ -1172,7 +1358,7 @@ void RecordGlow(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_a
     }
     // The game draws category 9 after 25.
     if (characters != 0) {
-        character_glow(cmd, target.extent);
+        character_glow(cmd, target.extent, list);
     }
     cmd.endRendering(dl);
     ImageBarrier(
@@ -1185,7 +1371,7 @@ void RecordGlow(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_a
 } // namespace
 
 void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_address, u32 slot,
-                 const GlowDraws& character_glow) {
+                 const GlowDraws& character_glow, bool list) {
     const auto& dl = g_device->dispatch;
     const u32 bloom = header.bloom;
     if (!g_bloom_cleared) {
@@ -1218,20 +1404,74 @@ void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_
         .scene_pixel = {1.0f / static_cast<float>(g_extent.width),
                         1.0f / static_cast<float>(g_extent.height)},
     };
-    BloomPass(cmd, g_bloom[current], g_extract, g_extract_set, &extract, sizeof(extract));
-    RecordGlow(cmd, header, packet_address, slot, g_bloom[current], character_glow);
     const vk::Extent2D size = g_bloom[current].extent;
     const BlurPush across{
         .grade = grade,
         .step = {1.0f / static_cast<float>(size.width), 0.0f},
     };
-    BloomPass(cmd, g_bloom[next], g_blur, g_across_sets[current], &across, sizeof(across));
     const BlurPush down{
         .grade = grade,
         .step = {0.0f, 1.0f / static_cast<float>(size.height)},
         .feedback = g_bloom_ran && (bloom & Scene::BloomFeedback) != 0 ? 1u : 0u,
     };
-    BloomPass(cmd, g_bloom[current], g_blur, g_down_sets[current], &down, sizeof(down));
+    const bool list_last = g_list_bloom_ran && g_bloom_ran;
+    g_list_bloom_ran = list && g_list_bloom[0].image;
+    if (g_list_bloom_ran) {
+        constexpr auto Read = vk::ImageLayout::eShaderReadOnlyOptimal;
+        const Image& target = g_bloom[current];
+        const ListExtractPush list_extract{
+            .grade = grade,
+            .scene_pixel = extract.scene_pixel,
+            .light = packet_address + Scene::LightOffset,
+        };
+        const std::array<vk::DescriptorImageInfo, 6> extract_images{{
+            {.imageView = g_scene.view, .imageLayout = Read},
+            {.imageView = g_depth_view,
+             .imageLayout = vk::ImageLayout::eDepthStencilReadOnlyOptimal},
+            {.imageView = g_character_depth_view,
+             .imageLayout = vk::ImageLayout::eDepthStencilReadOnlyOptimal},
+            {.imageView = Velocity::CharacterMotionView(), .imageLayout = Read},
+            {.imageView = Velocity::CharacterBlocksView(),
+             .imageLayout = vk::ImageLayout::eGeneral},
+            {.imageView = FrameGeneration::BehindView(), .imageLayout = Read},
+        }};
+        ListBloomPass(cmd, target, g_world_extract, g_list_extract, extract_images, &list_extract,
+                      sizeof(list_extract), 4);
+        // The televisions' glow is the world's, the characters' their own.
+        RecordGlow(cmd, header, packet_address, slot, target, character_glow, true, false);
+        RecordGlow(cmd, header, packet_address, slot, g_world_extract, character_glow, false, true);
+        const vk::ImageView last = g_bloom[(current + 2) % BloomImages].view;
+        const std::array<vk::DescriptorImageInfo, 3> across_images{{
+            {.imageView = target.view, .imageLayout = Read},
+            {.imageView = last, .imageLayout = Read},
+            {.imageView = g_world_extract.view, .imageLayout = Read},
+        }};
+        ListBloomPass(cmd, g_bloom[next], g_list_across_bloom, g_list_across, across_images,
+                      &across, sizeof(across));
+        // The change of the last bloom blends in as that bloom does.
+        const u32 list_image = list_last ? 1 - g_list_bloom_image : 0;
+        const std::array<vk::DescriptorImageInfo, 4> down_images{{
+            {.imageView = g_bloom[next].view, .imageLayout = Read},
+            {.imageView = last, .imageLayout = Read},
+            {.imageView = g_list_across_bloom.view, .imageLayout = Read},
+            // A first change blends none in and reads no texel of the last.
+            {.imageView = list_last ? g_list_bloom[1 - list_image].view : last,
+             .imageLayout = Read},
+        }};
+        BlurPush list_down = down;
+        if (down.feedback != 0 && list_last) {
+            list_down.feedback |= 2;
+        }
+        ListBloomPass(cmd, target, g_list_bloom[list_image], g_list_down, down_images, &list_down,
+                      sizeof(list_down));
+        g_list_bloom_image = list_image;
+    } else {
+        BloomPass(cmd, g_bloom[current], g_extract, g_extract_set, &extract, sizeof(extract));
+        RecordGlow(cmd, header, packet_address, slot, g_bloom[current], character_glow, false,
+                   false);
+        BloomPass(cmd, g_bloom[next], g_blur, g_across_sets[current], &across, sizeof(across));
+        BloomPass(cmd, g_bloom[current], g_blur, g_down_sets[current], &down, sizeof(down));
+    }
     g_bloom_image = current;
     g_bloom_ran = true;
 }

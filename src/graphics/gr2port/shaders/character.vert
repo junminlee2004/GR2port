@@ -190,6 +190,64 @@ float Steadiness() {
 }
 #endif
 
+#ifdef CHARACTER_WARP
+// The most by which the depth row of a draw's matrix may differ from a multiple of its w row, as a
+// share of the w row's length, for the clip depth to follow from w alone.
+const float DepthFromW = 1e-4;
+
+// Motion Warp's vertex from the clip histories alone, without its bones: the frame's motion pass
+// kept the vertex's clip position there (KeepClip), and the last frame's kept its own. The clip
+// depth, which the histories do not hold, follows from w where the depth row of the draw's matrix
+// is a multiple of its w row but for the constant, as a perspective's is. False where a history
+// lacks the vertex or the matrix is of another kind: main then finds the vertex as the motion
+// pass did.
+bool WarpFromHistory() {
+    Draws draws = scene_draws;
+    const uint character = draws.draws[DRAW_RECORD].material - 1u;
+    const uint history = scene_characters.characters[character].clip_history;
+    const uint last = scene_characters.characters[character].last_clip_history;
+    if (last_clip_mode != LastClipKept || history == NoClipHistory || last == NoClipHistory ||
+        (last & ClipSwap) != 0u) {
+        return false;
+    }
+    const mat4 matrix = draws.draws[DRAW_RECORD].world_view_projection;
+    const vec3 depth_row = vec3(matrix[0].z, matrix[1].z, matrix[2].z);
+    const vec3 w_row = vec3(matrix[0].w, matrix[1].w, matrix[2].w);
+    const float w_length2 = dot(w_row, w_row);
+    const float scale = dot(depth_row, w_row) / w_length2;
+    if (!all(lessThanEqual(abs(depth_row - scale * w_row),
+                           vec3(DepthFromW * sqrt(w_length2))))) {
+        return false;
+    }
+    const uint vertex = VERTEX_INDEX;
+    const vec3 now = clip_history.entries[history + vertex].clip;
+    const ClipEntry entry = last_clip_history.entries[last + vertex];
+    current_clip = now;
+    last_clip = entry.clip;
+    last_motion = entry.motion;
+    last_known = true;
+    // OpenGL depth, -w near to w far, to reverse depth, 1 near to 0 far.
+    const float depth =
+        0.5 * (now.z - (scale * now.z + matrix[3].z - scale * matrix[3].w));
+    gl_Position = vec4(now.xy, depth, now.z);
+    if (last_clip.z > 0.0) {
+        const vec3 moved = ClipFromEdge(now, now + share * Steadiness() * (now - last_clip));
+        gl_Position = vec4(moved.xy, depth / now.z * moved.z, moved.z);
+    }
+    // The pixel program reads the texture only of a character with an alpha step
+    // (character_depth.frag's Shade): no other character's vertices load their coordinates.
+    texcoord = vec2(0.0);
+    if (scene_characters.characters[character].alpha_step != 0u) {
+        const vec4 transform = draws.draws[DRAW_RECORD].texcoord_transform;
+        texcoord = transform.xy +
+                   transform.zw * LoadTexcoord(draws.draws[DRAW_RECORD].vertices,
+                                               draws.draws[DRAW_RECORD].stride,
+                                               draws.draws[DRAW_RECORD].texcoord);
+    }
+    return true;
+}
+#endif
+
 // The game's G2_CH_Main vertex programs: the view-space frame, with the normal bent toward a point
 // past the material's distance from it, the decal's coordinates and the model's height for the
 // reflection map.
@@ -207,6 +265,13 @@ void main() {
         gl_Position = vec4(0.0);
         return;
     }
+#ifdef CHARACTER_WARP
+    // Motion Warp's frame draws what the pixel program reads, the place and the texture
+    // coordinates, from the histories where they hold the vertex.
+    if (WarpFromHistory()) {
+        return;
+    }
+#endif
     const vec3 unskinned = LoadPosition(vertices, stride, draws.draws[DRAW_RECORD].position);
 #ifdef SPEEDUPS
     // The position, the normal and the tangent take one blend of the bones.

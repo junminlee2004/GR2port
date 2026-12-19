@@ -31,9 +31,11 @@ void DeviceGone();
 void RecordEdges(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
                  u64 offset);
 
-/// Inside the scene's forward rendering, after RecordEdges: draws the packet's outlines.
+/// Inside the scene's forward rendering, after RecordEdges: draws the packet's outlines. With
+/// carried, Motion Warp's image of what goes on with the Character list
+/// (FrameGeneration::CarriedView), the lines mark their pixels in it.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-            u64 offset, vk::Extent2D extent);
+            u64 offset, vk::Extent2D extent, vk::ImageView carried);
 
 /// Render thread, before frame: gives the buffers room for the outlines and triangles of packets
 /// with room, in new buffers when they have less. False when no memory was left.

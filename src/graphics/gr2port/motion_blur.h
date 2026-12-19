@@ -26,6 +26,9 @@ void DeviceGone();
 /// always is.
 void Choose(bool low);
 
+/// Render thread: whether the frame's blur is motion blur Low's.
+bool Low();
+
 /// With the GPU idle: creates the images at extent. velocity is read in the general layout, the
 /// scene's and the characters' depth in the depth read-only layout; scene is the colour it blurs.
 bool Resize(vk::Extent2D extent, vk::ImageView velocity, vk::ImageView depth,
@@ -35,6 +38,10 @@ bool Resize(vk::Extent2D extent, vk::ImageView velocity, vk::ImageView depth,
 /// with the constants of the packet at address, and leaves it in that layout. The frame draws at
 /// extent, in the top left of the images (DynamicResolution).
 void Record(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent);
+
+/// After Record: each tile's fastest motion of the tiles around it, in pixels of the frame's
+/// render size with y down, in the general layout, for compute and pixel programs to sample.
+vk::ImageView NeighborView();
 
 /// After Resize: one of the two full-size images, whose memory holds images that passes of a frame
 /// use before or after Record and that no later frame reads (Memory::CreateImageIn). Record waits
