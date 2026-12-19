@@ -76,6 +76,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/low_energy_alert.h
     ${CMAKE_CURRENT_LIST_DIR}/low_latency.cpp
     ${CMAKE_CURRENT_LIST_DIR}/low_latency.h
+    ${CMAKE_CURRENT_LIST_DIR}/map_menu.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/map_menu.h
     ${CMAKE_CURRENT_LIST_DIR}/memory.cpp
     ${CMAKE_CURRENT_LIST_DIR}/memory.h
     ${CMAKE_CURRENT_LIST_DIR}/menu_kit.cpp

@@ -42,6 +42,7 @@
 #include "graphics/gr2port/layout_clock.h"
 #include "graphics/gr2port/loading_tip.h"
 #include "graphics/gr2port/low_energy_alert.h"
+#include "graphics/gr2port/map_menu.h"
 #include "graphics/gr2port/marker_fit.h"
 #include "graphics/gr2port/meshes.h"
 #include "graphics/gr2port/mob_float.h"
@@ -201,6 +202,7 @@ void Install(VAddr module_base) {
         GraphicsMenu::Install(module_base, c, StubAreaSize);
         PhotoUi::AddRow(module_base, c, StubAreaSize);
         LoadingTip::Install(module_base, c, StubAreaSize);
+        MapMenu::Install(module_base, c, StubAreaSize);
         Screenshot::Install();
     }
     MobFloat::Install(module_base, c, StubAreaSize);

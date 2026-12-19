@@ -54,6 +54,9 @@ constexpr u64 ClipNodeStates = 0x138;
 
 constexpr u32 NoNode = 0x8cde0001;
 
+// A text record's header, which its text follows.
+constexpr size_t RecordHeader = 0x1c;
+
 // One track of a clip handle: the index of its animation that plays, its node and its animations.
 struct Track {
     u32 current;
