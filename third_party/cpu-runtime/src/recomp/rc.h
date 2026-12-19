@@ -604,17 +604,18 @@ static inline uint64_t rc_shift_flags(uint64_t f, int kind, uint64_t a, unsigned
     return rc_szp(f, r, size);
 }
 
-/* Vector operands (the interpreter's vread/vwrite): memory loads and stores with x86 ordering;
- * a register destination gets `bytes`, VEX forms zeros above them. */
+/* Vector operands (the interpreter's vread/vwrite): plain memory loads and stores, without the
+ * fences that kept them in x86's order. Scalar accesses still order them one way: a release store
+ * comes after the vector stores before it and an acquire load before the vector loads after it
+ * (data stored with vectors, then published with a scalar flag). A register destination gets
+ * `bytes`, VEX forms zeros above them. */
 static inline GuestVec rc_vld(uint64_t address, int size) {
     GuestVec v;
     memset(&v, 0, sizeof(v));
     memcpy(v.b, (const void *)address, (size_t)size);
-    guest_fence_load();
     return v;
 }
 static inline void rc_vst(uint64_t address, int size, GuestVec v) {
-    guest_fence_store();
     memcpy((void *)address, v.b, (size_t)size);
 }
 /* pause: the host's spin-wait hint (pause on x86-64, yield on arm64), which leaves a spinning
