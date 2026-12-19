@@ -64,7 +64,6 @@ using DrawTextType = void PS4_SYSV_ABI (*)(const float* width, const float* heig
 // bytes, the count of attributes, then the style), the UTF-8 text and its terminator padded to 4
 // bytes, then the attributes, 8 bytes each: a first character, an end character and four bytes
 // of style.
-constexpr size_t RecordHeader = 0x1c;
 constexpr size_t RecordAttribute = 8;
 
 // The console language of each language the game has text in, but its two Englishes.
