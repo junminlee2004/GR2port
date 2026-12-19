@@ -35,6 +35,10 @@ constexpr u64 PauseMenuState = 0x110;
 // filter the player picked, which the shot hands to the photo's draw.
 constexpr Hooks::Entry CameraFrame{0x11aa4a0, 6, Hooks::FramePrologue};
 constexpr u64 CameraFilter = 0x3628;
+// The camera's bytes of Picture Roll, Collection and Change Costumes, each 1 while its window
+// shows: the frame sets one as it asks for the window and clears it once the window has gone.
+constexpr u64 CameraWindows = 0x350;
+constexpr u64 CameraWindowCount = 3;
 
 // void FUN_011ba250(list): the control list's frame, which hands each of its slots the row the
 // slot asks for. FUN_011bad80, the list's tick each frame, calls it while a slot asks for another
@@ -212,6 +216,22 @@ bool PauseMenuOpen() {
     return state >= 2 && state <= 7;
 }
 
+// Any thread: whether Change Costumes, Collection or Picture Roll shows. While one shows, Hide
+// UI's screen drawing shows, as the window draws in it: hidden, the window left the frame looking
+// frozen.
+bool WindowOpen() {
+    const VAddr camera = g_camera.load(std::memory_order_relaxed);
+    if (!CameraOut() || camera == 0) {
+        return false;
+    }
+    for (u64 i = 0; i < CameraWindowCount; i++) {
+        if (MenuKit::Read<u8>(camera + CameraWindows + i) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 void Install(VAddr module_base) {
@@ -241,7 +261,7 @@ u32 Filter() {
 }
 
 void ToggleHidden() {
-    if (CameraOut() && !PauseMenuOpen()) {
+    if (CameraOut() && !PauseMenuOpen() && !WindowOpen()) {
         g_hidden.store(!g_hidden.load(std::memory_order_relaxed), std::memory_order_relaxed);
     }
 }
@@ -301,7 +321,7 @@ u64 FindText(u64 texts, const char* key, GraphicsMenu::FindTextFunction find) {
 }
 
 bool Hidden() {
-    return g_hidden.load(std::memory_order_relaxed) && !PauseMenuOpen();
+    return g_hidden.load(std::memory_order_relaxed) && !PauseMenuOpen() && !WindowOpen();
 }
 
 void ForgetItems(u32 context) {
