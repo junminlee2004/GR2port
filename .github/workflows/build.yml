@@ -250,6 +250,7 @@ jobs:
       NDK_VERSION: 30.0.16248370
       MESA_COMMIT: fe8e268fa378c2fde8f1109e710fccda15566139
       RADV_XCLIPSE_COMMIT: cc87fdf71267dd0acc3b470920a6566a1a46f0be
+      PANVK_COMMIT: f43437501d8cd8c0733327adaf87d818d86ce64b
       ADRENOTOOLS_COMMIT: 8fae8ce254dfc1344527e05301e43f37dea2df80
       DEPS: ${{ github.workspace }}/android-deps
     steps:
@@ -384,18 +385,35 @@ jobs:
         path: ${{ env.DEPS }}/llvm
         key: ${{ steps.llvm.outputs.cache-primary-key }}
 
+    - name: Cache PanVK
+      id: panvk
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ env.DEPS }}/panvk
+        key: android-panvk-${{ env.PANVK_COMMIT }}-ndk-${{ env.NDK_VERSION }}-${{ hashFiles('.github/workflows/scripts/android-panvk.sh') }}
+
     # PanVK for Mali GPUs on Arm's kernel driver: JimVulkan's mali-panvk r11 (Mesa 27.0.0-devel),
-    # its project's own build, with the notices its package holds. It reads Arm's and MediaTek's
-    # buffer handles itself, so it makes swapchains on MediaTek phones, whose window buffers
-    # panvk-kbase 26.3.1 could not import.
-    - name: Fetch PanVK
+    # built for Android 11. It reads Arm's and MediaTek's buffer handles itself, so it makes
+    # swapchains on MediaTek phones, whose window buffers panvk-kbase 26.3.1 could not import. Its
+    # host tools take LLVM, clang, libclc and the SPIR-V LLVM translator of one version: Ubuntu's 18.
+    - name: Build PanVK
+      if: steps.panvk.outputs.cache-hit != 'true'
       run: |
-        mkdir -p "$DEPS/panvk" && cd "$DEPS/panvk"
-        curl -fsSL -o panvk.zip https://github.com/JimVulkan/mali-panvk/releases/download/v1.7.0/mali-panvk-27.0.0-devel-r11.zip
-        echo "fb2ddaa2456988e458fc39ece5ede507729c22f138477f481e185d38596b8dc3  panvk.zip" | sha256sum -c
-        unzip -q panvk.zip libvulkan_panfrost.so NOTICE.txt
-        mv NOTICE.txt NOTICE-panvk.txt
-        rm panvk.zip
+        sudo apt-get install -y llvm-18-dev libclang-18-dev clang-18 libclc-18-dev libllvmspirvlib-18-dev
+        git init -q "$DEPS/src/panvk" && cd "$DEPS/src/panvk"
+        git fetch -q --depth 1 https://github.com/JimVulkan/mali-panvk.git "$PANVK_COMMIT"
+        git checkout -q FETCH_HEAD
+        LLVM_CONFIG=llvm-config-18 "$GITHUB_WORKSPACE/.github/workflows/scripts/android-panvk.sh" "$DEPS/src/panvk" "$DEPS/panvk-build"
+        mkdir -p "$DEPS/panvk"
+        cp "$DEPS/panvk-build/libvulkan_panfrost.so" "$DEPS/panvk-build/NOTICE-panvk.txt" "$DEPS/panvk/"
+        rm -rf "$DEPS/src" "$DEPS/panvk-build"
+
+    - name: Save PanVK
+      if: steps.panvk.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ env.DEPS }}/panvk
+        key: ${{ steps.panvk.outputs.cache-primary-key }}
 
     # Python for Android, python.org's own build, and libadrenotools, which loads the drivers.
     - name: Fetch Python and libadrenotools
