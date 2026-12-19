@@ -128,7 +128,7 @@ fi
 # library).
 mkdir -p "$WORK/assets/licenses"
 for license in ${ANDROID_TURNIP:+"$(dirname "$ANDROID_TURNIP")/LICENSE-mesa.rst"} \
-    ${ANDROID_PANVK:+"$(dirname "$ANDROID_PANVK")/NOTICE-panvk.md"} \
+    ${ANDROID_PANVK:+"$(dirname "$ANDROID_PANVK")/NOTICE-panvk.txt"} \
     ${ANDROID_RADV:+"$(dirname "$ANDROID_RADV")/NOTICE-radv-xclipse.txt"} \
     ${ANDROID_LLVM:+"$ANDROID_LLVM/LICENSE-llvm.txt"}; do
     [ ! -f "$license" ] || cp "$license" "$WORK/assets/licenses/"

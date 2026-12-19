@@ -384,15 +384,18 @@ jobs:
         path: ${{ env.DEPS }}/llvm
         key: ${{ steps.llvm.outputs.cache-primary-key }}
 
-    # PanVK for Mali GPUs on Arm's kernel driver, its project's own build of its release 26.3.1,
-    # with the project's notices at the release's commit.
+    # PanVK for Mali GPUs on Arm's kernel driver: JimVulkan's mali-panvk r11 (Mesa 27.0.0-devel),
+    # its project's own build, with the notices its package holds. It reads Arm's and MediaTek's
+    # buffer handles itself, so it makes swapchains on MediaTek phones, whose window buffers
+    # panvk-kbase 26.3.1 could not import.
     - name: Fetch PanVK
       run: |
         mkdir -p "$DEPS/panvk" && cd "$DEPS/panvk"
-        curl -fsSL -o libvulkan_panfrost.so https://github.com/zenithblue-oss/panvk-kbase-android/releases/download/panvk-kbase-v26.3.1/libvulkan_panfrost-android-aarch64.so
-        echo "62c2b3f98ca987d5ab50b6f01e2d2c1c5b3ee995fe93666aa5da9415f65c3348  libvulkan_panfrost.so" | sha256sum -c
-        curl -fsSL -o NOTICE-panvk.md https://raw.githubusercontent.com/zenithblue-oss/panvk-kbase-android/3c82008657f3edd44cc5fbed4c2f80f8a29c90fc/NOTICE.md
-        echo "9537624c66bab3ba87d68eb70f71f2749d2dcc1941903caf49c115d45e8cfd05  NOTICE-panvk.md" | sha256sum -c
+        curl -fsSL -o panvk.zip https://github.com/JimVulkan/mali-panvk/releases/download/v1.7.0/mali-panvk-27.0.0-devel-r11.zip
+        echo "fb2ddaa2456988e458fc39ece5ede507729c22f138477f481e185d38596b8dc3  panvk.zip" | sha256sum -c
+        unzip -q panvk.zip libvulkan_panfrost.so NOTICE.txt
+        mv NOTICE.txt NOTICE-panvk.txt
+        rm panvk.zip
 
     # Python for Android, python.org's own build, and libadrenotools, which loads the drivers.
     - name: Fetch Python and libadrenotools

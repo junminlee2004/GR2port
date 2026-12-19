@@ -420,8 +420,9 @@ bool PickGpu(Device& d) {
 
 #if defined(__linux__) && defined(ARCH_ARM64)
 void SetMesaOptions() {
-    // PanVK keeps a decoded copy of each BC texture, by default in a lossy compression; exact
-    // copies show the textures as they are.
+    // panvk-kbase, a PanVK that a player may install, keeps a decoded copy of each BC texture, by
+    // default in a lossy compression; exact copies show the textures as they are. The bundled
+    // PanVK decodes them exactly.
     setenv("PANVK_BC_AFRC", "0", 0);
     // RADV for Samsung Xclipse stores a BC7 texture, which the GPU does not read, as BC3 by
     // default and as ASTC with this: 39 dB to the texture in place of 32 by its project's
