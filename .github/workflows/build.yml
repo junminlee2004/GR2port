@@ -328,6 +328,21 @@ jobs:
         path: ${{ env.DEPS }}/turnip
         key: ${{ steps.turnip.outputs.cache-primary-key }}
 
+    # Turnip for the Adreno 8xx: Alliance Sky's Turnip Peanuts P1-Fix (Mesa 27.0.0-devel), its
+    # project's own build, with its project's license (Mesa's is the other Turnip's). It knows the
+    # Adreno 810, 812 and 840, which the Turnip built here does not, and draws the Snapdragon 8 Elite
+    # without the artifacts that one shows there.
+    - name: Fetch Turnip for Adreno 8xx
+      run: |
+        mkdir -p "$DEPS/turnip-a8xx" && cd "$DEPS/turnip-a8xx"
+        curl -fsSL -o turnip.zip https://github.com/Alliance-Sky/turnip-peanuts-native/releases/download/P1-Fix/Turnip_A8xx_P1-Fix.zip
+        echo "343b2c29fd26dc705af3d92b1403b156f485ad5076855521621ea9f4530a1f27  turnip.zip" | sha256sum -c
+        unzip -q turnip.zip vulkan.ad0xxx.so
+        mv vulkan.ad0xxx.so libvulkan_freedreno_a8xx.so
+        curl -fsSL -o NOTICE-turnip-peanuts.txt https://raw.githubusercontent.com/Alliance-Sky/turnip-peanuts-native/089c7fb0fbba62fb84d0b1dce79bca69fd1b7990/LICENSE
+        echo "8dfd019a7396ba89bef491bb8f5fc50f66c8694398b6ccc4a44a5c93299cd1e9  NOTICE-turnip-peanuts.txt" | sha256sum -c
+        rm turnip.zip
+
     - name: Cache RADV for Samsung Xclipse
       id: radv
       uses: actions/cache/restore@v5
@@ -462,6 +477,7 @@ jobs:
         ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         ANDROID_TURNIP: ${{ env.DEPS }}/turnip/libvulkan_freedreno.so
+        ANDROID_TURNIP_A8XX: ${{ env.DEPS }}/turnip-a8xx/libvulkan_freedreno_a8xx.so
         ANDROID_PANVK: ${{ env.DEPS }}/panvk/libvulkan_panfrost.so
         ANDROID_RADV: ${{ env.DEPS }}/radv/libvulkan_radeon.so
         ANDROID_LLVM: ${{ env.DEPS }}/llvm
