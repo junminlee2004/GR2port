@@ -1158,10 +1158,77 @@ void ShapeFilter(Filter& filter, u32 sample_rate) {
     filter.coefs = {b[0] * scale, b[1] * scale, b[2] * scale, -a[1] * scale, -a[2] * scale};
 }
 
+// Runs a filter over N channels of the grain in planes, side by side. An output is the input
+// part, c0 x + c1 x1 + c2 x2, which waits for nothing, and two steps that wait for the last two
+// outputs: the input part goes first over a stretch, by itself, and the steps then run for the
+// channels side by side, two samples at a time so the last outputs stay where they are. Each
+// output takes the same steps as before.
+template <u32 N>
+void RunFilterChannels(Filter& filter, float* planes, const u32* channels, u32 grain) {
+    // A copy, which the stores to the samples cannot change, so it stays in registers.
+    const std::array<float, 5> c = filter.coefs;
+    constexpr u32 Stretch = 64;
+    std::array<std::array<float, Stretch>, N> fed;
+    std::array<float*, N> samples;
+    std::array<float, N> x1;
+    std::array<float, N> x2;
+    std::array<float, N> y1;
+    std::array<float, N> y2;
+    for (u32 k = 0; k < N; ++k) {
+        samples[k] = planes + static_cast<size_t>(channels[k]) * grain;
+        const auto& history = filter.history[channels[k]];
+        x1[k] = history[0];
+        x2[k] = history[1];
+        y1[k] = history[2];
+        y2[k] = history[3];
+    }
+    for (u32 at = 0; at < grain; at += Stretch) {
+        const u32 count = std::min(Stretch, grain - at);
+        for (u32 k = 0; k < N; ++k) {
+            const float* x = samples[k] + at;
+            float* part = fed[k].data();
+            part[0] = c[0] * x[0] + c[1] * x1[k] + c[2] * x2[k];
+            if (count > 1) {
+                part[1] = c[0] * x[1] + c[1] * x[0] + c[2] * x1[k];
+            }
+            for (u32 i = 2; i < count; ++i) {
+                part[i] = c[0] * x[i] + c[1] * x[i - 1] + c[2] * x[i - 2];
+            }
+            x2[k] = count > 1 ? x[count - 2] : x1[k];
+            x1[k] = x[count - 1];
+        }
+        u32 i = 0;
+        for (; i + 2 <= count; i += 2) {
+            for (u32 k = 0; k < N; ++k) {
+                const float first = fed[k][i] + c[3] * y1[k] + c[4] * y2[k];
+                const float second = fed[k][i + 1] + c[3] * first + c[4] * y1[k];
+                samples[k][at + i] = first;
+                samples[k][at + i + 1] = second;
+                y2[k] = first;
+                y1[k] = second;
+            }
+        }
+        for (; i < count; ++i) {
+            for (u32 k = 0; k < N; ++k) {
+                const float y = fed[k][i] + c[3] * y1[k] + c[4] * y2[k];
+                samples[k][at + i] = y;
+                y2[k] = y1[k];
+                y1[k] = y;
+            }
+        }
+    }
+    for (u32 k = 0; k < N; ++k) {
+        filter.history[channels[k]] = {x1[k], x2[k], y1[k], y2[k]};
+    }
+}
+
 // Runs a filter over the channels of the grain in planes.
 void RunFilter(Filter& filter, float* planes, u32 channels, u32 grain) {
     const bool restart = filter.restart;
     filter.restart = false;
+    // The channels it runs on, eight at a time.
+    std::array<u32, MaxChannels> running;
+    u32 count = 0;
     for (u32 ch = 0; ch < channels; ++ch) {
         auto& history = filter.history[ch];
         if (filter.skip_channels & (1u << ch)) {
@@ -1179,21 +1246,22 @@ void RunFilter(Filter& filter, float* planes, u32 channels, u32 grain) {
             history = {last, before, last, before};
             continue;
         }
-        const auto& c = filter.coefs;
-        float x1 = history[0];
-        float x2 = history[1];
-        float y1 = history[2];
-        float y2 = history[3];
-        for (u32 i = 0; i < grain; ++i) {
-            const float x = samples[i];
-            const float y = c[0] * x + c[1] * x1 + c[2] * x2 + c[3] * y1 + c[4] * y2;
-            x2 = x1;
-            x1 = x;
-            y2 = y1;
-            y1 = y;
-            samples[i] = y;
-        }
-        history = {x1, x2, y1, y2};
+        running[count++] = ch;
+    }
+    u32 at = 0;
+    for (; at + 8 <= count; at += 8) {
+        RunFilterChannels<8>(filter, planes, &running[at], grain);
+    }
+    if (at + 4 <= count) {
+        RunFilterChannels<4>(filter, planes, &running[at], grain);
+        at += 4;
+    }
+    if (at + 2 <= count) {
+        RunFilterChannels<2>(filter, planes, &running[at], grain);
+        at += 2;
+    }
+    if (at < count) {
+        RunFilterChannels<1>(filter, planes, &running[at], grain);
     }
 }
 
@@ -1211,6 +1279,38 @@ void RunFilters(System& system, Voice& voice, u32 location, float* planes) {
             continue;
         }
         RunFilter(filter, planes, voice.channels, system.grain);
+    }
+}
+
+// Steps the gains of N channels of the compressor from first on towards their aims over count
+// samples of a stretch, side by side: a channel's next gain waits for its last. Each channel
+// takes the same steps as alone.
+template <u32 N>
+void StepGains(Compressor& compressor, float* stretch, u32 first, const float* aims,
+               const float* lefts, u32 count, u32 grain) {
+    // A copy, which the stores to the samples cannot change, so it stays in a register.
+    const float after = compressor.level;
+    std::array<float*, N> samples;
+    std::array<float, N> gains;
+    for (u32 k = 0; k < N; ++k) {
+        samples[k] = stretch + static_cast<size_t>(first + k) * grain;
+        gains[k] = compressor.gain[first + k];
+    }
+    for (u32 i = 0; i < count; ++i) {
+        for (u32 k = 0; k < N; ++k) {
+            gains[k] = aims[k] + lefts[k] * (gains[k] - aims[k]);
+            samples[k][i] *= after * gains[k];
+        }
+    }
+    for (u32 k = 0; k < N; ++k) {
+        const float aim = aims[k];
+        const float left = lefts[k];
+        float gain = gains[k];
+        // A gain that steps no further has arrived.
+        if (std::abs(aim - gain) < 0.01f && gain == aim + left * (gain - aim)) {
+            gain = aim;
+        }
+        compressor.gain[first + k] = gain;
     }
 }
 
@@ -1253,9 +1353,19 @@ void RunCompressor(System& system, Voice& voice, u32 channels) {
                 }
                 level = std::sqrt(level / static_cast<float>(count));
             } else {
-                for (u32 i = 0; i < count; ++i) {
-                    level = std::max(level, std::abs(samples[i]));
+                // Four peaks side by side: the loudest sample is the same in any order, and a
+                // sample that is not a number passes every peak by.
+                std::array<float, 4> peaks{};
+                u32 i = 0;
+                for (; i + 4 <= count; i += 4) {
+                    for (u32 k = 0; k < 4; ++k) {
+                        peaks[k] = std::max(peaks[k], std::abs(samples[i + k]));
+                    }
                 }
+                for (; i < count; ++i) {
+                    peaks[0] = std::max(peaks[0], std::abs(samples[i]));
+                }
+                level = std::max(std::max(peaks[0], peaks[1]), std::max(peaks[2], peaks[3]));
             }
             levels[ch] = level;
         }
@@ -1272,6 +1382,8 @@ void RunCompressor(System& system, Voice& voice, u32 channels) {
                 levels[ch] = loudest;
             }
         }
+        std::array<float, MaxChannels> aims;
+        std::array<float, MaxChannels> lefts;
         for (u32 ch = 0; ch < channels; ++ch) {
             const float level = levels[ch];
             float aim = 1.0f;
@@ -1283,18 +1395,20 @@ void RunCompressor(System& system, Voice& voice, u32 channels) {
             } else if (threshold < level) {
                 aim = (threshold + (level - threshold) * compressor.ratio) / level;
             }
-            float gain = compressor.gain[ch];
-            const float left = gain <= aim ? compressor.release : compressor.attack;
-            float* samples = &system.out[static_cast<size_t>(ch) * grain + at];
-            for (u32 i = 0; i < count; ++i) {
-                gain = aim + left * (gain - aim);
-                samples[i] *= compressor.level * gain;
-            }
-            // A gain that steps no further has arrived.
-            if (std::abs(aim - gain) < 0.01f && gain == aim + left * (gain - aim)) {
-                gain = aim;
-            }
-            compressor.gain[ch] = gain;
+            aims[ch] = aim;
+            lefts[ch] = compressor.gain[ch] <= aim ? compressor.release : compressor.attack;
+        }
+        float* stretch = &system.out[at];
+        u32 ch = 0;
+        for (; ch + 4 <= channels; ch += 4) {
+            StepGains<4>(compressor, stretch, ch, &aims[ch], &lefts[ch], count, grain);
+        }
+        if (ch + 2 <= channels) {
+            StepGains<2>(compressor, stretch, ch, &aims[ch], &lefts[ch], count, grain);
+            ch += 2;
+        }
+        if (ch < channels) {
+            StepGains<1>(compressor, stretch, ch, &aims[ch], &lefts[ch], count, grain);
         }
     }
 }
@@ -1910,6 +2024,70 @@ void RunComb(ReverbComb& comb, float* line, const float* in, float* out, u32 gra
     }
 }
 
+// Runs N loops side by side, each inside its own line: a loop's next sample waits for its last.
+// Each loop takes the same steps as alone. out holds a grain for each loop.
+template <u32 N>
+void RunCombs(ReverbComb* combs, float* line, const float* in, float* out, u32 grain) {
+    // Copies, which the stores to the lines cannot change, so they stay in registers.
+    std::array<float*, N> lines;
+    std::array<u32, N> pos;
+    std::array<u32, N> length;
+    std::array<float, N> feedback;
+    std::array<float, N> damp0;
+    std::array<float, N> damp1;
+    std::array<float, N> blend0;
+    std::array<float, N> blend1;
+    std::array<float, N> shape0;
+    std::array<float, N> shape1;
+    std::array<float, N> damp_state;
+    std::array<float, N> last_input;
+    for (u32 k = 0; k < N; ++k) {
+        const ReverbComb& comb = combs[k];
+        lines[k] = line + comb.offset;
+        pos[k] = comb.pos;
+        length[k] = comb.length;
+        feedback[k] = comb.feedback;
+        damp0[k] = comb.damp[0];
+        damp1[k] = comb.damp[1];
+        blend0[k] = comb.blend[0];
+        blend1[k] = comb.blend[1];
+        shape0[k] = comb.shape[0];
+        shape1[k] = comb.shape[1];
+        damp_state[k] = comb.damp_state;
+        last_input[k] = comb.last_input;
+    }
+    for (u32 i = 0; i < grain;) {
+        // A run up to the end of the grain or of a line.
+        u32 run = grain - i;
+        for (u32 k = 0; k < N; ++k) {
+            run = std::min(run, length[k] - pos[k]);
+        }
+        for (u32 j = 0; j < run; ++j) {
+            const float input = in[i + j];
+            for (u32 k = 0; k < N; ++k) {
+                const float shaped = input * shape0[k] + last_input[k] * shape1[k];
+                last_input[k] = input;
+                float* at = lines[k] + pos[k] + j;
+                const float delayed = *at;
+                damp_state[k] = delayed * damp0[k] + damp_state[k] * damp1[k];
+                const float turn = (delayed * blend0[k] + damp_state[k] * blend1[k]) * feedback[k];
+                *at = shaped + turn;
+                out[static_cast<size_t>(k) * grain + i + j] = turn;
+            }
+        }
+        for (u32 k = 0; k < N; ++k) {
+            pos[k] += run;
+            pos[k] = pos[k] >= length[k] ? 0 : pos[k];
+        }
+        i += run;
+    }
+    for (u32 k = 0; k < N; ++k) {
+        combs[k].pos = pos[k];
+        combs[k].damp_state = damp_state[k];
+        combs[k].last_input = last_input[k];
+    }
+}
+
 // Sizes the all-pass steps of a channel.
 void ShapeStages(Reverb& reverb, u32 ch, float rate) {
     u32 offset = 0;
@@ -1926,13 +2104,28 @@ void ShapeStages(Reverb& reverb, u32 ch, float rate) {
 void RunStages(Reverb& reverb, u32 ch, float* samples, u32 grain) {
     for (ReverbStage& stage : reverb.stages[ch]) {
         float* line = &reverb.stage_lines[ch][stage.offset];
-        for (u32 i = 0; i < grain; ++i) {
-            const float delayed = line[stage.pos];
-            const float in = delayed * stage.gain + samples[i];
-            line[stage.pos] = in;
-            samples[i] = delayed - stage.gain * in;
-            stage.pos = stage.pos + 1 >= stage.length ? 0 : stage.pos + 1;
+        // Copies, which the stores to the line and the samples cannot change.
+        const float gain = stage.gain;
+        const u32 length = stage.length;
+        u32 pos = stage.pos;
+        for (u32 i = 0; i < grain;) {
+            // A run up to the end of the grain or of the line meets each place of the line once,
+            // so its samples do not wait for each other. A place past the end of the line takes
+            // one sample, and the line starts over.
+            const u32 run = pos < length ? std::min(grain - i, length - pos) : 1;
+            float* at = line + pos;
+            float* to = samples + i;
+            for (u32 j = 0; j < run; ++j) {
+                const float delayed = at[j];
+                const float in = delayed * gain + to[j];
+                at[j] = in;
+                to[j] = delayed - gain * in;
+            }
+            pos += run;
+            pos = pos >= length ? 0 : pos;
+            i += run;
         }
+        stage.pos = pos;
     }
 }
 
@@ -2019,7 +2212,18 @@ void RunReverb(System& system, Voice& voice) {
     } else {
         RunEarly(reverb, direct, feed, mono, grain, true);
     }
-    for (u32 i = 0; i < ReverbCombs; ++i) {
+    // The loops run four at a time when each is inside its own line. A change of density can
+    // leave a loop at the end of its line, and a restart leaves the loops without a length: their
+    // steps reach into another line, so the loops run one after another.
+    bool inside = true;
+    for (const ReverbComb& comb : reverb.combs) {
+        inside = inside && comb.pos < comb.length;
+    }
+    for (u32 i = 0; inside && i < ReverbCombs; i += 4) {
+        RunCombs<4>(&reverb.combs[i], reverb.comb_line.data(), feed,
+                    loops + static_cast<size_t>(i) * grain, grain);
+    }
+    for (u32 i = 0; !inside && i < ReverbCombs; ++i) {
         RunComb(reverb.combs[i], reverb.comb_line.data(), feed,
                 loops + static_cast<size_t>(i) * grain, grain);
     }
