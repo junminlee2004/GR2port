@@ -198,25 +198,59 @@ bool HasDrmDriver(const char* name) {
     return found;
 }
 
+// The chip of the device's Adreno as its kernel driver (KGSL) tells it to Turnip: core, major and
+// minor revision and patch, a byte each. 0 without KGSL.
+uint32_t AdrenoChip() {
+    // KGSL's struct kgsl_devinfo and struct kgsl_device_getproperty (msm_kgsl.h).
+    struct DeviceInfo {
+        unsigned int device_id;
+        unsigned int chip_id;
+        unsigned int mmu_enabled;
+        unsigned long gmem_gpubaseaddr;
+        unsigned int gpu_id;
+        size_t gmem_sizebytes;
+    };
+    struct GetProperty {
+        unsigned int type;
+        void* value;
+        size_t sizebytes;
+    };
+    const int fd = open("/dev/kgsl-3d0", O_RDWR | O_CLOEXEC);
+    if (fd < 0) {
+        return 0;
+    }
+    DeviceInfo info{};
+    // KGSL_PROP_DEVICE_INFO by IOCTL_KGSL_DEVICE_GETPROPERTY.
+    GetProperty property{0x1, &info, sizeof(info)};
+    const bool told = ioctl(fd, _IOWR(0x09, 0x2, GetProperty), &property) == 0;
+    close(fd);
+    return told ? info.chip_id : 0;
+}
+
 // Mesa's driver for the device's GPU, which its kernel driver tells: PanVK on a Mali (kbase) and
 // RADV for Samsung Xclipse on an Xclipse (Samsung's amdgpu), whose own drivers have not all of
-// the BC textures, and Turnip on any other, an Adreno's (KGSL).
-enum class MesaDriver { Turnip, PanVK, Radv };
+// the BC textures, and Turnip on any other, an Adreno's (KGSL): on an Adreno 8xx, whose chips'
+// core is 0x44, Turnip Peanuts, which knows the Adreno 810, 812 and 840 that the Turnip built
+// here does not, and draws the Snapdragon 8 Elite without the artifacts that one shows there.
+enum class MesaDriver { Turnip, PanVK, Radv, TurnipPeanuts };
 
 MesaDriver DriverOfGpu() {
     static const MesaDriver driver = [] {
         if (access("/dev/mali0", F_OK) == 0) {
             return MesaDriver::PanVK;
         }
-        return HasDrmDriver("amdgpu") ? MesaDriver::Radv : MesaDriver::Turnip;
+        if (HasDrmDriver("amdgpu")) {
+            return MesaDriver::Radv;
+        }
+        return AdrenoChip() >> 24 == 0x44 ? MesaDriver::TurnipPeanuts : MesaDriver::Turnip;
     }();
     return driver;
 }
 
 // In MesaDriver's order.
 constexpr std::array MesaLibraries{"libvulkan_freedreno.so", "libvulkan_panfrost.so",
-                                   "libvulkan_radeon.so"};
-constexpr std::array MesaNames{"Turnip", "PanVK", "RADV"};
+                                   "libvulkan_radeon.so", "libvulkan_freedreno_a8xx.so"};
+constexpr std::array MesaNames{"Turnip", "PanVK", "RADV", "Turnip Peanuts"};
 
 // The drivers the player installed, each in a folder of its own, and the file that names the
 // chosen one: in the app's internal files folder, the only place it may load code from.
@@ -447,8 +481,8 @@ void SetMesaOptions() {
 #ifdef __ANDROID__
 bool TurnipLoads() {
     static const bool loads = [] {
-        // Only an Adreno's driver is Turnip, and another GPU's loader stays shut until the
-        // renderer starts.
+        // Max GPU Clock is the Turnip built here's (TU_KGSL_PWR), which Turnip Peanuts has not,
+        // and another GPU's loader stays shut until the renderer starts.
         const auto get_proc = DriverOfGpu() == MesaDriver::Turnip ? AndroidLoader() : nullptr;
         if (get_proc == nullptr) {
             return false;
