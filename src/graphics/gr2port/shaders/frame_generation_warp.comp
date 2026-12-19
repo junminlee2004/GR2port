@@ -408,20 +408,18 @@ const int SegmentHalvings = 10;
 // The value from 0 to 1 whose curve of channel is curved (composite.glsl's Curve): the segment
 // between the knots around curved, then halvings of the segment.
 float Uncurve(uint channel, float curved) {
-    float knots[7];
-    for (int i = 0; i < 7; i++) {
-        knots[i] = grade.knots[channel][i];
-    }
+    // The knots are read from the grade where they are taken: a copy of them in an array held 3
+    // more registers through the whole program, and fewer pixels ran at once.
     int segment = 0;
     for (int i = 1; i < 6; i++) {
-        if (knots[i] <= curved) {
+        if (grade.knots[channel][i] <= curved) {
             segment = i;
         }
     }
-    const float p0 = knots[max(segment - 1, 0)];
-    const float p1 = knots[segment];
-    const float p2 = knots[segment + 1];
-    const float p3 = knots[min(segment + 2, 6)];
+    const float p0 = grade.knots[channel][max(segment - 1, 0)];
+    const float p1 = grade.knots[channel][segment];
+    const float p2 = grade.knots[channel][segment + 1];
+    const float p3 = grade.knots[channel][min(segment + 2, 6)];
     const float a = p0 - 2.5 * p1 + 2.0 * p2 - 0.5 * p3;
     const float b = 1.5 * (p1 - p2) + 0.5 * (p3 - p0);
     float low = 0.0;
@@ -559,7 +557,7 @@ bool ClearPixel(vec2 uv, out vec2 centre) {
 // How the toned picture at centre, the centre of one of its pixels, differs from the toned world
 // behind the Character list there and its bloom: what the passes after the list drew there. The
 // world is spread as the frame's motion blur does, by tap and the pixel's weight own (BlurStep),
-// as BehindColour spreads it.
+// as BehindToned spreads it.
 vec3 Difference(vec2 centre, vec3 colour, vec2 tap, float own) {
     return Uncomposite(colour) -
            clamp(Toned(BlurredBehindAt(centre, tap, own)) + BloomAt(centre), vec3(0.0), vec3(1.0));
@@ -642,12 +640,15 @@ vec3 GroundDifference(vec2 uv, float distance_to_eye) {
 // line between the two, and a light the world shows behind a character stood in squares beside
 // it. The picture's own difference at one place beside the list holds the lines the world's
 // outlines draw there too, and left them in the sky a building had moved away from. clip_motion
-// is the motion of the world behind the list at hidden.
-vec3 BehindColour(vec2 hidden, vec3 glow, vec2 clip_motion, vec2 shown_at) {
+// is the motion of the world behind the list at hidden. The colour is toned: Picture makes the
+// frame's of it.
+vec3 BehindToned(vec2 hidden, vec3 glow, vec2 clip_motion, vec2 shown_at) {
     float centre = 1.0;
     const vec2 tap = blur_scale != 0.0 ? BlurStep(shown_at, clip_motion, centre) : vec2(0.0);
-    const vec3 difference = GroundDifference(hidden, BehindDistance(hidden));
-    return Picture(Toned(BlurredBehindAt(hidden, tap, centre)) + glow + difference);
+    // The difference is taken after the blur: taken before, it was held through the blur's taps,
+    // and fewer pixels ran at once.
+    const vec3 toned = Toned(BlurredBehindAt(hidden, tap, centre)) + glow;
+    return toned + GroundDifference(hidden, BehindDistance(hidden));
 }
 
 // The Character list's bloom goes on with it: the bloom of a place of the ground within this share
@@ -730,18 +731,22 @@ vec2 ListMotionAt(vec2 uv) {
 // picture shows there goes on by its own motion. The change at list_from, the place the list's
 // motion brings to the pixel, takes the place of the change at at. from_around and to_around tell
 // whether the list is within its bloom's reach of at and of the pixel. Left with the ground, the
-// light a character had cast on a wall stood on there as a pale shape of the character.
-vec3 MovedGlow(vec2 at, vec3 colour, vec2 list_from, bool from_around, bool to_around) {
+// light a character had cast on a wall stood on there as a pale shape of the character. True
+// where the change moves the colour, toned then the colour that Picture makes the frame's of.
+bool MovedToned(vec2 at, vec3 colour, vec2 list_from, bool from_around, bool to_around,
+                out vec3 toned) {
+    toned = vec3(0.0);
     if (!(from_around || to_around) || !Made(colour)) {
-        return colour;
+        return false;
     }
     const vec3 moved = (to_around ? ListBloomAt(list_from) : vec3(0.0)) -
                        (from_around ? ListBloomAt(at) : vec3(0.0));
     // Less than Uncurve tells apart changes nothing of the picture's colour.
     if (all(lessThan(abs(moved), vec3(GlowStep)))) {
-        return colour;
+        return false;
     }
-    return Picture(Uncomposite(colour) + moved);
+    toned = Uncomposite(colour) + moved;
+    return true;
 }
 
 // The place that the Character list's motion brings to uv, from guess, a motion of the list near
@@ -948,7 +953,7 @@ shared bool g_inside[64];
 shared bool g_tells[64];
 
 // How the picture differs from the world behind the Character list on the ground of each cell
-// with a tile that the tiles around hold the list in (BehindColour), for the nearer and the
+// with a tile that the tiles around hold the list in (BehindToned), for the nearer and the
 // farther of the world behind the list there: the middle one in brightness, or the mean of the
 // middle two, of the differences at those of the cell's places that are clear of the list, of
 // its lines and of what the frame's motion blur spread of them. An outline of the world drawn
@@ -1258,6 +1263,10 @@ void main() {
     const bool from_around =
         blooms && (world_tile == tile ? front_around.a : texelFetch(tiles, world_tile, 0).a) > 0.0;
     const vec2 list_from = to_around ? uv - AheadAt(uv, ListMotionAt(uv)) : uv;
+    // Both ways end in one Picture of a toned colour: a Picture each was two copies of the
+    // Composite in the program.
+    vec3 toned;
+    bool recoloured = true;
     if (hidden) {
         if (!camera) {
             clip_motion = textureLod(near, NearPlace(world_at), 0.0).xy;
@@ -1273,9 +1282,12 @@ void main() {
         if (to_around) {
             glow += ListBloomAt(list_from);
         }
-        world = BehindColour(world_at, glow, clip_motion, uv);
+        toned = BehindToned(world_at, glow, clip_motion, uv);
     } else {
-        world = MovedGlow(world_at, world, list_from, from_around, to_around);
+        recoloured = MovedToned(world_at, world, list_from, from_around, to_around, toned);
+    }
+    if (recoloured) {
+        world = Picture(toned);
     }
     Show(vec4(carried_colour + (1.0 - carried_share) * world, picture_colour.a));
 }

@@ -49,16 +49,21 @@ const float FeedbackFade = 1.0 / 255.0;
 const float ListLeast = 1.0 / 16384.0;
 #endif
 
-void RowWeights(uint row, out float weights[16]) {
+// The sum of the 32 taps of the table's row before its scaling.
+float RowSum(uint row) {
     const float variance = VariancePerRow * float(row + 1u);
     float sum = 0.0;
     for (uint i = 0u; i < Weights; i++) {
-        weights[i] = exp(-float(i * i) / (2.0 * variance));
-        sum += 2.0 * weights[i];
+        sum += 2.0 * exp(-float(i * i) / (2.0 * variance));
     }
-    for (uint i = 0u; i < Weights; i++) {
-        weights[i] /= sum;
-    }
+    return sum;
+}
+
+// Weight i of the table's row, whose RowSum is sum. Each tap takes its weights where it reads: the
+// rows held whole took 16 registers more, and fewer pixels ran at once.
+float RowWeight(uint row, uint i, float sum) {
+    const float variance = VariancePerRow * float(row + 1u);
+    return exp(-float(i * i) / (2.0 * variance)) / sum;
 }
 
 // The table's row for depth_term as the game's bilinear sample picks it, between texel centres.
@@ -81,10 +86,9 @@ void main() {
 #endif
     const float row = RowOf(depth_term);
     const uint row0 = uint(row);
-    float weights0[16];
-    float weights1[16];
-    RowWeights(row0, weights0);
-    RowWeights(min(row0 + 1u, Weights - 1u), weights1);
+    const uint row1 = min(row0 + 1u, Weights - 1u);
+    const float sum0 = RowSum(row0);
+    const float sum1 = RowSum(row1);
     const float between = row - float(row0);
     vec3 sum = vec3(0.0);
 #if defined(LIST_ACROSS) || defined(LIST_DOWN)
@@ -93,11 +97,13 @@ void main() {
     const float world_term = center.a < 0.0 ? texture(list_source, uv).a : depth_term;
     const float world_row = RowOf(world_term);
     const bool rows = world_row != row;
-    float world_weights0[16];
-    float world_weights1[16];
+    const uint world_row0 = uint(world_row);
+    const uint world_row1 = min(world_row0 + 1u, Weights - 1u);
+    float world_sum0 = 0.0;
+    float world_sum1 = 0.0;
     if (rows) {
-        RowWeights(uint(world_row), world_weights0);
-        RowWeights(min(uint(world_row) + 1u, Weights - 1u), world_weights1);
+        world_sum0 = RowSum(world_row0);
+        world_sum1 = RowSum(world_row1);
     }
     const float world_between = world_row - floor(world_row);
     vec3 list_sum = vec3(0.0);
@@ -108,10 +114,12 @@ void main() {
         const vec4 before = i == 0u ? center : texture(source, before_uv);
         const vec4 after = texture(source, after_uv);
         const vec3 pair = before.rgb + after.rgb;
-        const float weight = mix(weights0[i], weights1[i], between);
-        const float world_weight =
-            rows ? mix(world_weights0[i], world_weights1[i], world_between) : weight;
+        const float weight =
+            mix(RowWeight(row0, i, sum0), RowWeight(row1, i, sum1), between);
+        float world_weight = weight;
         if (rows) {
+            world_weight = mix(RowWeight(world_row0, i, world_sum0),
+                               RowWeight(world_row1, i, world_sum1), world_between);
             list_sum += (weight - world_weight) * pair;
         }
         if (before.a < 0.0) {
@@ -136,7 +144,7 @@ void main() {
     for (uint i = 0u; i < Weights; i++) {
         const vec3 pair = (i == 0u ? center.rgb : texture(source, uv - float(i) * step_size).rgb) +
                           texture(source, uv + float(i + 1u) * step_size).rgb;
-        sum += mix(weights0[i], weights1[i], between) * pair;
+        sum += mix(RowWeight(row0, i, sum0), RowWeight(row1, i, sum1), between) * pair;
     }
 #endif
     if (feedback != 0u) {

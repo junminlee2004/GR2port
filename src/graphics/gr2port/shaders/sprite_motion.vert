@@ -37,15 +37,17 @@ float Row(vec4 row, vec3 p) {
 }
 
 void main() {
-    const vec4 clip = ParticleSpriteVertex();
     gl_Position = vec4(0.0);
     moved = vec2(0.0);
     const uint corner = uint(gl_VertexIndex);
     side = vec2((corner & 1u) != 0u ? 1.0 : -1.0, (corner & 2u) != 0u ? 1.0 : -1.0);
+    // The sprite's emitter is looked at before the sprite: most emitters held still, and their
+    // sprites skip ParticleSpriteVertex, which sets draw_index as this does.
+    draw_index = uint(gl_BaseInstance) >> 20;
     const Address draw = AddressAt(draws_address, draw_index, ParticleDrawBytes);
     const uint particle = RecordWords(draw).words[80] + (uint(gl_InstanceIndex) & 0xfffffu);
     const uint emitter = ParticleWord(particle, 12u) & 0xffffffu;
-    if (!(clip.w > 0.0) || emitter == 0u) {
+    if (emitter == 0u) {
         return;
     }
     const uvec4 owner = uvec4(EmitterWord(emitter, 8u), EmitterWord(emitter, 9u),
@@ -85,6 +87,10 @@ void main() {
              m.values[12], m.values[13], m.values[14], m.values[15]);
     const vec4 previous = view_to_previous * vec4(before_view, 1.0);
     if (!(now_clip.z > 0.0) || !(previous.w > 0.0)) {
+        return;
+    }
+    const vec4 clip = ParticleSpriteVertex();
+    if (!(clip.w > 0.0)) {
         return;
     }
     moved = previous.xy / previous.w - now_clip.xy / now_clip.z;
