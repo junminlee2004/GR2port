@@ -907,7 +907,6 @@ void Writer::Filter(u32 target) {
         .address = data + 7 * sizeof(float), .stride = Stride, .format = ShapeColor};
     const float width = static_cast<float>(g_targets[target].width);
     const float height = static_cast<float>(g_targets[target].height);
-    // Kept: Hide UI hides the screen drawing over the picture, not the picture.
     AddRun({
         .target = target,
         .vertex = static_cast<u32>(Scene::UiVertexProgram::Photo),
@@ -917,7 +916,6 @@ void Writer::Filter(u32 target) {
         .viewport = {0.0f, height, width, -height},
         .first = ui.draws,
         .count = 1,
-        .kept = 1,
     });
     ui.copy = ui.runs;
     SetCommands(ui.draws, PhotoVertices, Scene::UiPrimitiveStrip, 3);

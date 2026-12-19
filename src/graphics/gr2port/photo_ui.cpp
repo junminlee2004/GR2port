@@ -234,8 +234,7 @@ bool WatchCamera(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
 
 u32 Filter() {
     const VAddr camera = g_camera.load(std::memory_order_relaxed);
-    if (!CameraOut() || camera == 0 ||
-        (g_hidden.load(std::memory_order_relaxed) && PauseMenuOpen())) {
+    if (!CameraOut() || camera == 0 || g_hidden.load(std::memory_order_relaxed)) {
         return Filters;
     }
     return std::min(MenuKit::Read<u32>(camera + CameraFilter), Filters);

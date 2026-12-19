@@ -15,10 +15,11 @@ class CodeGenerator;
 // Gravity Rush 2's photo mode draws its dark border, the viewfinder's grid and its control lists
 // in the screen drawing over the view through Kat's camera. Hide UI, L3 + R2 on a pad, hides the
 // screen drawing over the picture while the camera is out, but for the gesture window, and shows
-// it again. Putting the camera away shows it again too. While it is hidden and the pause menu
-// shows, the screen drawing shows and the filter is off, until the menu has slid out. The left
-// control list shows Hide UI and its buttons under its Filter Effect row, in a row of the game's
-// own, and under that the buttons of Rotate Camera, PhotoTilt's roll and tilt of the camera.
+// it again. Putting the camera away shows it again too. While it is hidden the filter is off,
+// which shows only in the viewfinder's window, and while the pause menu shows the screen drawing
+// shows, until the menu has slid out. The left control list shows Hide UI and its buttons under
+// its Filter Effect row, in a row of the game's own, and under that the buttons of Rotate Camera,
+// PhotoTilt's roll and tilt of the camera.
 namespace Gr2Port::PhotoUi {
 
 /// The start of the keys of the added rows' texts.
@@ -49,7 +50,8 @@ inline constexpr u32 Filters = 5;
 bool WatchCamera(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Any thread: the filter the player picked while the camera is out, else Filters. Filters while
-/// Hide UI is on and the pause menu shows.
+/// Hide UI is on: the filter shows only in the viewfinder's window, which Hide UI hides, and stood
+/// alone as a square in the middle of the screen.
 u32 Filter();
 
 /// Input handling, at a press of Hide UI: while the camera is out and the pause menu is closed,
