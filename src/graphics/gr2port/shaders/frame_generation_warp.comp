@@ -6,6 +6,7 @@
 #extension GL_EXT_control_flow_attributes : require
 
 #include "scene.glsl"
+#include "warp_carried.glsl"
 #include "warp_edge.glsl"
 
 // Motion Warp: the frame after the game's, which the window shows share of a frame after it: half
@@ -13,40 +14,74 @@
 // for that time at its motion since the last frame. For each pixel of the generated frame the pass
 // finds the place that moves there by iterating the place from the motion at it (Bowles et al.,
 // "Iterative Image Warping", 2012), once from the pixel's own motion and, where it differs, once
-// from the motion of the nearest surface in the tiles around. It keeps the nearer of the places
-// that settle. Where none settles, a moving surface uncovers the pixel, which takes the farther of
-// the last two places; where the ground there came from behind the Character list, the pixel shows
-// the world behind the list (FrameGeneration::CopyBehind) instead, toned to match the picture of
-// the ground beside it. The motion and depth are those of the nearest surface around each pixel
+// from the motion of the nearest surface that goes on to the tiles around
+// (frame_generation_fronts.comp). It keeps the nearer of the places that settle. Where none
+// settles, a moving surface uncovers the pixel, which takes the farther of the last two places.
+// The motion and depth are those of the nearest surface around each pixel
 // (frame_generation_near.comp). A place near the edge of the frame that its motion comes from goes
 // on by less, and the edge holds (warp_edge.glsl). Where the frame's picture differs from the one
 // without the HUD, the HUD shows unmoved.
 // With characters set, the Character list drew itself into the generated frame first, at the
 // places its vertices go on to (character.vert and character_depth.frag with CHARACTER_WARP),
 // with alpha 1 where this frame shows the surface drawn and its depth in drawn. Those pixels stay,
-// unless the place the warp finds is a nearer surface of the scene's. Elsewhere a place where this
-// frame shows the Character list is one it left: the pixel takes the farthest of the places tried
-// that it does not show, else the place the farthest surface in the tiles around moves from.
+// unless the place the warp finds is a nearer surface of the scene's. Elsewhere the list's ink
+// lines go on with the list, and the world by its own motion: carried tells which pixels of the
+// frame hold the list and its lines. Where the world's place holds either, the pixel shows the
+// world behind the list (FrameGeneration::CopyBehind) instead, toned to match the picture of the
+// ground around it.
+// The warp is a pixel program: it draws the generated picture, or straight into a window that
+// shows the picture pixel for pixel (FrameGeneration::DrawWindow), which then takes no copy of
+// it. With GLOW the file is the compute pass before it.
+#if defined(GLOW) || defined(GROUND)
 layout(local_size_x = 8, local_size_y = 8) in;
+#else
+layout(location = 0) out vec4 generated;
+#endif
 
 layout(set = 0, binding = 0) uniform sampler2D picture;
 layout(set = 0, binding = 1) uniform sampler2D near;
 layout(set = 0, binding = 2) uniform sampler2D tiles;
-layout(set = 0, binding = 3, rgba8) uniform image2D generated;
-layout(set = 0, binding = 4) uniform sampler2D backs;
+// What the Character list drew of the generated frame.
+layout(set = 0, binding = 3, rgba8) uniform readonly image2D characters_drawn;
+// Where the Character list's surfaces are around each tile (frame_generation_tiles.comp).
+layout(set = 0, binding = 4) uniform sampler2D tile_lists;
 layout(set = 0, binding = 5) uniform sampler2D drawn;
 layout(set = 0, binding = 6) uniform sampler2D scene_depth;
-layout(set = 0, binding = 7) uniform sampler2D character_depth;
-layout(set = 0, binding = 8) uniform sampler2D character_motion;
+// What the frame shows of the Character list and its ink lines (warp_carried.glsl).
+layout(set = 0, binding = 7) uniform usampler2D carried;
 // The world behind the Character list: the scene's colour before the list drew, with the sky.
 layout(set = 0, binding = 9) uniform sampler2D world_behind;
 // For each place of the near image: the motion of the Character list's place nearest it, times the
 // share of the bloom there that is the list's, then that share (main with GLOW).
+#ifdef GLOW
 layout(set = 0, binding = 10, rgba16f) uniform writeonly image2D glow_written;
+#endif
 layout(set = 0, binding = 11) uniform sampler2D glow_shares;
+// The blocks where the Character list or an enemy may show, nonzero there (velocity.comp).
+layout(set = 0, binding = 12, r32ui) uniform readonly uimage2D character_blocks;
+// What each pixel of the picture holds of the Character list and its ink lines, where the frame
+// is of another size than the picture (frame_generation_marks.comp).
+layout(set = 0, binding = 13) uniform usampler2D marks;
+// How the picture differs from the world behind the Character list around each cell with a tile
+// that the tiles around hold the list in (main with GROUND): one difference for the nearer of
+// the world behind the list there and one for the farther, the second as far to the right as
+// half the image's width, each with its distance in alpha (GroundScale and GroundPending).
+#ifdef GROUND
+layout(set = 0, binding = 14, rgba16f) uniform writeonly image2D ground_written;
+#endif
+layout(set = 0, binding = 15) uniform sampler2D ground;
+// For each cell of 2 by 2 tiles with the Character list within its bloom's reach: the motion of
+// the list that goes on to around it, and 1 in alpha (frame_generation_fronts.comp).
+layout(set = 0, binding = 16) uniform sampler2D list_motions;
 layout(set = 1, binding = 0) uniform sampler2D shown;
 // The bloom the frame's tonemap added (tonemap.frag).
 layout(set = 1, binding = 1) uniform sampler2D bloom;
+// The motion blur's tiles: each one's fastest motion of the tiles around it, in pixels of the
+// picture with y down (motion_blur_neighbor.comp), which the blur takes its taps along.
+layout(set = 1, binding = 2) uniform sampler2D blur_tiles;
+// What the Character list and the enemies change of the bloom: the bloom less the world's own
+// without them (bloom_blur.frag), where list_bloom_kept tells that the bloom kept it apart.
+layout(set = 1, binding = 3) uniform sampler2D list_bloom;
 
 layout(push_constant) uniform Constants {
     // The share of the frame's motion the generated frame goes on by.
@@ -59,6 +94,8 @@ layout(push_constant) uniform Constants {
     ivec2 frame;
     // Whether the frame copied the world behind the Character list.
     uint behind_copied;
+    // Whether the frame's bloom kept the list's change apart (list_bloom).
+    uint list_bloom_kept;
     // The frame's grade and the meter's state, which tone the scene as the picture.
     Grade grade;
     Meter meter;
@@ -66,7 +103,28 @@ layout(push_constant) uniform Constants {
     // bits wider.
     vec4 picture_lowest;
     vec4 picture_highest;
+    // The frame's light, which holds the camera's motion.
+    Light light;
+    // The game's motion blur of the frame: its velocity scale (motion_blur.frag), 0 without the
+    // blur, and whether it is motion blur Low's.
+    float blur_scale;
+    uint blur_low;
+    // Whether the outlines marked their lines in carried: no device without fragment stores has
+    // them do so.
+    uint inked;
+    // Whether marks holds the frame's marks: carried tells the same of a frame of the picture's
+    // size.
+    uint marked;
+    // The pixel of the target that shows the picture's first one.
+    ivec2 window_offset;
 };
+
+#if !defined(GLOW) && !defined(GROUND)
+// Shows colour in the generated frame's pixel.
+void Show(vec4 colour) {
+    generated = vec4(colour.rgb, 1.0);
+}
+#endif
 
 #include "composite.glsl"
 
@@ -82,8 +140,6 @@ vec2 NearPlace(vec2 uv) {
 const int Steps = 3;
 // The least difference of a colour channel that is the HUD's.
 const float HudDifference = 0.5 / 255.0;
-// The characters' depth shows where it is at least this share of the scene's.
-const float ShownDepth = 0.999;
 // A surface of the scene's is in front of a character drawn where its depth is more than this
 // share of the character's.
 const float InFront = 1.01;
@@ -105,71 +161,220 @@ vec2 MotionAhead(vec2 uv) {
     return AheadAt(uv, textureLod(near, NearPlace(uv), 0.0).xy);
 }
 
+// The next place of a search for the place that goes on to uv, from before, a place with
+// clip_motion: uv less the way before goes on. Within EdgeReach of the edge its motion comes
+// from, a place goes on by half its distance from the edge (warp_edge.glsl), so that way
+// overshoots the place by half each step, and a search of a few steps ended a pixel or more off
+// across the whole band: two thirds of the step meet the place at once.
+vec2 PlaceFrom(vec2 uv, vec2 before, vec2 clip_motion) {
+    const vec2 ahead = MotionAheadOf(clip_motion);
+    const vec2 from_edge = mix(before, 1.0 - before, lessThan(ahead, vec2(0.0)));
+    const vec2 at = uv - AheadFromEdge(ahead, before, 1.0 - before);
+    return mix(at, (2.0 * at + before) / 3.0, lessThan(from_edge, EdgeReach * abs(ahead)));
+}
+
 struct Place {
     vec2 at;
     vec2 before;
     bool settled;
+    // The depth of the nearest surface at the last place the search read, and how much of the
+    // motion there is the Character list's.
+    float depth;
+    float list;
 };
 
 // The place in this frame that is at uv when the generated frame shows, iterated from first, a
 // place one step in: a place p is there when p plus its motion ahead is uv. It settled when one
-// more step moves it less than half a texel of the scene.
+// more step moves it less than half a texel of the scene, which ends the search: most places
+// settle at the first step.
 Place Find(vec2 uv, vec2 first, vec2 texel) {
     vec2 at = first;
     vec2 before = first;
+    vec4 surface;
     for (int i = 1; i < Steps; i++) {
         before = at;
-        at = uv - MotionAhead(at);
+        surface = textureLod(near, NearPlace(before), 0.0);
+        at = PlaceFrom(uv, before, surface.xy);
+        if (all(lessThanEqual(abs(at - before), 0.5 * texel))) {
+            return Place(at, before, true, surface.z, surface.w);
+        }
     }
-    const vec2 next = uv - MotionAhead(at);
-    return Place(at, before, all(lessThanEqual(abs(next - at), 0.5 * texel)));
+    surface = textureLod(near, NearPlace(at), 0.0);
+    const vec2 next = PlaceFrom(uv, at, surface.xy);
+    return Place(at, before, all(lessThanEqual(abs(next - at), 0.5 * texel)), surface.z,
+                 surface.w);
 }
 
-float DepthAt(vec2 uv) {
-    return textureLod(near, NearPlace(uv), 0.0).z;
-}
-
-// The farther of a and b, by the scene's reversed depth.
-vec2 Farther(vec2 a, vec2 b) {
-    return DepthAt(a) <= DepthAt(b) ? a : b;
+// The farther of the last two places of a search that did not settle, by the scene's reversed
+// depth; list is how much of the motion at either is the Character list's, and list_motion the
+// motion there.
+vec2 Farther(Place place, out float list, out vec2 list_motion) {
+    const vec4 a = textureLod(near, NearPlace(place.at), 0.0);
+    const vec4 b = textureLod(near, NearPlace(place.before), 0.0);
+    list = max(a.w, b.w);
+    list_motion = a.w >= b.w ? a.xy : b.xy;
+    return a.z <= b.z ? place.at : place.before;
 }
 
 ivec2 SceneTexel(vec2 uv) {
     return clamp(ivec2(uv * vec2(frame)), ivec2(0), frame - 1);
 }
 
-// Whether this frame shows the Character list at uv.
+// velocity.comp's blocks.
+const int CharacterBlockPixels = 32;
+
+// Whether this frame shows the Character list at uv, which it does in none of the pixels of a
+// block that holds none of it: carried tells of the others.
 bool ShowsCharacter(vec2 uv) {
     const ivec2 at = SceneTexel(uv);
-    return texelFetch(character_motion, at, 0).x < MaxMotion &&
-           texelFetch(character_depth, at, 0).r >= ShownDepth * texelFetch(scene_depth, at, 0).r;
+    return imageLoad(character_blocks, at / CharacterBlockPixels).r != 0u &&
+           (texelFetch(carried, at, 0).r & CarriedList) != 0u;
 }
 
-// The halvings of the way from a place of the ground to one of the Character list that find the
-// list's edge between them.
-const int EdgeHalvings = 6;
+// The pixels a gather at the corner between four pixels returns, from the corner's lower one.
+const ivec2 Gathered[4] = ivec2[4](ivec2(0, 1), ivec2(1, 1), ivec2(1, 0), ivec2(0, 0));
+// Two places less than this part of a pixel apart show one picture.
+const float SamePlace = 0.125;
+
 // A place of the ground this share of the frame's width from the Character list is clear of the
 // outline drawn around it, which reaches about 2.5 pixels past it in a frame 1920 pixels wide, and
 // of the nearest surfaces' reach around it (frame_generation_near.comp).
 const float OutlineClear = 5.0 / 1920.0;
-// The places of the ground beside the Character list that tell how the picture differs from the
-// toned world behind the list, as shares of OutlineClear from the list's edge, and the share of
-// OutlineClear that the list's outline reaches past it.
-const int References = 6;
-const float ReferenceStart = 1.0;
-const float ReferenceStep = 0.5;
-const float OutlineShare = 0.6;
 // The ways around a place, and the share of the way to a corner.
 const vec2 Around[8] = vec2[8](vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0),
                                vec2(0.7071, 0.7071), vec2(-0.7071, 0.7071), vec2(0.7071, -0.7071),
                                vec2(-0.7071, -0.7071));
 
-// The world behind the Character list at uv.
-vec3 BehindAt(vec2 uv) {
+// The copy of the world behind the Character list at uv: the scene's colour without the list,
+// under the frame's fog and what the frame draws over the fog, and its distance from the eye.
+vec4 CopiedBehindAt(vec2 uv) {
     const vec2 texels = vec2(frame);
     return textureLod(world_behind,
-                      min(uv * texels, texels - 0.5) / vec2(textureSize(world_behind, 0)), 0.0)
-        .rgb;
+                      min(uv * texels, texels - 0.5) / vec2(textureSize(world_behind, 0)), 0.0);
+}
+
+// The clip motion of a place at uv that moves with the camera at distance_to_eye: its place in the
+// last frame's clip space less its place in this frame's (velocity.comp's CameraMotion).
+vec2 CameraMotion(vec2 uv, float distance_to_eye) {
+    const vec2 ndc = vec2(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y);
+    const vec3 position =
+        vec3(light.inverse_projection.xy * distance_to_eye * ndc, -distance_to_eye);
+    const vec4 previous = light.view_to_previous * vec4(position, 1.0);
+    return previous.xy / previous.w - ndc;
+}
+
+// frame_generation_behind.comp's greatest distance.
+const float FarthestDistance = 65000.0;
+
+// The distance from the eye of a reversed depth of the scene's.
+float DepthDistance(float depth) {
+    const float distance_to_eye =
+        1.0 / (light.inverse_projection.z * (1.0 - 2.0 * depth) + light.inverse_projection.w);
+    return min(distance_to_eye, FarthestDistance);
+}
+
+// The distance from the eye of the world behind the Character list at uv: the copy's where this
+// frame shows the list, which the copy holds every place of, and the scene's own elsewhere, as the
+// copy takes it from the reversed depth.
+float BehindDistance(vec2 uv) {
+    if (ShowsCharacter(uv)) {
+        return CopiedBehindAt(uv).a;
+    }
+    return DepthDistance(texelFetch(scene_depth, SceneTexel(uv), 0).r);
+}
+
+// The place of the world behind the Character list that goes on to uv with the camera, at its own
+// distance, which is not the ground's beside the list where a post stands before the sky:
+// iterated from uv as Find does, and where the world's nearer and farther parts both miss uv, the
+// farther one's. clip_motion is the world's motion there.
+vec2 BehindPlace(vec2 uv, vec2 texel, out vec2 clip_motion) {
+    vec2 hidden = uv;
+    vec2 before = uv;
+    for (int i = 0; i < 2; i++) {
+        before = hidden;
+        clip_motion = CameraMotion(before, BehindDistance(before));
+        hidden = PlaceFrom(uv, before, clip_motion);
+    }
+    if (any(greaterThan(abs(hidden - before), 0.5 * texel)) &&
+        BehindDistance(before) > BehindDistance(hidden)) {
+        hidden = before;
+    }
+    return hidden;
+}
+
+// The world behind the Character list at uv, under the frame's fog.
+vec3 BehindAt(vec2 uv) {
+    return CopiedBehindAt(uv).rgb;
+}
+
+// The game's motion blur reconstructs a pixel from taps along its motion at -1, -0.5, 0.5 and 1 of
+// the motion's length, at most 5 pixels, where it moves a pixel or more (motion_blur.frag). Where
+// the taps move as the pixel does at its depth, the two outer ones weigh this, the two inner ones
+// the next, and the pixel itself 1 over its speed in pixels, at least 0.5.
+const float BlurOuter = 1.805;
+const float BlurInner = 3.0;
+
+// The way between two taps of the frame's motion blur at uv, half the blur's reach along its
+// tile's motion, in texture coordinates, and in centre the weight of a pixel of clip_motion there:
+// none where the frame does not blur the place. The blur draws a tile by the fastest motion in the
+// tiles around it (motion_blur_tile.comp, motion_blur_neighbor.comp), which in the frame that
+// shows the place hold the place's own motion too: where that is the faster, the taps go along
+// it. By its tile alone, the ground a fast turn of the camera uncovers well inside a character's
+// outline, whose tiles held the character alone, came on sharp among the blurred ground.
+vec2 BlurStep(vec2 uv, vec2 clip_motion, out float centre) {
+    const vec2 size = vec2(textureSize(picture, 0));
+    const vec2 own = 0.5 * blur_scale * vec2(clip_motion.x, -clip_motion.y) * size;
+    const float own_speed = length(own);
+    centre = 1.0 / max(0.5, own_speed);
+    const ivec2 tile_count = textureSize(blur_tiles, 0);
+    vec2 pixels = texelFetch(blur_tiles, min(ivec2(uv * vec2(tile_count)), tile_count - 1), 0).xy;
+    float speed = length(pixels);
+    if (own_speed > speed) {
+        pixels = own;
+        speed = own_speed;
+    }
+    if (!(speed >= 1.0)) {
+        return vec2(0.0);
+    }
+    return (blur_low != 0u ? 1.0 : 0.5) * (min(5.0, speed) / speed) * pixels / size;
+}
+
+// The reach in pixels of the frame's motion blur at uv, none where its tile moves less than a
+// pixel, and the least by which a place's falls short of the reach where the generated frame
+// shows it that leaves the place too sharp there.
+float BlurReach(vec2 uv) {
+    const ivec2 tile_count = textureSize(blur_tiles, 0);
+    const float speed =
+        length(texelFetch(blur_tiles, min(ivec2(uv * vec2(tile_count)), tile_count - 1), 0).xy);
+    return speed >= 1.0 ? min(5.0, speed) : 0.0;
+}
+const float BlurSharper = 1.0;
+
+// The world behind the Character list at uv as the frame's motion blur leaves it, from tap, the way
+// between two of its taps there, and centre, the pixel's own weight (BlurStep). The game blurs
+// twice, each time by the 5 taps: together, 9 taps half a reach apart. Motion blur Low blurs once
+// by 5 taps a reach apart.
+vec3 BlurredBehindAt(vec2 uv, vec2 tap, float centre) {
+    if (tap == vec2(0.0)) {
+        return BehindAt(uv);
+    }
+    if (blur_low != 0u) {
+        return (centre * BehindAt(uv) + BlurInner * (BehindAt(uv - tap) + BehindAt(uv + tap)) +
+                BlurOuter * (BehindAt(uv - 2.0 * tap) + BehindAt(uv + 2.0 * tap))) /
+               (centre + 2.0 * (BlurInner + BlurOuter));
+    }
+    // The 5 weights taken over themselves.
+    const float weights[5] =
+        float[5](centre * centre + 2.0 * (BlurInner * BlurInner + BlurOuter * BlurOuter),
+                 2.0 * BlurInner * (centre + BlurOuter),
+                 2.0 * BlurOuter * centre + BlurInner * BlurInner, 2.0 * BlurInner * BlurOuter,
+                 BlurOuter * BlurOuter);
+    vec3 sum = weights[0] * BehindAt(uv);
+    [[dont_unroll]] for (int i = 1; i < 5; i++) {
+        sum += weights[i] * (BehindAt(uv - float(i) * tap) + BehindAt(uv + float(i) * tap));
+    }
+    const float total = centre + 2.0 * (BlurInner + BlurOuter);
+    return sum / (total * total);
 }
 
 float Brightness(vec3 colour) {
@@ -187,6 +392,14 @@ vec3 Toned(vec3 c) {
 vec3 BloomAt(vec2 uv) {
     return grade.bloom_strength.w != 0.0 ? grade.bloom_strength.rgb * textureLod(bloom, uv, 0.0).rgb
                                          : vec3(0.0);
+}
+
+// What the Character list changes of the bloom the tonemap adds at uv, which goes on with the
+// list: its own light, less the light of the world it hides. Zero without it kept apart.
+vec3 ListBloomAt(vec2 uv) {
+    return list_bloom_kept != 0u && grade.bloom_strength.w != 0.0
+               ? grade.bloom_strength.rgb * textureLod(list_bloom, uv, 0.0).rgb
+               : vec3(0.0);
 }
 
 // The halvings of a segment of a channel's curve that find the value the curve makes a value of.
@@ -253,71 +466,188 @@ bool Made(vec3 colour) {
            all(lessThanEqual(colour, picture_highest.rgb));
 }
 
-// Whether this frame shows the Character list at uv or share of OutlineClear from it.
-bool NearCharacter(vec2 uv, float share) {
-    if (ShowsCharacter(uv)) {
-        return true;
-    }
-    const vec2 reach = share * OutlineClear * vec2(1.0, float(frame.x) / float(frame.y));
-    for (int i = 0; i < 8; i++) {
-        if (ShowsCharacter(uv + reach * Around[i])) {
-            return true;
-        }
-    }
-    return false;
+// The pixel's own tile, and where the Character list's surfaces are around it, which most of the
+// places a pixel asks about share.
+ivec2 g_tile = ivec2(-1);
+vec3 g_tile_lists = vec3(0.0);
+
+// Where the Character list's surfaces are around tile (frame_generation_tiles.comp): over 0 in
+// red where the 3 by 3 tiles around it hold one, and in blue where the 5 by 5 do, with the tiles
+// of the 3 by 3 that hold one in green, a bit each.
+vec3 TileLists(ivec2 tile) {
+    return tile == g_tile ? g_tile_lists : texelFetch(tile_lists, tile, 0).rgb;
 }
 
-// What the generated frame shows for the ground at hidden, which this frame shows the Character
-// list in front of or its outline over, from ground, a place of the ground this frame shows: the
-// world behind the list at hidden, toned as the picture, with the bloom at glow. The world behind
-// the list is the scene before the fog and the passes after it, which the toning leaves out: the
-// toned picture differs from the toned world behind the list and its bloom there as it does at the
-// places clear of the list's outline on the way to ground, past any of the list's other parts
-// there, as between strands of hair: the mean of their differences but the least and the most
-// bright, so that an outline of the world drawn over one of them, or a light, counts for nothing.
-vec4 BehindColour(vec2 hidden, vec2 ground, vec2 glow) {
-    vec2 shown = ground;
-    vec2 covered = hidden;
-    for (int i = 0; i < EdgeHalvings; i++) {
-        const vec2 middle = 0.5 * (shown + covered);
-        if (ShowsCharacter(middle)) {
-            covered = middle;
-        } else {
-            shown = middle;
-        }
+// Whether the tiles around tile hold the Character list.
+bool TileList(ivec2 tile) {
+    return TileLists(tile).r > 0.0;
+}
+
+// Whether the tiles around uv hold the Character list.
+bool CharacterTiles(vec2 uv) {
+    const ivec2 tile_count = (near_frame + 7) / 8;
+    return TileList(min(ivec2(uv * vec2(near_frame)) / 8, tile_count - 1));
+}
+
+// The marks of pixels of the picture (warp_carried.glsl) from what carried tells of the frame's
+// pixels they are, in a frame of the picture's size.
+uvec4 MarksOf(uvec4 held) {
+    const uvec4 lists = uvec4(notEqual(held & uvec4(CarriedList), uvec4(0u)));
+    const uvec4 inks = uvec4(notEqual(held & uvec4(CarriedInk), uvec4(0u)));
+    return max(lists, inks) * MarkGoes |
+           uvec4(notEqual(held & uvec4(CarriedHeld), uvec4(0u))) * MarkHeld | lists * MarkAllList |
+           inks * MarkInked |
+           uvec4(notEqual(held & uvec4(CarriedBlurred), uvec4(0u))) * MarkBlurred;
+}
+
+// The four pixels of the picture around a place, from base, in Gathered's order: each one's share
+// of the picture there, how much of it goes on with the Character list, the list and the ink of
+// its lines, in goes, and whether it is clear of the list and its lines and of what the frame's
+// motion blur spread of them. inked tells whether any holds a line's ink, and all_list whether
+// each is all the list's own.
+struct Pixels {
+    ivec2 base;
+    vec4 shares;
+    vec4 goes;
+    bvec4 clear;
+    bool inked;
+    bool all_list;
+};
+
+// The pixels of the picture around at, and whether any holds something of the Character list or
+// its lines, or of what the frame's motion blur spread of them. The picture's pixels tell it, not
+// the frame's under the place: a frame smaller than the picture spreads a line into the picture's
+// pixels beside it. Read at the centres of the frame's pixels instead, the picture brought a part
+// of a line beside each of them along, and a dashed line stood on the ground where a character's
+// outline had been.
+bool PixelsAt(vec2 at, out Pixels pixels) {
+    const ivec2 size = textureSize(picture, 0);
+    const vec2 place = at * vec2(size) - 0.5;
+    pixels.base = clamp(ivec2(floor(place)), ivec2(0), size - 2);
+    const uvec4 held =
+        marked != 0u
+            ? textureGather(marks, vec2(pixels.base + 1) / vec2(size), 0)
+            : MarksOf(textureGather(
+                  carried, vec2(pixels.base + 1) / vec2(textureSize(carried, 0)), 0));
+    pixels.clear = equal(held & uvec4(MarkHeld | MarkBlurred), uvec4(0u));
+    if (all(pixels.clear)) {
+        return false;
     }
-    const float away_length = length((ground - shown) * vec2(frame));
-    const float clear = OutlineClear * float(frame.x);
+    const vec2 f = clamp(place - vec2(pixels.base), vec2(0.0), vec2(1.0));
+    pixels.shares =
+        vec4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
+    pixels.goes = vec4(held & uvec4(MarkGoes)) / float(MarkGoes);
+    pixels.inked = any(notEqual(held & uvec4(MarkInked), uvec4(0u)));
+    pixels.all_list = all(notEqual(held & uvec4(MarkAllList), uvec4(0u)));
+    return true;
+}
+
+// The centre of the pixel of the picture at uv, and whether it holds nothing of the Character
+// list or its lines, nor of what the frame's motion blur spread of them, as does every pixel
+// outside the tiles around the list.
+bool ClearPixel(vec2 uv, out vec2 centre) {
+    const ivec2 size = textureSize(picture, 0);
+    const ivec2 pixel = clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1);
+    centre = (vec2(pixel) + 0.5) / vec2(size);
+    if (marked == 0u) {
+        return (texelFetch(carried, pixel, 0).r & (CarriedHeld | CarriedBlurred)) == 0u;
+    }
+    return !CharacterTiles(centre) ||
+           (texelFetch(marks, pixel, 0).r & (MarkHeld | MarkBlurred)) == 0u;
+}
+
+// How the toned picture at centre, the centre of one of its pixels, differs from the toned world
+// behind the Character list there and its bloom: what the passes after the list drew there. The
+// world is spread as the frame's motion blur does, by tap and the pixel's weight own (BlurStep),
+// as BehindColour spreads it.
+vec3 Difference(vec2 centre, vec3 colour, vec2 tap, float own) {
+    return Uncomposite(colour) -
+           clamp(Toned(BlurredBehindAt(centre, tap, own)) + BloomAt(centre), vec3(0.0), vec3(1.0));
+}
+
+// What the passes after the Character list draw differs with the distance of the world behind
+// the list: the clouds lie before the sky and behind a building. A cell keeps a difference for
+// the nearer of the world in it and one for the farther, each with the scale of its distance:
+// the base 2 logarithm of the distance from the eye, over 0 for every distance.
+float GroundScale(float distance_to_eye) {
+    return log2(clamp(distance_to_eye, 1.0 / 16.0, FarthestDistance)) + 5.0;
+}
+// A difference's alpha is its scale where the cell's own ground tells it, less its scale where
+// the cells around do, this much less again while it waits for them (main with GROUND and
+// SPREAD), and 0 for none.
+const float GroundPending = 32.0;
+// How much a difference at one scale tells of the ground at another: all at the same distance,
+// a sixteenth at twice or half the distance, and of the sky next to nothing for a building.
+float GroundAlike(float scale, float other) {
+    const float apart = scale - other;
+    const float alike = 1.0 / (1.0 + apart * apart);
+    return alike * alike * alike * alike;
+}
+// The differences count in full where the most alike of them is at least a share of this.
+const float GroundSure = 16.0;
+
+// A cell of the ground takes this many tiles each way: what the passes after the list draw over a
+// ground changes little from one tile to the next.
+const int GroundTiles = 2;
+const int GroundTexels = 8 * GroundTiles;
+
+// The texel of ground that holds a cell's difference for the nearer of its world, with set 0,
+// or the farther, with set 1.
+ivec2 GroundTexel(ivec2 cell, int set) {
+    return ivec2(cell.x + set * (textureSize(ground, 0).x / 2), cell.y);
+}
+
+// How the picture differs from the world behind the Character list at distance_to_eye on the
+// ground around uv (main with GROUND): of the four cells around uv, the differences they hold,
+// weighed as a bilinear sample weighs the cells and by how alike their distances are, and nothing
+// where none is alike.
+vec3 GroundDifference(vec2 uv, float distance_to_eye) {
+    const ivec2 cell_count = (near_frame + GroundTexels - 1) / GroundTexels;
+    const vec2 place = uv * vec2(near_frame) / float(GroundTexels) - 0.5;
+    const ivec2 base = ivec2(floor(place));
+    const vec2 part = place - vec2(base);
+    const float scale = GroundScale(distance_to_eye);
     vec3 sum = vec3(0.0);
-    vec3 least = vec3(0.0);
-    vec3 most = vec3(0.0);
-    int clear_places = 0;
-    for (int i = 0; i < References; i++) {
-        const float way = clear * (ReferenceStart + ReferenceStep * float(i));
-        const vec2 reference = shown + (ground - shown) * min(way / max(away_length, 1e-6), 1.0);
-        if (NearCharacter(reference, OutlineShare)) {
-            continue;
+    float total = 0.0;
+    float most = 0.0;
+    for (int i = 0; i < 4; i++) {
+        const ivec2 offset = ivec2(i & 1, i >> 1);
+        const ivec2 cell = clamp(base + offset, ivec2(0), cell_count - 1);
+        const vec2 shares = mix(1.0 - part, part, vec2(offset));
+        for (int set = 0; set < 2; set++) {
+            const vec4 here = texelFetch(ground, GroundTexel(cell, set), 0);
+            if (here.a == 0.0 || here.a < -GroundPending) {
+                continue;
+            }
+            const float alike = GroundAlike(scale, abs(here.a));
+            const float weight = shares.x * shares.y * alike;
+            sum += weight * here.rgb;
+            total += weight;
+            most = max(most, alike);
         }
-        const vec3 difference =
-            Uncomposite(textureLod(picture, reference, 0.0).rgb) -
-            clamp(Toned(BehindAt(reference)) + BloomAt(reference), vec3(0.0), vec3(1.0));
-        sum += difference;
-        if (clear_places == 0 || Brightness(difference) < Brightness(least)) {
-            least = difference;
-        }
-        if (clear_places == 0 || Brightness(difference) > Brightness(most)) {
-            most = difference;
-        }
-        clear_places++;
     }
-    // Without a place clear of the list, the toned world behind it shows as it is.
-    vec3 difference = vec3(0.0);
-    if (clear_places > 2) {
-        difference = (sum - least - most) / float(clear_places - 2);
-    } else if (clear_places > 0) {
-        difference = sum / float(clear_places);
-    }
-    return vec4(Picture(Toned(BehindAt(hidden)) + BloomAt(glow) + difference), 1.0);
+    return total > 0.0 ? min(1.0, GroundSure * most) * sum / total : vec3(0.0);
+}
+
+// What the generated frame shows for the world at hidden, which this frame shows the Character
+// list in front of, one of its ink lines over, or what its motion blur spread of them into: the
+// world behind the list at hidden, fogged as the frame does the scene there, blurred as it does
+// the scene at shown_at, the generated frame's pixel, and toned as the picture, with the bloom
+// glow. A character that holds still on the screen keeps the frame's blur from the tiles it
+// fills, and the ground behind it shows beside it, where the blur spreads the ground. The world
+// behind the list is the scene before the passes after the list: what those draw there, as the
+// clouds before the sky, is how the picture differs from it on the ground around hidden at the
+// world's distance there (GroundDifference). Taken around the list's place where the list's
+// motion brings one to the pixel, and around hidden elsewhere, the difference changed at the
+// line between the two, and a light the world shows behind a character stood in squares beside
+// it. The picture's own difference at one place beside the list holds the lines the world's
+// outlines draw there too, and left them in the sky a building had moved away from. clip_motion
+// is the motion of the world behind the list at hidden.
+vec3 BehindColour(vec2 hidden, vec3 glow, vec2 clip_motion, vec2 shown_at) {
+    float centre = 1.0;
+    const vec2 tap = blur_scale != 0.0 ? BlurStep(shown_at, clip_motion, centre) : vec2(0.0);
+    const vec3 difference = GroundDifference(hidden, BehindDistance(hidden));
+    return Picture(Toned(BlurredBehindAt(hidden, tap, centre)) + glow + difference);
 }
 
 // The Character list's bloom goes on with it: the bloom of a place of the ground within this share
@@ -328,11 +658,11 @@ const float GlowFar = 3.0;
 // farther.
 const int GlowRings = 5;
 
-// How much the bloom at uv is the Character list's, from 1 near the list to 0 far from it, and a
-// place of the list near uv.
+// How much the bloom at uv, within the tiles around the Character list, is the list's, from 1 near
+// the list to 0 far from it, and a place of the list near uv.
 float GlowShare(vec2 uv, out vec2 character) {
     character = uv;
-    if (ShowsCharacter(uv)) {
+    if ((texelFetch(carried, SceneTexel(uv), 0).r & CarriedList) != 0u) {
         return 1.0;
     }
     const vec2 unit = OutlineClear * vec2(1.0, float(frame.x) / float(frame.y));
@@ -340,7 +670,7 @@ float GlowShare(vec2 uv, out vec2 character) {
         const float way = 0.5 * float(ring);
         [[dont_unroll]] for (int i = 0; i < 8; i++) {
             const vec2 place = uv + way * unit * Around[i];
-            if (ShowsCharacter(place)) {
+            if ((texelFetch(carried, SceneTexel(place), 0).r & CarriedList) != 0u) {
                 character = place;
                 return 1.0 - smoothstep(GlowNear, GlowFar, way);
             }
@@ -349,146 +679,604 @@ float GlowShare(vec2 uv, out vec2 character) {
     return 0.0;
 }
 
-// Whether the tiles around uv hold the Character list (frame_generation_tiles.comp).
-bool CharacterTiles(vec2 uv) {
-    const ivec2 tile_count = (near_frame + 7) / 8;
-    const ivec2 tile = min(ivec2(uv * vec2(near_frame)) / 8, tile_count - 1);
-    return texelFetch(tiles, tile, 0).w > 0.0;
-}
-
 // How much of the bloom at uv is the Character list's, in z, and the motion of the list's place
-// nearest it, in xy (main with GLOW).
+// nearest it, in xy (main with GLOW), which leaves none outside the tiles around the list: none
+// where the texels the place lies between are all outside them.
 vec3 GlowAt(vec2 uv) {
-    const vec4 glow = textureLod(glow_shares, NearPlace(uv), 0.0);
+    const vec2 place = NearPlace(uv);
+    const ivec2 last = near_frame - 1;
+    const ivec2 first =
+        clamp(ivec2(floor(place * vec2(textureSize(near, 0)) - 0.5)), ivec2(0), last);
+    const ivec2 low = first / 8;
+    const ivec2 high = min(first + 1, last) / 8;
+    const vec3 lists = TileLists(low);
+    if (lists.b == 0.0) {
+        return vec3(0.0);
+    }
+    bool around = lists.r > 0.0;
+    if (high.x != low.x) {
+        around = around || TileList(ivec2(high.x, low.y));
+    }
+    if (high.y != low.y) {
+        around = around || TileList(ivec2(low.x, high.y));
+    }
+    if (high != low) {
+        around = around || TileList(high);
+    }
+    if (!around) {
+        return vec3(0.0);
+    }
+    const vec4 glow = textureLod(glow_shares, place, 0.0);
     return vec3(glow.z > 0.0 ? glow.xy / glow.z : vec2(0.0), glow.z);
 }
 
-// The picture at at, which the generated frame shows at uv: where the Composite makes it (Made),
-// the Character list's bloom around it goes on with the list, as the ground the picture shows there
-// goes on by its own motion.
-vec4 GroundColour(vec2 uv, vec2 at) {
-    const vec4 colour = textureLod(picture, at, 0.0);
-    if (grade.bloom_strength.w == 0.0 || !Made(colour.rgb)) {
-        return colour;
-    }
-    const vec3 from_glow = GlowAt(at);
-    const vec3 to_glow = GlowAt(uv);
-    const float share = max(from_glow.z, to_glow.z);
-    if (share == 0.0) {
-        return colour;
-    }
-    // The list's bloom at uv was where the list's motion ahead of it takes it from.
-    const vec2 glow = uv - AheadAt(uv, from_glow.z >= to_glow.z ? from_glow.xy : to_glow.xy);
-    const vec3 moved = share * (BloomAt(glow) - BloomAt(at));
-    return vec4(Picture(Uncomposite(colour.rgb) + moved), colour.a);
+// The bloom that moves less than Uncurve tells two toned colours apart by: half a step of its
+// halvings of a segment, of the 6 a curve has.
+const float GlowStep = 0.5 / (6.0 * float(1 << SegmentHalvings));
+
+// The motion of the Character list that goes on to around uv, which its bloom goes on by
+// (frame_generation_fronts.comp).
+vec2 ListMotionAt(vec2 uv) {
+    const vec2 cells = vec2(near_frame) / 16.0;
+    const vec4 motion = textureLod(list_motions,
+                                   min(uv * cells, ceil(cells) - 0.5) /
+                                       vec2(textureSize(list_motions, 0)),
+                                   0.0);
+    return motion.a > 0.0 ? motion.xy / motion.a : vec2(0.0);
 }
 
-// Keeps place in left where this frame does not show the Character list there and it is farther
-// than left; found tells whether left holds one.
-void KeepLeft(vec2 place, inout vec2 left, inout bool found) {
-    if (!ShowsCharacter(place) && (!found || DepthAt(place) < DepthAt(left))) {
-        left = place;
-        found = true;
+// colour, the picture's at at, as the generated frame shows it: where the Composite makes it
+// (Made), what the Character list changes of the bloom goes on with the list, as the ground the
+// picture shows there goes on by its own motion. The change at list_from, the place the list's
+// motion brings to the pixel, takes the place of the change at at. from_around and to_around tell
+// whether the list is within its bloom's reach of at and of the pixel. Left with the ground, the
+// light a character had cast on a wall stood on there as a pale shape of the character.
+vec3 MovedGlow(vec2 at, vec3 colour, vec2 list_from, bool from_around, bool to_around) {
+    if (!(from_around || to_around) || !Made(colour)) {
+        return colour;
     }
+    const vec3 moved = (to_around ? ListBloomAt(list_from) : vec3(0.0)) -
+                       (from_around ? ListBloomAt(at) : vec3(0.0));
+    // Less than Uncurve tells apart changes nothing of the picture's colour.
+    if (all(lessThan(abs(moved), vec3(GlowStep)))) {
+        return colour;
+    }
+    return Picture(Uncomposite(colour) + moved);
+}
+
+// The place that the Character list's motion brings to uv, from guess, a motion of the list near
+// uv: the place that the list beside the place itself moves to uv, found in steps as Find finds a
+// place, with how much of the bloom there is the list's in list_share (GlowAt). False where no
+// place settles: the list beside the place moves another way than the list near uv. Two
+// characters that pass each other do so, and the lines of one, carried on by the motion of the
+// other, stood in pieces on the ground between them. A place with none of the list near it holds
+// nothing of it.
+bool ListPlace(vec2 uv, vec2 guess, vec2 texel, out vec2 place, out float list_share) {
+    place = uv - AheadAt(uv, guess);
+    for (int i = 0; i < Steps; i++) {
+        const vec3 glow = GlowAt(place);
+        list_share = glow.z;
+        if (glow.z == 0.0) {
+            return true;
+        }
+        const vec2 next = PlaceFrom(uv, place, glow.xy);
+        const bool settled = all(lessThanEqual(abs(next - place), 0.5 * texel));
+        place = next;
+        if (settled) {
+            return true;
+        }
+    }
+    return false;
 }
 
 #ifdef GLOW
+// The share of the bloom that a place holds where it only tells the list's motion near it.
+const float GlowMotionOnly = 1.0 / 64.0;
+
+// The texels each way around a place that tell it the list's motion: the list's ink lines reach
+// no farther past the list.
+const int GlowBeside = 2;
+
+// The texels from texel, of tile, to the nearest of the 3 by 3 tiles around tile that hold a
+// surface of the Character list, which held tells (TileLists' green): the more of the texels
+// across and down, and none within such a tile.
+float TexelsToList(ivec2 texel, ivec2 tile, uint held) {
+    int away = 16;
+    for (int i = 0; i < 9; i++) {
+        if ((held & (1u << i)) == 0u) {
+            continue;
+        }
+        const ivec2 first = 8 * (tile + ivec2(i % 3 - 1, i / 3 - 1));
+        const ivec2 apart = max(max(first - texel, texel - first - 7), ivec2(0));
+        away = min(away, max(apart.x, apart.y));
+    }
+    return float(away);
+}
+
 // Before the warp, for each place of the near image: how much of the bloom there is the Character
-// list's, and the motion of the list's place nearest it.
+// list's, and the motion of the list's place nearest it. A place with none of the bloom still
+// tells the motion where one of the texels around it holds the list's, which reaches every place
+// the list's ink lines do: the lines go on by it. A place farther from every tile that holds the
+// list than either reaches looks for neither, and a tile with none of the list in the 5 by 5
+// around it keeps what it held: GlowAt reads no place of it.
 void main() {
     const ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(texel, near_frame))) {
         return;
     }
+    const ivec2 tile = texel / 8;
+    const vec3 lists = texelFetch(tile_lists, tile, 0).rgb;
+    if (lists.b == 0.0) {
+        return;
+    }
     g_shrunk = any(lessThan(frame, textureSize(scene_depth, 0)));
     const vec2 uv = (vec2(texel) + 0.5) / vec2(near_frame);
     vec4 glow = vec4(0.0);
-    if (characters != 0u && grade.bloom_strength.w != 0.0 && CharacterTiles(uv)) {
-        vec2 character;
-        const float glow_share = GlowShare(uv, character);
-        glow = vec4(glow_share * textureLod(near, NearPlace(character), 0.0).xy, glow_share, 0.0);
+    if (characters != 0u && lists.r > 0.0) {
+        const float away = TexelsToList(texel, tile, uint(lists.g));
+        // The nearest of the texels around that holds the list's motion.
+        const float NoneBeside = float(2 * (GlowBeside + 1) * (GlowBeside + 1));
+        vec2 beside = vec2(0.0);
+        float beside_distance = NoneBeside;
+        const vec2 near_texel = 1.0 / vec2(textureSize(near, 0));
+        const int beside_reach = away <= float(GlowBeside + 1) ? GlowBeside : -1;
+        [[dont_unroll]] for (int y = -beside_reach; y <= beside_reach; y += 2) {
+            [[dont_unroll]] for (int x = -beside_reach; x <= beside_reach; x += 2) {
+                // The texels from this one to the next each way.
+                const ivec2 corner = clamp(texel + ivec2(x, y), ivec2(0), near_frame - 2);
+                const vec4 lists = textureGather(near, vec2(corner + 1) * near_texel, 3);
+                for (int i = 0; i < 4; i++) {
+                    const ivec2 away = corner + Gathered[i] - texel;
+                    const float distance = float(away.x * away.x + away.y * away.y);
+                    if (lists[i] > 0.0 && distance < beside_distance) {
+                        beside = texelFetch(near, corner + Gathered[i], 0).xy;
+                        beside_distance = distance;
+                    }
+                }
+            }
+        }
+        float glow_share = 0.0;
+        // GlowShare's rings reach this many texels, and a pixel of the list lies within a texel
+        // of the one that holds it.
+        const float share_reach = 0.5 * float(GlowRings) * OutlineClear * float(near_frame.x) + 1.0;
+        if (grade.bloom_strength.w != 0.0 && away <= share_reach) {
+            vec2 character;
+            glow_share = GlowShare(uv, character);
+            if (glow_share > 0.0) {
+                beside = textureLod(near, NearPlace(character), 0.0).xy;
+            }
+        }
+        if (glow_share == 0.0 && beside_distance < NoneBeside) {
+            glow_share = GlowMotionOnly;
+        }
+        glow = vec4(glow_share * beside, glow_share, 0.0);
     }
     imageStore(glow_written, texel, glow);
 }
-#else
+#elif defined(GROUND) && defined(SPREAD)
+// A cell takes the difference of the cells this far around it.
+const int GroundReach = 3;
+const int GroundRows = 2 * GroundReach + 1;
+
+// What each thread's row of cells tells a cell's two differences: the weighted sum of their
+// differences with the weights' sum in alpha, and how alike the most alike is.
+shared vec4 g_sums[2 * 64];
+shared float g_most[2 * 64];
+
+// The pass after main with GROUND alone: a difference that a cell's own ground did not tell, as
+// in a cell the Character list covers, takes the differences that the cells around tell of their
+// own ground, the nearer cells' more and by how alike their distances are (GroundAlike), and the
+// less of them the less alike the most alike is. Its alpha stays under 0, so that no cell takes
+// another's taken one. A group of threads takes 8 cells of a row, a column of it a cell and each
+// thread of the column one row of the cells around: a thread that read them all kept the pass
+// waiting for its 98 reads in a row.
 void main() {
-    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    const ivec2 size = imageSize(generated);
-    if (any(greaterThanEqual(pixel, size))) {
+    const ivec2 cell = ivec2(gl_GlobalInvocationID.x, gl_WorkGroupID.y);
+    const ivec2 cell_count = (near_frame + GroundTexels - 1) / GroundTexels;
+    const bool inside = all(lessThan(cell, cell_count));
+    const int row = int(gl_LocalInvocationID.y) - GroundReach;
+    float scales[2];
+    bool pending[2];
+    for (int set = 0; set < 2; set++) {
+        const float own = inside ? texelFetch(ground, GroundTexel(cell, set), 0).a : 0.0;
+        pending[set] = own < -GroundPending;
+        scales[set] = -own - GroundPending;
+        vec4 sum = vec4(0.0);
+        float most = 0.0;
+        if (pending[set] && row <= GroundReach) {
+            for (int x = -GroundReach; x <= GroundReach; x++) {
+                const ivec2 around = cell + ivec2(x, row);
+                if (any(lessThan(around, ivec2(0))) ||
+                    any(greaterThanEqual(around, cell_count))) {
+                    continue;
+                }
+                // The cell's own other difference counts as one half a cell away.
+                const float distance2 = max(float(x * x + row * row), 0.25);
+                for (int other = 0; other < 2; other++) {
+                    const vec4 here = texelFetch(ground, GroundTexel(around, other), 0);
+                    if (here.a > 0.0) {
+                        const float alike = GroundAlike(scales[set], here.a);
+                        const float weight = alike / (distance2 * distance2);
+                        sum += weight * vec4(here.rgb, 1.0);
+                        most = max(most, alike);
+                    }
+                }
+            }
+        }
+        g_sums[2 * gl_LocalInvocationIndex + set] = sum;
+        g_most[2 * gl_LocalInvocationIndex + set] = most;
+    }
+    barrier();
+    if (gl_LocalInvocationID.y != 0u) {
         return;
     }
+    for (int set = 0; set < 2; set++) {
+        if (!pending[set]) {
+            continue;
+        }
+        vec4 sum = vec4(0.0);
+        float most = 0.0;
+        for (uint i = 0u; i < uint(GroundRows); i++) {
+            const uint thread = 2u * (8u * i + gl_LocalInvocationID.x) + uint(set);
+            sum += g_sums[thread];
+            most = max(most, g_most[thread]);
+        }
+        if (sum.a > 0.0) {
+            imageStore(ground_written, GroundTexel(cell, set),
+                       vec4(min(1.0, GroundSure * most) * sum.rgb / sum.a, -scales[set]));
+        }
+    }
+}
+#elif defined(GROUND)
+// The places each way across a cell that tell how the picture differs from the world behind the
+// Character list, of which every other one does, as the dark squares of a board, and the fewest
+// of them clear of the list that tell a difference of the cell's own ground.
+const int GroundPlaces = 4;
+const int GroundTold = GroundPlaces * GroundPlaces / 2;
+const int GroundLeast = 3;
+// The world behind the list at a cell's places is of two distances where two of the places, taken
+// in the order of their distances, lie more than this apart in scale (GroundScale): the nearer
+// places then tell one difference and the farther ones another. With one for them all, the sky
+// beside a building took a part of the building's and stood in grey squares where a character
+// had been in front of the building's edge.
+const float GroundGap = 0.5;
+
+// What each thread's place tells: its difference with the scale of its distance in alpha, and
+// whether it lies in the picture and tells a difference.
+shared vec4 g_places[64];
+shared bool g_inside[64];
+shared bool g_tells[64];
+
+// How the picture differs from the world behind the Character list on the ground of each cell
+// with a tile that the tiles around hold the list in (BehindColour), for the nearer and the
+// farther of the world behind the list there: the middle one in brightness, or the mean of the
+// middle two, of the differences at those of the cell's places that are clear of the list, of
+// its lines and of what the frame's motion blur spread of them. An outline of the world drawn
+// over fewer than half of them, or a light's lines, counts for nothing: their mean spread a
+// light's glow, in squares, over the ground a character had been in front of. Fewer clear places
+// than GroundLeast tell none: the difference waits for the cells around (main with SPREAD). A
+// group of threads takes 8 cells of a row, a column of it a cell and each thread of the column
+// one of the cell's GroundTold places: a thread that read them all kept the pass waiting for
+// its places one after another.
+void main() {
+    const ivec2 cell = ivec2(gl_GlobalInvocationID.x, gl_WorkGroupID.y);
+    const ivec2 tile_count = (near_frame + 7) / 8;
+    const bool cell_inside = all(lessThan(GroundTiles * cell, tile_count));
+    g_shrunk = any(lessThan(frame, textureSize(scene_depth, 0)));
+    bool lists = false;
+    if (cell_inside) {
+        for (int i = 0; i < GroundTiles * GroundTiles; i++) {
+            const ivec2 tile = GroundTiles * cell + ivec2(i % GroundTiles, i / GroundTiles);
+            lists = lists ||
+                    (all(lessThan(tile, tile_count)) && texelFetch(tile_lists, tile, 0).r > 0.0);
+        }
+    }
+    // The thread's place: the dark squares of a row of the board, two a row.
+    const int told_place = int(gl_LocalInvocationID.y);
+    const int place_row = told_place / 2;
+    const ivec2 place = ivec2(2 * (told_place % 2) + (place_row & 1), place_row);
+    const vec2 uv = (vec2(GroundTexels * cell) +
+                     (vec2(place) + 0.5) * (float(GroundTexels) / float(GroundPlaces))) /
+                    vec2(near_frame);
+    vec4 here = vec4(0.0);
+    bool told = false;
+    const bool place_inside =
+        lists && characters != 0u && behind_copied != 0u && all(lessThan(uv, vec2(1.0)));
+    if (place_inside) {
+        vec2 centre;
+        const bool clear = ClearPixel(uv, centre);
+        const float distance_to_eye = BehindDistance(centre);
+        if (clear) {
+            const vec3 colour = textureLod(picture, centre, 0.0).rgb;
+            if (Made(colour)) {
+                float own = 1.0;
+                const vec2 tap =
+                    blur_scale != 0.0
+                        ? BlurStep(centre, CameraMotion(centre, distance_to_eye), own)
+                        : vec2(0.0);
+                here.rgb = Difference(centre, colour, tap, own);
+                told = true;
+            }
+        }
+        here.a = GroundScale(distance_to_eye);
+    }
+    g_places[gl_LocalInvocationIndex] = here;
+    g_inside[gl_LocalInvocationIndex] = place_inside;
+    g_tells[gl_LocalInvocationIndex] = told;
+    barrier();
+    if (gl_LocalInvocationID.y != 0u || !cell_inside) {
+        return;
+    }
+    // The places in the order of their distances, each with whether it tells a difference.
+    vec3 differences[GroundTold];
+    float scales[GroundTold];
+    bool tells[GroundTold];
+    int count = 0;
+    for (uint i = 0u; i < uint(GroundTold); i++) {
+        const uint thread = 8u * i + gl_LocalInvocationID.x;
+        if (!g_inside[thread]) {
+            continue;
+        }
+        const float scale = g_places[thread].a;
+        int at = count;
+        while (at > 0 && scales[at - 1] > scale) {
+            differences[at] = differences[at - 1];
+            scales[at] = scales[at - 1];
+            tells[at] = tells[at - 1];
+            at--;
+        }
+        differences[at] = g_places[thread].rgb;
+        scales[at] = scale;
+        tells[at] = g_tells[thread];
+        count++;
+    }
+    // The first of the farther places: the one past the widest gap, where one is wide enough.
+    int farther = count;
+    float widest = GroundGap;
+    for (int i = 1; i < count; i++) {
+        if (scales[i] - scales[i - 1] > widest) {
+            widest = scales[i] - scales[i - 1];
+            farther = i;
+        }
+    }
+    for (int set = 0; set < 2; set++) {
+        const int first = set == 0 ? 0 : farther;
+        const int last = set == 0 ? farther : count;
+        vec4 difference = vec4(0.0);
+        if (last > first) {
+            // The set's differences in the order of their brightness.
+            vec3 told_differences[GroundTold];
+            int told_count = 0;
+            float scale = 0.0;
+            for (int i = first; i < last; i++) {
+                scale += scales[i];
+                if (!tells[i]) {
+                    continue;
+                }
+                int at = told_count;
+                while (at > 0 &&
+                       Brightness(told_differences[at - 1]) > Brightness(differences[i])) {
+                    told_differences[at] = told_differences[at - 1];
+                    at--;
+                }
+                told_differences[at] = differences[i];
+                told_count++;
+            }
+            scale /= float(last - first);
+            difference.a = -scale - GroundPending;
+            if (told_count >= GroundLeast) {
+                const int left_out = (told_count - 1) / 2;
+                for (int i = left_out; i < told_count - left_out; i++) {
+                    difference.rgb += told_differences[i];
+                }
+                difference = vec4(difference.rgb / float(told_count - 2 * left_out), scale);
+            }
+        }
+        imageStore(ground_written, GroundTexel(cell, set), difference);
+    }
+}
+#else
+void main() {
+    const ivec2 size = textureSize(picture, 0);
+    const ivec2 pixel = ivec2(gl_FragCoord.xy) - window_offset;
     g_shrunk = any(lessThan(frame, textureSize(scene_depth, 0)));
     const vec4 final_colour = texelFetch(shown, pixel, 0);
     if (any(greaterThan(abs(final_colour.rgb - texelFetch(picture, pixel, 0).rgb),
                         vec3(HudDifference)))) {
-        imageStore(generated, pixel, final_colour);
+        Show(final_colour);
         return;
     }
     const float drawn_depth = characters != 0u ? texelFetch(drawn, pixel, 0).r : 0.0;
     const vec2 uv = (vec2(pixel) + 0.5) / vec2(size);
     const ivec2 scene_size = near_frame;
     const vec2 texel = 1.0 / vec2(scene_size);
-    // The nearest and the farthest surface in the 3 by 3 tiles around the pixel's
+    // The nearest surface that goes on to the tiles around the pixel's, with a depth under 0 for
+    // none (frame_generation_fronts.comp), and whether the tiles around it hold the Character list
     // (frame_generation_tiles.comp).
     const ivec2 tile_count = (near_frame + 7) / 8;
     const ivec2 tile = min(ivec2(uv * vec2(scene_size)) / 8, tile_count - 1);
-    const vec3 front = texelFetch(tiles, tile, 0).xyz;
-    const vec3 back = texelFetch(backs, tile, 0).xyz;
+    const vec4 front_around = texelFetch(tiles, tile, 0);
+    const vec3 front = front_around.xyz;
+    // Whether the list is within its bloom's reach of the pixel's tile, where the bloom kept the
+    // list's change apart.
+    const bool blooms = list_bloom_kept != 0u && grade.bloom_strength.w != 0.0;
+    const bool to_around = blooms && front_around.a > 0.0;
+    g_tile = tile;
+    g_tile_lists = texelFetch(tile_lists, tile, 0).rgb;
     const vec2 own_ahead = MotionAhead(uv);
     const vec2 front_ahead = AheadAt(uv, front.xy);
     const Place own = Find(uv, uv - own_ahead, texel);
-    const bool tried_front = any(greaterThan(abs(front_ahead - own_ahead), 0.5 * texel));
+    // A surface no nearer than the one the pixel's own motion settles on does not show before it.
+    const bool tried_front = front.z >= 0.0 && !(own.settled && front.z <= own.depth) &&
+                             any(greaterThan(abs(front_ahead - own_ahead), 0.5 * texel));
     Place ahead = own;
     vec2 at = own.at;
+    float list = own.list;
+    vec2 list_motion = vec2(0.0);
     bool uncovered = false;
     if (tried_front) {
         ahead = Find(uv, uv - front_ahead, texel);
-        if (ahead.settled && (!own.settled || DepthAt(ahead.at) > DepthAt(own.at))) {
+        // Both searches may settle on one surface, a part of a texel apart: the pixel's own place
+        // then stands, as it does for the pixels around.
+        if (ahead.settled && (!own.settled || (ahead.depth > own.depth &&
+                                               any(greaterThan(abs(ahead.at - own.at), texel))))) {
             at = ahead.at;
+            list = ahead.list;
         } else if (!own.settled) {
-            at = Farther(own.at, own.before);
+            at = Farther(own, list, list_motion);
             uncovered = true;
         }
     } else if (!own.settled) {
-        at = Farther(own.at, own.before);
+        at = Farther(own, list, list_motion);
         uncovered = true;
     }
     if (drawn_depth > 0.0) {
-        if (imageLoad(generated, pixel).a > 0.5 &&
+        const vec4 character = imageLoad(characters_drawn, pixel);
+        if (character.a > 0.5 &&
             (ShowsCharacter(at) ||
              texelFetch(scene_depth, SceneTexel(at), 0).r <= InFront * drawn_depth)) {
+            Show(character);
             return;
         }
-    } else if (characters != 0u && ShowsCharacter(at)) {
-        vec2 left = at;
-        bool found = false;
-        KeepLeft(own.at, left, found);
-        KeepLeft(own.before, left, found);
-        if (tried_front) {
-            KeepLeft(ahead.at, left, found);
-            KeepLeft(ahead.before, left, found);
-        }
-        if (!found) {
-            const Place behind = Find(uv, uv - AheadAt(uv, back.xy), texel);
-            KeepLeft(behind.at, left, found);
-            KeepLeft(behind.before, left, found);
-        }
-        at = left;
-    }
-    // The ground the pixel uncovers came from where the ground at the farther place moves from,
-    // toned as the picture where the Composite makes it.
-    if (uncovered && drawn_depth == 0.0 && characters != 0u && behind_copied != 0u &&
-        Made(textureLod(picture, at, 0.0).rgb)) {
-        const vec2 hidden = uv - MotionAhead(at);
-        if (NearCharacter(hidden, 1.0)) {
-            imageStore(generated, pixel, BehindColour(hidden, at, uv - MotionAhead(hidden)));
+        // The frame holds no pixels of a surface that another part of the list hides in it: the
+        // picture at the place found stands for them. A surface behind the world draws nothing,
+        // and the pixel shows what it would with none drawn: with the picture at the place found
+        // there too, the strip a character uncovers kept the character's own pixels wherever one
+        // of a crowd behind a wall drew behind it.
+        if (character.a <= 0.5 && DepthDistance(drawn_depth) <= InFront * BehindDistance(at)) {
+            Show(textureLod(picture, at, 0.0));
             return;
         }
     }
-    if (drawn_depth == 0.0 && characters != 0u) {
-        imageStore(generated, pixel, GroundColour(uv, at));
+    if (characters == 0u) {
+        Show(textureLod(picture, at, 0.0));
         return;
     }
-    imageStore(generated, pixel, textureLod(picture, at, 0.0));
+    // The list drew itself where it shows: what else moves here with it is the picture's share of
+    // its ink lines, and of the list's edge beside them, at the place the list's motion comes
+    // from, the place found where the list's motion found it, else by the motion of the list
+    // near the pixel. A place the picture shows nothing but the list at is none the list's own
+    // drawing left out.
+    // No tile the pixel's texels lie in is around the list where no tile within two of the
+    // pixel's holds it.
+    const vec3 to_glow = g_tile_lists.b > 0.0 ? GlowAt(uv) : vec3(0.0);
+    bool with_list = list > 0.0;
+    vec2 list_at = at;
+    // A search that settled on the list is at the list's place, with the list all around it.
+    float list_near = 1.0;
+    if (uncovered || !with_list) {
+        with_list = (with_list || to_glow.z > 0.0) &&
+                    ListPlace(uv, with_list ? list_motion : to_glow.xy, texel, list_at, list_near);
+    }
+    if (inked == 0u) {
+        // Without the lines marked, what the list's motion found moves with the list.
+        if (list > 0.0 && !uncovered && !ShowsCharacter(at)) {
+            const vec4 colour = textureLod(picture, at, 0.0);
+            Show(colour);
+            return;
+        }
+        with_list = false;
+    }
+    // The rest is the world: at the place found where the world's own motion found it, else, the
+    // list's having found it, at the place that comes here with the camera at the world's own
+    // distance.
+    vec2 world_at = at;
+    vec2 clip_motion = vec2(0.0);
+    const bool camera = list > 0.0 && behind_copied != 0u;
+    if (camera) {
+        world_at = BehindPlace(uv, texel, clip_motion);
+    }
+    // Where the list and the world come from one place, the picture there is all of the pixel.
+    if (with_list && all(lessThan(abs(list_at - world_at) * vec2(frame), vec2(SamePlace)))) {
+        Show(textureLod(picture, list_at, 0.0));
+        return;
+    }
+    Pixels pixels;
+    vec3 carried_colour = vec3(0.0);
+    float carried_share = 0.0;
+    if (with_list && list_near > 0.0 && PixelsAt(list_at, pixels)) {
+        // A place the picture shows nothing but the list at is none the list's own drawing left
+        // out.
+        if (pixels.inked || !pixels.all_list) {
+            carried_share = dot(pixels.shares, pixels.goes);
+            if (carried_share > AllCarried) {
+                Show(textureLod(picture, list_at, 0.0));
+                return;
+            }
+        }
+        for (int i = 0; i < 4; i++) {
+            const float goes = carried_share > 0.0 ? pixels.shares[i] * pixels.goes[i] : 0.0;
+            if (goes > 0.0) {
+                carried_colour += goes * texelFetch(picture, pixels.base + Gathered[i], 0).rgb;
+            }
+        }
+    }
+    // What the picture holds at the world's place of the list or its lines is no part of the
+    // world, nor what the frame's motion blur spread of them into the ground beside them, which
+    // stood on as pale lines around the place a character had left. Between pixels of the picture
+    // that hold any of it and pixels clear of it, the world is as the clear ones show it. Where
+    // every pixel holds some, the world behind the list shows in its place, toned as the picture,
+    // with the list's bloom from where the list's motion takes it. Carried on with the list, a
+    // band of the wrong ground stood around a character the ground moves fast behind; carried on
+    // with the ground, the list's lines stood beside it a second time.
+    const vec4 picture_colour = textureLod(picture, world_at, 0.0);
+    // Where the list's surfaces are around the world's place, which most pixels have none near.
+    const ivec2 world_tile = min(ivec2(world_at * vec2(scene_size)) / 8, tile_count - 1);
+    const vec3 world_lists = TileLists(world_tile);
+    const vec3 from_glow = world_lists.b > 0.0 ? GlowAt(world_at) : vec3(0.0);
+    const bool world_tiles = world_lists.r > 0.0;
+    vec3 world = picture_colour.rgb;
+    bool hidden = false;
+    // The blur spreads the list farther than its bloom's share reaches.
+    if ((from_glow.z > 0.0 || (blur_scale != 0.0 && world_tiles)) &&
+        behind_copied != 0u && Made(picture_colour.rgb) && PixelsAt(world_at, pixels)) {
+        float clear_share = 0.0;
+        vec3 clear = vec3(0.0);
+        for (int i = 0; i < 4; i++) {
+            if (pixels.clear[i] && pixels.shares[i] > 0.0) {
+                clear_share += pixels.shares[i];
+                clear += pixels.shares[i] * texelFetch(picture, pixels.base + Gathered[i], 0).rgb;
+            }
+        }
+        hidden = clear_share == 0.0;
+        if (!hidden) {
+            world = clear / clear_share;
+        }
+    }
+    // The frame's blur draws each of its tiles by the fastest motion around it: the ground seen
+    // past a character that holds still on the screen stays sharp in the tiles it fills, and
+    // went on as sharp spots into the tiles where the ground beside it is spread. The world
+    // behind the list shows there in its place, spread as the pixel's own tile does.
+    if (!hidden && blur_scale != 0.0 && behind_copied != 0u && world_tiles &&
+        Made(picture_colour.rgb) && BlurReach(world_at) + BlurSharper < BlurReach(uv)) {
+        hidden = true;
+    }
+    // What the list changes of the bloom goes on with the list, by the motion of the list around
+    // the pixel: the bloom spreads the light of all of a character, and by the motion of the hair
+    // nearest the pixel, which sways on its own, the strip a character uncovers stood darker than
+    // the ground beside it.
+    const bool from_around =
+        blooms && (world_tile == tile ? front_around.a : texelFetch(tiles, world_tile, 0).a) > 0.0;
+    const vec2 list_from = to_around ? uv - AheadAt(uv, ListMotionAt(uv)) : uv;
+    if (hidden) {
+        if (!camera) {
+            clip_motion = textureLod(near, NearPlace(world_at), 0.0).xy;
+        }
+        // The bloom the world's place has without the list, and what the list changes of the
+        // bloom at the place its motion brings to the pixel. With all the bloom of the world's
+        // place, which the frame shows the list at, the strip a character uncovers stood paler
+        // than the ground beside it, in the character's shape.
+        vec3 glow = BloomAt(world_at);
+        if (from_around) {
+            glow -= ListBloomAt(world_at);
+        }
+        if (to_around) {
+            glow += ListBloomAt(list_from);
+        }
+        world = BehindColour(world_at, glow, clip_motion, uv);
+    } else {
+        world = MovedGlow(world_at, world, list_from, from_around, to_around);
+    }
+    Show(vec4(carried_colour + (1.0 - carried_share) * world, picture_colour.a));
 }
 #endif

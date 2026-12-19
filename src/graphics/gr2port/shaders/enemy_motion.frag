@@ -27,9 +27,10 @@ layout(push_constant) uniform Push {
 };
 #else
 layout(location = 9) in vec3 last_clip;
-// The pixel's place in the last frame's clip space less its place in this frame's, and in z how
-// much of that motion Motion Warp carries on, as character_depth.frag gives it: all of an enemy's.
-// A place behind the last frame's camera, or unknown, or a motion past MaxMotion, is unmeasured.
+// The pixel's place in the last frame's clip space less its place in this frame's, in z how much of
+// that motion Motion Warp carries on, and 1 in alpha, as character_depth.frag gives them: all of an
+// enemy's motion. A place behind the last frame's camera, or unknown, or a motion past MaxMotion,
+// is unmeasured: zeros.
 layout(location = 0) out vec4 motion;
 #endif
 
@@ -48,7 +49,7 @@ void main() {
 #else
     const vec2 moved = last_clip.xy / last_clip.z - current_clip.xy / current_clip.z;
     motion = last_clip.z > 0.0 && all(lessThan(abs(moved), vec2(MaxMotion)))
-                 ? vec4(moved, 1.0, 0.0)
-                 : vec4(vec2(UnmeasuredMotion), 1.0, 0.0);
+                 ? vec4(moved, 1.0, 1.0)
+                 : vec4(0.0);
 #endif
 }

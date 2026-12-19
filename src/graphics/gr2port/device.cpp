@@ -759,10 +759,12 @@ bool MakeDevice(Device& d) {
     d.tessellation_shaders = supported.tessellationShader != VK_FALSE;
     d.storage_extended_formats = supported.shaderStorageImageExtendedFormats != VK_FALSE;
     d.vertex_stores = supported.vertexPipelineStoresAndAtomics != VK_FALSE;
+    d.fragment_stores = supported.fragmentStoresAndAtomics != VK_FALSE;
     features.features.geometryShader = d.geometry_shaders;
     features.features.tessellationShader = d.tessellation_shaders;
     features.features.shaderStorageImageExtendedFormats = d.storage_extended_formats;
     features.features.vertexPipelineStoresAndAtomics = d.vertex_stores;
+    features.features.fragmentStoresAndAtomics = d.fragment_stores;
     // The detile shaders of 8-bit and 16-bit pixels use storage buffer access of those sizes
     // where the GPU has it (textures.cpp): an Adreno 6xx has no 8-bit access, and the older of
     // them have no 16-bit access.

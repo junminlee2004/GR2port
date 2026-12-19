@@ -2,27 +2,48 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #version 460
+#extension GL_GOOGLE_include_directive : require
+
+#include "scene.glsl"
 
 // Motion Warp's nearest surfaces, in an image whose texels each take a block of block by block of
 // the scene's pixels: the motion and depth of the nearest surface in the block and reach pixels
-// around it. The characters' outlines draw over what is behind them and keep its depth and motion,
-// and so move with the characters. A sprite that moves with its emitter is a surface where it is
-// nearer than the scene (sprite_motion.frag). A surface of the characters' depth takes only as much
-// of its motion as the Character list's vertices go on by in the frame they draw of themselves
-// (character.vert's Steadiness), so that what moves with a character moves as far as it does; one
-// whose motion is unmeasured holds. The fourth channel is 1 where the nearest surface is the
-// Character list's (frame_generation_warp.comp's bloom).
+// around it, which a surface's edge blends into what is behind it over. A sprite that moves with
+// its emitter is a surface where it is nearer than the scene (sprite_motion.frag). A surface of the
+// characters' depth takes only as much of its motion as the Character list's vertices go on by in
+// the frame they draw of themselves (character.vert's Steadiness), so that what moves with a
+// character moves as far as it does; one whose motion is unmeasured holds. The fourth channel is 1
+// where the nearest surface is the Character list's, whose motion is measured: the list draws
+// itself into the generated frame, and the warp carries its ink lines on with it
+// (frame_generation_warp.comp). The clouds and the fog's wisps in front of a surface of the world
+// lie nearer than it, and the camera's own way moves them more: the surface takes the camera's
+// motion at their distance by as much as they show before it (fog_scatter.comp's MOVING), and the
+// sky, which holds no shape of its own that a cloud leaves to see, by more. Carried on at the
+// sky's distance, the clouds stood still in every other frame of a flight.
+// A group of threads takes a tile of 8 by 8 texels, and leaves the tile's nearest surface: its
+// motion and depth and which of the tile's texels holds it, which frame_generation_fronts.comp
+// takes to the tiles it goes on to. And what the tile holds of the Character list: the sum of the
+// motions of its surfaces of the list with how many they are, and whether it has any
+// (frame_generation_tiles.comp).
 layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(set = 0, binding = 0) uniform sampler2D scene_depth;
+// The Moving list's own motion, at the pixels the motion's marks tell (world_motion.frag).
 layout(set = 0, binding = 1) uniform sampler2D motion;
 layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D near;
-// The sprites' motion in x and y, and their reversed depth, 0 where none is.
+// For each texel of near, the motion in x and y of the sprite that moves with its emitter there,
+// and its reversed depth in z, 0 where none is.
 layout(set = 0, binding = 3) uniform sampler2D sprites;
 // The characters' depth, and their measured motion with how much of it goes on in z.
 layout(set = 0, binding = 4) uniform sampler2D character_depth;
 layout(set = 0, binding = 5) uniform sampler2D character_motion;
-layout(set = 0, binding = 6) uniform sampler2D sprite_depth;
+// The marks of the pixels that move otherwise than with the camera at the scene's depth
+// (scene.glsl's MotionMarkBit).
+layout(set = 0, binding = 7) uniform usampler2D motion_marks;
+// The fog's shapes along each column (fog_scatter.comp's MOVING).
+layout(set = 0, binding = 6) uniform sampler2D fog_shapes;
+layout(set = 0, binding = 8, rgba16f) uniform writeonly image2D tiles;
+layout(set = 0, binding = 9, rgba32f) uniform writeonly image2D tile_owns;
 
 layout(push_constant) uniform Constants {
     int block;
@@ -30,30 +51,174 @@ layout(push_constant) uniform Constants {
     // The frame's size: Dynamic Resolution draws a frame smaller than the scene's images into their
     // top left.
     ivec2 frame;
-    // Whether the characters' motion is measured.
+    // Whether the characters' motion is measured, whether the frame's fog left its shapes, and
+    // whether the frame's sprites drew into theirs.
     uint measured;
+    uint fog_moves;
+    uint sprites_drawn;
+    // Whether the motion's image holds every pixel's motion: no marks tell whose it holds.
+    uint motion_filled;
+    Fog fog;
+    Light light;
 };
 
-// A measured motion of the Character list is less than this each way (scene.glsl).
-const float MaxMotion = 1024.0;
+// fog_scatter.comp's unit of distance.
+const float MovingDistance = 1024.0;
+// The sky takes the fog's motion by this many times the fog's shapes before it. A surface of the
+// world keeps its own motion, which its edges and textures show, until the shapes before it leave
+// less than this of it, and takes the fog's wholly where they leave less than that.
+const float SkyShapes = 6.0;
+const float SurfaceShown = 0.4;
+const float SurfaceHidden = 0.1;
 // The characters' depth shows where it is at least this share of the scene's.
 const float ShownDepth = 0.999;
+// A column's shapes lie over this many times the spread of their nearnesses each way from the
+// mean, as an even spread does.
+const float Sqrt3 = 1.7320508;
+
+// velocity.comp's CameraMotion: a pixel at depth that moves with the camera.
+vec2 CameraMotion(ivec2 pixel, float depth) {
+    const vec2 center = (vec2(pixel) + 0.5) / light.scene_size;
+    const vec2 ndc = vec2(2.0 * center.x - 1.0, 1.0 - 2.0 * center.y);
+    const float distance_to_eye =
+        1.0 / (light.inverse_projection.z * (1.0 - 2.0 * depth) + light.inverse_projection.w);
+    const vec3 position =
+        vec3(light.inverse_projection.xy * distance_to_eye * ndc, -distance_to_eye);
+    const vec4 previous = light.view_to_previous * vec4(position, 1.0);
+    return previous.xy / previous.w - ndc;
+}
 
 // The pixels a gather at the corner between four pixels returns, from the corner's lower one.
 const ivec2 Gathered[4] = ivec2[4](ivec2(0, 1), ivec2(1, 1), ivec2(1, 0), ivec2(0, 0));
 
 // The pixels a group's blocks and their reach take each way, when they are inside the frame, each a
-// texel gathers 4 times or more otherwise: the nearer of the scene's and the sprites' depth,
-// negative where it is the sprites'.
+// texel gathers 4 times or more otherwise: the scene's depth.
 layout(constant_id = 0) const int Spread = 2;
 shared float g_depths[Spread * Spread];
+// With a block of an even count of pixels every texel gathers at the group's corners: the nearest
+// depth each corner gathers, and which of its 4 pixels holds it.
+shared float g_corner_depths[(Spread / 2) * (Spread / 2)];
+shared uint g_corner_pixels[(Spread / 2) * (Spread / 2)];
+// The group's surfaces, which its first thread finds the tile's from: one of a texel past the
+// frame's has a depth under every surface's and nothing of the list.
+shared vec4 g_surfaces[64];
+// What each row of the group's texels holds, which the first thread of the row finds: its nearest
+// surface with the texel that holds it, and what the tile's images take of the list.
+shared vec4 g_row_fronts[8];
+shared vec4 g_row_owns[8];
+
+// The surface of texel: its motion, depth and whether it is the Character list's. nearest and at
+// are the nearest depth the group's corners gathered for it and that depth's pixel, if inside is
+// true; otherwise the texel gathers its own.
+vec4 Surface(ivec2 texel, bool inside, float nearest, ivec2 at) {
+    const ivec2 size = textureSize(scene_depth, 0);
+    const vec2 inverse = 1.0 / vec2(size);
+    // A smaller frame gathers within itself, as the images' edge does.
+    const bool shrunk = any(lessThan(frame, size));
+    const int span = block + 2 * reach;
+    const ivec2 first = texel * block - reach;
+    for (int y = 0; !inside && y < span; y += 2) {
+        for (int x = 0; x < span; x += 2) {
+            const ivec2 corner = shrunk ? min(first + ivec2(x, y), frame - 2) : first + ivec2(x, y);
+            const vec2 uv = vec2(corner + 1) * inverse;
+            const vec4 depths = textureGather(scene_depth, uv, 0);
+            for (int i = 0; i < 4; i++) {
+                if (depths[i] > nearest) {
+                    nearest = depths[i];
+                    at = corner + Gathered[i];
+                }
+            }
+        }
+    }
+    const ivec2 nearest_at = clamp(at, ivec2(0), frame - 1);
+    // A sprite is the texel's surface where it is nearer than every surface of the scene's around.
+    const vec3 sprite_surface =
+        sprites_drawn != 0u ? texelFetch(sprites, texel, 0).xyz : vec3(0.0);
+    const bool sprite = sprite_surface.z > nearest;
+    vec2 moved = sprite_surface.xy;
+    float character_surface = 0.0;
+    bool holds = false;
+    if (!sprite) {
+        const uint marks =
+            motion_filled != 0u ? 0u : texelFetch(motion_marks, nearest_at / MotionMarkPixels, 0).r;
+        const uint mark = MotionMarkBit(nearest_at);
+        // A character stood in front of the scene's depth at the velocity pass.
+        const bool in_front = (marks & mark) != 0u;
+        // The sky holds no surface, of the characters' or other: its depth and theirs are both 0
+        // there.
+        const float character_at = in_front || (measured != 0u && nearest > 0.0)
+                                       ? texelFetch(character_depth, nearest_at, 0).r
+                                       : 0.0;
+        const bool shows = measured != 0u && nearest > 0.0 && character_at >= ShownDepth * nearest;
+        // Few texels go on to read the wide motion of the characters.
+        const vec4 character = measured != 0u && (in_front || shows)
+                                   ? texelFetch(character_motion, nearest_at, 0)
+                                   : vec4(0.0);
+        // The scene's motion as velocity.comp has it for the upscalers, which the motion's image
+        // holds when it is filled: the Moving list's own where it drew, a character's measured
+        // motion, or the camera's at its depth, where one stood in front. Anywhere else the
+        // camera's at the scene's depth as it is now: a surface drawn after the velocity pass,
+        // as the specks adrift in the air are, goes on by its own distance, where the velocity
+        // has the world's behind it, and the specks held to the sky through a flight's
+        // generated frames.
+        if (motion_filled != 0u || (marks & (mark << MovingMarkShift)) != 0u) {
+            moved = texelFetch(motion, nearest_at, 0).xy;
+        } else if (in_front) {
+            moved = character.a != 0.0 ? character.xy : CameraMotion(nearest_at, character_at);
+        } else {
+            moved = CameraMotion(nearest_at, nearest);
+        }
+        if (shows) {
+            if (character.a != 0.0) {
+                moved *= character.z;
+                character_surface = 1.0;
+            } else {
+                moved = vec2(0.0);
+                holds = true;
+            }
+        }
+    }
+    nearest = max(nearest, sprite_surface.z);
+    if (fog_moves != 0u && !sprite && character_surface == 0.0 && !holds) {
+        const vec2 uv = (vec2(nearest_at) + 0.5) / vec2(frame);
+        const vec3 column = textureLod(fog_shapes, uv, 0.0).rgb;
+        if (column.y > 0.0) {
+            // The sky lies behind all of the column's shapes, at their mean nearness.
+            float shapes = column.x;
+            float nearness = column.y / column.x;
+            if (nearest > 0.0) {
+                // A surface lies behind the shapes that are nearer than it: the part of them past
+                // its own nearness, as of shapes that lie evenly over the nearnesses their mean
+                // and spread tell, and at the middle of that part. The surface's distance is as
+                // fog_apply.frag takes it from the reversed depth.
+                const float surface = MovingDistance * (fog.apply_depth.x * (1.0 - 2.0 * nearest) +
+                                                        fog.apply_depth.y);
+                const float half_width = Sqrt3 * column.z / column.x;
+                const float nearest_shape = nearness + half_width;
+                shapes *= clamp((nearest_shape - surface) / max(2.0 * half_width, 1e-6), 0.0, 1.0);
+                nearness =
+                    0.5 * (clamp(surface, nearness - half_width, nearest_shape) + nearest_shape);
+            }
+            const float share =
+                nearest > 0.0 ? clamp((shapes - (1.0 - SurfaceShown)) /
+                                          (SurfaceShown - SurfaceHidden),
+                                      0.0, 1.0)
+                              : min(SkyShapes * shapes, 1.0);
+            const float fog_distance = MovingDistance / nearness;
+            const vec2 ndc = vec2(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y);
+            const vec4 previous =
+                light.view_to_previous *
+                vec4(light.inverse_projection.xy * fog_distance * ndc, -fog_distance, 1.0);
+            moved = mix(moved, previous.xy / previous.w - ndc, share);
+        }
+    }
+    return vec4(moved, nearest, character_surface);
+}
 
 void main() {
     const ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
     const ivec2 size = textureSize(scene_depth, 0);
     const vec2 inverse = 1.0 / vec2(size);
-    // A smaller frame gathers within itself, as the images' edge does.
-    const bool shrunk = any(lessThan(frame, size));
     const int span = block + 2 * reach;
     // The texels gather at corners span pixels each way from their first, 2 pixels apart, and the
     // group's take an even number of pixels from the first of its first texel.
@@ -65,18 +230,29 @@ void main() {
     // The scene's depth is reversed: nearer is greater, the far plane 0.
     float nearest = -1.0;
     ivec2 at = texel * block;
-    bool sprite = false;
+    const bool paired = (block & 1) == 0;
     if (inside) {
         const int corners = spread / 2;
         for (int i = int(gl_LocalInvocationIndex); i < corners * corners; i += 64) {
             const ivec2 corner = spread_first + 2 * ivec2(i % corners, i / corners);
             const vec2 uv = vec2(corner + 1) * inverse;
             const vec4 depths = textureGather(scene_depth, uv, 0);
-            const vec4 sprite_depths = textureGather(sprite_depth, uv, 0);
+            if (paired) {
+                float corner_nearest = -1.0;
+                uint corner_pixel = 0u;
+                for (int j = 0; j < 4; j++) {
+                    if (depths[j] > corner_nearest) {
+                        corner_nearest = depths[j];
+                        corner_pixel = uint(j);
+                    }
+                }
+                g_corner_depths[i] = corner_nearest;
+                g_corner_pixels[i] = corner_pixel;
+                continue;
+            }
             for (int j = 0; j < 4; j++) {
                 const ivec2 place = corner - spread_first + Gathered[j];
-                g_depths[place.y * Spread + place.x] =
-                    sprite_depths[j] > depths[j] ? -sprite_depths[j] : depths[j];
+                g_depths[place.y * Spread + place.x] = depths[j];
             }
         }
         barrier();
@@ -84,50 +260,74 @@ void main() {
         const ivec2 first = ivec2(gl_LocalInvocationID.xy) * block;
         for (int y = 0; y < span; y += 2) {
             for (int x = 0; x < span; x += 2) {
+                if (paired) {
+                    const ivec2 corner = (first + ivec2(x, y)) / 2;
+                    const int i = corner.y * corners + corner.x;
+                    if (g_corner_depths[i] > nearest) {
+                        nearest = g_corner_depths[i];
+                        at = spread_first + 2 * corner + Gathered[g_corner_pixels[i]];
+                    }
+                    continue;
+                }
                 for (int i = 0; i < 4; i++) {
                     const ivec2 place = first + ivec2(x, y) + Gathered[i];
                     const float depth = g_depths[place.y * Spread + place.x];
-                    if (abs(depth) > nearest) {
-                        nearest = abs(depth);
+                    if (depth > nearest) {
+                        nearest = depth;
                         at = spread_first + place;
-                        sprite = depth < 0.0;
                     }
                 }
             }
         }
     }
-    if (any(greaterThanEqual(texel, imageSize(near)))) {
-        return;
+    // The texels the frame's nearest surfaces take; the image may hold more.
+    const ivec2 near_frame = (frame + block - 1) / block;
+    vec4 surface = vec4(0.0, 0.0, -2.0, 0.0);
+    if (all(lessThan(texel, imageSize(near)))) {
+        const vec4 found = Surface(texel, inside, nearest, at);
+        imageStore(near, texel, found);
+        if (all(lessThan(texel, near_frame))) {
+            surface = found;
+        }
     }
-    const ivec2 first = texel * block - reach;
-    for (int y = 0; !inside && y < span; y += 2) {
-        for (int x = 0; x < span; x += 2) {
-            const ivec2 corner = shrunk ? min(first + ivec2(x, y), frame - 2) : first + ivec2(x, y);
-            const vec2 uv = vec2(corner + 1) * inverse;
-            const vec4 depths = textureGather(scene_depth, uv, 0);
-            const vec4 sprite_depths = textureGather(sprite_depth, uv, 0);
-            for (int i = 0; i < 4; i++) {
-                const float depth = max(depths[i], sprite_depths[i]);
-                if (depth > nearest) {
-                    nearest = depth;
-                    at = corner + Gathered[i];
-                    sprite = sprite_depths[i] > depths[i];
-                }
+    g_surfaces[gl_LocalInvocationIndex] = surface;
+    barrier();
+    // The first thread of each row finds the row's, then the group's first the tile's from the
+    // rows': one thread that read all 64 surfaces kept the group waiting. The depth is reversed:
+    // nearer is greater, the far plane 0.
+    if (gl_LocalInvocationID.x == 0u) {
+        vec3 front = vec3(0.0, 0.0, -1.0);
+        float place = 0.0;
+        float character_surface = 0.0;
+        vec3 list_motion = vec3(0.0);
+        const int first = 8 * int(gl_LocalInvocationID.y);
+        for (int i = first; i < first + 8; i++) {
+            const vec4 here = g_surfaces[i];
+            if (here.z > front.z) {
+                front = here.xyz;
+                place = float(i);
+            }
+            character_surface = max(character_surface, here.w);
+            if (here.w > 0.0) {
+                list_motion += vec3(here.xy, 1.0);
             }
         }
+        g_row_fronts[gl_LocalInvocationID.y] = vec4(front, place);
+        g_row_owns[gl_LocalInvocationID.y] = vec4(list_motion, character_surface);
     }
-    const ivec2 nearest_at = clamp(at, ivec2(0), frame - 1);
-    vec2 moved = sprite ? texelFetch(sprites, nearest_at, 0).xy
-                        : texelFetch(motion, nearest_at, 0).xy;
-    float character_surface = 0.0;
-    // The sky, at depth 0, shows no character, though the characters' depth is 0 too where none
-    // drew.
-    if (!sprite && measured != 0u && nearest > 0.0) {
-        const vec4 character = texelFetch(character_motion, nearest_at, 0);
-        if (texelFetch(character_depth, nearest_at, 0).r >= ShownDepth * nearest) {
-            moved = character.x < MaxMotion ? moved * character.z : vec2(0.0);
-            character_surface = 1.0;
+    barrier();
+    if (gl_LocalInvocationIndex != 0u) {
+        return;
+    }
+    vec4 front = vec4(0.0, 0.0, -1.0, 0.0);
+    vec4 owns = vec4(0.0);
+    for (int i = 0; i < 8; i++) {
+        if (g_row_fronts[i].z > front.z) {
+            front = g_row_fronts[i];
         }
+        owns = vec4(owns.xyz + g_row_owns[i].xyz, max(owns.w, g_row_owns[i].w));
     }
-    imageStore(near, texel, vec4(moved, nearest, character_surface));
+    const ivec2 tile = ivec2(gl_WorkGroupID.xy);
+    imageStore(tiles, tile, front);
+    imageStore(tile_owns, tile, owns);
 }

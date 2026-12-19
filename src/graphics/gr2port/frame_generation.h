@@ -59,39 +59,62 @@ bool GeneratedFirst();
 /// Whether Motion Warp makes the generated frames.
 bool Warps();
 
-/// The formats of the images of the sprites that move with their emitter: their motion in x and y,
-/// and their reversed depth.
-inline constexpr vk::Format SpriteMotionFormat = vk::Format::eR16G16Sfloat;
-inline constexpr vk::Format SpriteDepthFormat = vk::Format::eR16Sfloat;
+/// The format of the image of the sprites that move with their emitter: their motion in x and y,
+/// and their reversed depth in z.
+inline constexpr vk::Format SpriteMotionFormat = vk::Format::eR16G16B16A16Sfloat;
 
-/// The images of the sprites that move with their emitter, their motion's and their depth's, and
-/// their views.
+/// The image of the sprites that move with their emitter and its view, and the frame's size in it:
+/// a texel for each of Motion Warp's nearest surfaces, in its top left.
 struct SpriteMotionTarget {
     vk::Image image;
     vk::ImageView view;
-    vk::Image depth_image;
-    vk::ImageView depth_view;
+    vk::Extent2D extent;
 };
 
-/// Render thread, recording a frame of the world: the images of the sprites that move with their
+/// Render thread, recording a frame of the world: the image of the sprites that move with their
 /// emitter, which the frame's sprites are to be drawn into from undefined, cleared, and left in the
 /// general layout for the compute shader to read; none without Motion Warp. Without a call, the
-/// frame's warp reads them cleared.
+/// frame's warp reads none of it.
 std::optional<SpriteMotionTarget> BeginSpriteMotion();
 
 /// Render thread: whether Motion Warp's frame draws the Character list, which it shows the ground
 /// behind (CopyBehind).
 bool CopiesBehind();
 
+/// The game's motion blur of a frame: none, its two reconstructions, or motion blur Low's one.
+enum class Blur : u32 {
+    None,
+    Game,
+    Low,
+};
+
 /// Render thread, recording a frame of the world, outside rendering, just before the Character list
 /// draws into the scene and after the sky has, if CopiesBehind: copies scene, the scene's colour
 /// image in the colour attachment layout with its view scene_view, at extent in its top left, as
 /// the world behind the Character list of the packet at packet_address, whose bytes are at packet,
-/// around the blocks where a character may show (Velocity::CharacterBlocksView). Motion Warp's
-/// frame shows the ground the Character list uncovers from it. Leaves scene in the colour
-/// attachment layout.
+/// around the blocks where a character may show (Velocity::CharacterBlocksView), with the scene's
+/// distance from the eye from depth_view, the scene's depth, readable. Motion Warp's frame shows
+/// the ground the Character list uncovers from it, blurred as blur, the frame's motion blur, does:
+/// the copy holds the scene under the frame's fog. The copy also notes where the frame shows the
+/// list, from the characters' depth and motion, which are readable. Leaves scene and the copy in
+/// the colour attachment layout: EndBehind follows.
 void CopyBehind(vk::CommandBuffer cmd, vk::Image scene, vk::ImageView scene_view,
-                vk::Extent2D extent, u64 packet_address, const u8* packet);
+                vk::ImageView depth_view, vk::Extent2D extent, u64 packet_address, const u8* packet,
+                Blur blur);
+
+/// Render thread, between a frame's CopyBehind and its EndBehind: the copy, of the scene's format,
+/// in the colour attachment layout, for the draws the frame makes over its fog, which test against
+/// the scene's depth before the Character list draws into it. The draws keep the copy's alpha.
+vk::ImageView BehindView();
+
+/// Outside rendering, after the draws over CopyBehind's copy: leaves the copy for the warp to read.
+void EndBehind(vk::CommandBuffer cmd);
+
+/// Render thread, recording a frame of the world after its CopyBehind: the image, in the general
+/// layout, in which the outlines mark the pixels of their lines for Motion Warp, which carries
+/// them on with the Character list (Contours::Record); none in a frame without a copy, or on a
+/// device whose pixel shaders write no image.
+vk::ImageView CarriedView();
 
 /// The depth format of the Character list Motion Warp draws into its frame.
 inline constexpr vk::Format CharacterDepthFormat = vk::Format::eD32Sfloat;
@@ -126,8 +149,8 @@ float CameraSteadiness();
 void SetTimed(bool timed);
 
 /// Render thread, with the frame's world, before Record: the world draws at extent, in the top left
-/// of the scene's images (DynamicResolution).
-void SetFrameExtent(vk::Extent2D extent);
+/// of the scene's images (DynamicResolution), from the packet at packet_address.
+void SetFrame(vk::Extent2D extent, u64 packet_address);
 
 /// Outside rendering, after the screen drawing: makes the generated frame from the scene's depth
 /// (in the depth read layout) and motion (in the general layout) and from picture, the back
@@ -136,8 +159,27 @@ void SetFrameExtent(vk::Extent2D extent);
 /// none. Frames up to completed are done on the GPU. False when the generated frame is not to be
 /// shown: the history starts again, or this frame's picture without the HUD was not copied. The
 /// generated picture is then sampled through Scene::GeneratedHandle in the shader read layout.
+/// shown is the size of the part of the window that shows the picture: where it is the picture's
+/// own, Motion Warp leaves its last pass to the window's pass (DrawsWindow), and no generated
+/// picture is made.
 bool Record(vk::CommandBuffer cmd, u64 frame, u64 completed, vk::Image depth, vk::Image motion,
-            vk::Image picture, vk::ImageView picture_view, vk::Extent2D picture_extent, bool world);
+            vk::Image picture, vk::ImageView picture_view, vk::Extent2D picture_extent, bool world,
+            vk::Extent2D shown);
+
+/// With the GPU idle: the window's format, which Motion Warp's pass into the window takes.
+void SetWindow(vk::Format format);
+
+/// After Record: whether it left Motion Warp's last pass to the generated frame's window pass
+/// (DrawWindow), which draws it in place of the generated picture where Record returned true.
+bool DrawsWindow();
+
+/// Inside the window's rendering, with DrawsWindow: draws Motion Warp's frame into area, the part
+/// of the window that shows the picture.
+void DrawWindow(vk::CommandBuffer cmd, vk::Rect2D area);
+
+/// Outside rendering, after the generated frame's window pass, drawn by DrawWindow or not: lets
+/// go of what Record left for it.
+void EndWindow(vk::CommandBuffer cmd);
 
 /// Render thread, or the thread of the paced presents, between a frame's two presents: waits until
 /// half the game's frame time has passed since presented, the generated frame's present.

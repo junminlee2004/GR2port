@@ -214,6 +214,11 @@ void DeviceGone() {
     g_second = {};
 }
 
+bool Low() {
+    // An upscaler, which can turn itself off, lowers the blur too.
+    return g_low || Upscaler::Active();
+}
+
 void Choose(bool low) {
     g_low = low;
 }
@@ -287,6 +292,10 @@ bool Resize(vk::Extent2D extent, vk::ImageView velocity, vk::ImageView depth,
     return true;
 }
 
+vk::ImageView NeighborView() {
+    return g_neighbor_max.view;
+}
+
 const Image& Lender(u32 index) {
     return index == 0 ? g_compressed : g_second;
 }
@@ -319,8 +328,8 @@ void Record(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent) {
                      Reads | Compute, vk::AccessFlagBits2::eNone, Compute, Write);
     }
     const u64 compress_constants = address + Scene::MotionBlurOffset;
-    // An upscaler, which can turn itself off, lowers the blur too. Low compresses at its taps.
-    const bool low = g_low || Upscaler::Active();
+    // Low compresses at its taps.
+    const bool low = Low();
     if (!low) {
         cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_compress.pipeline, dl);
         cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_compress.layout, 0,
@@ -341,8 +350,10 @@ void Record(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent) {
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_neighbor.layout, 0, g_neighbor_set,
                            {}, dl);
     cmd.dispatch(Tiles.width, Tiles.height, 1, dl);
+    // Motion Warp's passes read the neighbour maxima too.
     for (const Image* image : {&g_compressed, &g_neighbor_max}) {
-        ImageBarrier(*g_device, cmd, image->image, General, General, Compute, Write, Reads, Read);
+        ImageBarrier(*g_device, cmd, image->image, General, General, Compute, Write,
+                     Reads | Compute, Read);
     }
     if (low) {
         // Low's reconstruction reads the motion, which Velocity left for compute reads.

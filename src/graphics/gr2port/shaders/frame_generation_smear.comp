@@ -1,0 +1,233 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+#extension GL_GOOGLE_include_directive : require
+
+#include "warp_carried.glsl"
+
+// Motion Warp's marks of what the game's motion blur spread of the Character list and its ink
+// lines into the ground beside them (warp_carried.glsl), a pixel of the frame at a time. The blur
+// draws a pixel that is not the characters' from taps along its tile's fastest motion, half a
+// reach and a reach each way, each through the linear sampler, and draws twice
+// (motion_blur.frag): together the pixel takes what lies 0 to 4 half reaches from it each way,
+// from the 2 by 2 pixels around a tap's place and, the second blur sampling the first one's
+// pixels, a pixel more each way. The warp carries the list and its lines on with the list and
+// the ground with the world: what the blur spread of them into the ground went on with the
+// ground, and pale lines stood around the place a character had left. The pass runs twice: first
+// it marks CarriedBeside at each pixel with none of the list or a line that has some among the 4
+// by 4 pixels from one before it to two after it, then CarriedBlurred at each pixel with none
+// that has some, or CarriedBeside, at the first pixel of one of the 9 places. Motion blur Low
+// draws once, with taps a reach and two reaches away. Each invocation marks 4 by 4 pixels, and
+// the first pass tells the second which squares of 16 by 16 pixels hold a pixel to mark
+// (CarriedAround).
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform usampler2D carried;
+// Whether the tiles around each tile hold the Character list (frame_generation_tiles.comp).
+layout(set = 0, binding = 1) uniform sampler2D tile_lists;
+layout(set = 0, binding = 2, r32ui) uniform uimage2D carried_marked;
+// The motion blur's tiles: each one's fastest motion of the tiles around it, in pixels of the
+// picture with y down (motion_blur_neighbor.comp).
+layout(set = 0, binding = 3) uniform sampler2D blur_tiles;
+
+layout(push_constant) uniform Constants {
+    // The texels of the near image the frame's nearest surfaces take, and the frame's size.
+    ivec2 near_frame;
+    ivec2 frame;
+    // The picture's size, whose pixels the blur's reach counts.
+    vec2 picture;
+    // Whether the blur is motion blur Low's, and whether the pass is the second one.
+    uint low;
+    uint second;
+};
+
+// The pixels an invocation marks, each way.
+const int Cell = 4;
+
+// A texel of the carried image.
+vec2 g_texel;
+
+// Which of the 4 by 4 pixels from first, all in the frame, hold a bit of mask: bit 4 y + x for
+// the pixel at (x, y).
+uint Block(ivec2 first, uint mask) {
+    uint bits = 0u;
+    for (int i = 0; i < 4; i++) {
+        const ivec2 corner = 2 * ivec2(i & 1, i >> 1);
+        const uvec4 held = textureGather(carried, vec2(first + corner + 1) * g_texel, 0) & mask;
+        bits |= ((held.w != 0u ? 1u : 0u) | (held.z != 0u ? 2u : 0u) | (held.x != 0u ? 16u : 0u) |
+                 (held.y != 0u ? 32u : 0u))
+                << (4 * corner.y + corner.x);
+    }
+    return bits;
+}
+
+// Whether the 4 by 4 pixels from first are all in the frame.
+bool Inside(ivec2 first) {
+    return all(greaterThanEqual(first, ivec2(0))) && all(lessThanEqual(first + 3, frame - 1));
+}
+
+// The motion blur's tile of pixel.
+ivec2 BlurTile(ivec2 pixel) {
+    const ivec2 count = textureSize(blur_tiles, 0);
+    return min(ivec2((vec2(pixel) + 0.5) / vec2(frame) * vec2(count)), count - 1);
+}
+
+// Half the blur's reach at a pixel of tile, in the frame's pixels, and whether the blur draws
+// the tile's pixels from taps.
+bool HalfReach(ivec2 tile, out vec2 half_reach) {
+    const vec2 moved = texelFetch(blur_tiles, tile, 0).xy;
+    const float speed = length(moved);
+    half_reach = 0.5 * (min(5.0, speed) / max(speed, 1e-6)) * moved * vec2(frame) / picture;
+    return speed >= 1.0;
+}
+
+// The side of the squares the first pass tells the second about, and how far from the list or
+// a line the second pass marks a pixel: the 10 pixels of the farthest tap and the 2 of the first
+// pass.
+const int Square = 16;
+const int Reach = 12;
+
+void main() {
+    g_texel = 1.0 / vec2(textureSize(carried, 0));
+    const ivec2 first = Cell * ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(first, frame))) {
+        return;
+    }
+    const ivec2 last = min(first + Cell, frame) - 1;
+    // The list and its lines are no farther from a pixel the blur spread them into than the tiles
+    // around a tile reach: the pixels of tiles with none of the list around them hold nothing of
+    // it.
+    const vec2 to_near = vec2(near_frame) / vec2(frame);
+    const ivec2 tile_count = (near_frame + 7) / 8;
+    const ivec2 low_tile = min(ivec2(vec2(first) * to_near) / 8, tile_count - 1);
+    const ivec2 high_tile = min(ivec2(vec2(last) * to_near) / 8, tile_count - 1);
+    bool asked = false;
+    for (int y = low_tile.y; y <= high_tile.y; y++) {
+        for (int x = low_tile.x; x <= high_tile.x; x++) {
+            asked = asked || texelFetch(tile_lists, ivec2(x, y), 0).r > 0.0;
+        }
+    }
+    if (!asked) {
+        return;
+    }
+    const bool whole = last == first + Cell - 1;
+    if (second == 0u) {
+        // Whether the pixels around the invocation's hold some of the list or a line, and some
+        // none: the pixels the second pass marks are within Reach of such an invocation's.
+        bool some = false;
+        bool none = false;
+        // The 8 by 8 pixels from one before the first one hold each pixel's 4 by 4.
+        if (whole && Inside(first - 1) && Inside(first + 3)) {
+            uint rows[8];
+            uint every = 0xffffu;
+            uint any_row = 0u;
+            for (int half_y = 0; half_y < 2; half_y++) {
+                const uint left = Block(first - 1 + ivec2(0, 4 * half_y), CarriedHeld);
+                const uint right = Block(first - 1 + ivec2(4, 4 * half_y), CarriedHeld);
+                for (int y = 0; y < 4; y++) {
+                    rows[4 * half_y + y] =
+                        ((left >> (4 * y)) & 15u) | (((right >> (4 * y)) & 15u) << 4);
+                }
+                any_row |= left | right;
+                every &= left & right;
+            }
+            some = any_row != 0u;
+            none = every != 0xffffu;
+            for (int y = 0; some && none && y < Cell; y++) {
+                const uint around = rows[y] | rows[y + 1] | rows[y + 2] | rows[y + 3];
+                for (int x = 0; x < Cell; x++) {
+                    if ((around & (15u << x)) != 0u && (rows[y + 1] & (2u << x)) == 0u) {
+                        imageAtomicOr(carried_marked, first + ivec2(x, y), CarriedBeside);
+                    }
+                }
+            }
+        } else {
+            for (int y = first.y; y <= last.y; y++) {
+                for (int x = first.x; x <= last.x; x++) {
+                    uvec4 held = uvec4(0u);
+                    for (int i = 0; i < 4; i++) {
+                        const ivec2 corner = clamp(ivec2(x, y) - 1 + 2 * ivec2(i & 1, i >> 1),
+                                                   ivec2(0), frame - 2);
+                        held |= textureGather(carried, vec2(corner + 1) * g_texel, 0);
+                    }
+                    if ((held & uvec4(CarriedHeld)) == uvec4(0u)) {
+                        none = true;
+                        continue;
+                    }
+                    some = true;
+                    if ((texelFetch(carried, ivec2(x, y), 0).r & CarriedHeld) == 0u) {
+                        none = true;
+                        imageAtomicOr(carried_marked, ivec2(x, y), CarriedBeside);
+                    }
+                }
+            }
+        }
+        if (some && none) {
+            const ivec2 low_square = max(first - Reach, ivec2(0)) / Square;
+            const ivec2 high_square = min(first + Cell - 1 + Reach, frame - 1) / Square;
+            for (int y = low_square.y; y <= high_square.y; y++) {
+                for (int x = low_square.x; x <= high_square.x; x++) {
+                    imageAtomicOr(carried_marked, Square * ivec2(x, y), CarriedAround);
+                }
+            }
+        }
+        return;
+    }
+    if ((texelFetch(carried, Square * (first / Square), 0).r & CarriedAround) == 0u) {
+        return;
+    }
+    const ivec2 blur_tile = BlurTile(first);
+    vec2 half_reach;
+    // The pixels of one tile of the blur's take their taps the same way from each.
+    if (whole && BlurTile(last) == blur_tile) {
+        const uint held = Block(first, CarriedHeld);
+        if (held == 0xffffu || !HalfReach(blur_tile, half_reach)) {
+            return;
+        }
+        uint blurred = 0u;
+        for (int k = -4; k <= 4; k++) {
+            if (low != 0u && (k == 0 || (k & 1) != 0)) {
+                continue;
+            }
+            const ivec2 place = first + ivec2(floor(float(k) * half_reach));
+            if (Inside(place)) {
+                blurred |= Block(place, CarriedHeld | CarriedBeside);
+                continue;
+            }
+            for (int i = 0; i < Cell * Cell; i++) {
+                const ivec2 pixel =
+                    clamp(place + ivec2(i % Cell, i / Cell), ivec2(0), frame - 1);
+                if ((texelFetch(carried, pixel, 0).r & (CarriedHeld | CarriedBeside)) != 0u) {
+                    blurred |= 1u << i;
+                }
+            }
+        }
+        blurred &= ~held;
+        for (int i = 0; blurred != 0u && i < Cell * Cell; i++) {
+            if ((blurred & (1u << i)) != 0u) {
+                imageAtomicOr(carried_marked, first + ivec2(i % Cell, i / Cell), CarriedBlurred);
+            }
+        }
+        return;
+    }
+    for (int y = first.y; y <= last.y; y++) {
+        for (int x = first.x; x <= last.x; x++) {
+            if ((texelFetch(carried, ivec2(x, y), 0).r & CarriedHeld) != 0u ||
+                !HalfReach(BlurTile(ivec2(x, y)), half_reach)) {
+                continue;
+            }
+            for (int k = -4; k <= 4; k++) {
+                if (low != 0u && (k == 0 || (k & 1) != 0)) {
+                    continue;
+                }
+                const ivec2 place = clamp(ivec2(x, y) + ivec2(floor(float(k) * half_reach)),
+                                          ivec2(0), frame - 1);
+                if ((texelFetch(carried, place, 0).r & (CarriedHeld | CarriedBeside)) != 0u) {
+                    imageAtomicOr(carried_marked, ivec2(x, y), CarriedBlurred);
+                    break;
+                }
+            }
+        }
+    }
+}

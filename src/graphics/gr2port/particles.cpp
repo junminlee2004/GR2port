@@ -765,12 +765,10 @@ void Build() {
                                                  .set_layouts = half_sets,
                                              });
     }
-    static constexpr std::array SpriteMotionFormats{FrameGeneration::SpriteMotionFormat,
-                                                    FrameGeneration::SpriteDepthFormat};
     batch.Add(g_sprite_motion, {
                                    .vertex = SPRITE_MOTION_VERT,
                                    .fragment = SPRITE_MOTION_FRAG,
-                                   .colors = SpriteMotionFormats,
+                                   .color = FrameGeneration::SpriteMotionFormat,
                                    .topology = vk::PrimitiveTopology::eTriangleStrip,
                                    .push_constant_bytes = sizeof(SpriteMotionPush),
                                    .set_layouts = draw_sets,
@@ -2855,7 +2853,7 @@ bool HasDraws(const Scene::Header& header, const u8* packet, Group group) {
 }
 
 void RecordSpriteMotion(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                        u64 address, vk::Buffer buffer, u64 offset, vk::Extent2D extent) {
+                        u64 address, vk::Buffer buffer, u64 offset) {
     const Scene::ParticleHeader& frame = header.particles;
     if (!g_ready.load(std::memory_order_acquire) || !g_pool_ready || frame.runs == 0) {
         return;
@@ -2878,29 +2876,23 @@ void RecordSpriteMotion(vk::CommandBuffer cmd, const Scene::Header& header, cons
     constexpr auto Output = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
     constexpr auto General = vk::ImageLayout::eGeneral;
-    // The last frame's warp read the images.
-    for (const vk::Image image : {target->image, target->depth_image}) {
-        ImageBarrier(*g_device, cmd, image, vk::ImageLayout::eUndefined, General, Compute,
-                     vk::AccessFlagBits2::eNone, Output,
-                     vk::AccessFlagBits2::eColorAttachmentWrite);
-    }
-    std::array<vk::RenderingAttachmentInfo, 2> colors{};
-    for (u32 i = 0; i < colors.size(); i++) {
-        colors[i] = {
-            .imageView = i == 0 ? target->view : target->depth_view,
-            .imageLayout = General,
-            .loadOp = vk::AttachmentLoadOp::eClear,
-            .storeOp = vk::AttachmentStoreOp::eStore,
-            .clearValue = {.color = {.float32 = std::array{0.0f, 0.0f, 0.0f, 0.0f}}},
-        };
-    }
-    cmd.beginRendering({.renderArea = {{0, 0}, extent},
+    // The last frame's warp read the image.
+    ImageBarrier(*g_device, cmd, target->image, vk::ImageLayout::eUndefined, General, Compute,
+                 vk::AccessFlagBits2::eNone, Output, vk::AccessFlagBits2::eColorAttachmentWrite);
+    const vk::RenderingAttachmentInfo color{
+        .imageView = target->view,
+        .imageLayout = General,
+        .loadOp = vk::AttachmentLoadOp::eClear,
+        .storeOp = vk::AttachmentStoreOp::eStore,
+        .clearValue = {.color = {.float32 = std::array{0.0f, 0.0f, 0.0f, 0.0f}}},
+    };
+    cmd.beginRendering({.renderArea = {{0, 0}, target->extent},
                         .layerCount = 1,
-                        .colorAttachmentCount = static_cast<u32>(colors.size()),
-                        .pColorAttachments = colors.data()},
+                        .colorAttachmentCount = 1,
+                        .pColorAttachments = &color},
                        dl);
-    cmd.setViewport(0, Upscaler::SceneViewport(extent), dl);
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
+    cmd.setViewport(0, Upscaler::SceneViewport(target->extent), dl);
+    cmd.setScissor(0, vk::Rect2D{{0, 0}, target->extent}, dl);
     const SpriteMotionPush push{
         .draw = MakePush(header.room, address),
         .last_emitter = g_objects[1 - g_next].address,
@@ -2918,11 +2910,9 @@ void RecordSpriteMotion(vk::CommandBuffer cmd, const Scene::Header& header, cons
         }
     }
     cmd.endRendering(dl);
-    for (const vk::Image image : {target->image, target->depth_image}) {
-        ImageBarrier(*g_device, cmd, image, General, General, Output,
-                     vk::AccessFlagBits2::eColorAttachmentWrite, Compute,
-                     vk::AccessFlagBits2::eShaderSampledRead);
-    }
+    ImageBarrier(*g_device, cmd, target->image, General, General, Output,
+                 vk::AccessFlagBits2::eColorAttachmentWrite, Compute,
+                 vk::AccessFlagBits2::eShaderSampledRead);
 }
 
 void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,

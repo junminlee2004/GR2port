@@ -11,6 +11,10 @@
 
 layout(set = 0, binding = 0) uniform sampler2D scene_depth;
 layout(set = 0, binding = 1) uniform sampler2D character_depth;
+#ifdef MARKS
+// Motion Warp's marks of the pixels that hold the draws' motion (scene.glsl's MotionMarkBit).
+layout(set = 0, binding = 2, r32ui) uniform uimage2D motion_marks;
+#endif
 
 layout(location = 8) in vec3 current_clip;
 layout(location = 9) in vec3 last_clip;
@@ -30,4 +34,7 @@ void main() {
         discard;
     }
     motion = moved;
+#ifdef MARKS
+    imageAtomicOr(motion_marks, pixel / MotionMarkPixels, MotionMarkBit(pixel) << MovingMarkShift);
+#endif
 }

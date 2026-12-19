@@ -70,8 +70,9 @@ struct LightPush {
 struct FramePush {
     u64 light;
     s32 frame;
-    /// 1 for the lines' comic look's outlines; 0 for the game's lines and the occlusion.
-    u32 comic;
+    /// The lines: 1 for the comic look's outlines, 0 for the game's lines. The occlusion: 1 where
+    /// the texels behind a character hold the world's occlusion too, 0 where they hold none.
+    u32 mode;
     /// The last frame's size over this frame's, which takes a place in this frame's pixels to the
     /// last frame's, and the texels of the history the last frame wrote; with Dynamic Resolution
     /// the images hold more.
@@ -799,7 +800,7 @@ void RecordLines(vk::CommandBuffer cmd, u64 address, bool comic, vk::Extent2D ex
     const FramePush push{
         .light = address + Scene::LightOffset,
         .frame = g_lines_frame,
-        .comic = comic ? 1u : 0u,
+        .mode = comic ? 1u : 0u,
         .history_scale = {static_cast<float>(history.width) / static_cast<float>(extent.width),
                           static_cast<float>(history.height) / static_cast<float>(extent.height)},
         .history_size = {static_cast<float>(history.width), static_cast<float>(history.height)},
@@ -815,7 +816,7 @@ void RecordLines(vk::CommandBuffer cmd, u64 address, bool comic, vk::Extent2D ex
     WrittenBarrier(cmd);
 }
 
-void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent) {
+void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bool behind) {
     const auto& dl = g_device->dispatch;
     const auto groups = [](u32 pixels) {
         return (pixels + LinesGroupPixels - 1) / LinesGroupPixels;
@@ -864,6 +865,7 @@ void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent) {
     const FramePush push{
         .light = address + Scene::LightOffset,
         .frame = g_lines_frame,
+        .mode = behind ? 1u : 0u,
         .history_scale = {static_cast<float>(history.width) / static_cast<float>(extent.width),
                           static_cast<float>(history.height) / static_cast<float>(extent.height)},
         .history_size = {static_cast<float>(history_texels.width),

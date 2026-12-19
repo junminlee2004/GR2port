@@ -81,6 +81,8 @@ struct Device {
     bool storage_extended_formats = false;
     /// Vertex shaders may write storage buffers (vertexPipelineStoresAndAtomics).
     bool vertex_stores = false;
+    /// Pixel shaders may write storage images (fragmentStoresAndAtomics).
+    bool fragment_stores = false;
     /// Shaders may read and write 8-bit and 16-bit values of storage buffers
     /// (storageBuffer8BitAccess, storageBuffer16BitAccess).
     bool storage_8bit = false;

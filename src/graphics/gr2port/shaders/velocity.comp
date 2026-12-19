@@ -16,6 +16,9 @@ layout(set = 0, binding = 4) uniform sampler2D character_motion;
 // The blocks of 32 by 32 pixels where the Character list or an enemy may show, nonzero there:
 // Motion Warp copies the world behind them around them (frame_generation_behind.comp).
 layout(set = 0, binding = 5, r32ui) uniform writeonly uimage2D character_blocks;
+// Motion Warp's marks of the pixels where a character is in front of the scene's depth
+// (scene.glsl's MotionMarkBit).
+layout(set = 0, binding = 6, r32ui) uniform uimage2D motion_marks;
 
 // With an upscaler, its own motion image, where unmeasured characters move with the camera too.
 layout(constant_id = 0) const bool UpscalerMotion = false;
@@ -24,6 +27,9 @@ layout(constant_id = 0) const bool UpscalerMotion = false;
 layout(constant_id = 1) const bool CharacterMotion = false;
 // Motion Warp copies the world behind the characters' blocks.
 layout(constant_id = 2) const bool CharacterBlocks = false;
+// Motion Warp takes the upscaler's motion from the velocity where no character is in front, and
+// marks where one is (frame_generation_near.comp).
+layout(constant_id = 3) const bool MotionMarks = false;
 
 // The characters' depth shows where it is at least this share of the scene's
 // (frame_generation_warp.comp's ShowsCharacter), and the scene's only grows nearer from here.
@@ -59,16 +65,19 @@ void main() {
     const float depth = texelFetch(scene_depth, pixel, 0).r;
     const float character = texelFetch(character_depth, pixel, 0).r;
     if (CharacterBlocks && character >= ShownDepth * depth &&
-        texelFetch(character_motion, pixel, 0).x < MaxMotion) {
+        texelFetch(character_motion, pixel, 0).a != 0.0) {
         imageStore(character_blocks, pixel / CharacterBlockPixels, uvec4(1u));
     }
     if (character > depth) {
         imageStore(velocity, pixel, vec4(0.0));
+        if (MotionMarks) {
+            imageAtomicOr(motion_marks, pixel / MotionMarkPixels, MotionMarkBit(pixel));
+        }
         if (UpscalerMotion) {
-            const vec2 measured = CharacterMotion ? texelFetch(character_motion, pixel, 0).xy
-                                                  : vec2(UnmeasuredMotion);
+            const vec4 measured =
+                CharacterMotion ? texelFetch(character_motion, pixel, 0) : vec4(0.0);
             const vec2 motion =
-                measured.x < MaxMotion ? measured : CameraMotion(pixel, size, character);
+                measured.a != 0.0 ? measured.xy : CameraMotion(pixel, size, character);
             imageStore(upscaler_motion, pixel, vec4(motion, 0.0, 0.0));
         }
         return;

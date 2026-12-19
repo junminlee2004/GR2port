@@ -14,6 +14,12 @@ layout(set = 0, binding = 0) uniform sampler3D noise;
 layout(set = 0, binding = 1) uniform sampler3D clouds;
 layout(set = 0, binding = 3) uniform sampler3D shadow;
 layout(set = 0, binding = 4, rgba16f) uniform writeonly image3D scattered;
+#ifdef MOVING
+// For each column: how much of the fog's shapes lies along it, that times the shapes' mean
+// nearness, their distance from the eye under MovingDistance, and that times how far their
+// nearnesses spread about the mean.
+layout(set = 0, binding = 5, rgba16f) uniform writeonly image2D moving;
+#endif
 
 layout(push_constant) uniform Constants {
     Fog fog;
@@ -24,6 +30,14 @@ layout(push_constant) uniform Constants {
 const float CloudSustain = 0.85;
 const float CloudReach = 40.0;
 const float DensityScale = 0.125;
+#ifdef MOVING
+// Motion Warp carries the clouds and the wisps the noise shapes on by the camera's motion at
+// their own distance, not at that of the sky or the wall behind them
+// (frame_generation_near.comp): a slice's shapes are what its path through the fog differs by
+// from the even haze's, as much as shows. A column keeps the sum of its shapes with where they
+// lie, not the sums up to each of its slices: storing those took a fifth of the pass's time again.
+const float MovingDistance = 1024.0;
+#endif
 
 float Phase(vec4 terms, float c) {
     return terms.x / pow(abs(terms.y - terms.z * c), 1.5);
@@ -65,6 +79,10 @@ void main() {
     // What shows at a slice is what the slice before it stored as left.
     float shown = 1.0;
     vec3 light_in = vec3(0.0);
+#ifdef MOVING
+    // The shapes, and that times their nearness and times its square.
+    vec3 shapes = vec3(0.0);
+#endif
     for (int i = 0; i < FogSlices; i++) {
         const float a = float(i) / float(FogSlices);
         const float b = float(i + 1) / float(FogSlices);
@@ -83,6 +101,13 @@ void main() {
         const vec2 cloud_cell = texelFetch(clouds, cell, 0).rg;
         const float extinction = max(light_color.w, cloud_cell.r * smooth_fade * DensityScale);
         const float step_depth = path * extinction;
+#ifdef MOVING
+        // The noise's middle value leaves a quarter of the path.
+        const float shape =
+            shown * abs(step_depth - 0.25 * depth_scale * slice * light_color.w);
+        const float nearness = MovingDistance / -z;
+        shapes += shape * vec3(1.0, nearness, nearness * nearness);
+#endif
         const float sun = pow(texelFetch(shadow, cell, 0).r, 4.0);
         const float visible = exp(-darkness_scale * cloud_cell.g);
         const float air_visible = min(visible, 1.0 + shadow_darkness * (sun - 1.0));
@@ -93,4 +118,10 @@ void main() {
         imageStore(scattered, cell, vec4(light_in, left));
         shown = clamp(left, 0.0, 1.0);
     }
+#ifdef MOVING
+    const float mean = shapes.x > 0.0 ? shapes.y / shapes.x : 0.0;
+    const float spread =
+        shapes.x > 0.0 ? sqrt(max(shapes.z / shapes.x - mean * mean, 0.0)) : 0.0;
+    imageStore(moving, column, vec4(shapes.xy, shapes.x * spread, 0.0));
+#endif
 }

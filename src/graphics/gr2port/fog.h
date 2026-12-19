@@ -36,14 +36,21 @@ vk::ImageView ScatteredView();
 
 /// Outside rendering, after Shadows::Record: copies the game's noise once it exists, makes the
 /// cloud maps again when their inputs changed, then fills the fog's cells for the packet at
-/// address. Leaves the fog for fragment shaders to sample.
-void RecordVolumes(vk::CommandBuffer cmd, const Scene::Header& header, u64 address);
+/// address. Leaves the fog for fragment shaders to sample. If moving is true, the scattering also
+/// fills MovingView, for a compute shader to sample.
+void RecordVolumes(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, bool moving);
+
+/// The fog's shapes for Motion Warp, in the general layout: for each column, how much of the
+/// clouds and of the wisps its noise shapes lies along it, and how far from the eye
+/// (fog_scatter.comp's MOVING). Moves tells whether the last RecordVolumes filled it.
+vk::ImageView MovingView();
+bool Moves();
 
 /// Inside a rendering into the scene's colour, with the scene's depth readable: lays the fog over
 /// the scene.
 void RecordApply(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent);
 
-/// Whether the fog is ready, for RecordBehind.
+/// Whether the fog is ready, for RecordBehind: RecordApply then lays it over the scene.
 bool BehindReady();
 
 /// Inside a rendering into a copy's colour, with the scene's depth and colour readable: writes the

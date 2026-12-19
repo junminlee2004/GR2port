@@ -2,50 +2,171 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #version 460
+#extension GL_GOOGLE_include_directive : require
+
+#include "scene.glsl"
+#include "warp_carried.glsl"
 
 // Motion Warp's world behind the Character list (FrameGeneration::CopyBehind): the scene's colour
-// in each block of 32 by 32 pixels within reach blocks of one where the Character list or an enemy
-// may show (velocity.comp), which hold every place the warp reads it at
-// (frame_generation_warp.comp's BehindColour).
+// in each square of 8 by 8 pixels the warp may read it in (frame_generation_warp.comp's
+// BehindColour) around a block of 32 by 32 pixels where the Character list or an enemy may show
+// (velocity.comp, SquaresRead), under the frame's fog as the frame's own fog leaves the scene
+// (fog_apply.frag), with the scene's distance from the eye in alpha: the warp carries the world
+// behind the list on by the camera's motion at its own distance. What the frame draws over its
+// fog where the list is not in the way draws over the copy next (Effects::RecordTopMost).
+// The pass also tells for each of those pixels whether the frame shows the Character list there
+// (warp_carried.glsl): where its measured motion drew, and in front of the world behind it.
 layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(set = 0, binding = 0) uniform sampler2D scene;
 layout(set = 0, binding = 1, rgba16f) uniform writeonly image2D behind;
 layout(set = 0, binding = 2, r32ui) uniform readonly uimage2D blocks;
+layout(set = 0, binding = 3) uniform sampler2D scene_depth;
+// The characters' depth, and their measured motion.
+layout(set = 0, binding = 4) uniform sampler2D character_depth;
+layout(set = 0, binding = 5) uniform sampler2D character_motion;
+layout(set = 0, binding = 6, r32ui) uniform writeonly uimage2D carried;
+// The fog's scattered light (fog_scatter.comp).
+layout(set = 0, binding = 7) uniform sampler3D fog_scattered;
 
 layout(push_constant) uniform Constants {
     // The frame's size, in the top left of the images (DynamicResolution).
     ivec2 frame;
+    // The blocks each way a block looks for the list in.
     int reach;
+    // What the warp reads around a pixel of the list (SquaresRead): the pixels each way the
+    // nearest surface that holds it may lie from it, the pixels of a tile of the nearest surfaces,
+    // and the pixels the copy's filter and the blur's taps take past a place.
+    int near_pixels;
+    int tile_pixels;
+    int filter_pixels;
+    // Whether the frame fogs the scene, and its fog.
+    uint fogged;
+    Light light;
+    Fog fog;
 };
 
-const int BlockPixels = 32;
+// The greatest distance the copy's 16-bit float holds.
+const float FarthestDistance = 65000.0;
 
-shared bool g_near;
+const int BlockPixels = 32;
+// The characters' depth shows where it is at least this share of the scene's.
+const float ShownDepth = 0.999;
+
+// The pixels of a square, and the squares along a block.
+const int SquarePixels = 8;
+const int BlockSquares = BlockPixels / SquarePixels;
+
+// Each thread's squares of the group's block that the blocks it looked at have the warp read, a
+// bit each from the first row's first, and all the threads'.
+shared uint g_thread_squares[64];
+shared uint g_squares;
+
+// a over b, rounded down.
+int FloorOver(int a, int b) {
+    return (a >= 0 ? a : a - b + 1) / b;
+}
+
+// The squares of block that the warp may read for a pixel of the list in the block other: the
+// list's pixel is the nearest surface of a texel no farther than near_pixels from it
+// (frame_generation_near.comp), the tiles around that texel's tile hold the places the warp asks
+// about (frame_generation_warp.comp's MarksAt), a cell of 2 by 2 tiles with one of them tells of
+// its ground at any of its places (its main with GROUND), and the filter and the blur's taps take
+// filter_pixels more.
+uint SquaresRead(ivec2 block, ivec2 other) {
+    const ivec2 first_pixel = other * BlockPixels - near_pixels;
+    const ivec2 last_pixel = other * BlockPixels + BlockPixels - 1 + near_pixels;
+    const ivec2 first_tile = ivec2(FloorOver(first_pixel.x, tile_pixels),
+                                   FloorOver(first_pixel.y, tile_pixels)) - 1;
+    const ivec2 last_tile = ivec2(FloorOver(last_pixel.x, tile_pixels),
+                                  FloorOver(last_pixel.y, tile_pixels)) + 1;
+    const ivec2 first_cell = ivec2(FloorOver(first_tile.x, 2), FloorOver(first_tile.y, 2));
+    const ivec2 last_cell = ivec2(FloorOver(last_tile.x, 2), FloorOver(last_tile.y, 2));
+    const ivec2 first = 2 * tile_pixels * first_cell - filter_pixels;
+    const ivec2 last = 2 * tile_pixels * (last_cell + 1) - 1 + filter_pixels;
+    uint squares = 0u;
+    for (int i = 0; i < BlockSquares * BlockSquares; i++) {
+        const ivec2 square =
+            block * BlockPixels + SquarePixels * ivec2(i % BlockSquares, i / BlockSquares);
+        if (all(lessThanEqual(square, last)) &&
+            all(greaterThanEqual(square + SquarePixels - 1, first))) {
+            squares |= 1u << i;
+        }
+    }
+    return squares;
+}
+
+// colour, the scene's at pixel and distance_to_eye, as the frame's fog leaves it (fog_apply.frag's
+// blend over it).
+vec3 Fogged(vec3 colour, ivec2 pixel, float distance_to_eye) {
+    const vec2 uv = (vec2(pixel) + 0.5) / vec2(frame);
+    const vec2 ndc = vec2(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y);
+    const vec3 position =
+        (fog.view_to_rotated *
+         vec4(distance_to_eye * ndc * fog.projection.xy, -distance_to_eye, 1.0))
+            .xyz;
+    const float low = min(fog.eye.y, position.y);
+    const float high = max(fog.eye.y, position.y);
+    const float below = clamp((fog.puddle_height - low) / (high - low), 0.0, 1.0);
+    const float puddle = exp(-fog.puddle_density *
+                             min(fog.puddle_range, length(fog.eye.xyz - position) * below));
+    const float slice =
+        sqrt(clamp((distance_to_eye - fog.apply_depth.z) * fog.apply_depth.w, 0.0, 1.0));
+    const vec4 scattered = textureLod(fog_scattered, vec3(uv, slice), 0.0);
+    const float left = min(scattered.a, puddle);
+    const float fade = fog.apply_color.w * clamp(-log(left), 0.0, 1.0);
+    return colour * ((1.0 - fade) * left) + mix(scattered.rgb, fog.apply_color.rgb, fade);
+}
 
 void main() {
     const ivec2 block = ivec2(gl_WorkGroupID.xy);
     const ivec2 last = (frame - 1) / BlockPixels;
     const ivec2 first_around = max(block - reach, ivec2(0));
     const ivec2 around = min(block + reach, last) - first_around + 1;
-    if (gl_LocalInvocationIndex == 0) {
-        g_near = false;
-    }
-    barrier();
+    uint thread_squares = 0u;
     for (int i = int(gl_LocalInvocationIndex); i < around.x * around.y; i += 64) {
-        if (imageLoad(blocks, first_around + ivec2(i % around.x, i / around.x)).r != 0u) {
-            g_near = true;
+        const ivec2 other = first_around + ivec2(i % around.x, i / around.x);
+        if (imageLoad(blocks, other).r != 0u) {
+            thread_squares |= SquaresRead(block, other);
         }
     }
+    g_thread_squares[gl_LocalInvocationIndex] = thread_squares;
     barrier();
-    if (!g_near) {
+    if (gl_LocalInvocationIndex == 0u) {
+        uint squares = 0u;
+        for (int i = 0; i < min(around.x * around.y, 64); i++) {
+            squares |= g_thread_squares[i];
+        }
+        g_squares = squares;
+    }
+    barrier();
+    const uint squares = g_squares;
+    if (squares == 0u) {
         return;
     }
+    // The list shows in none of the pixels of a block that is not one of its own.
+    const bool own = imageLoad(blocks, block).r != 0u;
     for (int y = int(gl_LocalInvocationID.y); y < BlockPixels; y += 8) {
         for (int x = int(gl_LocalInvocationID.x); x < BlockPixels; x += 8) {
             const ivec2 pixel = block * BlockPixels + ivec2(x, y);
-            if (all(lessThan(pixel, frame))) {
-                imageStore(behind, pixel, texelFetch(scene, pixel, 0));
+            const uint square = uint((y / SquarePixels) * BlockSquares + x / SquarePixels);
+            if ((squares & (1u << square)) != 0u && all(lessThan(pixel, frame))) {
+                // As velocity.comp's CameraMotion takes it from the reversed depth.
+                const float depth = texelFetch(scene_depth, pixel, 0).r;
+                const float distance_to_eye = min(1.0 / (light.inverse_projection.z *
+                                                             (1.0 - 2.0 * depth) +
+                                                         light.inverse_projection.w),
+                                                  FarthestDistance);
+                {
+                const vec3 colour = texelFetch(scene, pixel, 0).rgb;
+                imageStore(behind, pixel,
+                           vec4(fogged != 0u ? Fogged(colour, pixel, distance_to_eye) : colour,
+                                distance_to_eye));
+                }
+                const bool listed =
+                    own && texelFetch(character_motion, pixel, 0).a != 0.0 &&
+                    texelFetch(character_depth, pixel, 0).r >= ShownDepth * depth;
+                imageStore(carried, pixel, uvec4(listed ? CarriedList : 0u));
             }
         }
     }

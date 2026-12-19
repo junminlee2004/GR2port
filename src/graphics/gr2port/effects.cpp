@@ -219,7 +219,7 @@ bool HasList(const Scene::Header& header, u32 list) {
 // Draws a list into the scene, whose depth the programs also read, so nothing writes it.
 void RecordList(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
                 vk::Buffer buffer, u64 offset, u32 list, vk::ImageView scene, vk::ImageView depth,
-                vk::Extent2D extent) {
+                vk::Extent2D extent, bool keeps_alpha = false) {
     const auto& dl = g_device->dispatch;
     const vk::MemoryBarrier2 colors{
         .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
@@ -252,7 +252,8 @@ void RecordList(vk::CommandBuffer cmd, const Scene::Header& header, const u8* pa
     cmd.setViewport(0, viewport, dl);
     cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
     // The top-most list clears the game's stencil bit 3, which the scene's alpha stands for.
-    const std::array<float, 4> constants{0.0f, 0.0f, 0.0f, list == ListTopMost ? 0.0f : 1.0f};
+    const std::array<float, 4> constants{0.0f, 0.0f, 0.0f,
+                                         list == ListTopMost && !keeps_alpha ? 0.0f : 1.0f};
     cmd.setBlendConstants(constants.data(), dl);
     DrawRuns(cmd, header, packet, address, buffer, offset, list, list + 1, g_scene, false);
     cmd.endRendering(dl);
@@ -410,9 +411,10 @@ void RecordTransparentFg(vk::CommandBuffer cmd, const Scene::Header& header, con
 
 void RecordTopMost(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
                    u64 address, vk::Buffer buffer, u64 offset, vk::ImageView scene,
-                   vk::ImageView depth, vk::Extent2D extent) {
+                   vk::ImageView depth, vk::Extent2D extent, bool keeps_alpha) {
     if (HasList(header, ListTopMost)) {
-        RecordList(cmd, header, packet, address, buffer, offset, ListTopMost, scene, depth, extent);
+        RecordList(cmd, header, packet, address, buffer, offset, ListTopMost, scene, depth, extent,
+                   keeps_alpha);
     }
 }
 

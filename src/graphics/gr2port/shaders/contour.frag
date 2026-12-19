@@ -5,6 +5,15 @@
 #extension GL_GOOGLE_include_directive : require
 
 #include "scene.glsl"
+#ifdef CARRIED
+#include "warp_carried.glsl"
+
+// Only the pixels of a line that show mark the image.
+layout(early_fragment_tests) in;
+
+// What Motion Warp carries on with the Character list (warp_carried.glsl).
+layout(set = 0, binding = 0, r32ui) uniform uimage2D carried;
+#endif
 
 layout(push_constant) uniform Constants {
     Contours scene_contours;
@@ -35,11 +44,14 @@ void main() {
     const float full_width = width / (width + 2.0 * curve_amplitude);
     const float from_center = abs(0.5 * curve - stroke) * 2.0 / full_width;
     const float softness = table.contours[index].softness;
-    const float alpha = max(table.contours[index].color.a * ribbon.w *
-                                min((1.0 - from_center) / softness, 1.0),
-                            0.0);
+    const float edge = min((1.0 - from_center) / softness, 1.0);
+    const float alpha = max(table.contours[index].color.a * ribbon.w * edge, 0.0);
     if (alpha < 0.004) {
         discard;
     }
+#ifdef CARRIED
+    imageAtomicOr(carried, ivec2(gl_FragCoord.xy),
+                  edge >= 0.5 ? CarriedLine | CarriedInk : CarriedLine);
+#endif
     color = vec4(table.contours[index].color.rgb, alpha);
 }

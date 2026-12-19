@@ -49,9 +49,10 @@ void RecordTransparentFg(vk::CommandBuffer cmd, const Scene::Header& header, con
                          vk::ImageView depth, vk::Extent2D extent);
 
 /// Outside rendering, with the scene's colour an attachment and depth readable: draws the game's
-/// TransparentTopMost list.
+/// TransparentTopMost list. If keeps_alpha is true, the draws leave the alpha of scene, which is
+/// then Motion Warp's copy of the scene (FrameGeneration::BehindView), as it is.
 void RecordTopMost(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
                    u64 address, vk::Buffer buffer, u64 offset, vk::ImageView scene,
-                   vk::ImageView depth, vk::Extent2D extent);
+                   vk::ImageView depth, vk::Extent2D extent, bool keeps_alpha = false);
 
 } // namespace Gr2Port::Effects
