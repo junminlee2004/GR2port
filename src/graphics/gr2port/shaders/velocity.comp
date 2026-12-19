@@ -35,10 +35,18 @@ layout(constant_id = 3) const bool MotionMarks = false;
 // (frame_generation_warp.comp's ShowsCharacter), and the scene's only grows nearer from here.
 const float ShownDepth = 0.999;
 const int CharacterBlockPixels = 32;
+// The pixels each way a thread takes (velocity.cpp's GroupPixels, 8 threads of them).
+const int ThreadPixels = 2;
 
 layout(push_constant) uniform Constants {
     Light light;
 };
+
+// The light's values that CameraMotion takes, read in main before any branch: read in a pixel's
+// branch, they were read from memory by each pixel, which waited for them, where a read outside
+// every branch is made once, before the program (its preamble).
+vec4 g_inverse_projection;
+mat4 g_view_to_previous;
 
 // A pixel at depth that moves with the camera: its place in the last frame's clip space less its
 // place in this frame's.
@@ -46,22 +54,15 @@ vec2 CameraMotion(ivec2 pixel, ivec2 size, float depth) {
     const vec2 center = (vec2(pixel) + 0.5) / vec2(size);
     const vec2 ndc = vec2(2.0 * center.x - 1.0, 1.0 - 2.0 * center.y);
     const float distance_to_eye =
-        1.0 / (light.inverse_projection.z * (1.0 - 2.0 * depth) + light.inverse_projection.w);
-    const vec3 position =
-        vec3(light.inverse_projection.xy * distance_to_eye * ndc, -distance_to_eye);
-    const vec4 previous = light.view_to_previous * vec4(position, 1.0);
+        1.0 / (g_inverse_projection.z * (1.0 - 2.0 * depth) + g_inverse_projection.w);
+    const vec3 position = vec3(g_inverse_projection.xy * distance_to_eye * ndc, -distance_to_eye);
+    const vec4 previous = g_view_to_previous * vec4(position, 1.0);
     return previous.xy / previous.w - ndc;
 }
 
 // The game's Velocity program, where every surface moves with the camera and a character's pixel
-// holds still.
-void main() {
-    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    // The frame's size, in the top left of the images (DynamicResolution).
-    const ivec2 size = ivec2(light.scene_size);
-    if (any(greaterThanEqual(pixel, size))) {
-        return;
-    }
+// holds still, for a pixel of the frame of size.
+void Pixel(ivec2 pixel, ivec2 size) {
     const float depth = texelFetch(scene_depth, pixel, 0).r;
     const float character = texelFetch(character_depth, pixel, 0).r;
     if (CharacterBlocks && character >= ShownDepth * depth &&
@@ -86,5 +87,25 @@ void main() {
     imageStore(velocity, pixel, vec4(motion, 0.0, 0.0));
     if (UpscalerMotion) {
         imageStore(upscaler_motion, pixel, vec4(motion, 0.0, 0.0));
+    }
+}
+
+// A thread takes ThreadPixels by ThreadPixels pixels, a group's width apart, the group's pixels of
+// each step side by side: with a pixel a thread, the pass's 32400 groups at 1080p took a third of
+// its time on the Adreno 740 just to start.
+void main() {
+    // The frame's size, in the top left of the images (DynamicResolution).
+    const ivec2 size = ivec2(light.scene_size);
+    g_inverse_projection = light.inverse_projection;
+    g_view_to_previous = light.view_to_previous;
+    const ivec2 first =
+        ivec2(gl_WorkGroupID.xy) * (8 * ThreadPixels) + ivec2(gl_LocalInvocationID.xy);
+    for (int y = 0; y < ThreadPixels; y++) {
+        for (int x = 0; x < ThreadPixels; x++) {
+            const ivec2 pixel = first + 8 * ivec2(x, y);
+            if (all(lessThan(pixel, size))) {
+                Pixel(pixel, size);
+            }
+        }
     }
 }

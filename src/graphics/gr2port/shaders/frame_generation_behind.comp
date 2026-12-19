@@ -9,7 +9,7 @@
 
 // Motion Warp's world behind the Character list (FrameGeneration::CopyBehind): the scene's colour
 // in each square of 8 by 8 pixels the warp may read it in (frame_generation_warp.comp's
-// BehindColour) around a block of 32 by 32 pixels where the Character list or an enemy may show
+// BehindToned) around a block of 32 by 32 pixels where the Character list or an enemy may show
 // (velocity.comp, SquaresRead), under the frame's fog as the frame's own fog leaves the scene
 // (fog_apply.frag), with the scene's distance from the eye in alpha: the warp carries the world
 // behind the list on by the camera's motion at its own distance. What the frame draws over its
@@ -48,6 +48,17 @@ layout(push_constant) uniform Constants {
 
 // The greatest distance the copy's 16-bit float holds.
 const float FarthestDistance = 65000.0;
+
+// The light's and the fog's values the pixels take, read in main before any branch: read in a
+// pixel's branch, they were read from memory by each pixel, which waited for them, where a read
+// outside every branch is made once, before the program (its preamble).
+vec2 g_distance_terms;
+mat4 g_view_to_rotated;
+vec2 g_projection;
+vec4 g_eye;
+vec3 g_puddle;
+vec2 g_slices;
+vec4 g_fog_colour;
 
 const int BlockPixels = 32;
 // The characters' depth shows where it is at least this share of the scene's.
@@ -102,23 +113,28 @@ vec3 Fogged(vec3 colour, ivec2 pixel, float distance_to_eye) {
     const vec2 uv = (vec2(pixel) + 0.5) / vec2(frame);
     const vec2 ndc = vec2(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y);
     const vec3 position =
-        (fog.view_to_rotated *
-         vec4(distance_to_eye * ndc * fog.projection.xy, -distance_to_eye, 1.0))
+        (g_view_to_rotated * vec4(distance_to_eye * ndc * g_projection, -distance_to_eye, 1.0))
             .xyz;
-    const float low = min(fog.eye.y, position.y);
-    const float high = max(fog.eye.y, position.y);
-    const float below = clamp((fog.puddle_height - low) / (high - low), 0.0, 1.0);
-    const float puddle = exp(-fog.puddle_density *
-                             min(fog.puddle_range, length(fog.eye.xyz - position) * below));
-    const float slice =
-        sqrt(clamp((distance_to_eye - fog.apply_depth.z) * fog.apply_depth.w, 0.0, 1.0));
+    const float low = min(g_eye.y, position.y);
+    const float high = max(g_eye.y, position.y);
+    const float below = clamp((g_puddle.x - low) / (high - low), 0.0, 1.0);
+    const float puddle =
+        exp(-g_puddle.y * min(g_puddle.z, length(g_eye.xyz - position) * below));
+    const float slice = sqrt(clamp((distance_to_eye - g_slices.x) * g_slices.y, 0.0, 1.0));
     const vec4 scattered = textureLod(fog_scattered, vec3(uv, slice), 0.0);
     const float left = min(scattered.a, puddle);
-    const float fade = fog.apply_color.w * clamp(-log(left), 0.0, 1.0);
-    return colour * ((1.0 - fade) * left) + mix(scattered.rgb, fog.apply_color.rgb, fade);
+    const float fade = g_fog_colour.w * clamp(-log(left), 0.0, 1.0);
+    return colour * ((1.0 - fade) * left) + mix(scattered.rgb, g_fog_colour.rgb, fade);
 }
 
 void main() {
+    g_distance_terms = light.inverse_projection.zw;
+    g_view_to_rotated = fog.view_to_rotated;
+    g_projection = fog.projection.xy;
+    g_eye = fog.eye;
+    g_puddle = vec3(fog.puddle_height, fog.puddle_density, fog.puddle_range);
+    g_slices = fog.apply_depth.zw;
+    g_fog_colour = fog.apply_color;
     const ivec2 block = ivec2(gl_WorkGroupID.xy);
     const ivec2 last = (frame - 1) / BlockPixels;
     const ivec2 first_around = max(block - reach, ivec2(0));
@@ -153,10 +169,9 @@ void main() {
             if ((squares & (1u << square)) != 0u && all(lessThan(pixel, frame))) {
                 // As velocity.comp's CameraMotion takes it from the reversed depth.
                 const float depth = texelFetch(scene_depth, pixel, 0).r;
-                const float distance_to_eye = min(1.0 / (light.inverse_projection.z *
-                                                             (1.0 - 2.0 * depth) +
-                                                         light.inverse_projection.w),
-                                                  FarthestDistance);
+                const float distance_to_eye =
+                    min(1.0 / (g_distance_terms.x * (1.0 - 2.0 * depth) + g_distance_terms.y),
+                        FarthestDistance);
                 {
                 const vec3 colour = texelFetch(scene, pixel, 0).rgb;
                 imageStore(behind, pixel,

@@ -28,7 +28,9 @@ namespace {
 // The screen motion: x and y, all that its readers take.
 constexpr vk::Format Format = vk::Format::eR16G16Sfloat;
 constexpr vk::Format MotionFormat = vk::Format::eR16G16Sfloat;
-constexpr u32 GroupPixels = 8;
+// The pixels each way a group of the program takes: 8 threads, each 2 pixels (velocity.comp's
+// ThreadPixels).
+constexpr u32 GroupPixels = 16;
 
 const Device* g_device = nullptr;
 Memory* g_memory = nullptr;
