@@ -203,6 +203,8 @@ constexpr vk::ImageSubresourceRange DepthRange{vk::ImageAspectFlagBits::eDepth, 
 // How often the pool is read back to count what is alive, and where a particle holds its life.
 constexpr u64 AliveCheckFrames = 600;
 constexpr u64 ParticleLifeOffset = 28;
+// gpu_particle_move.comp's record of where a particle in a swirl goes.
+constexpr u64 PathBytes = 16;
 
 struct DrawPush {
     u64 draws;
@@ -283,6 +285,8 @@ struct MovePush {
     u64 particle_out;
     u64 per_scene;
     u64 noise;
+    u64 path_in;
+    u64 path_out;
 };
 
 struct SpawnPush {
@@ -447,6 +451,8 @@ std::vector<std::pair<Buffer, u64>> g_outgrown;
 Buffer g_noise;
 Buffer g_colors;
 std::array<Buffer, 2> g_particles;
+// Where the particles of each pool copy that are in a swirl go in their 30 fps frame.
+std::array<Buffer, 2> g_paths;
 std::array<Buffer, 2> g_objects;
 // Per emitter, the steps since its owner let it go and its description; and the list of emitters
 // the update and spawn programs run on, after its length and its dispatch.
@@ -970,6 +976,8 @@ bool CreatePool(vk::CommandBuffer cmd, u32 particles, u32 objects) {
     const u64 object_bytes = u64{objects} * Scene::ParticleObjectBytes;
     std::array<Buffer, 2> particle_copies{CreateStorage(particle_bytes),
                                           CreateStorage(particle_bytes)};
+    std::array<Buffer, 2> path_copies{CreateStorage(u64{particles} * PathBytes),
+                                      CreateStorage(u64{particles} * PathBytes)};
     std::array<Buffer, 2> object_copies{CreateStorage(object_bytes), CreateStorage(object_bytes)};
     Buffer steps = CreateStorage(u64{objects} * sizeof(u32));
     Buffer active = g_memory->CreateBuffer(
@@ -982,12 +990,13 @@ bool CreatePool(vk::CommandBuffer cmd, u32 particles, u32 objects) {
         particle_bytes, vk::BufferUsageFlagBits::eTransferDst, Placement::Readback);
     Buffer instances = g_memory->CreateBuffer(
         u64{particles} * sizeof(u32), vk::BufferUsageFlagBits::eStorageBuffer, Placement::Upload);
-    if (!particle_copies[0].buffer || !particle_copies[1].buffer || !object_copies[0].buffer ||
-        !object_copies[1].buffer || !steps.buffer || !active.buffer || !colors.buffer ||
-        !alive_copy.buffer || !instances.buffer) {
-        for (Buffer* buffer :
-             {&particle_copies[0], &particle_copies[1], &object_copies[0], &object_copies[1],
-              &steps, &active, &colors, &alive_copy, &instances}) {
+    if (!particle_copies[0].buffer || !particle_copies[1].buffer || !path_copies[0].buffer ||
+        !path_copies[1].buffer || !object_copies[0].buffer || !object_copies[1].buffer ||
+        !steps.buffer || !active.buffer || !colors.buffer || !alive_copy.buffer ||
+        !instances.buffer) {
+        for (Buffer* buffer : {&particle_copies[0], &particle_copies[1], &path_copies[0],
+                               &path_copies[1], &object_copies[0], &object_copies[1], &steps,
+                               &active, &colors, &alive_copy, &instances}) {
             g_memory->Destroy(*buffer);
         }
         return false;
@@ -1019,6 +1028,8 @@ bool CreatePool(vk::CommandBuffer cmd, u32 particles, u32 objects) {
     for (u32 i = 0; i < 2; i++) {
         keep(g_particles[i], particle_copies[i], u64{g_pool_particles} * Scene::ParticleBytes,
              particle_bytes, 0);
+        keep(g_paths[i], path_copies[i], u64{g_pool_particles} * PathBytes,
+             u64{particles} * PathBytes, 0);
         keep(g_objects[i], object_copies[i], u64{g_pool_objects} * Scene::ParticleObjectBytes,
              object_bytes, 0);
     }
@@ -2079,6 +2090,7 @@ void DeviceGone() {
     g_lists = {};
     // CreatePool keeps the records of the pool before it, which the device took with it.
     g_particles = {};
+    g_paths = {};
     g_objects = {};
     g_steps = {};
     g_active = {};
@@ -2386,6 +2398,8 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         .particle_out = g_particles[next].address,
         .per_scene = address + Scene::ParticleSceneOffset,
         .noise = g_noise.address,
+        .path_in = g_paths[last].address,
+        .path_out = g_paths[next].address,
     };
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_move.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_move.layout, 0, g_compute_depth_set,

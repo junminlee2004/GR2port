@@ -19,6 +19,7 @@
 #include "graphics/gr2port/capture.h"
 #include "graphics/gr2port/catcher_outside.h"
 #include "graphics/gr2port/catcher_stacks.h"
+#include "graphics/gr2port/cloth_step.h"
 #include "graphics/gr2port/comic_camera.h"
 #include "graphics/gr2port/cord_bend.h"
 #include "graphics/gr2port/crow_circle.h"
@@ -26,6 +27,7 @@
 #include "graphics/gr2port/effect_emitter.h"
 #include "graphics/gr2port/episode_menu.h"
 #include "graphics/gr2port/exit_rows.h"
+#include "graphics/gr2port/face_pictures.h"
 #include "graphics/gr2port/field_of_view.h"
 #include "graphics/gr2port/float_spin.h"
 #include "graphics/gr2port/frame_graph_draws.h"
@@ -207,6 +209,8 @@ void Install(VAddr module_base) {
     }
     MobFloat::Install(module_base, c, StubAreaSize);
     HairFlutter::Install(module_base, c, StubAreaSize);
+    ClothStep::Install(module_base, c, StubAreaSize);
+    FacePictures::Install(module_base, c, StubAreaSize);
     GravityKick::Install(module_base, c, StubAreaSize);
     GravitySlide::Install(module_base, c, StubAreaSize);
     ScriptTimers::Install(module_base, c, StubAreaSize);

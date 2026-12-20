@@ -126,6 +126,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/gravity_kick.h
     ${CMAKE_CURRENT_LIST_DIR}/gravity_slide.cpp
     ${CMAKE_CURRENT_LIST_DIR}/gravity_slide.h
+    ${CMAKE_CURRENT_LIST_DIR}/cloth_step.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/cloth_step.h
     ${CMAKE_CURRENT_LIST_DIR}/comic_camera.cpp
     ${CMAKE_CURRENT_LIST_DIR}/comic_camera.h
     ${CMAKE_CURRENT_LIST_DIR}/cord_bend.cpp
@@ -142,6 +144,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/dynamic_resolution.h
     ${CMAKE_CURRENT_LIST_DIR}/frame_generation.cpp
     ${CMAKE_CURRENT_LIST_DIR}/frame_generation.h
+    ${CMAKE_CURRENT_LIST_DIR}/face_pictures.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/face_pictures.h
     ${CMAKE_CURRENT_LIST_DIR}/frame_windows.cpp
     ${CMAKE_CURRENT_LIST_DIR}/frame_windows.h
     ${CMAKE_CURRENT_LIST_DIR}/hair_flutter.cpp

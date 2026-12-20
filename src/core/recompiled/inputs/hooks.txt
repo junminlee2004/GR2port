@@ -191,15 +191,19 @@
 0x14cf0e0 5
 0x14de151 8
 0x14de166 8
+0x14eeaa1 5
 0x14eff80 6
-0x14f2847 8
+0x14f2280 6
 0x14f66b0 6
 0x14f6b99 5
 0x14f7181 5
 0x14f7713 8
 0x1501f08 8
 0x1502307 8
+0x15040c0 6
 0x1506ae5 6
+0x1506c68 8
+0x1506cf2 8
 0x15165c0 6
 0x1519400 6
 0x1519d40 6
@@ -266,6 +270,8 @@
 0x768d54 7
 # effect_emitter.cpp SpawnFlags: its stub goes on at 0x76696a, past its 6-byte write; the target of the jne at 0x766960, which the site holds
 0x76695a 16
+# effect_emitter.cpp DistanceLimit
+0x77631c 8
 # layout_clock.cpp CaptionSpeed (e8dc3007), on the frame rate patches' bytes
 0x1773471 8
 # layout_clock.cpp CaptionBackSpeed (e8dc3007), on the frame rate patches' bytes

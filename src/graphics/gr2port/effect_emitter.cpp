@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <atomic>
+#include <bit>
 #include <cstddef>
 
 #include <xbyak/xbyak.h>
@@ -39,6 +40,17 @@ constexpr VAddr SpawnRefused = 0x7669d0;
 constexpr u32 RecordBytes = 0xb40;
 // The stub and what it keeps take under 145 bytes, after up to 15 bytes of alignment.
 constexpr size_t SpawnStubBytes = 160;
+
+// The game step's time in seconds, a float, and the frames per second the effects are made for.
+constexpr VAddr StepTime = 0x1efb104;
+constexpr float GameRate = 30.0f;
+
+// FUN_00776150, an emitter that the CPU steps, when it spawns by the distance it moved: vminss
+// xmm0, xmm3, xmm0 limits the distance, in emitter sizes in xmm0, to the 1 in xmm3 and vmulss
+// xmm0, xmm8, xmm0 makes it a count of particles. xmm3 is written before it is read again.
+constexpr Hooks::Entry DistanceLimit{0x77631c, 8, {0xc5, 0xe2, 0x5d, 0xc0, 0xc5, 0xba, 0x59, 0xc0}};
+constexpr VAddr DistanceLimitNext = 0x776324;
+constexpr size_t DistanceStubBytes = 48;
 
 // What the stub keeps of the skipped items: their number, and the last one's effect with the
 // effect's first words at that moment. The upper half of the second word is the effect's state,
@@ -178,12 +190,35 @@ void ReportRefusals() {
                 g_refusals->owner);
 }
 
+bool InstallDistanceLimit(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+    using namespace Xbyak::util;
+    if (capacity - c.getSize() < DistanceStubBytes) {
+        LOG_ERROR(Render_Vulkan, "GR2port: no room for the effect emitters' distance limit");
+        return false;
+    }
+    Xbyak::Label game_rate;
+    const void* limit = c.getCurr();
+    c.vmovss(xmm3, dword[rip + Hooks::Code(module_base, StepTime)]);
+    c.vmulss(xmm3, xmm3, dword[rip + game_rate]);
+    c.vminss(xmm0, xmm3, xmm0);
+    c.vmulss(xmm0, xmm8, xmm0);
+    c.jmp(Hooks::Code(module_base, DistanceLimitNext));
+    c.L(game_rate);
+    c.dd(std::bit_cast<u32>(GameRate));
+    if (Hooks::Replace(module_base, DistanceLimit, c, capacity, limit) != Hooks::Result::Hooked) {
+        LOG_ERROR(Render_Vulkan, "GR2port: the emitters' distance limit is not the expected code");
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     const bool draw_items = InstallDrawItems(module_base, c, capacity);
     const bool spawns = InstallSpawns(module_base, c, capacity);
-    return draw_items && spawns;
+    const bool distance_limit = InstallDistanceLimit(module_base, c, capacity);
+    return draw_items && spawns && distance_limit;
 }
 
 void Report() {

@@ -463,6 +463,10 @@ void main() {
         // The effect's time step (words 40 and 41) and intensity (42).
         const float step = EffectFloat(effect, 40u) * EffectFloat(effect, 41u);
         const float intensity = EffectFloat(effect, 42u);
+        // A spawn by distance gives at most rate particles in a 30 fps frame. The game's program
+        // allows that many in each step, so above 30 fps a fast emitter spawned too many. This is
+        // the step in 30 fps frames.
+        const float frames = 30.0 * EffectFloat(effect, 41u);
         if (0.0 < min(step, intensity)) {
             const uint parent_offset = DescriptionWord(description, 16u);
             // The spawn mode: 0 by rate, 1 by distance moved, 2 bursts, 3 a burst when the
@@ -627,7 +631,7 @@ void main() {
                                                  fma(travel.y, travel.y, travel.x * travel.x)));
                                     const float to_size =
                                         1.0 / max(uintBitsToFloat(0x3727c5acu), place.w);
-                                    total = rate_intensity * min(1.0, distance * to_size) +
+                                    total = rate_intensity * min(frames, distance * to_size) +
                                             carry_in;
                                 }
                             }
@@ -773,7 +777,7 @@ void main() {
                                              fma(travel.y, travel.y, travel.x * travel.x)));
                                 const float to_size =
                                     1.0 / max(uintBitsToFloat(0x38d1b717u), now.w);
-                                total = rate_intensity * min(1.0, distance * to_size) + carried;
+                                total = rate_intensity * min(frames, distance * to_size) + carried;
                             }
                         }
                     } else {

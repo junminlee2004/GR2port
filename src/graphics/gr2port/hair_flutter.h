@@ -22,7 +22,8 @@ class CodeGenerator;
 // The float's push along Kat's hair, the swirl that Kat's update pushes it by in some states and
 // the push of her Jupiter and Lunar styles stay the same in every frame instead, so their air
 // would grow with the frame rate and keep the hair above the limit. Four more stubs scale them
-// the same way.
+// the same way, and two give the air of the root's wind bones, which the game takes for a 30 fps
+// frame, the time of the step.
 // The wave's push is a speed the node keeps, less the node's drag in each step. A 30 fps step
 // follows a fast wave poorly, while smaller and more frequent steps follow it closely, so in a
 // strong wind the hair swings several times as far. A last stub scales the push down to the

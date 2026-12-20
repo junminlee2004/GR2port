@@ -87,11 +87,14 @@ constexpr VAddr FrameTime = 0x18a0c60;
 constexpr Hooks::Entry RootGravity{0x1506ae5, 6, {0xc4, 0xc1, 0x78, 0x28, 0x46, 0x50}};
 constexpr VAddr RootGravityNext = 0x1506aeb;
 
-// FUN_014f2280, the step of a dress's chains: vmovaps xmm0, [rdi + 0x80] loads the gravity they
-// add to their speeds. A step's share of it is too light to hold them down and they whip around
-// above 30 fps, so they take the root's gravity for a 30 fps frame in every step.
-constexpr Hooks::Entry DressGravity{0x14f2847, 8, {0xc5, 0xf8, 0x28, 0x87, 0x80, 0x00, 0x00, 0x00}};
-constexpr VAddr DressGravityNext = 0x14f284f;
+// FUN_01506ac0 next, for each of the root's two wind bones: vmulps xmm0, xmm0, [0x18a0c60] takes
+// 1/30 of the bone's offset as the air that moves past the root in a 30 fps frame. The game adds
+// it to the step's air in each step. xmm5 is written before it is read.
+constexpr Hooks::Entry WindBone{0x1506c68, 8, {0xc5, 0xf8, 0x59, 0x05, 0xf0, 0x9f, 0x39, 0x00}};
+constexpr VAddr WindBoneNext = 0x1506c70;
+constexpr Hooks::Entry SecondWindBone{
+    0x1506cf2, 8, {0xc5, 0xf8, 0x59, 0x05, 0x66, 0x9f, 0x39, 0x00}};
+constexpr VAddr SecondWindBoneNext = 0x1506cfa;
 
 // FUN_014f66b0(chain), the step of strands such as a braid or twin tails. A node keeps its speed,
 // gains the root's gravity, is pulled towards its animated place and loses speed to drag, by rates
@@ -166,8 +169,8 @@ constexpr float GameRate = 30.0f;
 // The stack bytes a stub moves down by first: the red zone.
 constexpr s32 RedZone = 128;
 
-// The twelve stubs, their constant and the strand step's trampoline.
-constexpr size_t StubBytes = 940;
+// The thirteen stubs, their constant and the strand step's trampoline.
+constexpr size_t StubBytes = 960;
 
 VAddr g_module_base = 0;
 StrandStepFunction g_strand_step = nullptr;
@@ -593,9 +596,15 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.vshufps(xmm0, xmm0, xmm0, 0);
     c.vmulps(xmm0, xmm0, xword[r14 + 0x50]);
     c.jmp(code(RootGravityNext));
-    const void* dress_gravity = c.getCurr();
-    c.vmovaps(xmm0, xword[rdi + 0x50]);
-    c.jmp(code(DressGravityNext));
+    const auto wind_bone_air = [&](VAddr next) {
+        const void* stub = c.getCurr();
+        c.vbroadcastss(xmm5, dword[rip + code(StepTime)]);
+        c.vmulps(xmm0, xmm0, xmm5);
+        c.jmp(code(next));
+        return stub;
+    };
+    const void* wind_bone = wind_bone_air(WindBoneNext);
+    const void* second_wind_bone = wind_bone_air(SecondWindBoneNext);
     const void* strand_wave = c.getCurr();
     c.mov(rax, reinterpret_cast<u64>(&StrandWave));
     c.call(rax);
@@ -641,10 +650,14 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     if (Hooks::Replace(module_base, StyleGravity, c, capacity, style_gravity) !=
             Hooks::Result::Hooked ||
         Hooks::Replace(module_base, RootGravity, c, capacity, root_gravity) !=
-            Hooks::Result::Hooked ||
-        Hooks::Replace(module_base, DressGravity, c, capacity, dress_gravity) !=
             Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the hair's gravity is not the expected code");
+        return false;
+    }
+    if (Hooks::Replace(module_base, WindBone, c, capacity, wind_bone) != Hooks::Result::Hooked ||
+        Hooks::Replace(module_base, SecondWindBone, c, capacity, second_wind_bone) !=
+            Hooks::Result::Hooked) {
+        LOG_ERROR(Render_Vulkan, "GR2port: the wind bones' air is not the expected code");
         return false;
     }
     const void* strand_step = nullptr;
