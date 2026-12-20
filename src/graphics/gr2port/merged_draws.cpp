@@ -254,12 +254,13 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header,
 
 namespace {
 
-// Draws list l's segments as merged for scene ring slot slot_index.
-void DrawSegments(vk::CommandBuffer cmd, u32 l, u32 slot_index) {
+// Draws list l's segments as merged for scene ring slot slot_index. With own, the runs first and
+// then the draws on their own with own bound.
+void DrawSegments(vk::CommandBuffer cmd, u32 l, u32 slot_index, vk::Pipeline own = {}) {
     const auto& dl = g_device->dispatch;
     const Slot& slot = g_slots[g_frame_slots[slot_index]];
     std::optional<bool> bound;
-    for (const Segment& segment : slot.segments[l]) {
+    const auto draw = [&](const Segment& segment) {
         if (bound != segment.merged) {
             bound = segment.merged;
             if (segment.merged) {
@@ -271,6 +272,25 @@ void DrawSegments(vk::CommandBuffer cmd, u32 l, u32 slot_index) {
         // A draw on its own, whose indices' upper 16 bits are 0, takes its record as its base
         // instance, as a run takes its window's first.
         cmd.drawIndexed(segment.count, 1, segment.first, 0, segment.record, dl);
+    };
+    if (!own) {
+        std::ranges::for_each(slot.segments[l], draw);
+        return;
+    }
+    for (const Segment& segment : slot.segments[l]) {
+        if (segment.merged) {
+            draw(segment);
+        }
+    }
+    bool own_bound = false;
+    for (const Segment& segment : slot.segments[l]) {
+        if (!segment.merged) {
+            if (!own_bound) {
+                own_bound = true;
+                cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, own, dl);
+            }
+            draw(segment);
+        }
     }
 }
 
@@ -282,9 +302,9 @@ void Draw(vk::CommandBuffer cmd, Scene::DrawList list, u32 slot_index) {
         slot_index);
 }
 
-void DrawCasters(vk::CommandBuffer cmd, u32 cascade, u32 list, u32 slot_index) {
+void DrawCasters(vk::CommandBuffer cmd, u32 cascade, u32 list, u32 slot_index, vk::Pipeline own) {
     DrawSegments(cmd, static_cast<u32>(DrawLists.size()) + cascade * Scene::CasterLists + list,
-                 slot_index);
+                 slot_index, own);
 }
 
 } // namespace Gr2Port::MergedDraws

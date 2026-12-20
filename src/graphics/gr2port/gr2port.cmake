@@ -438,6 +438,13 @@ gr2port_add_shader(shadow.vert shadow_pushed_vert -DSPEEDUPS -DPUSHED)
 gr2port_add_shader(shadow_alpha.vert shadow_alpha_pushed_vert -DSPEEDUPS -DPUSHED)
 gr2port_add_shader(shadow.vert shadow_budget_pushed_vert -DSHADOW_BUDGET -DSPEEDUPS -DPUSHED)
 gr2port_add_shader(shadow_alpha.vert shadow_alpha_budget_pushed_vert -DSHADOW_BUDGET -DSPEEDUPS -DPUSHED)
+# Those for a caster drawn on its own (MergedDraws).
+gr2port_add_shader(shadow.vert shadow_own_pushed_vert -DSPEEDUPS -DPUSHED -DOWN_DRAW)
+gr2port_add_shader(shadow_alpha.vert shadow_alpha_own_pushed_vert -DSPEEDUPS -DPUSHED -DOWN_DRAW)
+gr2port_add_shader(shadow.vert shadow_budget_own_pushed_vert
+                   -DSHADOW_BUDGET -DSPEEDUPS -DPUSHED -DOWN_DRAW)
+gr2port_add_shader(shadow_alpha.vert shadow_alpha_budget_own_pushed_vert
+                   -DSHADOW_BUDGET -DSPEEDUPS -DPUSHED -DOWN_DRAW)
 gr2port_add_shader(shadow_alpha.frag shadow_alpha_frag)
 gr2port_add_shader(leaf.vert leaf_vert)
 gr2port_add_shader(leaf.frag leaf_frag)

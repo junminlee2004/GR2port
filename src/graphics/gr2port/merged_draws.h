@@ -37,7 +37,10 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header,
 void Draw(vk::CommandBuffer cmd, Scene::DrawList list, u32 slot);
 
 /// Inside a cascade's rendering, with a pipeline of the caster vertex program bound: draws caster
-/// list list of cascade cascade as merged for scene ring slot slot.
-void DrawCasters(vk::CommandBuffer cmd, u32 cascade, u32 list, u32 slot);
+/// list list of cascade cascade as merged for scene ring slot slot. With own, the runs draw first
+/// and then the casters on their own with own bound once: own has the bound pipeline's layout,
+/// and its vertex program takes a caster's record from the base instance alone (OWN_DRAW). A
+/// shadow map holds each texel's nearest depth whatever the order of its draws.
+void DrawCasters(vk::CommandBuffer cmd, u32 cascade, u32 list, u32 slot, vk::Pipeline own = {});
 
 } // namespace Gr2Port::MergedDraws

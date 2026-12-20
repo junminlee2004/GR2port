@@ -6,8 +6,16 @@
 // MergedDraws draws each caster list in merged runs whose records share a window of 65536. A run's
 // indices hold their caster's record less the window's first, its base instance, in the upper 16
 // bits and the vertex in the lower.
+#ifdef OWN_DRAW
+// A draw on its own takes its record from its base instance alone: its indices' upper 16 bits are
+// 0. The record's address is then one for the whole draw, which lets the driver load what the
+// program reads of it once a draw, where a run's program loads it for every vertex.
+#define VERTEX_INDEX uint(gl_VertexIndex)
+#define DRAW_RECORD uint(gl_BaseInstance)
+#else
 #define VERTEX_INDEX (uint(gl_VertexIndex) & 0xffffu)
 #define DRAW_RECORD (uint(gl_BaseInstance) + (uint(gl_VertexIndex) >> 16))
+#endif
 #include "scene.glsl"
 #include "shadow_budget.glsl"
 #include "vertex.glsl"
