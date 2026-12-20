@@ -221,6 +221,50 @@ Text WithReturn(Text text, const Text& to_game, u32 icon) {
     return text;
 }
 
+// The touch pad's letter, and the font of the icons' runs in its low byte.
+constexpr char TouchPadIcon = 'k';
+constexpr u8 IconFont = 0x1e;
+
+// The texts about the touch pad's functions by their ids' hashes, and the letters that replace the
+// touch pad's in each, in order.
+struct TouchPadText {
+    u32 hash;
+    std::string_view letters;
+};
+constexpr std::array<TouchPadText, 28> TouchPadTexts{{
+    // Type B to Type E: flick to evade.
+    {0x4980ba61, "u"},
+    {0xffd5f66a, "u"},
+    {0xf6277da8, "u"},
+    {0xd62b8cbd, "u"},
+    {0x4880b8ce, "u"},
+    {0x0713ae20, "u"},
+    {0x80e24e89, "u"},
+    {0xa9bdebe6, "u"},
+    {0x7459ee2b, "u"},
+    // Type A: tap for Normal Style, flick up for Lunar Style and down for Jupiter Style.
+    {0x556add73, "u"},
+    {0xbe8a6cec, "u"},
+    {0xc0e4cc71, "u"},
+    {0xbf8a6e7f, "uw"},
+    {0x8b670f64, "wu"},
+    {0xd52d6d07, "wu"},
+    {0x74dfa8f5, "w"},
+    {0x66bf3f40, "w"},
+    {0xf6d3a9a8, "w"},
+    {0x108af82a, "w"},
+    {0xf90babe4, "w"},
+    {0x2d84b200, "x"},
+    {0xb68a06d9, "x"},
+    {0xb98a0b92, "x"},
+    {0x37960adf, "x"},
+    {0x8e96f777, "x"},
+    {0xe0c567f0, "x"},
+    // Every type: flick up, or up and down, and flick down to move a cube.
+    {0xc58cb688, "w"},
+    {0xcb8cbffa, "x"},
+}};
+
 } // namespace
 
 bool AddKeyboardTitle(std::vector<u8>& txb, std::string_view title) {
@@ -326,6 +370,47 @@ bool AddBackPrompts(std::vector<u8>& txb, std::string_view language) {
     }
     txb = WriteTexts(txb, *texts);
     return true;
+}
+
+bool SetTouchPadIcons(std::vector<u8>& txb) {
+    auto texts = ReadTexts(txb);
+    if (!texts) {
+        return false;
+    }
+    bool changed = false;
+    for (const TouchPadText& wanted : TouchPadTexts) {
+        const auto own = std::ranges::lower_bound(texts->hashes, wanted.hash);
+        if (own == texts->hashes.end() || *own != wanted.hash) {
+            continue;
+        }
+        std::vector<u8>& record = texts->records[own - texts->hashes.begin()];
+        auto text = ReadText(record);
+        if (!text) {
+            continue;
+        }
+        std::vector<u64> icons;
+        for (const Run& run : text->runs) {
+            for (u64 at = run.begin; static_cast<u8>(run.font) == IconFont && at < run.end; ++at) {
+                const u64 byte = ByteOf(text->words, at);
+                if (byte < text->words.size() && text->words[byte] == TouchPadIcon) {
+                    icons.push_back(byte);
+                }
+            }
+        }
+        // A language that words the text with other buttons keeps it.
+        if (icons.size() != wanted.letters.size()) {
+            continue;
+        }
+        for (u64 i = 0; i < icons.size(); ++i) {
+            text->words[icons[i]] = wanted.letters[i];
+        }
+        record = WriteText(*text);
+        changed = true;
+    }
+    if (changed) {
+        txb = WriteTexts(txb, *texts);
+    }
+    return changed;
 }
 
 } // namespace PromptPacks::MenuText

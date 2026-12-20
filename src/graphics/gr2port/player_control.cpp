@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "common/logging/log.h"
+#include "core/prompt_packs/prompt_packs.h"
 #include "input/game_functions.h"
 #include "input/light_bar.h"
 
@@ -103,6 +104,7 @@ void PS4_SYSV_ABI OnControls(u32, const Hooks::Registers* registers, u64) {
         Settings::Values values = Settings::Get();
         values.mouse.control_type = type;
         Settings::Set(values);
+        PromptPacks::OnBindings();
     }
 }
 

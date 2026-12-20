@@ -5,6 +5,7 @@
 #include <array>
 #include <cctype>
 #include <fstream>
+#include <initializer_list>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -143,7 +144,7 @@ std::optional<Label> KeyLabel(std::string_view name) {
 // Config outputs that slots name, and the slot button each one labels. The first output with a key
 // labels its button: Zoom In's key presses R2 in every control type, so it labels R2 before the
 // keys of Evade and the styles, which press R2 in some types.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 22> Outputs{{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 26> Outputs{{
     {"cross", "cross"},
     {"circle", "circle"},
     {"square", "square"},
@@ -162,6 +163,10 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 22> Outputs{
     {"touchpad", "touchpad"},
     {"touchpad_swipe_up", "swipe_up"},
     {"touchpad_swipe_down", "swipe_down"},
+    {"pad_up", "pad_up"},
+    {"pad_down", "pad_down"},
+    {"pad_left", "pad_left"},
+    {"pad_right", "pad_right"},
     {"gr2_hide_ui", "hide_ui"},
     {"gr2_collection", "collection"},
     {"gr2_picture_roll", "picture_roll"},
@@ -173,6 +178,10 @@ constexpr std::array<std::string_view, 4> MoveOutputs{"axis_left_y_minus", "axis
                                                       "axis_left_y_plus", "axis_left_x_plus"};
 
 const Label Unbound{{}, "minus"};
+
+// The functions whose pad input the control type decides.
+constexpr std::array<std::string_view, 4> TypedFunctions{"gr2_evade", "gr2_lunar_style",
+                                                         "gr2_jupiter_style", "gr2_normal_style"};
 
 // The config outputs a line's key labels: a game function's pad input or, for Zoom In, its own
 // entry of Outputs; the R2 and touch pad prompts of the control type the game used last for Evade
@@ -239,6 +248,9 @@ std::map<std::string, Label> BoundLabels() {
     const u32 type = Gr2Port::Settings::Get().mouse.control_type;
     std::map<std::string, Label> labels;
     std::map<std::string, Label> outputs;
+    // Evade's and the styles' keys label a pad input that no other line has a key for: it may be
+    // another function's in every control type, as the touch pad is Panther Mode's.
+    std::map<std::string, Label> typed;
     std::ifstream in{path};
     for (std::string line; std::getline(in, line);) {
         line = line.substr(0, line.find('#'));
@@ -266,10 +278,15 @@ std::map<std::string, Label> BoundLabels() {
         if (!label) {
             continue;
         }
+        const bool is_typed = std::ranges::find(TypedFunctions, output) != TypedFunctions.end();
         for (const std::string_view labelled : LabelledOutputs(output, type)) {
-            outputs.emplace(std::string(labelled), *label);
+            (is_typed ? typed : outputs).emplace(std::string(labelled), *label);
+        }
+        if (is_typed) {
+            labels.emplace(output, *label);
         }
     }
+    outputs.merge(typed);
     for (const auto& [output, button] : Outputs) {
         const std::string name{button};
         if (const auto it = outputs.find(std::string(output));
@@ -286,6 +303,27 @@ std::map<std::string, Label> BoundLabels() {
     labels["Lstick"] = MoveLabel(move);
     // The mouse always turns the camera.
     labels["Rstick"] = Label{{}, "mouse"};
+    // The icons the game's texts have for R2 and the touch pad (MenuText): the key of the function
+    // that the texts of the control type tell about, else the key of the pad input.
+    const auto text_icon = [&](const char* name, std::initializer_list<const char*> keys) {
+        for (const char* const key : keys) {
+            if (const auto it = labels.find(key); it != labels.end()) {
+                labels.emplace(name, it->second);
+                return;
+            }
+        }
+    };
+    if (type == 0) {
+        text_icon("text_R2", {"gr2_evade", "R2"});
+        text_icon("text_touchpad", {"gr2_normal_style", "touchpad"});
+        text_icon("text_flick_up", {"gr2_lunar_style", "swipe_up"});
+        text_icon("text_flick_down", {"gr2_jupiter_style", "swipe_down"});
+    } else {
+        text_icon("text_R2", {"R2"});
+        text_icon("text_touchpad", {"gr2_evade", "touchpad"});
+        text_icon("text_flick_up", {"swipe_up", "gr2_evade"});
+        text_icon("text_flick_down", {"swipe_down", "gr2_evade"});
+    }
     return labels;
 }
 
