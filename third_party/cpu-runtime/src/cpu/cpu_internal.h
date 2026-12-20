@@ -161,9 +161,12 @@ uint64_t guest_cpu_read(GuestCpu *cpu, const GuestInsn *in, const GuestOp *op);
 void guest_cpu_write(GuestCpu *cpu, const GuestInsn *in, const GuestOp *op, uint64_t value);
 
 /* Guest memory accesses. x86 orders stores after stores and loads after loads (TSO); arm64
- * does not, and the game publishes data between threads with plain stores (glyphs rendered by a
- * worker went missing). On arm64 guest loads acquire and stores release (guest_fence_* around the
- * accesses that cannot: unaligned and vector ones). */
+ * does not. On arm64 guest loads and stores are relaxed atomics, as in the GR2port-NX2 fork's
+ * Switch build: each stays whole and where the program has it, but the processor may reorder
+ * them; the game's locked instructions keep their order. Acquire loads and release stores kept
+ * x86's order here before, added when glyphs rendered by a worker went missing: if data that one
+ * thread hands to another goes missing again, look here first. guest_fence_* order the bulk
+ * copies and fills (rep movs and stos) and the interpreter's vector accesses. */
 #if defined(__aarch64__)
 #define guest_fence_load() __atomic_thread_fence(__ATOMIC_ACQUIRE)
 #define guest_fence_store() __atomic_thread_fence(__ATOMIC_RELEASE)
@@ -171,22 +174,14 @@ void guest_cpu_write(GuestCpu *cpu, const GuestInsn *in, const GuestOp *op, uint
 #define guest_fence_load() ((void)0)
 #define guest_fence_store() ((void)0)
 #endif
-/* Nearly every access is aligned: the compiler lays that path out straight and branches to the
- * other. */
 static inline uint64_t guest_load(uint64_t address, int size) {
 #if defined(__aarch64__)
-    if (__builtin_expect(!(address & (uint64_t)(size - 1)), 1)) {
-        switch (size) {
-        case 1: return __atomic_load_n((const uint8_t *)address, __ATOMIC_ACQUIRE);
-        case 2: return __atomic_load_n((const uint16_t *)address, __ATOMIC_ACQUIRE);
-        case 4: return __atomic_load_n((const uint32_t *)address, __ATOMIC_ACQUIRE);
-        default: return __atomic_load_n((const uint64_t *)address, __ATOMIC_ACQUIRE);
-        }
+    switch (size) {
+    case 1: return __atomic_load_n((const uint8_t *)address, __ATOMIC_RELAXED);
+    case 2: return __atomic_load_n((const uint16_t *)address, __ATOMIC_RELAXED);
+    case 4: return __atomic_load_n((const uint32_t *)address, __ATOMIC_RELAXED);
+    default: return __atomic_load_n((const uint64_t *)address, __ATOMIC_RELAXED);
     }
-    uint64_t v = 0;
-    memcpy(&v, (const void *)address, (size_t)size);
-    guest_fence_load();
-    return v;
 #endif
     switch (size) {
     case 1: return *(const uint8_t *)address;
@@ -197,15 +192,12 @@ static inline uint64_t guest_load(uint64_t address, int size) {
 }
 static inline void guest_store(uint64_t address, int size, uint64_t value) {
 #if defined(__aarch64__)
-    if (__builtin_expect(!(address & (uint64_t)(size - 1)), 1)) {
-        switch (size) {
-        case 1: __atomic_store_n((uint8_t *)address, (uint8_t)value, __ATOMIC_RELEASE); return;
-        case 2: __atomic_store_n((uint16_t *)address, (uint16_t)value, __ATOMIC_RELEASE); return;
-        case 4: __atomic_store_n((uint32_t *)address, (uint32_t)value, __ATOMIC_RELEASE); return;
-        default: __atomic_store_n((uint64_t *)address, value, __ATOMIC_RELEASE); return;
-        }
+    switch (size) {
+    case 1: __atomic_store_n((uint8_t *)address, (uint8_t)value, __ATOMIC_RELAXED); return;
+    case 2: __atomic_store_n((uint16_t *)address, (uint16_t)value, __ATOMIC_RELAXED); return;
+    case 4: __atomic_store_n((uint32_t *)address, (uint32_t)value, __ATOMIC_RELAXED); return;
+    default: __atomic_store_n((uint64_t *)address, value, __ATOMIC_RELAXED); return;
     }
-    guest_fence_store();
 #endif
     switch (size) {
     case 1: *(uint8_t *)address = (uint8_t)value; break;

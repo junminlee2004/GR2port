@@ -285,9 +285,9 @@ __attribute__((always_inline)) static inline int rc_cond(int cc, int kind, uint6
     return (cc & 1) ? !v : v;
 }
 
-/* Guest memory: x86 ordering between threads (guest_load/guest_store: acquire/release). The stack too:
- * other threads read and write structures on it (the game's jobs report into their creator's
- * stack), so plain accesses there let the compiler reorder or merge what another thread sees. */
+/* Guest memory: guest_load/guest_store (relaxed atomics on arm64). The stack too: other threads
+ * read and write structures on it (the game's jobs report into their creator's stack), so plain
+ * accesses there would let the compiler merge or drop what another thread sees. */
 static inline uint64_t rc_ld(uint64_t address, int size) { return guest_load(address, size); }
 /* A field of an instruction that patches set (RcFunction.live), as the code holds it now. */
 static inline uint64_t rc_code(uint64_t address, int size) {
