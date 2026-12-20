@@ -14,17 +14,21 @@
 #include "graphics/gr2port/pass_times.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/settings.h"
+#include "graphics/gr2port/shaders/shadow_alpha_budget_own_pushed_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_budget_pushed_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_budget_speedups_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_budget_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_frag.h"
+#include "graphics/gr2port/shaders/shadow_alpha_own_pushed_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_pushed_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_speedups_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_vert.h"
 #include "graphics/gr2port/shaders/shadow_budget_comp.h"
+#include "graphics/gr2port/shaders/shadow_budget_own_pushed_vert.h"
 #include "graphics/gr2port/shaders/shadow_budget_pushed_vert.h"
 #include "graphics/gr2port/shaders/shadow_budget_speedups_vert.h"
 #include "graphics/gr2port/shaders/shadow_budget_vert.h"
+#include "graphics/gr2port/shaders/shadow_own_pushed_vert.h"
 #include "graphics/gr2port/shaders/shadow_pushed_vert.h"
 #include "graphics/gr2port/shaders/shadow_speedups_vert.h"
 #include "graphics/gr2port/shaders/shadow_vert.h"
@@ -81,6 +85,8 @@ vk::DescriptorPool g_pool;
 vk::DescriptorSet g_set;
 // Indexed by caster list.
 std::array<Pipeline, Scene::CasterLists> g_pipelines;
+// With g_pushed, those for the casters drawn on their own (MergedDraws).
+std::array<Pipeline, Scene::CasterLists> g_own_pipelines;
 // Whether the casters' vertex programs read their cascade's view-projections from the push
 // constants: the experimental speedups', on a device whose push constants hold them (128 bytes
 // are all a device must have). Each vertex loads them from the packet otherwise.
@@ -346,26 +352,38 @@ bool Start(const Device& device, Memory& memory, u32 frames_in_flight) {
                       SHADOW_ALPHA_BUDGET_PUSHED_VERT)
             : program(SHADOW_ALPHA_VERT, SHADOW_ALPHA_SPEEDUPS_VERT, SHADOW_ALPHA_PUSHED_VERT),
     };
+    const std::array<std::span<const u32>, 2> own_vertex{
+        g_budgeted ? std::span<const u32>{SHADOW_BUDGET_OWN_PUSHED_VERT}
+                   : std::span<const u32>{SHADOW_OWN_PUSHED_VERT},
+        g_budgeted ? std::span<const u32>{SHADOW_ALPHA_BUDGET_OWN_PUSHED_VERT}
+                   : std::span<const u32>{SHADOW_ALPHA_OWN_PUSHED_VERT},
+    };
     for (u32 list = 0; list < Scene::CasterLists; list++) {
         const bool alpha_tested = AlphaTested(list);
-        g_pipelines[list] = CreateGraphicsPipeline(
-            device,
-            {
-                .vertex = vertex[alpha_tested ? 1 : 0],
-                .fragment =
-                    alpha_tested ? std::span<const u32>{SHADOW_ALPHA_FRAG} : std::span<const u32>{},
-                .depth = DepthFormat,
-                .cull = CullsBackFaces(list) ? vk::CullModeFlagBits::eBack
-                                             : vk::CullModeFlagBits::eNone,
-                .depth_test = true,
-                .depth_compare = vk::CompareOp::eLessOrEqual,
-                .depth_bias = true,
-                .push_constant_bytes = PushBytes(),
-                .set_layouts = alpha_tested ? std::span<const vk::DescriptorSetLayout>{texture_set}
-                                            : std::span<const vk::DescriptorSetLayout>{},
-            });
+        const auto create = [&](std::span<const u32> program) {
+            return CreateGraphicsPipeline(
+                device, {
+                            .vertex = program,
+                            .fragment = alpha_tested ? std::span<const u32>{SHADOW_ALPHA_FRAG}
+                                                     : std::span<const u32>{},
+                            .depth = DepthFormat,
+                            .cull = CullsBackFaces(list) ? vk::CullModeFlagBits::eBack
+                                                         : vk::CullModeFlagBits::eNone,
+                            .depth_test = true,
+                            .depth_compare = vk::CompareOp::eLessOrEqual,
+                            .depth_bias = true,
+                            .push_constant_bytes = PushBytes(),
+                            .set_layouts =
+                                alpha_tested ? std::span<const vk::DescriptorSetLayout>{texture_set}
+                                             : std::span<const vk::DescriptorSetLayout>{},
+                        });
+        };
+        g_pipelines[list] = create(vertex[alpha_tested ? 1 : 0]);
         if (!g_pipelines[list].pipeline) {
             return false;
+        }
+        if (g_pushed) {
+            g_own_pipelines[list] = create(own_vertex[alpha_tested ? 1 : 0]);
         }
     }
     return true;
@@ -463,7 +481,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
             }
             cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
                               PushBytes(), &push, dl);
-            MergedDraws::DrawCasters(cmd, c, list, scene_slot);
+            MergedDraws::DrawCasters(cmd, c, list, scene_slot, g_own_pipelines[list].pipeline);
         }
         MarkPart(cmd, c, 1);
         if (g_draw_casters) {
