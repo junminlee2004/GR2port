@@ -76,7 +76,10 @@ MODULES = [('libc', 'sce_module/libc.prx', True),
            ('libSceNpToolkit', 'sce_module/libSceNpToolkit.prx', False),
            ('libSceSecure', 'sysdata/libSceSecure.prx', False)]
 CPU_SOURCES = ['cpu', 'decode', 'interp', 'interp_vec', 'interp_x87', 'jit_arm64', 'record', 'native', 'recomp']
-CFLAGS = ['-O2', '-std=gnu11', '-ffp-contract=off', '-fno-strict-aliasing', '-fvisibility=hidden', '-w',
+# Thin LTO: the objects hold LLVM's code and the link optimises across them, so a game function can
+# be inlined into its callers in the other files.
+LTO = ['-flto=thin']
+CFLAGS = ['-O2', *LTO, '-std=gnu11', '-ffp-contract=off', '-fno-strict-aliasing', '-fvisibility=hidden', '-w',
           '-DHAVE_GUEST_CPU=1']
 # What a macOS library may leave to the process, all in libSystem: the memory functions clang calls,
 # the 128-bit division helpers, the stack probe, _setjmp (RcResume in src/recomp/rc.h) and the maths
@@ -483,7 +486,7 @@ def check(work, build, toolchain, deps, tools):
 def link(toolchain, lead, tail, objects, out, apple):
     partial = out.with_name(out.name + '-partial')
     name = ['-install_name', f'@rpath/{out.name}'] if apple else []
-    run([toolchain.clang, *lead, *name, *objects, *tail, '-o', partial], f'Linking {out.name}')
+    run([toolchain.clang, *lead, *LTO, *name, *objects, *tail, '-o', partial], f'Linking {out.name}')
     partial.rename(out)
     say(f'   {out.name}: {out.stat().st_size:,} bytes')
 
