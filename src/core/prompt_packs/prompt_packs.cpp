@@ -128,6 +128,8 @@ struct Pack {
 struct PackSet {
     std::vector<Pack> packs;
     std::optional<std::size_t> layout;
+    // The layout, as StartLayout names it.
+    std::string layout_name;
     // The keyboard pack's blank textures, when the pad's prompts follow changed button bindings,
     // and the pad whose names they show.
     std::optional<Pack> pad_blank;
@@ -147,6 +149,11 @@ struct PackSet {
     bool keyboard_start{};
     // Whether the key guides of the menus get the Back prompt (MenuText::BackIds).
     bool back_prompts{};
+    // Whether the game's texts get the icons of TextIcons, when the keyboard prompts may show.
+    bool text_icons{};
+    // The members that labels of the player's bindings are drawn into, whichever the bindings are,
+    // by archive and path.
+    std::set<std::pair<std::string, std::string>> labels;
 };
 
 // A mod pack of Gravity Rush 2 and the setting that turns it on.
@@ -190,6 +197,11 @@ constexpr Uint64 PadQuiet = 2'000'000'000;
 constexpr u64 GnfHeader = 0x100;
 constexpr u64 GnfSize = 0xc;
 
+// What the last bytes of the header of a blob of Live hold: MarkMagic, the index of its member and
+// its offset there.
+using Mark = std::array<u32, 3>;
+constexpr u32 MarkMagic = 0x50325247; // "GR2P"
+
 // The font the keyboard prompts draw key names in: the game's own DIN Round Bold.
 constexpr std::string_view KeyFontArchive = "gravite2_chunk0.psarc";
 constexpr std::string_view KeyFontArchiveName = "Gravite2_Chunk0.psarc";
@@ -201,10 +213,42 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 2> TextArchi
     {"gravite2_patch_chunk0.psarc", "Gravite2_Patch_Chunk0.psarc"},
 }};
 
+// The archives that hold the members labels are drawn into.
+constexpr std::array<std::pair<std::string_view, std::string_view>, 3> LabelArchives{{
+    {"gravite2_chunk0.psarc", "Gravite2_Chunk0.psarc"},
+    {"gravite2_chunk1.psarc", "Gravite2_Chunk1.psarc"},
+    {"gravite2_patch_chunk0.psarc", "Gravite2_Patch_Chunk0.psarc"},
+}};
+
 // The languages of the UI's text files, as the files name them.
 constexpr std::array<std::string_view, 17> TextLanguages{"bp", "ca", "cs", "ct", "de", "en",
                                                          "es", "fr", "it", "jp", "kr", "mx",
                                                          "nl", "pl", "pt", "ru", "uk"};
+
+// Icons of their own for R2 and the touch pad in the game's texts, where each control type has
+// other functions on them than the other prompts of the two buttons show: the letter the texts have
+// for the icon, the texture the game then takes in place of its own for that letter, and the icon
+// it is a copy of, which the keyboard prompts label with the key of the texts' function.
+struct TextIcon {
+    char letter;
+    const char* game_texture;
+    const char* texture;
+    std::string_view path;
+    std::string_view from;
+};
+constexpr std::array<TextIcon, 4> TextIcons{{
+    {'h', "photomode_key_06", "photomode_key_25", "gcd/photomode_key_25.gnf",
+     "gcd/photomode_key_06.gnf"},
+    {MenuText::TapIcon, "photomode_key_19", "photomode_key_26", "gcd/photomode_key_26.gnf",
+     "gcd/photomode_key_13.gnf"},
+    {MenuText::FlickUpIcon, "photomode_key_21", "photomode_key_27", "gcd/photomode_key_27.gnf",
+     "gcd/photomode_key_13.gnf"},
+    {MenuText::FlickDownIcon, "photomode_key_22", "photomode_key_28", "gcd/photomode_key_28.gnf",
+     "gcd/photomode_key_13.gnf"},
+}};
+
+// FUN_013925f0 names the texture of each icon in a text, by its letter from a to z.
+constexpr u64 IconNames = 0x1AE9EF0;
 
 // The GR2 packs built into the executable, written to the user folder before the game starts.
 constexpr std::string_view BundledPacks = "src/resources/prompt_mods/GR2";
@@ -399,9 +443,9 @@ struct Live;
 
 // An archive as the game sees it with the pack applied: the patched table of contents, the
 // original bytes after it, then the loose files of the -mods overlay, then the replaced members,
-// then the members of the Automatic setting.
+// then the members of Live.
 struct Overlay {
-    // A member of the Automatic setting at offset in the archive: the index of its Live::Member.
+    // A member of Live at offset in the archive: its index there.
     struct Span {
         u64 offset;
         u32 member;
@@ -417,7 +461,7 @@ struct Overlay {
     std::vector<Loose> loose;
     u64 loose_size{};
     std::vector<u8> data;
-    std::shared_ptr<const Live> live;
+    std::shared_ptr<Live> live;
     std::vector<Span> spans;
     u64 live_size{};
 
@@ -425,8 +469,8 @@ struct Overlay {
         return base_size + loose_size + data.size() + live_size;
     }
 
-    // Copies bytes of the Automatic setting's members from at on, as the layout shown has them,
-    // up to the end of the member at at. Returns the bytes copied.
+    // Copies bytes of the members of Live from at on, as the layout shown has them, up to the end
+    // of the member at at. Returns the bytes copied.
     u64 ReadLive(u64 at, std::span<u8> dst) const;
 };
 
@@ -757,6 +801,7 @@ std::map<std::string, std::string> ReadTitles(const std::string& game) {
 // a gyro sensor.
 PackSet LoadLayoutPacks(const std::string& game, const std::string& layout, bool gyro) {
     PackSet set;
+    set.layout_name = layout;
     const bool is_gr2 = game == "GR2";
     // GR2's own PlayStation prompts take the playstation pack: the icons of GR2port's own
     // functions, in the game's art.
@@ -804,6 +849,25 @@ PackSet LoadLayoutPacks(const std::string& game, const std::string& layout, bool
     return set;
 }
 
+// The members that labels are drawn into: the photo functions', and those of the slots of the
+// keyboard pack, which are fewer when the keyboard prompts do not show.
+std::set<std::pair<std::string, std::string>> LabelMembers(bool keyboard) {
+    std::set<std::pair<std::string, std::string>> members;
+    for (const auto& key :
+         Keyboard::Members(Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "prompt_mods" /
+                               "GR2" / "keyboard" / "slots.json",
+                           keyboard)) {
+        if (std::ranges::any_of(LabelArchives,
+                                [&](const auto& archive) { return archive.first == key.first; })) {
+            members.insert(key);
+        }
+    }
+    for (std::string& path : Photo::Members()) {
+        members.emplace(KeyFontArchive, std::move(path));
+    }
+    return members;
+}
+
 PackSet LoadPacks() {
     if (!Common::IsGravityRush2()) {
         return {};
@@ -818,7 +882,9 @@ PackSet LoadPacks() {
     if (layout == "keyboard" || IsAutomatic()) {
         set.titles = ReadTitles(game);
         set.keyboard_start = layout == "keyboard";
+        set.text_icons = true;
     }
+    set.labels = LabelMembers(set.text_icons);
     const auto mods = Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "prompt_mods" / game;
     for (const ModPack& mod : Gr2ModPacks) {
         if (!mod.on()) {
@@ -924,6 +990,8 @@ bool HasArchive(const PackSet& set, const std::string& name) {
     };
     return !LooseMods::Files().empty() || std::ranges::any_of(set.packs, in) ||
            (set.pad_blank && in(*set.pad_blank)) ||
+           std::ranges::any_of(set.labels,
+                               [&](const auto& label) { return label.first == name; }) ||
            (set.back_prompts &&
             std::ranges::any_of(TextArchives,
                                 [&](const auto& text) { return text.first == name; })) ||
@@ -1145,9 +1213,13 @@ struct Archive {
     std::vector<u8> toc_bytes;
     bool compress{};
     std::unordered_map<std::string, u64> entries; // Member path -> entry index, 0 when absent.
-    // The loose files of the -mods overlay that no archive holds, which this archive takes as new
-    // members after its own entries.
-    std::vector<const LooseMods::File*> added;
+    // The members that no archive holds, which this archive takes after its own entries: loose
+    // files of the -mods overlay and, with no file, the icons of TextIcons.
+    struct Added {
+        std::string path;
+        const LooseMods::File* file;
+    };
+    std::vector<Added> added;
     // The members read so far, by path: the layouts of the Automatic setting read the same ones.
     std::unordered_map<std::string, std::vector<u8>> read;
 };
@@ -1278,6 +1350,14 @@ bool ApplyPack(const Pack& pack, std::map<std::string, Archive>& archives,
     return true;
 }
 
+// Whether the game's texts have the icons of TextIcons. Set before the packs compose.
+bool g_text_icons{};
+
+// The path of a text file of a language, as the packs name it.
+std::string TextPath(std::string_view file, std::string_view language) {
+    return "txb/" + std::string(file) + "_" + std::string(language) + ".txb";
+}
+
 // Asks archives for every member the packs of set replace or read, the layouts' of the Automatic
 // setting included.
 void WantMembers(const PackSet& set, std::map<std::string, Archive>& archives) {
@@ -1327,8 +1407,33 @@ void WantMembers(const PackSet& set, std::map<std::string, Archive>& archives) {
                  "txb/ui_" + std::string(language) + ".txb");
         }
     }
+    for (const std::string_view file : MenuText::TouchPadFiles) {
+        for (const std::string_view language : TextLanguages) {
+            for (const auto& [archive, name] : TextArchives) {
+                if (set.text_icons) {
+                    want(std::string(archive), std::string(name), TextPath(file, language));
+                }
+            }
+        }
+    }
     for (const PackSet& live : set.live) {
         WantMembers(live, archives);
+    }
+}
+
+// Asks archives for the members of labels, as the game has them.
+void WantLabels(const std::set<MemberKey>& labels, std::map<std::string, Archive>& archives) {
+    for (const auto& [archive, name] : LabelArchives) {
+        if (std::ranges::none_of(labels, [&](const auto& key) { return key.first == archive; })) {
+            continue;
+        }
+        Archive& entry = archives[std::string(archive)];
+        entry.name = name;
+        for (const auto& [own, path] : labels) {
+            if (own == archive) {
+                entry.entries.emplace(path, 0);
+            }
+        }
     }
 }
 
@@ -1394,7 +1499,19 @@ void AddLoose(std::map<std::string, Archive>& archives) {
     for (const LooseMods::File& file : LooseMods::Files()) {
         if (smallest != nullptr && file.member.contains('/') && !held(file.member)) {
             smallest->entries[file.member] = smallest->toc.entry_count + smallest->added.size();
-            smallest->added.push_back(&file);
+            smallest->added.push_back({file.path, &file});
+        }
+    }
+}
+
+// Gives the archive of the prompts' icons those of TextIcons, as new members after its own entries.
+void AddTextIcons(std::map<std::string, Archive>& archives) {
+    Archive& archive = archives.at(std::string(KeyFontArchive));
+    for (const TextIcon& icon : TextIcons) {
+        if (archive.file != nullptr) {
+            archive.entries[std::string(icon.path)] =
+                archive.toc.entry_count + archive.added.size();
+            archive.added.push_back({std::string(icon.path), nullptr});
         }
     }
 }
@@ -1415,7 +1532,7 @@ void AddEntries(const Archive& archive, Overlay& overlay) {
     }
     std::vector<u8> entries(archive.added.size() * EntrySize);
     for (u64 i = 0; i < archive.added.size(); ++i) {
-        const std::string& path = archive.added[i]->path;
+        const std::string& path = archive.added[i].path;
         EVP_Digest(path.data(), path.size(), entries.data() + i * EntrySize, nullptr, EVP_md5(),
                    nullptr);
     }
@@ -1501,9 +1618,60 @@ void AddBackPrompts(std::map<std::string, Archive>& archives,
     }
 }
 
+// Gives the touch pad's functions icons of their own in each language's texts, as the packs left
+// them.
+void AddTouchPadIcons(std::map<std::string, Archive>& archives,
+                      std::map<MemberKey, std::vector<u8>>& members,
+                      std::vector<MemberKey>& order) {
+    for (const auto& [name, shown] : TextArchives) {
+        const Archive& archive = archives.at(std::string(name));
+        for (const std::string_view file : MenuText::TouchPadFiles) {
+            for (const std::string_view language : TextLanguages) {
+                MemberKey key{std::string(name), TextPath(file, language)};
+                // An archive holds the languages of its region, and not every file.
+                if (archive.file == nullptr || archive.entries.at(key.second) == 0) {
+                    continue;
+                }
+                const auto current = members.find(key);
+                auto text = current != members.end()
+                                ? std::optional{current->second}
+                                : ReadOriginal(archives, key.first, key.second);
+                if (!text || !MenuText::SetTouchPadIcons(*text)) {
+                    continue;
+                }
+                if (current == members.end()) {
+                    order.push_back(key);
+                }
+                members[key] = std::move(*text);
+            }
+        }
+    }
+}
+
+// Gives members the icons of TextIcons that it does not have yet, as copies of the icons they stand
+// for.
+void CopyTextIcons(std::map<std::string, Archive>& archives,
+                   std::map<MemberKey, std::vector<u8>>& members, std::vector<MemberKey>& order) {
+    for (const TextIcon& icon : TextIcons) {
+        MemberKey key{std::string(KeyFontArchive), icon.path};
+        const MemberKey from{std::string(KeyFontArchive), icon.from};
+        if (!g_text_icons || members.contains(key)) {
+            continue;
+        }
+        const auto current = members.find(from);
+        auto bytes = current != members.end() ? std::optional{current->second}
+                                              : ReadOriginal(archives, from.first, from.second);
+        if (bytes) {
+            order.push_back(key);
+            members.emplace(std::move(key), std::move(*bytes));
+        }
+    }
+}
+
 // Applies the packs of set, each on top of the members the ones before it replaced, and draws the
-// bindings of the keyboard, the pad and the photo functions into the members.
-Composed ComposeMembers(const PackSet& set, std::map<std::string, Archive>& archives) {
+// bindings of the keyboard, the pad and the photo functions into the members, on up to threads
+// threads.
+Composed ComposeMembers(const PackSet& set, std::map<std::string, Archive>& archives, u32 threads) {
     Composed composed;
     std::map<MemberKey, std::vector<u8>>& members = composed.members;
     std::vector<MemberKey>& order = composed.order;
@@ -1525,7 +1693,25 @@ Composed ComposeMembers(const PackSet& set, std::map<std::string, Archive>& arch
             const auto font =
                 ReadOriginal(archives, std::string(KeyFontArchive), std::string(KeyFontPath));
             if (font) {
-                Keyboard::Compose(pack.dir / "slots.json", *font, Keyboard::BoundLabels(), members);
+                CopyTextIcons(archives, members, order);
+                // The slots draw on the game's own art where the pack has none.
+                for (const MemberKey& key : ActivePacks().labels) {
+                    const auto archive = archives.find(key.first);
+                    if (members.contains(key) || archive == archives.end() ||
+                        archive->second.file == nullptr) {
+                        continue;
+                    }
+                    const auto entry = archive->second.entries.find(key.second);
+                    if (entry == archive->second.entries.end() || entry->second == 0) {
+                        continue;
+                    }
+                    if (auto original = ReadOriginal(archives, key.first, key.second)) {
+                        members.emplace(key, std::move(*original));
+                        order.push_back(key);
+                    }
+                }
+                Keyboard::Compose(pack.dir / "slots.json", *font, Keyboard::BoundLabels(), members,
+                                  threads);
             }
         }
     }
@@ -1548,7 +1734,8 @@ Composed ComposeMembers(const PackSet& set, std::map<std::string, Archive>& arch
             const auto bindings = PlayerPadBindings();
             const std::set<std::string> changed = Pad::Changed(bindings);
             Keyboard::Compose(set.pad_blank->dir / "slots.json", *font,
-                              Pad::Labels(set.pad_layout, bindings), members, &changed, &blank);
+                              Pad::Labels(set.pad_layout, bindings), members, threads, &changed,
+                              &blank);
         }
     }
     if (!set.photo_layout.empty()) {
@@ -1569,7 +1756,7 @@ Composed ComposeMembers(const PackSet& set, std::map<std::string, Archive>& arch
             std::map<MemberKey, std::vector<u8>> drawn{{key, empty->second}};
             const std::set<std::string> only{"L1"};
             Keyboard::Compose(set.pad_blank->dir / "slots.json", *font,
-                              {{"L1", Keyboard::Label{text, {}, {}}}}, drawn, &only, &blank);
+                              {{"L1", Keyboard::Label{text, {}, {}}}}, drawn, 1, &only, &blank);
             const std::vector<u8>& bytes = drawn.at(key);
             const auto texture = Gnf::Parse(bytes);
             return texture ? std::optional{Gnf::Decode(bytes, *texture)} : std::nullopt;
@@ -1583,6 +1770,10 @@ Composed ComposeMembers(const PackSet& set, std::map<std::string, Archive>& arch
             members[key] = std::move(bytes);
         }
     }
+    CopyTextIcons(archives, members, order);
+    if (set.text_icons && g_text_icons) {
+        AddTouchPadIcons(archives, members, order);
+    }
     composed.titles = !set.titles.empty() && AddTitles(set, archives, members, order);
     if (set.back_prompts) {
         AddBackPrompts(archives, members, order);
@@ -1590,17 +1781,26 @@ Composed ComposeMembers(const PackSet& set, std::map<std::string, Archive>& arch
     return composed;
 }
 
-// The Automatic setting: every layout's version of each member the layouts change and keep the
-// size of, in pieces of LiveChunk bytes that the versions share, and the GNF blobs in those members
-// whose texture data differs between layouts.
+// The members that change while the game runs: with the bindings, those that labels are drawn into
+// (LabelMembers), and on the Automatic setting, with the layout shown, those the layouts change and
+// keep the size of. Each has a version for every layout of the Automatic setting, or the one of the
+// fixed layout, in pieces of LiveChunk bytes that the versions share.
 constexpr u64 LiveChunk = 4096;
 
+// The threads that draw a layout's prompts while the game waits for them at the start.
+constexpr u32 BootThreads = 8;
+
 struct Live {
+    using Version = std::vector<std::shared_ptr<const std::vector<u8>>>;
     struct Member {
         MemberKey key;
         u64 size{};
-        // The member's pieces in each layout of LiveLayouts, as indices into chunks.
-        std::array<std::vector<u32>, LiveLayouts.size()> pieces;
+        // Whether labels are drawn into it.
+        bool labels{};
+        std::vector<std::shared_ptr<const Version>> versions;
+        // The version the member is read in: the one shown when a read reached the member's start,
+        // so the reads of one member agree.
+        std::shared_ptr<const Version> read;
     };
     // A GNF blob of size bytes at offset in a member, and the CRC of its texture data in each
     // layout.
@@ -1608,22 +1808,22 @@ struct Live {
         u32 member{};
         u64 offset{};
         u32 size{};
-        std::array<u32, LiveLayouts.size()> crcs{};
+        std::vector<u32> crcs;
     };
     std::vector<Member> members;
-    std::vector<std::vector<u8>> chunks;
     std::vector<Slice> slices;
-    // The slices by the size of their blob.
-    std::unordered_multimap<u32, u32> by_size;
-    // The layout each member is read in: the one shown when a read reached the member's start, so
-    // the reads of one member agree.
-    std::unique_ptr<std::atomic<u32>[]> read_layouts;
+    // The slices by their marks.
+    std::map<Mark, u32> by_mark;
+    // Whether the layout shown follows the input device: the Automatic setting.
+    bool automatic{};
+    // The folder of the archives.
+    std::string folder;
 
-    // Copies bytes of member as layout has it, from offset on.
-    void Read(const Member& member, u32 layout, u64 offset, std::span<u8> dst) const {
+    // Copies bytes of a member's version from offset on.
+    static void Read(const Version& version, u64 offset, std::span<u8> dst) {
         for (u64 done = 0; done < dst.size();) {
             const u64 at = offset + done;
-            const std::vector<u8>& chunk = chunks[member.pieces[layout][at / LiveChunk]];
+            const std::vector<u8>& chunk = *version[at / LiveChunk];
             const u64 count = std::min<u64>(dst.size() - done, chunk.size() - at % LiveChunk);
             std::memcpy(dst.data() + done, chunk.data() + at % LiveChunk, count);
             done += count;
@@ -1631,9 +1831,31 @@ struct Live {
     }
 };
 
-// The Automatic setting: the members once the overlays are built, and the layout shown, an index of
-// LiveLayouts, which the reads of the members and the textures the game builds follow.
-std::atomic<const Live*> g_live{nullptr};
+// The versions' pieces stored so far by their CRC, which equal pieces share.
+using LivePieces = std::unordered_multimap<u32, std::shared_ptr<const std::vector<u8>>>;
+
+std::shared_ptr<const Live::Version> StoreVersion(std::span<const u8> bytes, LivePieces& stored) {
+    Live::Version version;
+    for (u64 at = 0; at < bytes.size(); at += LiveChunk) {
+        const auto piece = bytes.subspan(at, std::min<u64>(LiveChunk, bytes.size() - at));
+        const u32 crc = Crc32(piece);
+        auto [it, last] = stored.equal_range(crc);
+        while (it != last && !std::ranges::equal(*it->second, piece)) {
+            ++it;
+        }
+        if (it == last) {
+            it = stored.emplace(
+                crc, std::make_shared<const std::vector<u8>>(piece.begin(), piece.end()));
+        }
+        version.push_back(it->second);
+    }
+    return std::make_shared<const Live::Version>(std::move(version));
+}
+
+// The members once the overlays are built, and the layout shown, an index of their versions, which
+// the reads of the members and the textures the game builds follow. g_live_mutex guards the
+// versions, the slices' CRCs and g_live_textures.
+std::atomic<Live*> g_live{nullptr};
 std::atomic<u32> g_live_layout{0};
 
 // The game's textures of slices of g_live, by texture object: the GNF blob, the slice and the CRC
@@ -1691,152 +1913,139 @@ u64 Overlay::ReadLive(u64 at, std::span<u8> dst) const {
         return 0;
     }
     const Span& span = *std::prev(next);
-    const Live::Member& member = live->members[span.member];
+    Live::Member& member = live->members[span.member];
     const u64 offset = at - span.offset;
     if (offset >= member.size) {
         return 0;
     }
     const u64 count = std::min<u64>(dst.size(), member.size - offset);
-    std::atomic<u32>& layout = live->read_layouts[span.member];
-    if (offset == 0) {
-        layout.store(g_live_layout.load(std::memory_order_acquire), std::memory_order_relaxed);
+    std::shared_ptr<const Live::Version> version;
+    {
+        std::scoped_lock lock{g_live_mutex};
+        if (offset == 0 || !member.read) {
+            member.read = member.versions[g_live_layout.load(std::memory_order_acquire)];
+        }
+        version = member.read;
     }
-    live->Read(member, layout.load(std::memory_order_relaxed), offset, dst.first(count));
+    Live::Read(*version, offset, dst.first(count));
     return count;
 }
 
-// Notes the slices of member index of live: the GNF blobs at one offset with one header in every
-// layout, whose texture data differs between layouts.
-void FindSlices(Live& live, u32 index) {
-    const Live::Member& member = live.members[index];
-    std::array<std::vector<u8>, LiveLayouts.size()> bytes;
-    for (u32 layout = 0; layout < bytes.size(); ++layout) {
-        bytes[layout].resize(member.size);
-        live.Read(member, layout, 0, bytes[layout]);
-    }
-    const std::vector<u8>& first = bytes[0];
-    for (u64 at = 0; at + GnfHeader <= member.size; at += 4) {
-        const u64 size = ReadLe32(first.data() + at + GnfSize);
-        if (std::memcmp(first.data() + at, "GNF ", 4) != 0 || size <= GnfHeader ||
-            size > member.size - at) {
+// Marks each GNF blob of a member with the member's index and the blob's offset, in the end of the
+// blob's header, which the game leaves unused: two blobs of the same texture data stay apart in the
+// game's memory. Calls found with the offset and the size of each blob marked.
+template <typename Found>
+void MarkBlobs(std::span<u8> bytes, u32 member, const Found& found) {
+    for (u64 at = 0; at + GnfHeader <= bytes.size(); at += 4) {
+        u8* const blob = bytes.data() + at;
+        const u64 size = ReadLe32(blob + GnfSize);
+        if (std::memcmp(blob, "GNF ", 4) != 0 || size <= GnfHeader || size > bytes.size() - at) {
             continue;
         }
-        Live::Slice slice{.member = index, .offset = at, .size = static_cast<u32>(size)};
-        bool same_header = true;
-        for (u32 layout = 0; layout < bytes.size(); ++layout) {
-            const u8* const blob = bytes[layout].data() + at;
-            same_header = same_header && std::memcmp(blob, first.data() + at, GnfHeader) == 0;
-            slice.crcs[layout] = Crc32({blob + GnfHeader, size - GnfHeader});
-        }
-        if (!same_header) {
-            continue;
-        }
-        if (std::ranges::any_of(slice.crcs, [&](u32 crc) { return crc != slice.crcs[0]; })) {
-            live.by_size.emplace(slice.size, static_cast<u32>(live.slices.size()));
-            live.slices.push_back(slice);
+        const Mark mark{MarkMagic, member, static_cast<u32>(at)};
+        u8* const place = blob + GnfHeader - sizeof(mark);
+        if (std::all_of(place, place + sizeof(mark), [](u8 byte) { return byte == 0; })) {
+            std::memcpy(place, mark.data(), sizeof(mark));
+            found(at, size);
         }
         // The next blob starts after this one.
         at += (size & ~u64{3}) - 4;
     }
 }
 
-// The Automatic setting: of the members each layout of set.live composed, keeps those the layouts
-// change and keep the size of, but those of the mods, which stay as the mods leave them.
-std::shared_ptr<const Live> BuildLive(const PackSet& set, std::span<const Composed> composed,
-                                      std::map<std::string, Archive>& archives) {
-    if (composed.size() != LiveLayouts.size()) {
-        return nullptr;
-    }
+// Of the members each layout composed, keeps those of labels, and on the Automatic setting those
+// the layouts change and keep the size of, but those of the mods, which stay as the mods leave
+// them.
+std::shared_ptr<Live> BuildLive(const PackSet& set, std::span<const Composed> composed,
+                                const std::set<MemberKey>& labels,
+                                const std::map<MemberKey, const LooseMods::File*>& loose,
+                                std::map<std::string, Archive>& archives) {
     auto live = std::make_shared<Live>();
-    // The pieces stored so far by their CRC, which equal pieces share.
-    std::unordered_multimap<u32, u32> stored;
-    const auto store = [&](std::span<const u8> bytes) {
-        std::vector<u32> pieces;
-        for (u64 at = 0; at < bytes.size(); at += LiveChunk) {
-            const auto piece = bytes.subspan(at, std::min<u64>(LiveChunk, bytes.size() - at));
-            const u32 crc = Crc32(piece);
-            auto [it, last] = stored.equal_range(crc);
-            while (it != last && !std::ranges::equal(live->chunks[it->second], piece)) {
-                ++it;
+    live->automatic = !set.live.empty();
+    std::set<MemberKey> keys = labels;
+    for (const Composed& layout : composed) {
+        for (const auto& [key, bytes] : layout.members) {
+            if (live->automatic) {
+                keys.insert(key);
             }
-            if (it == last) {
-                it = stored.emplace(crc, static_cast<u32>(live->chunks.size()));
-                live->chunks.emplace_back(piece.begin(), piece.end());
-            }
-            pieces.push_back(it->second);
-        }
-        return pieces;
-    };
-    struct Version {
-        u64 size;
-        std::vector<u32> pieces;
-    };
-    std::map<MemberKey, std::array<std::optional<Version>, LiveLayouts.size()>> versions;
-    for (u32 layout = 0; layout < LiveLayouts.size(); ++layout) {
-        for (const auto& [key, bytes] : composed[layout].members) {
-            versions[key][layout] = Version{bytes.size(), store(bytes)};
         }
     }
-    std::set<MemberKey> mods;
     for (std::size_t i = 0; i < set.packs.size(); ++i) {
         for (const Member& member : set.packs[i].members) {
             if (i != set.layout) {
-                mods.emplace(member.archive, member.path);
+                keys.erase({member.archive, member.path});
             }
         }
     }
-    for (auto& entry : versions) {
-        const MemberKey& key = entry.first;
-        auto& layouts = entry.second;
-        Archive& archive = archives.at(key.first);
+    LivePieces stored;
+    for (const MemberKey& key : keys) {
+        const Archive& archive = archives.at(key.first);
         const u64 index = archive.file != nullptr ? archive.entries.at(key.second) : 0;
-        if (mods.contains(key) || index == 0) {
+        if (index == 0 || loose.contains(key)) {
             continue;
         }
         // A layout that leaves the member alone shows the original.
-        std::optional<Version> original;
-        for (std::optional<Version>& version : layouts) {
-            if (version) {
-                continue;
+        std::vector<std::vector<u8>> versions;
+        for (const Composed& layout : composed) {
+            if (const auto own = layout.members.find(key); own != layout.members.end()) {
+                versions.push_back(own->second);
+            } else if (auto original = index < archive.toc.entry_count
+                                           ? ReadOriginal(archives, key.first, key.second)
+                                           : std::nullopt) {
+                versions.push_back(std::move(*original));
             }
-            if (!original) {
-                const auto bytes = ReadOriginal(archives, key.first, key.second);
-                if (!bytes) {
-                    break;
-                }
-                original = Version{bytes->size(), store(*bytes)};
-            }
-            version = original;
         }
         // Every layout keeps the member's size, which its table of contents entry holds.
-        const u64 size = ReadEntry(archive.toc_bytes, index).length;
-        const bool kept = std::ranges::all_of(layouts, [&](const std::optional<Version>& version) {
-            return version && version->size == size;
-        });
-        if (!kept || std::ranges::all_of(layouts, [&](const std::optional<Version>& version) {
-                return version->pieces == layouts[0]->pieces;
+        if (versions.size() != composed.size() ||
+            std::ranges::any_of(versions, [&](const std::vector<u8>& version) {
+                return version.size() != versions[0].size();
             })) {
             continue;
         }
+        const bool has_labels = labels.contains(key);
+        if (!has_labels && std::ranges::all_of(versions, [&](const std::vector<u8>& version) {
+                return version == versions[0];
+            })) {
+            continue;
+        }
+        const u32 number = static_cast<u32>(live->members.size());
+        // The blobs at one offset with one header in every layout.
+        std::map<u64, Live::Slice> slices;
+        for (std::vector<u8>& version : versions) {
+            MarkBlobs(version, number, [&](u64 at, u64 size) {
+                Live::Slice& slice = slices[at];
+                slice.member = number;
+                slice.offset = at;
+                slice.size = static_cast<u32>(size);
+                if (std::equal(version.begin() + at, version.begin() + at + GnfHeader,
+                               versions[0].begin() + at)) {
+                    slice.crcs.push_back(
+                        Crc32({version.data() + at + GnfHeader, size - GnfHeader}));
+                }
+            });
+        }
+        for (auto& [at, slice] : slices) {
+            if (slice.crcs.size() == versions.size()) {
+                live->by_mark.emplace(Mark{MarkMagic, number, static_cast<u32>(at)},
+                                      static_cast<u32>(live->slices.size()));
+                live->slices.push_back(std::move(slice));
+            }
+        }
         Live::Member& member = live->members.emplace_back();
         member.key = key;
-        member.size = size;
-        for (u32 layout = 0; layout < LiveLayouts.size(); ++layout) {
-            member.pieces[layout] = std::move(layouts[layout]->pieces);
+        member.size = versions[0].size();
+        member.labels = has_labels;
+        for (const std::vector<u8>& version : versions) {
+            member.versions.push_back(StoreVersion(version, stored));
         }
-        FindSlices(*live, static_cast<u32>(live->members.size() - 1));
     }
     if (live->members.empty()) {
         return nullptr;
     }
-    live->read_layouts = std::make_unique<std::atomic<u32>[]>(live->members.size());
-    for (std::size_t i = 0; i < live->members.size(); ++i) {
-        live->read_layouts[i].store(set.live_start, std::memory_order_relaxed);
-    }
     LOG_INFO(Loader,
-             "Prompt packs: the Automatic setting holds {} members of {} layouts in {} KB, {} of "
-             "their textures change",
-             live->members.size(), LiveLayouts.size(), live->chunks.size() * LiveChunk >> 10,
+             "Prompt packs: {} members of {} layouts can change while the game runs, in {} KB with "
+             "{} textures",
+             live->members.size(), composed.size(), stored.size() * LiveChunk >> 10,
              live->slices.size());
     return live;
 }
@@ -1848,8 +2057,35 @@ u32 BlobCrc(VAddr blob, u32 size) {
 
 // Writes layout's version of slice into the GNF blob at blob.
 void WriteSlice(const Live& live, const Live::Slice& slice, u32 layout, VAddr blob) {
-    live.Read(live.members[slice.member], layout, slice.offset + GnfHeader,
-              {reinterpret_cast<u8*>(blob + GnfHeader), slice.size - GnfHeader});
+    Live::Read(*live.members[slice.member].versions[layout], slice.offset + GnfHeader,
+               {reinterpret_cast<u8*>(blob + GnfHeader), slice.size - GnfHeader});
+}
+
+// Writes the version of the layout shown into the GNF blobs of the game's textures of slices of
+// live that hold another, and returns those textures, which are uploaded again. Under g_live_mutex.
+std::vector<VAddr> RewriteTextures(const Live& live) {
+    const u32 layout = g_live_layout.load(std::memory_order_acquire);
+    std::vector<VAddr> changed;
+    for (auto it = g_live_textures.begin(); it != g_live_textures.end();) {
+        LiveTexture& texture = it->second;
+        const Live::Slice& slice = live.slices[texture.slice];
+        const u32 crc = BlobCrc(texture.blob, slice.size);
+        // A blob with neither the data written last nor layout's holds other data of the game
+        // now; another texture of the same blob may have written layout's version already.
+        if (crc != texture.crc && crc != slice.crcs[layout]) {
+            it = g_live_textures.erase(it);
+            continue;
+        }
+        if (crc != slice.crcs[layout]) {
+            WriteSlice(live, slice, layout, texture.blob);
+        }
+        if (texture.crc != slice.crcs[layout]) {
+            texture.crc = slice.crcs[layout];
+            changed.push_back(it->first);
+        }
+        ++it;
+    }
+    return changed;
 }
 
 // Shows layout: the members the game reads from now on are its, and so are the game's textures of
@@ -1859,25 +2095,7 @@ void ShowLayout(const Live& live, u32 layout) {
     {
         std::scoped_lock lock{g_live_mutex};
         g_live_layout.store(layout, std::memory_order_release);
-        for (auto it = g_live_textures.begin(); it != g_live_textures.end();) {
-            LiveTexture& texture = it->second;
-            const Live::Slice& slice = live.slices[texture.slice];
-            const u32 crc = BlobCrc(texture.blob, slice.size);
-            // A blob with neither the data written last nor layout's holds other data of the game
-            // now; another texture of the same blob may have written layout's version already.
-            if (crc != texture.crc && crc != slice.crcs[layout]) {
-                it = g_live_textures.erase(it);
-                continue;
-            }
-            if (crc != slice.crcs[layout]) {
-                WriteSlice(live, slice, layout, texture.blob);
-            }
-            if (texture.crc != slice.crcs[layout]) {
-                texture.crc = slice.crcs[layout];
-                changed.push_back(it->first);
-            }
-            ++it;
-        }
+        changed = RewriteTextures(live);
     }
     Gr2Port::Textures::Reload(changed);
     if (g_titles.load(std::memory_order_acquire)) {
@@ -1887,18 +2105,36 @@ void ShowLayout(const Live& live, u32 layout) {
              LiveLayouts[layout] == "off" ? "playstation" : LiveLayouts[layout], changed.size());
 }
 
-// Applies every pack at the first open of an archive one of them replaces members of. The
-// archives sit in one folder. A pack that fails to verify is left out and the others still apply.
-std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
-    std::string_view guest_path, const std::string& opened, IFile& opened_file,
-    const PackSet& set) {
-    const std::string folder{guest_path.substr(0, guest_path.find_last_of('/') + 1)};
-    std::map<std::string, Archive> archives;
-    WantMembers(set, archives);
-    WantLoose(folder, archives);
+// The names of the textures of the game's text icons, when they are as in the game: the name of
+// each of TextIcons' letters, else null.
+const char** FindIconNames() {
+    const VAddr base = MemoryPatcher::g_eboot_address;
+    const u64 size = MemoryPatcher::g_eboot_image_size;
+    constexpr u64 Names = IconNames - CodeBase;
+    constexpr u64 Letters = 26;
+    if (base == 0 || Names + Letters * sizeof(char*) > size) {
+        return nullptr;
+    }
+    const char** const names = reinterpret_cast<const char**>(base + Names);
+    for (const TextIcon& icon : TextIcons) {
+        const VAddr name = reinterpret_cast<VAddr>(names[icon.letter - 'a']);
+        const std::string_view expected{icon.game_texture};
+        if (name < base || name - base + expected.size() >= size ||
+            std::string_view{reinterpret_cast<const char*>(name), expected.size() + 1} !=
+                std::string_view{icon.game_texture, expected.size() + 1}) {
+            return nullptr;
+        }
+    }
+    return names;
+}
+
+// Opens the archives in folder, but the one the caller has open, and finds the members they ask
+// for.
+void OpenArchives(const std::string& folder, std::map<std::string, Archive>& archives,
+                  const std::string& opened = {}, IFile* opened_file = nullptr) {
     for (auto& [name, archive] : archives) {
-        if (name == opened) {
-            archive.file = &opened_file;
+        if (opened_file != nullptr && name == opened) {
+            archive.file = opened_file;
         } else {
             g_opening_archives = true;
             archive.owned = Common::Singleton<Core::FileSys::MntPoints>::Instance()->Open(
@@ -1913,6 +2149,114 @@ std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
             archive.file = nullptr;
         }
     }
+}
+
+// Draws the labels of the player's bindings again into the members of live that have them, and
+// gives the game's textures of them the new ones.
+void DrawLabels(Live& live) {
+    std::set<MemberKey> labels;
+    for (const Live::Member& member : live.members) {
+        if (member.labels) {
+            labels.insert(member.key);
+        }
+    }
+    // The layouts' packs as the bindings of now choose them, of the members with labels.
+    std::vector<PackSet> sets;
+    if (live.automatic) {
+        for (const std::string_view name : LiveLayouts) {
+            sets.push_back(LoadLayoutPacks("GR2", std::string{name}, false));
+        }
+    } else {
+        sets.push_back(LoadLayoutPacks("GR2", ActivePacks().layout_name, false));
+    }
+    std::map<std::string, Archive> archives;
+    WantLabels(ActivePacks().labels, archives);
+    for (PackSet& set : sets) {
+        for (Pack& pack : set.packs) {
+            std::erase_if(pack.members, [&](const Member& member) {
+                return !labels.contains({member.archive, member.path});
+            });
+        }
+        WantMembers(set, archives);
+    }
+    OpenArchives(live.folder, archives);
+    std::vector<Composed> composed;
+    for (const PackSet& set : sets) {
+        // On this thread alone: the game is running.
+        composed.push_back(ComposeMembers(set, archives, 1));
+    }
+
+    // Each member's new versions and the CRCs of its slices in them.
+    struct Update {
+        std::vector<std::shared_ptr<const Live::Version>> versions;
+        std::map<u64, std::vector<u32>> crcs;
+    };
+    std::map<u32, Update> updates;
+    LivePieces stored;
+    for (u32 number = 0; number < live.members.size(); ++number) {
+        const Live::Member& member = live.members[number];
+        if (!member.labels) {
+            continue;
+        }
+        Update update;
+        for (Composed& layout : composed) {
+            const auto own = layout.members.find(member.key);
+            auto bytes = own != layout.members.end()
+                             ? std::optional{std::move(own->second)}
+                             : ReadOriginal(archives, member.key.first, member.key.second);
+            if (!bytes || bytes->size() != member.size) {
+                break;
+            }
+            MarkBlobs(*bytes, number, [&](u64 at, u64 size) {
+                update.crcs[at].push_back(
+                    Crc32({bytes->data() + at + GnfHeader, size - GnfHeader}));
+            });
+            update.versions.push_back(StoreVersion(*bytes, stored));
+        }
+        if (update.versions.size() == member.versions.size()) {
+            updates.emplace(number, std::move(update));
+        }
+    }
+    std::vector<VAddr> changed;
+    {
+        std::scoped_lock lock{g_live_mutex};
+        for (Live::Slice& slice : live.slices) {
+            if (const auto update = updates.find(slice.member); update != updates.end()) {
+                slice.crcs = update->second.crcs.at(slice.offset);
+            }
+        }
+        for (auto& [number, update] : updates) {
+            live.members[number].versions = std::move(update.versions);
+        }
+        changed = RewriteTextures(live);
+    }
+    Gr2Port::Textures::Reload(changed);
+    LOG_INFO(Loader, "Prompt packs: the bindings changed, {} textures drawn again", changed.size());
+}
+
+// Applies every pack at the first open of an archive one of them replaces members of. The
+// archives sit in one folder. A pack that fails to verify is left out and the others still apply.
+std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
+    std::string_view guest_path, const std::string& opened, IFile& opened_file,
+    const PackSet& set) {
+    const std::string folder{guest_path.substr(0, guest_path.find_last_of('/') + 1)};
+    std::map<std::string, Archive> archives;
+    // A mod's own R2 or touch pad icon shows in the texts too, as the game has them.
+    const bool own_icons = std::ranges::any_of(LooseMods::Files(), [](const auto& file) {
+        return std::ranges::find(TextIcons, file.member, &TextIcon::from) != TextIcons.end();
+    });
+    const char** const icon_names = set.text_icons && !own_icons ? FindIconNames() : nullptr;
+    g_text_icons = icon_names != nullptr;
+    std::set<MemberKey> labels = set.labels;
+    for (const TextIcon& icon : TextIcons) {
+        if (icon_names == nullptr) {
+            labels.erase({std::string(KeyFontArchive), std::string(icon.path)});
+        }
+    }
+    WantMembers(set, archives);
+    WantLabels(labels, archives);
+    WantLoose(folder, archives);
+    OpenArchives(folder, archives, opened, &opened_file);
 
     // The packs the game starts with and each layout of the Automatic setting compose at once, on
     // the caller's thread and helpers.
@@ -1920,7 +2264,7 @@ std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
     std::atomic<size_t> next{0};
     const auto take = [&] {
         for (size_t i = next++; i < composed.size(); i = next++) {
-            composed[i] = ComposeMembers(i == 0 ? set : set.live[i - 1], archives);
+            composed[i] = ComposeMembers(i == 0 ? set : set.live[i - 1], archives, BootThreads);
         }
     };
     {
@@ -1939,19 +2283,20 @@ std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
     }
     // A loose file wins over the packs, and the Automatic setting leaves its members alone.
     AddLoose(archives);
+    if (g_text_icons) {
+        AddTextIcons(archives);
+    }
     const auto loose = LooseMembers(archives);
     // A loose UI text lacks the keyboard prompts' texts of the Control Layout page.
     composed[0].titles &= std::ranges::none_of(
         loose, [](const auto& member) { return member.first.second.starts_with("txb/ui_"); });
-    for (std::size_t i = 1; i < composed.size(); ++i) {
-        std::erase_if(composed[i].members,
-                      [&](const auto& member) { return loose.contains(member.first); });
-    }
     const auto& [members, order, titles] = composed[0];
-    const std::shared_ptr<const Live> live =
-        BuildLive(set, std::span<const Composed>{composed}.subspan(1), archives);
+    const std::span<const Composed> all{composed};
+    const std::shared_ptr<Live> live =
+        BuildLive(set, set.live.empty() ? all : all.subspan(1), labels, loose, archives);
     std::set<MemberKey> live_keys;
     if (live) {
+        live->folder = folder;
         for (const Live::Member& member : live->members) {
             live_keys.insert(member.key);
         }
@@ -2021,9 +2366,9 @@ std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
             LOG_ERROR(Loader, "Prompt packs: the file list of {} is unreadable", archive.name);
             return {};
         }
-        for (const LooseMods::File* file : archive.added) {
+        for (const Archive::Added& added : archive.added) {
             list->push_back('\n');
-            list->insert(list->end(), file->path.begin(), file->path.end());
+            list->insert(list->end(), added.path.begin(), added.path.end());
         }
         Overlay& overlay = overlay_of(name);
         const u64 first_block = place(name, 0, list->size(), overlay.Size());
@@ -2041,6 +2386,21 @@ std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
             place(key.first, archive.entries.at(key.second), member->second.size(), overlay.Size());
         AppendBlocks(member->second, LayoutOf(archive), overlay.toc, first_block, archive.compress,
                      overlay.data);
+    }
+    // The members of Live take raw blocks: a read at any offset gets the bytes there as the layout
+    // shown has them. Their offsets follow once the other members have theirs.
+    for (u32 i = 0; live && i < live->members.size(); ++i) {
+        const Live::Member& member = live->members[i];
+        const Archive& archive = archives.at(member.key.first);
+        Overlay& overlay = overlay_of(member.key.first);
+        const Toc toc = LayoutOf(archive);
+        const u64 first_block = place(member.key.first, archive.entries.at(member.key.second),
+                                      member.size, overlay.base_size);
+        for (u64 block = 0; block < BlockCount(member.size, toc.block_size); ++block) {
+            const u64 length = std::min(toc.block_size, member.size - block * toc.block_size);
+            WriteBe(BlockSlot(overlay.toc, toc, first_block + block), toc.width,
+                    length == toc.block_size ? 0 : length);
+        }
     }
     // A table of contents that grew covers the start of the archive's data: the members stored
     // there follow the replaced ones.
@@ -2067,24 +2427,20 @@ std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
             overlay->data.insert(overlay->data.end(), bytes.begin(), bytes.end());
         }
     }
-    // The members of the Automatic setting follow the replaced ones, in raw blocks: a read at any
-    // offset gets the bytes there as the layout shown has them.
+    // The members of Live follow the replaced ones.
     for (u32 i = 0; live && i < live->members.size(); ++i) {
         const Live::Member& member = live->members[i];
-        const Archive& archive = archives.at(member.key.first);
         Overlay& overlay = overlay_of(member.key.first);
-        const u64 index = archive.entries.at(member.key.second);
-        const Entry entry = ReadEntry(overlay.toc, index);
+        const u64 index = archives.at(member.key.first).entries.at(member.key.second);
         WriteBe(EntryBytes(overlay.toc, index) + 25, 5, overlay.Size());
-        const u64 block_size = archive.toc.block_size;
-        for (u64 block = 0; block < BlockCount(member.size, block_size); ++block) {
-            const u64 length = std::min(block_size, member.size - block * block_size);
-            WriteBe(BlockSlot(overlay.toc, LayoutOf(archive), entry.block + block),
-                    archive.toc.width, length == block_size ? 0 : length);
-        }
         overlay.spans.push_back({overlay.Size(), i});
         overlay.live_size += member.size;
-        ++replaced[member.key.first];
+    }
+    // The texts' icons take their own textures.
+    for (const TextIcon& icon : TextIcons) {
+        if (icon_names != nullptr) {
+            icon_names[icon.letter - 'a'] = icon.texture;
+        }
     }
     if (titles) {
         ShowTitle(set.keyboard_start);
@@ -2098,9 +2454,10 @@ std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
     for (auto& [name, overlay] : built) {
         LOG_INFO(Loader, "Prompt packs: replaced {} members in {}", replaced[name],
                  archives.at(name).name);
-        if (!archives.at(name).added.empty()) {
-            LOG_INFO(Loader, "Prompt packs: added {} members of the mods folder to {}",
-                     archives.at(name).added.size(), archives.at(name).name);
+        if (const auto count = std::ranges::count_if(
+                archives.at(name).added, [](const auto& added) { return added.file != nullptr; })) {
+            LOG_INFO(Loader, "Prompt packs: added {} members of the mods folder to {}", count,
+                     archives.at(name).name);
         }
         overlays.emplace(name, std::move(overlay));
     }
@@ -2378,7 +2735,7 @@ std::string PadLayout(SDL_JoystickID id) {
 
 void OnInput(const SDL_Event& event) {
     const Live* const live = g_live.load(std::memory_order_acquire);
-    if (live == nullptr) {
+    if (live == nullptr || !live->automatic) {
         return;
     }
     // The layout of each pad, the time of the last pad input and the mouse's move since.
@@ -2464,37 +2821,49 @@ void OnTexture(VAddr texture, VAddr blob) {
         std::memcmp(reinterpret_cast<const void*>(blob), "GNF ", 4) != 0) {
         return;
     }
-    const u32 size = ReadLe32(reinterpret_cast<const u8*>(blob + GnfSize));
-    const auto [first, last] = live->by_size.equal_range(size);
-    if (first == last) {
+    Mark mark;
+    std::memcpy(mark.data(), reinterpret_cast<const void*>(blob + GnfHeader - sizeof(mark)),
+                sizeof(mark));
+    const auto found = live->by_mark.find(mark);
+    if (found == live->by_mark.end()) {
         return;
     }
     // Another texture of the same blob may be writing it.
     std::scoped_lock lock{g_live_mutex};
-    // The slice whose version in some layout the blob holds; a blob two slices hold in different
-    // ways stays as it is.
-    const u32 crc = BlobCrc(blob, size);
-    const Live::Slice* found = nullptr;
-    u32 index = 0;
-    for (auto it = first; it != last; ++it) {
-        const Live::Slice& slice = live->slices[it->second];
-        if (std::ranges::find(slice.crcs, crc) == slice.crcs.end()) {
-            continue;
-        }
-        if (found != nullptr && found->crcs != slice.crcs) {
-            return;
-        }
-        found = &slice;
-        index = it->second;
-    }
-    if (found == nullptr) {
+    const Live::Slice& slice = live->slices[found->second];
+    if (ReadLe32(reinterpret_cast<const u8*>(blob + GnfSize)) != slice.size) {
         return;
     }
     const u32 layout = g_live_layout.load(std::memory_order_acquire);
-    if (found->crcs[layout] != crc) {
-        WriteSlice(*live, *found, layout, blob);
+    if (slice.crcs[layout] != BlobCrc(blob, slice.size)) {
+        WriteSlice(*live, slice, layout, blob);
     }
-    g_live_textures.insert_or_assign(texture, LiveTexture{blob, index, found->crcs[layout]});
+    g_live_textures.insert_or_assign(texture, LiveTexture{blob, found->second, slice.crcs[layout]});
+}
+
+void OnBindings() {
+    if (g_live.load(std::memory_order_acquire) == nullptr) {
+        return;
+    }
+    // One thread draws at a time, and draws again when the bindings changed while it did.
+    static std::mutex mutex;
+    static bool drawing{};
+    static bool again{};
+    {
+        std::scoped_lock lock{mutex};
+        again = drawing;
+        if (std::exchange(drawing, true)) {
+            return;
+        }
+    }
+    std::thread([] {
+        for (bool more = true; more;) {
+            DrawLabels(*g_live.load(std::memory_order_acquire));
+            std::scoped_lock lock{mutex};
+            more = std::exchange(again, false);
+            drawing = more;
+        }
+    }).detach();
 }
 
 void OnTextureDestroyed(VAddr texture) {

@@ -31,11 +31,23 @@ struct Texture {
 /// texture in the 1D thin tiling.
 std::optional<Texture> Parse(std::span<const u8> file);
 
-/// The texture's pixels, width x height x 4 bytes.
+/// A part of a texture, in texels. One that is written starts and ends at blocks of 4 x 4 texels or
+/// the texture's edges.
+struct Part {
+    u32 x{};
+    u32 y{};
+    u32 width{};
+    u32 height{};
+};
+
+/// The pixels of part, width x height x 4 bytes, or the texture's.
+std::vector<u8> Decode(std::span<const u8> file, const Texture& texture, const Part& part);
 std::vector<u8> Decode(std::span<const u8> file, const Texture& texture);
 
-/// Writes image into the texture data of file. BC7 blocks whose pixels the image leaves as they
-/// decode keep their bytes; the others are encoded again.
+/// Writes image into the texture data of file, at part or over all of it. BC7 blocks whose pixels
+/// the image leaves as they decode keep their bytes; the others are encoded again.
+void Encode(std::span<u8> file, const Texture& texture, const Part& part,
+            std::span<const u8> image);
 void Encode(std::span<u8> file, const Texture& texture, std::span<const u8> image);
 
 /// BC7: one 4x4 block to 16 RGBA texels, and 16 RGBA texels to one block.

@@ -2880,7 +2880,8 @@
     255,
     255
    ],
-   "offset": 587728
+   "offset": 587728,
+   "function": "gr2_normal_style"
   },
   {
    "archive": "Gravite2_Patch_Chunk0.psarc",
@@ -2900,7 +2901,8 @@
     255,
     255
    ],
-   "offset": 78544
+   "offset": 78544,
+   "function": "gr2_normal_style"
   },
   {
    "archive": "Gravite2_Patch_Chunk0.psarc",
@@ -2920,7 +2922,8 @@
     255,
     255
    ],
-   "offset": 78544
+   "offset": 78544,
+   "function": "gr2_normal_style"
   },
   {
    "archive": "Gravite2_Patch_Chunk0.psarc",
@@ -2940,7 +2943,8 @@
     255,
     255
    ],
-   "offset": 78544
+   "offset": 78544,
+   "function": "gr2_normal_style"
   },
   {
    "archive": "Gravite2_Patch_Chunk0.psarc",
@@ -2960,7 +2964,8 @@
     255,
     255
    ],
-   "offset": 597200
+   "offset": 597200,
+   "function": "gr2_normal_style"
   },
   {
    "archive": "Gravite2_Patch_Chunk0.psarc",
@@ -3000,7 +3005,8 @@
     255,
     255
    ],
-   "offset": 597200
+   "offset": 597200,
+   "function": "gr2_normal_style"
   },
   {
    "archive": "Gravite2_Patch_Chunk0.psarc",
@@ -3060,7 +3066,8 @@
     255,
     255
    ],
-   "offset": 597200
+   "offset": 597200,
+   "function": "gr2_normal_style"
   },
   {
    "archive": "Gravite2_Patch_Chunk0.psarc",
@@ -3300,7 +3307,8 @@
     255,
     255
    ],
-   "offset": 438992
+   "offset": 438992,
+   "function": "gr2_evade"
   },
   {
    "archive": "Gravite2_Patch_Chunk0.psarc",
@@ -3320,7 +3328,8 @@
     255,
     255
    ],
-   "offset": 361024
+   "offset": 361024,
+   "function": "gr2_evade"
   },
   {
    "archive": "Gravite2_Patch_Chunk0.psarc",
@@ -3588,7 +3597,8 @@
     255,
     255
    ],
-   "offset": 466128
+   "offset": 466128,
+   "function": "gr2_evade"
   },
   {
    "archive": "Gravite2_Patch_Chunk0.psarc",
@@ -3608,7 +3618,8 @@
     255,
     255
    ],
-   "offset": 388160
+   "offset": 388160,
+   "function": "gr2_evade"
   },
   {
    "archive": "Gravite2_Patch_Chunk0.psarc",
@@ -3628,7 +3639,8 @@
     255,
     255
    ],
-   "offset": 16592
+   "offset": 16592,
+   "function": "gr2_lunar_style"
   },
   {
    "archive": "Gravite2_Patch_Chunk0.psarc",
@@ -3648,7 +3660,8 @@
     255,
     255
    ],
-   "offset": 16592
+   "offset": 16592,
+   "function": "gr2_normal_style"
   },
   {
    "archive": "Gravite2_Patch_Chunk0.psarc",
@@ -3668,7 +3681,4547 @@
     255,
     255
    ],
-   "offset": 16592
+   "offset": 16592,
+   "function": "gr2_jupiter_style"
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/photomode_key_25.gnf",
+   "index": null,
+   "button": "R2",
+   "center": [
+    68.0,
+    66.5
+   ],
+   "recipe": "shoulder_key",
+   "cap": 36.0,
+   "max_width": 52.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "function": "text_R2",
+   "keyboard_only": true
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/photomode_key_26.gnf",
+   "index": null,
+   "button": "touchpad",
+   "center": [
+    64.98606147248034,
+    66.0
+   ],
+   "recipe": "touch_symbol",
+   "cap": 31.724137931034484,
+   "max_width": 37.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "function": "text_touchpad",
+   "keyboard_only": true
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/photomode_key_27.gnf",
+   "index": null,
+   "button": "swipe_up",
+   "center": [
+    64.98606147248034,
+    66.0
+   ],
+   "recipe": "touch_symbol",
+   "cap": 31.724137931034484,
+   "max_width": 37.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "function": "text_flick_up",
+   "keyboard_only": true
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/photomode_key_28.gnf",
+   "index": null,
+   "button": "swipe_down",
+   "center": [
+    64.98606147248034,
+    66.0
+   ],
+   "recipe": "touch_symbol",
+   "cap": 31.724137931034484,
+   "max_width": 37.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "function": "text_flick_down",
+   "keyboard_only": true
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/photomode_key_09.gnf",
+   "index": null,
+   "button": "pad_up",
+   "center": [
+    64.98606147248034,
+    66.0
+   ],
+   "recipe": "face_key",
+   "cap": 35.0,
+   "max_width": 47.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "member": "gcd/photomode_key_13.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/photomode_key_09_b.gnf",
+   "index": null,
+   "button": "pad_up",
+   "center": [
+    32.5,
+    33.5
+   ],
+   "recipe": "face_key_b",
+   "cap": 17.5,
+   "max_width": 24.0,
+   "style": "color",
+   "rgb": [
+    22,
+    18,
+    12
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "member": "gcd/photomode_key_13_b.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      64,
+      64
+     ],
+     "to": [
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/photomode_key_10.gnf",
+   "index": null,
+   "button": "pad_down",
+   "center": [
+    64.98606147248034,
+    66.0
+   ],
+   "recipe": "face_key",
+   "cap": 35.0,
+   "max_width": 47.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "member": "gcd/photomode_key_13.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/photomode_key_10_b.gnf",
+   "index": null,
+   "button": "pad_down",
+   "center": [
+    32.5,
+    33.5
+   ],
+   "recipe": "face_key_b",
+   "cap": 17.5,
+   "max_width": 24.0,
+   "style": "color",
+   "rgb": [
+    22,
+    18,
+    12
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "member": "gcd/photomode_key_13_b.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      64,
+      64
+     ],
+     "to": [
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/photomode_key_11.gnf",
+   "index": null,
+   "button": "pad_left",
+   "center": [
+    64.98606147248034,
+    66.0
+   ],
+   "recipe": "face_key",
+   "cap": 35.0,
+   "max_width": 47.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "member": "gcd/photomode_key_13.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/photomode_key_11_b.gnf",
+   "index": null,
+   "button": "pad_left",
+   "center": [
+    32.5,
+    33.5
+   ],
+   "recipe": "face_key_b",
+   "cap": 17.5,
+   "max_width": 24.0,
+   "style": "color",
+   "rgb": [
+    22,
+    18,
+    12
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "member": "gcd/photomode_key_13_b.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      64,
+      64
+     ],
+     "to": [
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/photomode_key_12.gnf",
+   "index": null,
+   "button": "pad_right",
+   "center": [
+    64.98606147248034,
+    66.0
+   ],
+   "recipe": "face_key",
+   "cap": 35.0,
+   "max_width": 47.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "member": "gcd/photomode_key_13.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/photomode_key_12_b.gnf",
+   "index": null,
+   "button": "pad_right",
+   "center": [
+    32.5,
+    33.5
+   ],
+   "recipe": "face_key_b",
+   "cap": 17.5,
+   "max_width": 24.0,
+   "style": "color",
+   "rgb": [
+    22,
+    18,
+    12
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "member": "gcd/photomode_key_13_b.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      64,
+      64
+     ],
+     "to": [
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Patch_Chunk0.psarc",
+   "member": "gcd/system_menu_keyset.gcdv",
+   "index": 5,
+   "button": "pad_up",
+   "center": [
+    27.5,
+    89.5
+   ],
+   "recipe": "rekey_word",
+   "cap": 16.5,
+   "max_width": 22.4,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 418256,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "member": "gcd/system_menu_keyset.gcdv",
+     "offset": 57808,
+     "rect": [
+      0,
+      67,
+      56,
+      44
+     ],
+     "to": [
+      0,
+      67
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Patch_Chunk0.psarc",
+   "member": "gcd/system_menu_keyset.gcdv",
+   "index": 5,
+   "button": "pad_left",
+   "center": [
+    27.5,
+    159.5
+   ],
+   "recipe": "rekey_word",
+   "cap": 16.5,
+   "max_width": 22.4,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 418256,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "member": "gcd/system_menu_keyset.gcdv",
+     "offset": 57808,
+     "rect": [
+      0,
+      137,
+      56,
+      44
+     ],
+     "to": [
+      0,
+      137
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Patch_Chunk0.psarc",
+   "member": "gcd/system_menu_keyset.gcdv",
+   "index": 5,
+   "button": "pad_right",
+   "center": [
+    27.5,
+    230.5
+   ],
+   "recipe": "rekey_word",
+   "cap": 16.5,
+   "max_width": 22.4,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 418256,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "member": "gcd/system_menu_keyset.gcdv",
+     "offset": 57808,
+     "rect": [
+      0,
+      208,
+      56,
+      44
+     ],
+     "to": [
+      0,
+      208
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Patch_Chunk0.psarc",
+   "member": "gcd/system_menu_keyset.gcdv",
+   "index": 5,
+   "button": "pad_down",
+   "center": [
+    27.5,
+    300.0
+   ],
+   "recipe": "rekey_word",
+   "cap": 16.5,
+   "max_width": 22.4,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 418256,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "member": "gcd/system_menu_keyset.gcdv",
+     "offset": 57808,
+     "rect": [
+      0,
+      278,
+      56,
+      42
+     ],
+     "to": [
+      0,
+      278
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Patch_Chunk0.psarc",
+   "member": "gcd/system_menu_keyset_dlc.gcdv",
+   "index": 3,
+   "button": "pad_up",
+   "center": [
+    27.5,
+    89.5
+   ],
+   "recipe": "rekey_word",
+   "cap": 16.5,
+   "max_width": 22.4,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 340288,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "member": "gcd/system_menu_keyset_dlc.gcdv",
+     "offset": 5696,
+     "rect": [
+      0,
+      67,
+      56,
+      44
+     ],
+     "to": [
+      0,
+      67
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Patch_Chunk0.psarc",
+   "member": "gcd/system_menu_keyset_dlc.gcdv",
+   "index": 3,
+   "button": "pad_left",
+   "center": [
+    27.5,
+    159.5
+   ],
+   "recipe": "rekey_word",
+   "cap": 16.5,
+   "max_width": 22.4,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 340288,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "member": "gcd/system_menu_keyset_dlc.gcdv",
+     "offset": 5696,
+     "rect": [
+      0,
+      137,
+      56,
+      44
+     ],
+     "to": [
+      0,
+      137
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Patch_Chunk0.psarc",
+   "member": "gcd/system_menu_keyset_dlc.gcdv",
+   "index": 3,
+   "button": "pad_right",
+   "center": [
+    27.5,
+    230.5
+   ],
+   "recipe": "rekey_word",
+   "cap": 16.5,
+   "max_width": 22.4,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 340288,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "member": "gcd/system_menu_keyset_dlc.gcdv",
+     "offset": 5696,
+     "rect": [
+      0,
+      208,
+      56,
+      44
+     ],
+     "to": [
+      0,
+      208
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Patch_Chunk0.psarc",
+   "member": "gcd/system_menu_keyset_dlc.gcdv",
+   "index": 3,
+   "button": "pad_down",
+   "center": [
+    27.5,
+    300.0
+   ],
+   "recipe": "rekey_word",
+   "cap": 16.5,
+   "max_width": 22.4,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 340288,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "member": "gcd/system_menu_keyset_dlc.gcdv",
+     "offset": 5696,
+     "rect": [
+      0,
+      278,
+      56,
+      42
+     ],
+     "to": [
+      0,
+      278
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps03_info_01_01_CI.gnf",
+   "index": null,
+   "button": "circle",
+   "center": [
+    381.5,
+    268.125
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_01.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      365.25,
+      251.625,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps03_info_01_01_CI.gnf",
+   "index": null,
+   "button": "triangle",
+   "center": [
+    523.25,
+    502.25
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_04.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      507.0,
+      485.75,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps03_info_01_01_CI.gnf",
+   "index": null,
+   "button": "OPTIONS",
+   "center": [
+    617.5,
+    502.25
+   ],
+   "recipe": "info_card",
+   "cap": 7.0,
+   "max_width": 23.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_18.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      192,
+      128
+     ],
+     "to": [
+      593.25,
+      485.75,
+      48.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps03_info_01_01_CR.gnf",
+   "index": null,
+   "button": "cross",
+   "center": [
+    381.747,
+    268.125
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_02.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      365.5,
+      251.625,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps03_info_01_01_CR.gnf",
+   "index": null,
+   "button": "triangle",
+   "center": [
+    523.25,
+    502.25
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_04.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      507.0,
+      485.75,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps03_info_01_01_CR.gnf",
+   "index": null,
+   "button": "OPTIONS",
+   "center": [
+    617.5,
+    502.25
+   ],
+   "recipe": "info_card",
+   "cap": 7.0,
+   "max_width": 23.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_18.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      192,
+      128
+     ],
+     "to": [
+      593.25,
+      485.75,
+      48.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps03_info_02_01.gnf",
+   "index": null,
+   "button": "Lstick",
+   "center": [
+    508.75,
+    475.75
+   ],
+   "recipe": "info_card",
+   "cap": 7.5,
+   "max_width": 9.5,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_16.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      492.25,
+      461.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps03_info_02_01.gnf",
+   "index": null,
+   "button": "pad_left",
+   "center": [
+    619.747,
+    502.25
+   ],
+   "recipe": "info_card",
+   "cap": 7.931,
+   "max_width": 9.25,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/eps03_info_02_01.gnf",
+     "offset": 0,
+     "rect": [
+      632,
+      492,
+      1,
+      22
+     ],
+     "to": [
+      609,
+      492,
+      22,
+      22
+     ]
+    },
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_13.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      603.5,
+      485.75,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps03_info_02_04_CI.gnf",
+   "index": null,
+   "button": "circle",
+   "center": [
+    518.703,
+    314.656
+   ],
+   "recipe": "info_card",
+   "cap": 24.609,
+   "max_width": 33.047,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_01.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      473.0,
+      268.25,
+      90.0,
+      90.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps03_info_02_04_CR.gnf",
+   "index": null,
+   "button": "cross",
+   "center": [
+    519.943,
+    314.406
+   ],
+   "recipe": "info_card",
+   "cap": 24.609,
+   "max_width": 33.047,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_02.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      474.25,
+      268.0,
+      90.0,
+      90.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps03_info_03_01.gnf",
+   "index": null,
+   "button": "square",
+   "center": [
+    390.5,
+    502.0
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_03.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      374.25,
+      485.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps03_info_03_01.gnf",
+   "index": null,
+   "button": "Rstick",
+   "center": [
+    449.5,
+    500.25
+   ],
+   "recipe": "info_card",
+   "cap": 7.5,
+   "max_width": 9.5,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_17.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      433.0,
+      485.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps03_info_03_01.gnf",
+   "index": null,
+   "button": "Lstick",
+   "center": [
+    528.5,
+    500.25
+   ],
+   "recipe": "info_card",
+   "cap": 7.5,
+   "max_width": 9.5,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_16.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      512.0,
+      485.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps03_info_03_01.gnf",
+   "index": null,
+   "button": "pad_left",
+   "center": [
+    619.747,
+    502.25
+   ],
+   "recipe": "info_card",
+   "cap": 7.931,
+   "max_width": 9.25,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/eps03_info_03_01.gnf",
+     "offset": 0,
+     "rect": [
+      632,
+      492,
+      1,
+      22
+     ],
+     "to": [
+      609,
+      492,
+      22,
+      22
+     ]
+    },
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_13.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      603.5,
+      485.75,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps03_info_03_06_CI.gnf",
+   "index": null,
+   "button": "circle",
+   "center": [
+    476.453,
+    273.656
+   ],
+   "recipe": "info_card",
+   "cap": 24.609,
+   "max_width": 33.047,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_01.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      430.75,
+      227.25,
+      90.0,
+      90.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps03_info_03_06_CR.gnf",
+   "index": null,
+   "button": "cross",
+   "center": [
+    477.443,
+    273.656
+   ],
+   "recipe": "info_card",
+   "cap": 24.609,
+   "max_width": 33.047,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_02.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      431.75,
+      227.25,
+      90.0,
+      90.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps04_info_01_02_CI.gnf",
+   "index": null,
+   "button": "circle",
+   "center": [
+    446.25,
+    502.25
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_01.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      430.0,
+      485.75,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps04_info_01_02_CI.gnf",
+   "index": null,
+   "button": "OPTIONS",
+   "center": [
+    540.5,
+    502.25
+   ],
+   "recipe": "info_card",
+   "cap": 7.0,
+   "max_width": 23.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_18.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      192,
+      128
+     ],
+     "to": [
+      516.25,
+      485.75,
+      48.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps04_info_01_02_CR.gnf",
+   "index": null,
+   "button": "cross",
+   "center": [
+    446.247,
+    502.0
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_02.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      430.0,
+      485.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/eps04_info_01_02_CR.gnf",
+   "index": null,
+   "button": "OPTIONS",
+   "center": [
+    540.5,
+    502.25
+   ],
+   "recipe": "info_card",
+   "cap": 7.0,
+   "max_width": 23.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_18.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      192,
+      128
+     ],
+     "to": [
+      516.25,
+      485.75,
+      48.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/mh_first_02.gnf",
+   "index": null,
+   "button": "square",
+   "center": [
+    390.5,
+    502.0
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_03.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      374.25,
+      485.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/mh_first_02.gnf",
+   "index": null,
+   "button": "Rstick",
+   "center": [
+    449.5,
+    500.5
+   ],
+   "recipe": "info_card",
+   "cap": 7.5,
+   "max_width": 9.5,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_17.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      433.0,
+      485.75,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/mh_first_02.gnf",
+   "index": null,
+   "button": "Lstick",
+   "center": [
+    528.5,
+    500.25
+   ],
+   "recipe": "info_card",
+   "cap": 7.5,
+   "max_width": 9.5,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_16.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      512.0,
+      485.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/mh_first_02.gnf",
+   "index": null,
+   "button": "pad_left",
+   "center": [
+    619.747,
+    502.25
+   ],
+   "recipe": "info_card",
+   "cap": 7.931,
+   "max_width": 9.25,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/mh_first_02.gnf",
+     "offset": 0,
+     "rect": [
+      632,
+      492,
+      1,
+      22
+     ],
+     "to": [
+      609,
+      492,
+      22,
+      22
+     ]
+    },
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_13.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      603.5,
+      485.75,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm04_info_01.gnf",
+   "index": null,
+   "button": "L1",
+   "center": [
+    193.625,
+    70.25
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 15.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_07.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      178.0,
+      54.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm04_info_01.gnf",
+   "index": null,
+   "button": "R1",
+   "center": [
+    766.75,
+    70.25
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 15.5,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_05.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      54.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm04_info_01.gnf",
+   "index": null,
+   "button": "L2",
+   "center": [
+    193.5,
+    110.125
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 13.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_08.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      178.0,
+      93.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm04_info_01.gnf",
+   "index": null,
+   "button": "R2",
+   "center": [
+    767.0,
+    110.125
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 13.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_06.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      93.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm04_info_01.gnf",
+   "index": null,
+   "button": "pad_up",
+   "center": [
+    194.247,
+    149.5
+   ],
+   "recipe": "info_card",
+   "cap": 7.931,
+   "max_width": 9.25,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/sm04_info_01.gnf",
+     "offset": 0,
+     "rect": [
+      207,
+      139,
+      1,
+      22
+     ],
+     "to": [
+      184,
+      139,
+      22,
+      22
+     ]
+    },
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_13.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      178.0,
+      133.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm04_info_01.gnf",
+   "index": null,
+   "button": "triangle",
+   "center": [
+    766.25,
+    149.5
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_04.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      133.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm04_info_01.gnf",
+   "index": null,
+   "button": "circle",
+   "center": [
+    766.25,
+    189.0
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_01.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      172.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm04_info_01.gnf",
+   "index": null,
+   "button": "cross",
+   "center": [
+    766.247,
+    228.5
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_02.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      212.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm04_info_01.gnf",
+   "index": null,
+   "button": "picture_roll",
+   "center": [
+    766.247,
+    465.5
+   ],
+   "recipe": "info_card",
+   "cap": 7.931,
+   "max_width": 9.25,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/sm04_info_01.gnf",
+     "offset": 0,
+     "rect": [
+      753,
+      457,
+      1,
+      20
+     ],
+     "to": [
+      755,
+      457,
+      25,
+      20
+     ]
+    },
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_22.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      449.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm04_info_02.gnf",
+   "index": null,
+   "button": "L1",
+   "center": [
+    193.625,
+    70.25
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 15.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_07.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      178.0,
+      54.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm04_info_02.gnf",
+   "index": null,
+   "button": "R1",
+   "center": [
+    766.75,
+    70.25
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 15.5,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_05.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      54.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm04_info_02.gnf",
+   "index": null,
+   "button": "R2",
+   "center": [
+    767.0,
+    110.125
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 13.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_06.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      93.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm04_info_02.gnf",
+   "index": null,
+   "button": "L2",
+   "center": [
+    193.5,
+    110.125
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 13.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_08.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      178.0,
+      93.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm04_info_02.gnf",
+   "index": null,
+   "button": "pad_up",
+   "center": [
+    194.247,
+    149.5
+   ],
+   "recipe": "info_card",
+   "cap": 7.931,
+   "max_width": 9.25,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/sm04_info_02.gnf",
+     "offset": 0,
+     "rect": [
+      207,
+      139,
+      1,
+      22
+     ],
+     "to": [
+      184,
+      139,
+      22,
+      22
+     ]
+    },
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_13.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      178.0,
+      133.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm04_info_02.gnf",
+   "index": null,
+   "button": "circle",
+   "center": [
+    766.25,
+    149.5
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_01.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      133.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm04_info_02.gnf",
+   "index": null,
+   "button": "collection",
+   "center": [
+    194.247,
+    465.5
+   ],
+   "recipe": "info_card",
+   "cap": 7.931,
+   "max_width": 9.25,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/sm04_info_02.gnf",
+     "offset": 0,
+     "rect": [
+      209,
+      457,
+      1,
+      20
+     ],
+     "to": [
+      182,
+      457,
+      26,
+      20
+     ]
+    },
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_21.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      178.0,
+      449.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm04_info_02.gnf",
+   "index": null,
+   "button": "picture_roll",
+   "center": [
+    766.247,
+    465.5
+   ],
+   "recipe": "info_card",
+   "cap": 7.931,
+   "max_width": 9.25,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/sm04_info_02.gnf",
+     "offset": 0,
+     "rect": [
+      753,
+      457,
+      1,
+      20
+     ],
+     "to": [
+      755,
+      457,
+      25,
+      20
+     ]
+    },
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_22.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      449.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm11_info_01.gnf",
+   "index": null,
+   "button": "square",
+   "center": [
+    533.5,
+    293.125
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_03.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      517.25,
+      276.625,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm24_info_02.gnf",
+   "index": null,
+   "button": "L1",
+   "center": [
+    193.625,
+    70.25
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 15.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_07.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      178.0,
+      54.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm24_info_02.gnf",
+   "index": null,
+   "button": "R1",
+   "center": [
+    766.75,
+    70.25
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 15.5,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_05.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      54.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm24_info_02.gnf",
+   "index": null,
+   "button": "R2",
+   "center": [
+    767.0,
+    110.125
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 13.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_06.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      93.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm24_info_02.gnf",
+   "index": null,
+   "button": "L2",
+   "center": [
+    193.5,
+    110.125
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 13.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_08.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      178.0,
+      93.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm24_info_02.gnf",
+   "index": null,
+   "button": "pad_up",
+   "center": [
+    194.247,
+    149.5
+   ],
+   "recipe": "info_card",
+   "cap": 7.931,
+   "max_width": 9.25,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/sm24_info_02.gnf",
+     "offset": 0,
+     "rect": [
+      207,
+      139,
+      1,
+      22
+     ],
+     "to": [
+      184,
+      139,
+      22,
+      22
+     ]
+    },
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_13.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      178.0,
+      133.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm24_info_02.gnf",
+   "index": null,
+   "button": "triangle",
+   "center": [
+    766.25,
+    149.5
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_04.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      133.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm24_info_02.gnf",
+   "index": null,
+   "button": "circle",
+   "center": [
+    766.25,
+    189.0
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_01.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      172.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm24_info_02.gnf",
+   "index": null,
+   "button": "cross",
+   "center": [
+    766.247,
+    228.5
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_02.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      212.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/sm24_info_02.gnf",
+   "index": null,
+   "button": "picture_roll",
+   "center": [
+    766.247,
+    465.5
+   ],
+   "recipe": "info_card",
+   "cap": 7.931,
+   "max_width": 9.25,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/sm24_info_02.gnf",
+     "offset": 0,
+     "rect": [
+      753,
+      457,
+      1,
+      20
+     ],
+     "to": [
+      755,
+      457,
+      25,
+      20
+     ]
+    },
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_22.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      449.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/ep17_info_01_01.gnf",
+   "index": null,
+   "button": "square",
+   "center": [
+    533.5,
+    293.125
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_03.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      517.25,
+      276.625,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/ep17_info_01_02.gnf",
+   "index": null,
+   "button": "square",
+   "center": [
+    533.5,
+    293.125
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_03.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      517.25,
+      276.625,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_01.gnf",
+   "index": null,
+   "button": "L1",
+   "center": [
+    193.625,
+    70.25
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 15.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_07.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      178.0,
+      54.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_01.gnf",
+   "index": null,
+   "button": "R1",
+   "center": [
+    766.75,
+    70.25
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 15.5,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_05.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      54.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_01.gnf",
+   "index": null,
+   "button": "L2",
+   "center": [
+    193.5,
+    110.125
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 13.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_08.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      178.0,
+      93.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_01.gnf",
+   "index": null,
+   "button": "R2",
+   "center": [
+    767.0,
+    110.125
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 13.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_06.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      93.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_01.gnf",
+   "index": null,
+   "button": "pad_up",
+   "center": [
+    194.247,
+    149.5
+   ],
+   "recipe": "info_card",
+   "cap": 7.931,
+   "max_width": 9.25,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk1.psarc",
+     "member": "gcd/eps05_info_01.gnf",
+     "offset": 0,
+     "rect": [
+      207,
+      139,
+      1,
+      22
+     ],
+     "to": [
+      184,
+      139,
+      22,
+      22
+     ]
+    },
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_13.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      178.0,
+      133.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_01.gnf",
+   "index": null,
+   "button": "triangle",
+   "center": [
+    766.25,
+    149.5
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_04.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      133.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_01.gnf",
+   "index": null,
+   "button": "cross",
+   "center": [
+    766.247,
+    228.5
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_02.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      212.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_01.gnf",
+   "index": null,
+   "button": "picture_roll",
+   "center": [
+    766.247,
+    465.5
+   ],
+   "recipe": "info_card",
+   "cap": 7.931,
+   "max_width": 9.25,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk1.psarc",
+     "member": "gcd/eps05_info_01.gnf",
+     "offset": 0,
+     "rect": [
+      753,
+      457,
+      1,
+      20
+     ],
+     "to": [
+      755,
+      457,
+      25,
+      20
+     ]
+    },
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_22.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      750.0,
+      449.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_01_2.gnf",
+   "index": null,
+   "button": "L1",
+   "center": [
+    440.0,
+    58.25
+   ],
+   "recipe": "info_card",
+   "cap": 8,
+   "max_width": 12,
+   "style": "color",
+   "rgb": [
+    24,
+    26,
+    36
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk1.psarc",
+     "member": "gcd/eps05_info_01_2.gnf",
+     "offset": 0,
+     "rect": [
+      428,
+      53,
+      1,
+      11
+     ],
+     "to": [
+      434,
+      53,
+      13,
+      11
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_01_2.gnf",
+   "index": null,
+   "button": "R1",
+   "center": [
+    520.0,
+    58.25
+   ],
+   "recipe": "info_card",
+   "cap": 8,
+   "max_width": 12,
+   "style": "color",
+   "rgb": [
+    24,
+    26,
+    36
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk1.psarc",
+     "member": "gcd/eps05_info_01_2.gnf",
+     "offset": 0,
+     "rect": [
+      508,
+      53,
+      1,
+      11
+     ],
+     "to": [
+      514,
+      53,
+      13,
+      11
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_01_2.gnf",
+   "index": null,
+   "button": "square",
+   "center": [
+    411.5,
+    502.0
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_03.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      395.25,
+      485.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_01_2.gnf",
+   "index": null,
+   "button": "triangle",
+   "center": [
+    478.5,
+    502.25
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_04.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      462.25,
+      485.75,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_01_2.gnf",
+   "index": null,
+   "button": "OPTIONS",
+   "center": [
+    599.75,
+    502.25
+   ],
+   "recipe": "info_card",
+   "cap": 7.0,
+   "max_width": 23.0,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_18.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      192,
+      128
+     ],
+     "to": [
+      575.5,
+      485.75,
+      48.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_02_CI.gnf",
+   "index": null,
+   "button": "L1",
+   "center": [
+    440.0,
+    58.25
+   ],
+   "recipe": "info_card",
+   "cap": 8,
+   "max_width": 12,
+   "style": "color",
+   "rgb": [
+    24,
+    26,
+    36
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk1.psarc",
+     "member": "gcd/eps05_info_02_CI.gnf",
+     "offset": 0,
+     "rect": [
+      428,
+      53,
+      1,
+      11
+     ],
+     "to": [
+      434,
+      53,
+      13,
+      11
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_02_CI.gnf",
+   "index": null,
+   "button": "R1",
+   "center": [
+    520.0,
+    58.25
+   ],
+   "recipe": "info_card",
+   "cap": 8,
+   "max_width": 12,
+   "style": "color",
+   "rgb": [
+    24,
+    26,
+    36
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk1.psarc",
+     "member": "gcd/eps05_info_02_CI.gnf",
+     "offset": 0,
+     "rect": [
+      508,
+      53,
+      1,
+      11
+     ],
+     "to": [
+      514,
+      53,
+      13,
+      11
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_02_CI.gnf",
+   "index": null,
+   "button": "circle",
+   "center": [
+    527.414,
+    197.018
+   ],
+   "recipe": "info_card",
+   "cap": 10.25,
+   "max_width": 13.764,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_01.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      508.379,
+      177.689,
+      37.486,
+      37.486
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_02_CI.gnf",
+   "index": null,
+   "button": "triangle",
+   "center": [
+    419.5,
+    502.0
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_04.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      403.25,
+      485.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_02_CI.gnf",
+   "index": null,
+   "button": "square",
+   "center": [
+    508.0,
+    502.0
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_03.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      491.75,
+      485.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_02_CI.gnf",
+   "index": null,
+   "button": "touchpad",
+   "center": [
+    582.497,
+    502.25
+   ],
+   "recipe": "info_card",
+   "cap": 7.931,
+   "max_width": 9.25,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk1.psarc",
+     "member": "gcd/eps05_info_02_CI.gnf",
+     "offset": 0,
+     "rect": [
+      597,
+      494,
+      1,
+      19
+     ],
+     "to": [
+      571,
+      494,
+      25,
+      19
+     ]
+    },
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_13.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      566.25,
+      485.75,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_02_CR.gnf",
+   "index": null,
+   "button": "L1",
+   "center": [
+    440.0,
+    58.25
+   ],
+   "recipe": "info_card",
+   "cap": 8,
+   "max_width": 12,
+   "style": "color",
+   "rgb": [
+    24,
+    26,
+    36
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk1.psarc",
+     "member": "gcd/eps05_info_02_CR.gnf",
+     "offset": 0,
+     "rect": [
+      428,
+      53,
+      1,
+      11
+     ],
+     "to": [
+      434,
+      53,
+      13,
+      11
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_02_CR.gnf",
+   "index": null,
+   "button": "R1",
+   "center": [
+    520.0,
+    58.25
+   ],
+   "recipe": "info_card",
+   "cap": 8,
+   "max_width": 12,
+   "style": "color",
+   "rgb": [
+    24,
+    26,
+    36
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk1.psarc",
+     "member": "gcd/eps05_info_02_CR.gnf",
+     "offset": 0,
+     "rect": [
+      508,
+      53,
+      1,
+      11
+     ],
+     "to": [
+      514,
+      53,
+      13,
+      11
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_02_CR.gnf",
+   "index": null,
+   "button": "cross",
+   "center": [
+    527.646,
+    197.0
+   ],
+   "recipe": "info_card",
+   "cap": 10.5,
+   "max_width": 14.1,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_02.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      508.15,
+      177.2,
+      38.4,
+      38.4
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_02_CR.gnf",
+   "index": null,
+   "button": "touchpad",
+   "center": [
+    582.497,
+    502.25
+   ],
+   "recipe": "info_card",
+   "cap": 7.931,
+   "max_width": 9.25,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk1.psarc",
+     "member": "gcd/eps05_info_02_CR.gnf",
+     "offset": 0,
+     "rect": [
+      597,
+      494,
+      1,
+      19
+     ],
+     "to": [
+      571,
+      494,
+      25,
+      19
+     ]
+    },
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_13.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      566.25,
+      485.75,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_02_CR.gnf",
+   "index": null,
+   "button": "triangle",
+   "center": [
+    419.5,
+    502.0
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_04.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      403.25,
+      485.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps05_info_02_CR.gnf",
+   "index": null,
+   "button": "square",
+   "center": [
+    508.0,
+    502.0
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_03.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      491.75,
+      485.5,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps14_info_01_02_CI.gnf",
+   "index": null,
+   "button": "circle",
+   "center": [
+    219.486,
+    272.357
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 12.086,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_01.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      202.771,
+      255.386,
+      32.914,
+      32.914
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps14_info_01_02_CI.gnf",
+   "index": null,
+   "button": "cross",
+   "center": [
+    459.997,
+    502.25
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_02.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      443.75,
+      485.75,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps14_info_01_02_CR.gnf",
+   "index": null,
+   "button": "cross",
+   "center": [
+    220.497,
+    272.625
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_02.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      204.25,
+      256.125,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps14_info_01_02_CR.gnf",
+   "index": null,
+   "button": "circle",
+   "center": [
+    460.25,
+    502.5
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_01.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      444.0,
+      486.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps14_info_01_03_CI.gnf",
+   "index": null,
+   "button": "circle",
+   "center": [
+    227.486,
+    311.357
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 12.086,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_01.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      210.771,
+      294.386,
+      32.914,
+      32.914
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps14_info_01_03_CI.gnf",
+   "index": null,
+   "button": "cross",
+   "center": [
+    459.997,
+    502.25
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_02.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      443.75,
+      485.75,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps14_info_01_03_CR.gnf",
+   "index": null,
+   "button": "cross",
+   "center": [
+    228.497,
+    311.875
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_02.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      212.25,
+      295.375,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps14_info_01_03_CR.gnf",
+   "index": null,
+   "button": "circle",
+   "center": [
+    460.25,
+    502.5
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_01.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      444.0,
+      486.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps14_info_01_04_CI.gnf",
+   "index": null,
+   "button": "circle",
+   "center": [
+    219.986,
+    268.357
+   ],
+   "recipe": "info_card",
+   "cap": 9.0,
+   "max_width": 12.086,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_01.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      203.271,
+      251.386,
+      32.914,
+      32.914
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps14_info_01_04_CI.gnf",
+   "index": null,
+   "button": "cross",
+   "center": [
+    459.997,
+    502.25
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_02.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      443.75,
+      485.75,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps14_info_01_04_CR.gnf",
+   "index": null,
+   "button": "cross",
+   "center": [
+    219.997,
+    268.375
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_02.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      203.75,
+      251.875,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk1.psarc",
+   "member": "gcd/eps14_info_01_04_CR.gnf",
+   "index": null,
+   "button": "circle",
+   "center": [
+    460.25,
+    502.5
+   ],
+   "recipe": "info_card",
+   "cap": 8.75,
+   "max_width": 11.75,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true,
+   "bases": [
+    {
+     "archive": "Gravite2_Chunk0.psarc",
+     "member": "gcd/photomode_key_01.gnf",
+     "offset": 0,
+     "rect": [
+      0,
+      0,
+      128,
+      128
+     ],
+     "to": [
+      444.0,
+      486.0,
+      32.0,
+      32.0
+     ]
+    }
+   ]
+  },
+  {
+   "archive": "Gravite2_Chunk0.psarc",
+   "member": "gcd/ep01_info_01.gnf",
+   "index": null,
+   "button": "touchpad",
+   "center": [
+    480,
+    252
+   ],
+   "recipe": "info_card",
+   "cap": 64,
+   "max_width": 128,
+   "style": "color",
+   "rgb": [
+    255,
+    255,
+    255
+   ],
+   "offset": 0,
+   "keyboard_only": true
   }
  ]
 }

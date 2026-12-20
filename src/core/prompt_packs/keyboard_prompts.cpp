@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <climits>
 #include <cmath>
@@ -10,6 +11,8 @@
 #include <fstream>
 #include <optional>
 #include <string_view>
+#include <system_error>
+#include <thread>
 
 #include <ft2build.h>
 #include FT_FREETYPE_H
@@ -472,17 +475,182 @@ std::string Lower(std::string text) {
     return text;
 }
 
-} // namespace
+// A texture of a member: the archive, the path and the texture's offset.
+using Where = std::tuple<std::string, std::string, u64>;
 
-void Compose(const std::filesystem::path& slots_json, std::span<const u8> font,
-             const std::map<std::string, Label>& labels,
-             std::map<std::pair<std::string, std::string>, std::vector<u8>>& members,
-             const std::set<std::string>* only,
-             const std::map<std::pair<std::string, std::string>, std::vector<u8>>* blank) {
+Where TextureOf(const nlohmann::json& slot, const std::string& archive) {
+    return {Lower(archive), Lower(slot.value("member", "")), slot.value("offset", u64{0})};
+}
+
+// The slots of slots_json; none when it is missing or damaged.
+std::optional<nlohmann::json> ReadSlots(const std::filesystem::path& slots_json) {
     std::ifstream in{slots_json};
     const nlohmann::json root = nlohmann::json::parse(in, nullptr, false);
     if (!root.is_object() || !root.contains("slots") || !root.at("slots").is_array()) {
         LOG_ERROR(Loader, "Prompt packs: the keyboard slots are missing or damaged");
+        return std::nullopt;
+    }
+    return root.at("slots");
+}
+
+// The bytes of the GNF file at offset in member, and its texture; none when there is no texture
+// that can be drawn on.
+std::optional<std::pair<std::span<u8>, Gnf::Texture>> FindTexture(std::vector<u8>& member,
+                                                                  u64 offset) {
+    u32 size;
+    if (offset + 16 > member.size()) {
+        return std::nullopt;
+    }
+    std::memcpy(&size, member.data() + offset + 12, sizeof(size));
+    if (offset + size > member.size()) {
+        return std::nullopt;
+    }
+    const std::span<u8> file{member.data() + offset, size};
+    const auto texture = Gnf::Parse(file);
+    return texture ? std::optional{std::pair{file, *texture}} : std::nullopt;
+}
+
+// A part of another texture, or of the slot's own, that a slot takes before its label: the texture,
+// the part as left, top, width and height, and where it goes. With a width and a height there, it
+// is scaled to them, between texels too, and laid over the slot's texture; else it replaces it.
+struct Base {
+    Where texture;
+    std::array<u32, 4> rect;
+    std::vector<float> to;
+    Image image;
+
+    std::array<float, 4> Place() const {
+        return {to[0], to[1], to.size() == 4 ? to[2] : static_cast<float>(rect[2]),
+                to.size() == 4 ? to[3] : static_cast<float>(rect[3])};
+    }
+};
+
+// The bases of slot, of the members as they are.
+std::vector<Base> ReadBases(
+    const nlohmann::json& slot, const std::string& archive,
+    std::map<std::pair<std::string, std::string>, std::vector<u8>>& members) {
+    std::vector<Base> bases;
+    if (!slot.contains("bases")) {
+        return bases;
+    }
+    for (const nlohmann::json& item : slot.at("bases")) {
+        Base base{TextureOf(item, item.value("archive", archive)),
+                  item.at("rect").get<std::array<u32, 4>>(),
+                  item.at("to").get<std::vector<float>>(),
+                  {}};
+        const auto& [from, path, offset] = base.texture;
+        const auto member = members.find({from, path});
+        const auto found =
+            member != members.end() ? FindTexture(member->second, offset) : std::nullopt;
+        const auto [x, y, width, height] = base.rect;
+        if (!found || x + width > found->second.width || y + height > found->second.height) {
+            continue;
+        }
+        base.image = FromRgba8(Gnf::Decode(found->first, found->second, {x, y, width, height}),
+                               width, height);
+        bases.push_back(std::move(base));
+    }
+    return bases;
+}
+
+// How much of texel of a new row is covered by texel index of a row of count that is scaled to size
+// and starts at at.
+float Covered(float at, float size, u32 count, u32 texel, u32 index) {
+    const float step = size / static_cast<float>(count);
+    const float begin = std::max(at + step * static_cast<float>(index), static_cast<float>(texel));
+    const float end =
+        std::min(at + step * static_cast<float>(index + 1), static_cast<float>(texel + 1));
+    return std::max(end - begin, 0.0f);
+}
+
+// Draws base into image, which starts at left, top of the slot's texture.
+void DrawBase(const Base& base, u32 left, u32 top, Image& image) {
+    const auto [at_x, at_y, width, height] = base.Place();
+    const Image& from = base.image;
+    const bool scaled = base.to.size() == 4;
+    // The first texel of a row of count, scaled to size from at on, that texel of the new row
+    // covers.
+    const auto first = [](float at, float size, u32 count, u32 texel) {
+        return static_cast<u32>(std::max((static_cast<float>(texel) - at) * count / size, 0.0f));
+    };
+    for (u32 y = 0; y < image.height; ++y) {
+        for (u32 x = 0; x < image.width; ++x) {
+            const u32 to_x = left + x;
+            const u32 to_y = top + y;
+            if (to_x + 1 <= at_x || to_y + 1 <= at_y || to_x >= at_x + width ||
+                to_y >= at_y + height) {
+                continue;
+            }
+            const u32 first_row = first(at_y, height, from.height, to_y);
+            const u32 first_column = first(at_x, width, from.width, to_x);
+            std::array<float, 4> sum{};
+            for (u32 row = first_row; row < from.height; ++row) {
+                const float part_y = Covered(at_y, height, from.height, to_y, row);
+                if (part_y <= 0 && row > first_row) {
+                    break;
+                }
+                for (u32 column = first_column; column < from.width; ++column) {
+                    const float part_x = Covered(at_x, width, from.width, to_x, column);
+                    if (part_x <= 0 && column > first_column) {
+                        break;
+                    }
+                    const float* const texel =
+                        from.texels.data() + (static_cast<size_t>(row) * from.width + column) * 4;
+                    for (u32 c = 0; c < 4; ++c) {
+                        sum[c] += texel[c] * part_x * part_y;
+                    }
+                }
+            }
+            float* const texel = image.At(x, y);
+            for (u32 c = 0; c < 4; ++c) {
+                texel[c] = sum[c] + (scaled ? texel[c] * (1 - sum[3]) : 0.0f);
+            }
+        }
+    }
+}
+
+// The part of texture that bases cover, in whole blocks.
+Gnf::Part PartOf(const std::vector<Base>& bases, const Gnf::Texture& texture) {
+    float left = static_cast<float>(texture.width);
+    float top = static_cast<float>(texture.height);
+    float right = 0;
+    float bottom = 0;
+    for (const Base& base : bases) {
+        const auto [x, y, width, height] = base.Place();
+        left = std::min(left, x);
+        top = std::min(top, y);
+        right = std::max(right, x + width);
+        bottom = std::max(bottom, y + height);
+    }
+    const u32 x = static_cast<u32>(std::max(left, 0.0f)) / 4 * 4;
+    const u32 y = static_cast<u32>(std::max(top, 0.0f)) / 4 * 4;
+    const u32 end_x = std::min((static_cast<u32>(std::ceil(right)) + 3) / 4 * 4, texture.width);
+    const u32 end_y = std::min((static_cast<u32>(std::ceil(bottom)) + 3) / 4 * 4, texture.height);
+    return {x, y, end_x - x, end_y - y};
+}
+
+} // namespace
+
+std::set<std::pair<std::string, std::string>> Members(const std::filesystem::path& slots_json,
+                                                      bool keyboard) {
+    std::set<std::pair<std::string, std::string>> members;
+    if (const auto all = ReadSlots(slots_json)) {
+        for (const nlohmann::json& slot : *all) {
+            if (keyboard || !slot.value("keyboard_only", false)) {
+                members.emplace(Lower(slot.value("archive", "")), Lower(slot.value("member", "")));
+            }
+        }
+    }
+    return members;
+}
+
+void Compose(const std::filesystem::path& slots_json, std::span<const u8> font,
+             const std::map<std::string, Label>& labels,
+             std::map<std::pair<std::string, std::string>, std::vector<u8>>& members, u32 threads,
+             const std::set<std::string>* only,
+             const std::map<std::pair<std::string, std::string>, std::vector<u8>>* blank) {
+    const auto all = ReadSlots(slots_json);
+    if (!all) {
         return;
     }
     Painter painter{font};
@@ -491,75 +659,126 @@ void Compose(const std::filesystem::path& slots_json, std::span<const u8> font,
         return;
     }
     // Slots grouped by the texture they draw into: member and offset of the texture in it.
-    std::map<std::tuple<std::string, std::string, u64>, std::vector<const nlohmann::json*>>
-        textures;
-    for (const nlohmann::json& slot : root.at("slots")) {
+    std::map<Where, std::vector<const nlohmann::json*>> textures;
+    // The slots' bases, read before any label is drawn on their textures.
+    std::map<const nlohmann::json*, std::vector<Base>> bases;
+    for (const nlohmann::json& slot : *all) {
         if (only != nullptr && slot.value("keyboard_only", false)) {
             continue;
         }
-        textures[{Lower(slot.value("archive", "")), Lower(slot.value("member", "")),
-                  slot.value("offset", u64{0})}]
-            .push_back(&slot);
+        const std::string archive = slot.value("archive", "");
+        textures[TextureOf(slot, archive)].push_back(&slot);
+        if (auto own = ReadBases(slot, Lower(archive), members); !own.empty()) {
+            bases.emplace(&slot, std::move(own));
+        }
     }
-    u32 drawn = 0;
-    u32 drawn_textures = 0;
-    for (const auto& [where, slots] : textures) {
+    std::atomic<u32> drawn = 0;
+    std::atomic<u32> drawn_textures = 0;
+    const auto draw_texture = [&](Painter& painter, const Where& where,
+                                  const std::vector<const nlohmann::json*>& slots) {
         const auto& [archive, path, offset] = where;
         if (only != nullptr && std::ranges::none_of(slots, [&](const nlohmann::json* slot) {
                 return only->contains(slot->value("button", ""));
             })) {
-            continue;
+            return;
         }
         const auto member = members.find({archive, path});
         if (only != nullptr) {
             if (blank == nullptr || member == members.end()) {
-                continue;
+                return;
             }
             const auto source = blank->find({archive, path});
             if (source == blank->end()) {
-                continue;
+                return;
             }
             if (!CopyTexture(source->second, member->second, offset)) {
                 LOG_WARNING(Loader,
                             "Prompt packs: {} differs from the blank texture; its pad "
                             "prompts stay as they are",
                             path);
-                continue;
+                return;
             }
         }
         if (member == members.end() || offset + 16 > member->second.size()) {
-            continue;
+            return;
         }
         ++drawn_textures;
-        u32 stream_size;
-        std::memcpy(&stream_size, member->second.data() + offset + 12, sizeof(stream_size));
-        if (offset + stream_size > member->second.size()) {
-            continue;
-        }
-        const std::span<u8> file{member->second.data() + offset, stream_size};
-        const auto texture = Gnf::Parse(file);
-        if (!texture) {
+        const auto found = FindTexture(member->second, offset);
+        if (!found) {
             LOG_ERROR(Loader, "Prompt packs: {} is not a texture the keyboard prompts can draw on",
                       path);
-            continue;
+            return;
         }
-        Image image = FromRgba8(Gnf::Decode(file, *texture), texture->width, texture->height);
-        for (const nlohmann::json* slot : slots) {
-            const std::string button = slot->value("button", "");
-            const auto label = labels.find(button);
+        const auto& [file, texture] = *found;
+        // Draws label into image, which starts at left, top of the texture, in the slot's place.
+        const auto draw = [&](const nlohmann::json& slot, Image& image, u32 left, u32 top) {
+            auto label = labels.find(slot.value("function", ""));
+            if (label == labels.end()) {
+                label = labels.find(slot.value("button", ""));
+            }
             const Label& shown = label != labels.end() ? label->second : Dash;
-            const auto& center = slot->at("center");
+            const auto& center = slot.at("center");
             const Coverage cv =
-                painter.Draw(shown, center.at(0).get<float>(), center.at(1).get<float>(),
-                             NumberOr(*slot, "cap", 20.0f), NumberOr(*slot, "max_width", 0.0f),
-                             texture->width, texture->height);
-            DrawSlot(image, *slot, shown, cv);
+                painter.Draw(shown, center.at(0).get<float>() - left,
+                             center.at(1).get<float>() - top, NumberOr(slot, "cap", 20.0f),
+                             NumberOr(slot, "max_width", 0.0f), image.width, image.height);
+            DrawSlot(image, slot, shown, cv);
             ++drawn;
+        };
+        if (std::ranges::any_of(slots, [&](const auto* slot) { return !bases.contains(slot); })) {
+            Image image = FromRgba8(Gnf::Decode(file, texture), texture.width, texture.height);
+            for (const nlohmann::json* slot : slots) {
+                if (!bases.contains(slot)) {
+                    draw(*slot, image, 0, 0);
+                }
+            }
+            Gnf::Encode(file, texture, ToRgba8(image));
         }
-        Gnf::Encode(file, *texture, ToRgba8(image));
+        // A slot with bases draws within the part they cover.
+        for (const nlohmann::json* slot : slots) {
+            const auto own = bases.find(slot);
+            if (own == bases.end()) {
+                continue;
+            }
+            const Gnf::Part part = PartOf(own->second, texture);
+            Image image = FromRgba8(Gnf::Decode(file, texture, part), part.width, part.height);
+            for (const Base& base : own->second) {
+                DrawBase(base, part.x, part.y, image);
+            }
+            draw(*slot, image, part.x, part.y);
+            Gnf::Encode(file, texture, part, ToRgba8(image));
+        }
+    };
+    std::vector<decltype(textures)::const_iterator> work;
+    for (auto it = textures.cbegin(); it != textures.cend(); ++it) {
+        work.push_back(it);
     }
-    LOG_INFO(Loader, "Prompt packs: drew {} {} prompts in {} textures", drawn,
-             only != nullptr ? "pad" : "keyboard", drawn_textures);
+    std::atomic<std::size_t> next = 0;
+    const auto take = [&](Painter& painter) {
+        for (std::size_t i = next++; i < work.size(); i = next++) {
+            draw_texture(painter, work[i]->first, work[i]->second);
+        }
+    };
+    {
+        std::vector<std::jthread> helpers;
+        for (u32 i = 1; i < std::min<std::size_t>(threads, work.size()); ++i) {
+            try {
+                helpers.emplace_back([&] {
+                    // A font face is one thread's.
+                    Painter own{font};
+                    if (own.Ready()) {
+                        take(own);
+                    }
+                });
+            } catch (const std::system_error&) {
+                // The caller and the helpers that did start draw the rest.
+                break;
+            }
+        }
+        take(painter);
+    }
+    LOG_INFO(Loader, "Prompt packs: drew {} {} prompts in {} textures", drawn.load(),
+             only != nullptr ? "pad" : "keyboard", drawn_textures.load());
 }
 
 } // namespace PromptPacks::Keyboard

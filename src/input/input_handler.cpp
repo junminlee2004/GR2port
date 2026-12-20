@@ -975,6 +975,7 @@ void ParseInputConfig(const std::string game_id = "") {
         LOG_DEBUG(Input, "Binding: {} : {}", c.output->ToString(), c.binding.ToString());
     }
     LOG_DEBUG(Input, "Done parsing the input config!");
+    PromptPacks::OnBindings();
 }
 
 SDL_Keycode MenuArrow(SDL_Keycode key) {

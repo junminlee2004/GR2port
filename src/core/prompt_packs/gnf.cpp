@@ -496,14 +496,18 @@ std::optional<Texture> Parse(std::span<const u8> file) {
 }
 
 std::vector<u8> Decode(std::span<const u8> file, const Texture& texture) {
+    return Decode(file, texture, {0, 0, texture.width, texture.height});
+}
+
+std::vector<u8> Decode(std::span<const u8> file, const Texture& texture, const Part& part) {
     const Layout layout = SurfaceLayout(texture);
     const u8* data = file.data() + texture.data_offset;
-    std::vector<u8> image(static_cast<size_t>(texture.width) * texture.height * 4);
+    std::vector<u8> image(static_cast<size_t>(part.width) * part.height * 4);
     std::array<u8, 4> surface{};
     std::array<u8, 64> block{};
     u64 decoded = ~0ull;
-    for (u32 y = 0; y < texture.height; ++y) {
-        for (u32 x = 0; x < texture.width; ++x) {
+    for (u32 y = part.y; y < part.y + part.height; ++y) {
+        for (u32 x = part.x; x < part.x + part.width; ++x) {
             const u32 ex = x / layout.block;
             const u32 ey = y / layout.block;
             const u64 index = TiledIndex(layout, ex, ey);
@@ -516,7 +520,8 @@ std::vector<u8> Decode(std::span<const u8> file, const Texture& texture) {
             } else {
                 std::memcpy(surface.data(), data + index * 4, 4);
             }
-            u8* out = image.data() + (static_cast<size_t>(y) * texture.width + x) * 4;
+            u8* out =
+                image.data() + (static_cast<size_t>(y - part.y) * part.width + x - part.x) * 4;
             for (u32 c = 0; c < 4; ++c) {
                 const u32 select = texture.swizzle[c];
                 out[c] = select == 0 ? 0 : select == 1 ? 255 : surface[(select - 4) & 3];
@@ -527,7 +532,15 @@ std::vector<u8> Decode(std::span<const u8> file, const Texture& texture) {
 }
 
 void Encode(std::span<u8> file, const Texture& texture, std::span<const u8> image) {
+    Encode(file, texture, {0, 0, texture.width, texture.height}, image);
+}
+
+void Encode(std::span<u8> file, const Texture& texture, const Part& part,
+            std::span<const u8> image) {
     const Layout layout = SurfaceLayout(texture);
+    const auto pixel_at = [&](u32 x, u32 y) {
+        return image.data() + (static_cast<size_t>(y - part.y) * part.width + x - part.x) * 4;
+    };
     u8* data = file.data() + texture.data_offset;
     const auto unswizzle = [&](const u8* pixel, u8* surface) {
         for (u32 c = 0; c < 4; ++c) {
@@ -538,18 +551,15 @@ void Encode(std::span<u8> file, const Texture& texture, std::span<const u8> imag
         }
     };
     if (texture.data_format == FormatRgba8) {
-        for (u32 y = 0; y < texture.height; ++y) {
-            for (u32 x = 0; x < texture.width; ++x) {
-                u8* element = data + TiledIndex(layout, x, y) * 4;
-                unswizzle(image.data() + (static_cast<size_t>(y) * texture.width + x) * 4, element);
+        for (u32 y = part.y; y < part.y + part.height; ++y) {
+            for (u32 x = part.x; x < part.x + part.width; ++x) {
+                unswizzle(pixel_at(x, y), data + TiledIndex(layout, x, y) * 4);
             }
         }
         return;
     }
-    const u32 blocks_x = (texture.width + 3) / 4;
-    const u32 blocks_y = (texture.height + 3) / 4;
-    for (u32 by = 0; by < blocks_y; ++by) {
-        for (u32 bx = 0; bx < blocks_x; ++bx) {
+    for (u32 by = part.y / 4; by < (part.y + part.height + 3) / 4; ++by) {
+        for (u32 bx = part.x / 4; bx < (part.x + part.width + 3) / 4; ++bx) {
             u8* stored = data + TiledIndex(layout, bx, by) * 16;
             const std::array<u8, 64> old = DecodeBc7(std::span<const u8, 16>(stored, 16));
             std::array<u8, 64> texels = old;
@@ -557,9 +567,8 @@ void Encode(std::span<u8> file, const Texture& texture, std::span<const u8> imag
                 for (u32 tx = 0; tx < 4; ++tx) {
                     const u32 x = bx * 4 + tx;
                     const u32 y = by * 4 + ty;
-                    if (x < texture.width && y < texture.height) {
-                        unswizzle(image.data() + (static_cast<size_t>(y) * texture.width + x) * 4,
-                                  texels.data() + (ty * 4 + tx) * 4);
+                    if (x < part.x + part.width && y < part.y + part.height) {
+                        unswizzle(pixel_at(x, y), texels.data() + (ty * 4 + tx) * 4);
                     }
                 }
             }

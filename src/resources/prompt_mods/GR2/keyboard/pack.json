@@ -2,7 +2,7 @@
   "format": 1,
   "game": "GR2",
   "layout": "keyboard",
-  "version": "2026.12.06",
+  "version": "2026.12.19",
   "motion_controls": true,
   "members": [
     {
@@ -653,6 +653,17 @@
       "orig_sha256": "fdca61f78bb41fa7459ca76fd6f0ba511ba2fb5fd27a28c68feb706fdccb7370",
       "new_sha256": "5a56bc1a9a39e2ee749fade64453796e2185a44a22032d438faf24086367b669",
       "delta": "deltas/0059.gpd"
+    },
+    {
+      "archive": "Gravite2_Chunk0.psarc",
+      "path": "gcd/ep01_info_01.gnf",
+      "orig_size": 522496,
+      "orig_crc32": "80e46f6f",
+      "new_size": 522496,
+      "new_crc32": "6da84242",
+      "orig_sha256": "5d48e12091b64d8b98c2a820b97943b9631b36c03239fe2d4be1743e3ef44317",
+      "new_sha256": "57230504676c0704dd51a5b3cbb507b99d48f434ac4d3fe7d0f5d2bb74b10550",
+      "delta": "deltas/0060.gpd"
     }
   ]
 }

@@ -61,8 +61,12 @@ void InstallBundled();
 /// The textures the game holds change at once; the members it reads later are those of the device.
 void OnInput(const SDL_Event& event);
 
-/// Texture init: on the Automatic setting, gives a texture the game builds from a prompt of
-/// another device the current device's prompt, written into its GNF blob, and keeps it to change.
+/// The input config was read again or the game's control type changed: the prompts that show the
+/// player's bindings are drawn again, on a thread of their own.
+void OnBindings();
+
+/// Texture init: gives a texture the game builds from a prompt of another device or of earlier
+/// bindings the current one, written into its GNF blob, and keeps it to change.
 void OnTexture(VAddr texture, VAddr blob);
 
 /// Texture destroy: the texture is no longer the game's.

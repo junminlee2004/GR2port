@@ -65,4 +65,18 @@ constexpr std::array<std::string_view, 10> FullMapLanguages{"bp", "ca", "es", "f
 /// prompts. False when the file is not as the game's are; txb is unchanged then.
 bool AddBackPrompts(std::vector<u8>& txb, std::string_view language);
 
+/// The text files, by name before the language, with texts about the touch pad's functions: Evade
+/// and the gravity styles, which the touch pad has in some control types.
+constexpr std::array<std::string_view, 4> TouchPadFiles{"common", "ingame", "ep13", "sm39"};
+
+/// The letters of the icons SetTouchPadIcons gives the texts. The game's texts have the touch pad's
+/// letter for the same icon, and no letter of these in any language.
+constexpr char TapIcon = 'u';       // Normal Style in Type A, Evade in Type B to Type E.
+constexpr char FlickUpIcon = 'w';   // Lunar Style in Type A.
+constexpr char FlickDownIcon = 'x'; // Jupiter Style in Type A.
+
+/// Gives the texts of a text file of GR2 about Evade and the gravity styles icons of their own in
+/// place of the touch pad's, which the texts about pressing it keep. False when none changed.
+bool SetTouchPadIcons(std::vector<u8>& txb);
+
 } // namespace PromptPacks::MenuText
