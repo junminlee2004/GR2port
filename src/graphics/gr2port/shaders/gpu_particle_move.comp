@@ -8,6 +8,12 @@
 // collider meets only that one. The game's program has its own copy of some steps for each
 // effector type, and the driver rounds the copies differently; where a copy here rounds a step
 // its own way (Rounded, Added, an explicit fma), it is to give the game's program's results.
+//
+// A field's swirl moves a particle sideways along a straight line and then back to its distance
+// from the field's centre, by several tens of degrees in a 30 fps frame. The effects are made for
+// the path these long steps give: in shorter ones the particle rises faster on a tighter circle,
+// and the sparkles that follow one around Kat as her costume changes went straight up. Above 30
+// fps a particle in a swirl takes the step of a whole 30 fps frame and moves along its line.
 #version 460
 #extension GL_EXT_buffer_reference : require
 #extension GL_GOOGLE_include_directive : require
@@ -28,7 +34,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Row
     uvec4 row;
 };
 
-// Four words of an out particle as one store: the only memory the program writes.
+// Four words of an out particle or path as one store: the only memory the program writes.
 layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer OutRow {
     uvec4 row;
 };
@@ -44,6 +50,9 @@ layout(push_constant) uniform Push {
     Address per_scene_address;
     // The game's noise table: 32 gradients, then the permutation, 16 bytes a record.
     Address noise_address;
+    // Where each particle of the pool in a swirl goes in its 30 fps frame, 16 bytes a particle.
+    Address path_in_address;
+    Address path_out_address;
 };
 
 #define POOL_DESCRIPTIONS description_address
@@ -138,6 +147,37 @@ void SetOutWords(uint particle, uint word, uvec4 value) {
 
 void SetOutVector(uint particle, uint word, vec4 value) {
     SetOutWords(particle, word, floatBitsToUint(value));
+}
+
+vec3 PathEnd(uint particle) {
+    const uint particles = PoolParticles();
+    const uvec4 words =
+        Row(AddressAt(path_in_address, min(particle, particles - 1u) * 16u)).row;
+    return uintBitsToFloat(particle < particles ? words.xyz : uvec3(0u));
+}
+
+void SetPathEnd(uint particle, vec3 end) {
+    if (particle < PoolParticles()) {
+        OutRow(AddressAt(path_out_address, particle * 16u)).row =
+            uvec4(floatBitsToUint(end), 0u);
+    }
+}
+
+// Whether one of the description's effectors is a field with a swirl (its word 23).
+bool InSwirl(uint description, uint effector_base) {
+    for (uint k = 0u; k < 8u; k++) {
+        const uint slot_word = DescriptionWord(description, 8u + k);
+        if (slot_word == 0xffffffffu) {
+            return false;
+        }
+        const uint effector = effector_base + 0xffffffffu * slot_word;
+        if (EmitterWord(effector, 10u) == 1u &&
+            DescriptionWord(EmitterWord(effector, 8u), 4u) == 2u &&
+            EmitterFloat(effector, 23u) != 0.0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // A place in an effector's frame: moved less the effector's place (words 0 to 2), turned back by
@@ -1506,8 +1546,8 @@ void main() {
         return;
     }
     // The effect's time step (words 41 and 44).
-    const float step = EffectFloat(effect, 41u) * EffectFloat(effect, 44u);
-    const vec4 place = ParticleVector(particle, 0u);
+    float step = EffectFloat(effect, 41u) * EffectFloat(effect, 44u);
+    vec4 place = ParticleVector(particle, 0u);
     vec4 velocity = ParticleVector(particle, 4u);
     vec4 turn = ParticleVector(particle, 8u);
     if (0.0 >= step) {
@@ -1515,6 +1555,9 @@ void main() {
         SetOutVector(target, 4u, velocity);
         SetOutVector(target, 8u, turn);
         SetOutWords(target, 12u, ids);
+        if (ids.w != 0u) {
+            SetPathEnd(target, PathEnd(particle));
+        }
         return;
     }
     if (velocity.w <= step) {
@@ -1526,6 +1569,31 @@ void main() {
         return;
     }
     float left = fma(-EffectFloat(effect, 41u), EffectFloat(effect, 44u), velocity.w);
+    const uint effector_base = EffectWord(effect, 46u);
+    // The path of a particle in a swirl. Word 15, which the game leaves 0, is 1 and the share of
+    // the 30 fps frame that has passed.
+    const float frames = 30.0 * EffectFloat(effect, 41u);
+    const bool on_path =
+        frames < 1.0 && (0x40u & ids.z) == 0u && InSwirl(description, effector_base);
+    float passed = 0.0;
+    if (on_path) {
+        const vec3 end = ids.w != 0u ? PathEnd(particle) : place.xyz;
+        const float before = ids.w != 0u ? uintBitsToFloat(ids.w) - 1.0 : 1.0;
+        passed = before + frames;
+        if (passed < 1.0) {
+            const float share = frames / (1.0 - before);
+            SetOutVector(target, 0u, vec4(mix(place.xyz, end, share), place.w));
+            SetOutVector(target, 4u, vec4(velocity.xyz, left));
+            SetOutVector(target, 8u, turn);
+            SetOutWords(target, 12u, uvec4(ids.xyz, floatBitsToUint(1.0 + passed)));
+            SetPathEnd(target, end);
+            return;
+        }
+        // The frame is over: the next one starts at its end.
+        passed -= 1.0;
+        place.xyz = end;
+        step = step / frames;
+    }
     vec3 moved = vec3(fma(velocity.x, step, place.x), fma(velocity.y, step, place.y),
                       fma(velocity.z, step, place.z));
     uint flags = ids.z;
@@ -1536,7 +1604,6 @@ void main() {
         stuck_slot = int(bitfieldExtract(flags, 3, 3));
     }
     const uint turn_modes = DescriptionWord(description, 49u);
-    const uint effector_base = EffectWord(effect, 46u);
     const float half_step = 0.5 * step;
     const float to_step = 1.0 / step;
     const float to_step_eps = 1.0 / (uintBitsToFloat(0x38d1b717u) + step);
@@ -1608,8 +1675,13 @@ void main() {
         turn = vec4((moved.x - place.x) * to_step, (moved.y - place.y) * to_step,
                     (moved.z - place.z) * to_step, to_step);
     }
+    if (on_path) {
+        SetPathEnd(target, moved);
+        moved = mix(place.xyz, moved, passed);
+    }
     SetOutVector(target, 0u, vec4(moved, size));
     SetOutVector(target, 4u, vec4(velocity.xyz, left));
     SetOutVector(target, 8u, turn);
-    SetOutWords(target, 12u, uvec4(ids.xy, flags, ids.w));
+    SetOutWords(target, 12u,
+                uvec4(ids.xy, flags, on_path ? floatBitsToUint(1.0 + passed) : 0u));
 }

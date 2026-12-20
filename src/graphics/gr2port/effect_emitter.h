@@ -25,9 +25,17 @@ class CodeGenerator;
 // then reads the freed record's empty definition: a read of address 0x28 or 0x8c ends the game.
 // The guard refuses a spawn whose record has no definition or names another emitter, as the game
 // refuses one whose hook point is gone.
+//
+// The distance limit. An emitter that spawns by the distance it moves gives one lot of particles
+// for each of its own sizes it moves, and at most one lot in each step. The limit is made for a
+// 30 fps frame: above it, a fast emitter reached it in more steps a second and left more particles.
+// The stars of Kat's costume changes were four tenths more at 144 fps. The limit takes the step's
+// share of a 30 fps frame, here for the emitters the CPU steps and in gpu_emitter_spawn.comp for
+// the others.
 namespace Gr2Port::EffectEmitter {
 
-/// Hooks the read of the effect's emitter and the queue of effects to spawn.
+/// Hooks the read of the effect's emitter, the queue of effects to spawn and the limit of the
+/// spawns by distance.
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Draw thread: logs the items skipped and the spawns refused since the start, when there are
