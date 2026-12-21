@@ -1364,6 +1364,22 @@ void EndWholeRead(Dialog& dialog) {
     ShowWholeRead(dialog, archives);
 }
 
+// Tells the answers of a whole read that came to its end: the page's lines in a box, as a warning
+// when an archive differs from a good dump or could not be read.
+void TellWholeRead(HWND window, const Dialog& dialog,
+                   const std::vector<GameCheck::WholeArchive>& archives) {
+    using State = GameCheck::WholeArchive::State;
+    std::wstring lines;
+    for (int i = 0; i < VerifyRows; ++i) {
+        lines += (i == 0 ? L"" : L"\n") + Text(Item(dialog, IdVerifyRow + i));
+    }
+    const bool bad = std::ranges::any_of(archives, [](const GameCheck::WholeArchive& archive) {
+        return archive.state == State::Differs || archive.state == State::Unread;
+    });
+    MessageBoxW(window, lines.c_str(), Language::Text(L"Verify Game Files").c_str(),
+                MB_OK | (bad ? MB_ICONWARNING : MB_ICONINFORMATION));
+}
+
 // A whole read as its window follows it.
 struct Verifying {
     const Dialog* dialog = nullptr;
@@ -1409,7 +1425,11 @@ void VerifyGameFiles(HWND window, Dialog& dialog) {
     config.pfCallback = &OnVerifyEvent;
     config.lpCallbackData = reinterpret_cast<LONG_PTR>(&verifying);
     TaskDialogIndirect(&config, nullptr, nullptr, nullptr);
+    const std::vector<GameCheck::WholeArchive> archives = dialog.whole_read->Archives();
     EndWholeRead(dialog);
+    if (verifying.done) {
+        TellWholeRead(window, dialog, archives);
+    }
 }
 
 Deadzones DefaultDeadzones() {
