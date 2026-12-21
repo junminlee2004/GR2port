@@ -259,7 +259,7 @@ bool Recompile(const Job& job) {
             step = StepText(line);
         } else if (line.starts_with("== linking")) {
             value = Compiled;
-            step = "Linking the libraries...";
+            step = "Linking the libraries... (this step can take up to 15-30 minutes)";
         } else if (line.starts_with("== ")) {
             value = std::min(value + StepBeforeCompile, std::max(value, BeforeCompile));
             step = StepText(line);

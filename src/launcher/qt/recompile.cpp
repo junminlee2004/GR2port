@@ -226,7 +226,8 @@ bool RecompileWindow(const Job& job) {
             progress.setLabelText(heading + StepText(line));
         } else if (line.startsWith(QStringLiteral("== linking"))) {
             value = Compiled;
-            progress.setLabelText(heading + Tr("Linking the libraries..."));
+            progress.setLabelText(
+                heading + Tr("Linking the libraries... (this step can take up to 15-30 minutes)"));
         } else if (line.startsWith(QStringLiteral("== "))) {
             value = std::min(value + StepBeforeCompile, std::max(value, BeforeCompile));
             progress.setLabelText(heading + StepText(line));
