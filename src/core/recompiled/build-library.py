@@ -81,6 +81,9 @@ CPU_SOURCES = ['cpu', 'decode', 'interp', 'interp_vec', 'interp_x87', 'jit_arm64
 LTO = ['-flto=thin']
 CFLAGS = ['-O2', *LTO, '-std=gnu11', '-ffp-contract=off', '-fno-strict-aliasing', '-fvisibility=hidden', '-w',
           '-DHAVE_GUEST_CPU=1']
+# Profile-guided optimisation: the counts of runs of the game, in the inputs (made with
+# --profile-generate), tell clang which code is hot, for its inlining and the order of its blocks.
+PROFILE = 'recomp.profdata'
 # What a macOS library may leave to the process, all in libSystem: the memory functions clang calls,
 # the 128-bit division helpers, the stack probe, _setjmp (RcResume in src/recomp/rc.h) and the maths
 # functions the generator (x87) and rc.h use, where the target has no instruction for them.
@@ -397,8 +400,10 @@ def compile_all(toolchain, flags, gen, obj, jobs, headers, progress=False):
         out = target[source]
         out.parent.mkdir(parents=True, exist_ok=True)
         partial = out.with_suffix('.o-partial')
-        result = subprocess.run([str(toolchain.clang), *map(str, flags), '-c', str(source), '-o', str(partial)],
-                                capture_output=True, text=True)
+        # Named from the generated folder, so a profile names a file's static functions alike on
+        # every machine.
+        result = subprocess.run([str(toolchain.clang), *map(str, flags), '-c', str(source.relative_to(gen)), '-o',
+                                 str(partial)], capture_output=True, text=True, cwd=gen)
         if result.returncode:
             return source, result.stderr.strip().splitlines()[-4:]
         partial.rename(out)
@@ -526,6 +531,9 @@ def main():
                         help='scan and recompile, built for this machine already (an Android device)')
     parser.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) - 2))
     parser.add_argument('--debug', action='store_true', help='compile with -g')
+    parser.add_argument('--profile-generate', action='store_true',
+                        help=f'count what the game runs, for a new {PROFILE} (LLVM_PROFILE_FILE names the files '
+                             'the runs write; llvm-profdata merge makes the profile of them)')
     parser.add_argument('--image-base', default='0x400000',
                         help='where GR2port maps the executable, a constant in its code (0x400000); '
                              '"run-time" makes the code read the address from the runtime instead')
@@ -535,6 +543,10 @@ def main():
     parser.add_argument('--check', action='store_true',
                         help='then test the generated code on this machine (fuzz test; arm64 Mac: guest-cpu test)')
     args = parser.parse_args()
+    # Absolute: the compiles run in the generated folder.
+    for name in ('game', 'hook_code', 'work', 'inputs', 'toolchain', 'sysroot', 'ndk', 'tools'):
+        if getattr(args, name):
+            setattr(args, name, getattr(args, name).absolute())
     if args.stop_with_parent:
         stop_with_parent()
     started = time.monotonic()
@@ -579,6 +591,20 @@ def main():
     # What the generated C can include: the runtime's headers, Zydis's, on macOS the SDK stand-ins.
     dirs = [GUEST / 'src', *headers] + ([TOOLS / 'sdkless'] if target.endswith('apple-macos') else [])
     included = [p for d in dirs for p in sorted(d.rglob('*')) if p.suffix in ('.h', '.inc') and p.is_file()]
+    profile = args.inputs / PROFILE
+    if args.profile_generate:
+        flags += ['-fprofile-instr-generate']
+        lead = lead + ['-fprofile-instr-generate']
+    elif profile.exists():
+        # A clang older than the one that wrote the profile does not read it.
+        probe = subprocess.run([str(code.clang), *map(str, flags), f'-fprofile-instr-use={profile}', '-x', 'c',
+                                '-c', '-', '-o', os.devnull], input='int f(void) { return 0; }\n',
+                               capture_output=True, text=True)
+        if probe.returncode == 0:
+            flags += [f'-fprofile-instr-use={profile}']
+            included.append(profile)
+        else:
+            say(f'== {code.version} does not read {PROFILE}: building without it')
     apple = target.endswith('apple-macos')
     if args.hook_code:
         hooks = args.work / 'hooks'
