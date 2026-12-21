@@ -2265,6 +2265,24 @@ void EndWholeRead(Dialog& dialog) {
     ShowWholeRead(dialog, archives);
 }
 
+// Tells the answers of a whole read that came to its end: the page's lines in a box, as a warning
+// when an archive differs from a good dump or could not be read.
+void TellWholeRead(const Dialog& dialog, const std::vector<GameCheck::WholeArchive>& archives) {
+    using State = GameCheck::WholeArchive::State;
+    QStringList lines;
+    for (const QLabel* const row : dialog.verify_rows) {
+        lines << row->text();
+    }
+    const bool bad = std::ranges::any_of(archives, [](const GameCheck::WholeArchive& archive) {
+        return archive.state == State::Differs || archive.state == State::Unread;
+    });
+    if (bad) {
+        QMessageBox::warning(dialog.window, Tr("Verify Game Files"), lines.join('\n'));
+    } else {
+        QMessageBox::information(dialog.window, Tr("Verify Game Files"), lines.join('\n'));
+    }
+}
+
 // The button reads the game's archives whole behind a window with a bar of the bytes read, which
 // closes at the read's end; its Cancel ends the read. The page's lines keep each archive's answer.
 void VerifyGameFiles(Dialog& dialog) {
@@ -2294,7 +2312,12 @@ void VerifyGameFiles(Dialog& dialog) {
     timer.start(VerifyTimerMs);
     progress.exec();
     timer.stop();
+    const bool done = dialog.whole_read->Done();
+    const std::vector<GameCheck::WholeArchive> archives = dialog.whole_read->Archives();
     EndWholeRead(dialog);
+    if (done) {
+        TellWholeRead(dialog, archives);
+    }
 }
 
 // Asks for a shadPS4 or GR2fork folder and, on the player's word, puts the saves found from it

@@ -103,12 +103,17 @@ u64 Number(std::string_view text) {
     return value;
 }
 
-// Calls line for each line of text, without its end.
+// Calls line for each line of text, without its end: LF, or the CR LF that Git's checkout on
+// Windows gives the reference there.
 template <typename F>
 void ForEachLine(std::string_view text, F&& line) {
     while (!text.empty()) {
         const size_t end = text.find('\n');
-        line(text.substr(0, end));
+        std::string_view content = text.substr(0, end);
+        if (content.ends_with('\r')) {
+            content.remove_suffix(1);
+        }
+        line(content);
         text.remove_prefix(end == std::string_view::npos ? text.size() : end + 1);
     }
 }
