@@ -11,7 +11,7 @@
 
 #ifdef _WIN64
 #include <windows.h>
-#else
+#elif !defined(__ANDROID__)
 #include <mutex>
 #endif
 
@@ -29,7 +29,7 @@ public:
 
     template <class Rep, class Period>
     bool try_lock_for(const std::chrono::duration<Rep, Period>& rel_time) {
-#ifdef _WIN64
+#if defined(_WIN64) || defined(__ANDROID__)
         constexpr auto zero = std::chrono::duration<Rep, Period>::zero();
         const auto now = std::chrono::steady_clock::now();
 
@@ -51,7 +51,7 @@ public:
 
     template <class Clock, class Duration>
     bool try_lock_until(const std::chrono::time_point<Clock, Duration>& abs_time) {
-#ifdef _WIN64
+#if defined(_WIN64) || defined(__ANDROID__)
         for (;;) {
             const auto now = Clock::now();
             if (abs_time <= now) {
@@ -61,8 +61,12 @@ public:
             if (state.exchange(Waited, std::memory_order_acquire) == Free) {
                 return true;
             }
+#ifdef _WIN64
             const auto rel_ms = std::chrono::ceil<std::chrono::milliseconds>(abs_time - now);
             WaitForSingleObjectEx(unlocked, static_cast<u64>(rel_ms.count()), true);
+#else
+            WaitUnlocked(std::chrono::ceil<std::chrono::microseconds>(abs_time - now).count());
+#endif
         }
 #else
         return mtx.try_lock_until(abs_time);
@@ -70,12 +74,19 @@ public:
     }
 
 private:
-#ifdef _WIN64
+#if defined(_WIN64) || defined(__ANDROID__)
     enum : u32 { Free, Held, Waited };
 
     // The lock lives in state, so only a thread that has to block enters the kernel.
     std::atomic<u32> state{Free};
+#ifdef _WIN64
     HANDLE unlocked;
+#else
+    // Bionic's condition variables enter the kernel on every notify, which std::timed_mutex does
+    // on every unlock, so Android keeps the lock in state as well. Sleeps while state is Waited,
+    // for at most timeout_us when it is not negative.
+    void WaitUnlocked(s64 timeout_us);
+#endif
 #else
     std::timed_mutex mtx;
 #endif
