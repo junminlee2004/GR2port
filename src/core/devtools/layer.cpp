@@ -4,7 +4,9 @@
 
 #include "layer.h"
 
+#include <algorithm>
 #include <array>
+#include <atomic>
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_mouse.h>
@@ -30,11 +32,12 @@ using namespace ImGui;
 using namespace ::Core::Devtools;
 using L = ::Core::Devtools::Layer;
 
-static bool show_simple_fps = false;
+// GR2port: atomic, as Android's on screen controls set the counter from the UI thread.
+static std::atomic<bool> show_simple_fps{false};
 // The F10 counter's font: small, medium or large, the scales of FpsScales.
-static u32 fps_size = 0;
+static std::atomic<u32> fps_size{0};
 static constexpr std::array<float, 3> FpsScales{1.0f, 1.5f, 2.0f};
-static bool visibility_toggled = false;
+static std::atomic<bool> visibility_toggled{false};
 static bool fps_pinned = false;
 static bool show_quit_window = false;
 
@@ -158,7 +161,7 @@ static void LoadSettings(const char* line) {
 void L::SetupSettings() {
     frame_graph.is_open = true;
     show_simple_fps = CoreSettings.IsShowFpsCounter();
-    visibility_toggled = show_simple_fps;
+    visibility_toggled = show_simple_fps.load();
 
     using SettingLoader = void (*)(const char*);
 
@@ -333,6 +336,18 @@ void ToggleSimpleFps() {
 void SetSimpleFps(bool enabled) {
     show_simple_fps = enabled;
     fps_size = 0;
+    visibility_toggled = true;
+}
+
+int SimpleFpsSize() {
+    return show_simple_fps ? static_cast<int>(fps_size.load()) : -1;
+}
+
+void SetSimpleFpsSize(int size) {
+    if (size >= 0) {
+        fps_size = std::min(static_cast<u32>(size), static_cast<u32>(FpsScales.size() - 1));
+    }
+    show_simple_fps = size >= 0;
     visibility_toggled = true;
 }
 

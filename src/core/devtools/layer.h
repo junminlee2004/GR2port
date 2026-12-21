@@ -27,6 +27,10 @@ namespace Overlay {
 
 void ToggleSimpleFps();
 void SetSimpleFps(bool enabled);
+// The F10 counter's size, 0 (small) to 2 (large), or -1 while it is off.
+int SimpleFpsSize();
+// Shows the counter at a size of SimpleFpsSize's, or hides it for -1.
+void SetSimpleFpsSize(int size);
 void ToggleQuitWindow();
 void ShowVolume();
 
