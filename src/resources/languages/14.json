@@ -187,6 +187,7 @@
     "Bad game files detected. Please re-dump your game.": "Ugyldige spilfiler fundet. Dump spillet igen.",
     "Game Files": "Spilfiler",
     "Verify Game Files": "Verificer spilfiler",
+    "Verifying the game's files...": "Verificerer spilfilerne...",
     "Reads the game's four archives in full and compares them with a good dump. This takes a few minutes.": "Læser spillets fire arkiver helt igennem og sammenligner dem med et korrekt dump. Det tager et par minutter.",
     "A dump of loose files is not compared.": "Et dump med udpakkede filer sammenlignes ikke.",
     "{0}: good": "{0}: i orden",

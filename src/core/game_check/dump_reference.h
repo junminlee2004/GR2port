@@ -49,6 +49,10 @@ struct WholeArchive {
     State state = State::Waiting;
 };
 
+/// The share of the bytes of all the archives a whole read has read, from 0 to 1. An archive with
+/// its answer counts whole.
+double ReadShare(const std::vector<WholeArchive>& archives);
+
 /// Reads the game's four .psarc files whole on a thread of its own and compares each one's
 /// SHA-256 with the reference of the title, which shows damage inside an archive's data that its
 /// size and table of contents hide. Each archive's size, hash and answer is logged. Destroying

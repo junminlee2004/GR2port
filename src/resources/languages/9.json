@@ -188,6 +188,7 @@
     "Bad game files detected. Please re-dump your game.": "잘못된 게임 파일이 감지되었습니다. 게임을 다시 덤프해 주세요.",
     "Game Files": "게임 파일",
     "Verify Game Files": "게임 파일 검증",
+    "Verifying the game's files...": "게임 파일 검증 중...",
     "Reads the game's four archives in full and compares them with a good dump. This takes a few minutes.": "게임의 아카이브 4개를 전부 읽어 정상 덤프와 비교합니다. 몇 분 정도 걸립니다.",
     "A dump of loose files is not compared.": "추출된 파일로 된 덤프는 비교하지 않습니다.",
     "{0}: good": "{0}: 정상",

@@ -188,6 +188,7 @@
     "Bad game files detected. Please re-dump your game.": "Fehlerhafte Spieldateien erkannt. Bitte erstellen Sie den Dump des Spiels erneut.",
     "Game Files": "Spieldateien",
     "Verify Game Files": "Spieldateien überprüfen",
+    "Verifying the game's files...": "Spieldateien werden überprüft...",
     "Reads the game's four archives in full and compares them with a good dump. This takes a few minutes.": "Liest die vier Archive des Spiels vollständig und vergleicht sie mit einem korrekten Dump. Das dauert einige Minuten.",
     "A dump of loose files is not compared.": "Ein Dump aus entpackten Dateien wird nicht verglichen.",
     "{0}: good": "{0}: in Ordnung",

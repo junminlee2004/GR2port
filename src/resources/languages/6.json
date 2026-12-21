@@ -188,6 +188,7 @@
     "Bad game files detected. Please re-dump your game.": "Ongeldige spelbestanden gedetecteerd. Dump het spel opnieuw.",
     "Game Files": "Spelbestanden",
     "Verify Game Files": "Spelbestanden verifiëren",
+    "Verifying the game's files...": "Spelbestanden verifiëren...",
     "Reads the game's four archives in full and compares them with a good dump. This takes a few minutes.": "Leest de vier archieven van het spel volledig en vergelijkt ze met een goede dump. Dit duurt enkele minuten.",
     "A dump of loose files is not compared.": "Een dump met uitgepakte bestanden wordt niet vergeleken.",
     "{0}: good": "{0}: in orde",

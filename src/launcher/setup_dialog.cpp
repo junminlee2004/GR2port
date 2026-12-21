@@ -380,8 +380,6 @@ constexpr int VerifyNoteLeft = 218;
 constexpr int VerifyNoteTop = 327;
 constexpr int VerifyRowTop = 360;
 constexpr int VerifyRows = IdVerifyRowLast - IdVerifyRow + 1;
-constexpr UINT_PTR VerifyTimer = 1;
-constexpr UINT VerifyTimerMs = 200;
 
 // The Controller tab: GR2Launcher's controller settings in two columns of group boxes.
 constexpr RECT ControllerGroup{18, 88, 290, 280};
@@ -1354,40 +1352,64 @@ void ShowWholeRead(const Dialog& dialog, const std::vector<GameCheck::WholeArchi
     }
 }
 
-// Shows the whole read's lines as they stand. At its end, or when the player ends it, the button
-// starts a read again; an archive the player's end stops loses its line.
-void UpdateWholeRead(HWND window, Dialog& dialog, bool end) {
-    if (dialog.whole_read == nullptr) {
-        return;
-    }
-    const bool done = dialog.whole_read->Done();
+// Ends the whole read and shows its lines as they stand; an archive the end stops loses its line.
+void EndWholeRead(Dialog& dialog) {
     std::vector<GameCheck::WholeArchive> archives = dialog.whole_read->Archives();
-    if (done || end) {
-        KillTimer(window, VerifyTimer);
-        dialog.whole_read.reset();
-        SetText(Item(dialog, IdVerify), L"Verify Game Files");
-        for (GameCheck::WholeArchive& archive : archives) {
-            if (archive.state == GameCheck::WholeArchive::State::Reading) {
-                archive.state = GameCheck::WholeArchive::State::Waiting;
-            }
+    dialog.whole_read.reset();
+    for (GameCheck::WholeArchive& archive : archives) {
+        if (archive.state == GameCheck::WholeArchive::State::Reading) {
+            archive.state = GameCheck::WholeArchive::State::Waiting;
         }
     }
     ShowWholeRead(dialog, archives);
 }
 
-// The button starts the whole read of the game's archives, and ends the one that runs.
-void ToggleWholeRead(HWND window, Dialog& dialog) {
-    if (dialog.whole_read != nullptr) {
-        UpdateWholeRead(window, dialog, true);
-        return;
+// A whole read as its window follows it.
+struct Verifying {
+    const Dialog* dialog = nullptr;
+    bool done = false;
+};
+
+// The window's timer moves the bar and the page's lines and, once every archive has its answer,
+// closes the window as Cancel does.
+HRESULT CALLBACK OnVerifyEvent(HWND window, UINT notice, WPARAM, LPARAM, LONG_PTR data) {
+    auto& verifying = *reinterpret_cast<Verifying*>(data);
+    if (notice == TDN_TIMER && !verifying.done) {
+        const GameCheck::WholeRead& whole_read = *verifying.dialog->whole_read;
+        verifying.done = whole_read.Done();
+        const std::vector<GameCheck::WholeArchive> archives = whole_read.Archives();
+        ShowWholeRead(*verifying.dialog, archives);
+        SendMessageW(window, TDM_SET_PROGRESS_BAR_POS,
+                     static_cast<WPARAM>(GameCheck::ReadShare(archives) * 100), 0);
+        if (verifying.done) {
+            SendMessageW(window, TDM_CLICK_BUTTON, IDCANCEL, 0);
+        }
     }
+    return S_OK;
+}
+
+// The button reads the game's archives whole behind a window with a bar of the bytes read, which
+// closes at the read's end; its Cancel ends the read. The page's lines keep each archive's answer.
+void VerifyGameFiles(HWND window, Dialog& dialog) {
     dialog.whole_read = GameCheck::StartWholeRead();
     if (dialog.whole_read == nullptr) {
         return;
     }
-    SetText(Item(dialog, IdVerify), L"Cancel");
-    SetTimer(window, VerifyTimer, VerifyTimerMs, nullptr);
-    UpdateWholeRead(window, dialog, false);
+    ShowWholeRead(dialog, dialog.whole_read->Archives());
+    Verifying verifying{.dialog = &dialog};
+    const std::wstring title = Language::Text(L"Verify Game Files");
+    const std::wstring text = Language::Text(L"Verifying the game's files...");
+    TASKDIALOGCONFIG config{};
+    config.cbSize = sizeof(config);
+    config.hwndParent = window;
+    config.dwFlags = TDF_POSITION_RELATIVE_TO_WINDOW | TDF_SHOW_PROGRESS_BAR | TDF_CALLBACK_TIMER;
+    config.dwCommonButtons = TDCBF_CANCEL_BUTTON;
+    config.pszWindowTitle = title.c_str();
+    config.pszContent = text.c_str();
+    config.pfCallback = &OnVerifyEvent;
+    config.lpCallbackData = reinterpret_cast<LONG_PTR>(&verifying);
+    TaskDialogIndirect(&config, nullptr, nullptr, nullptr);
+    EndWholeRead(dialog);
 }
 
 Deadzones DefaultDeadzones() {
@@ -3227,7 +3249,7 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
         break;
     case IdVerify:
         if (code == BN_CLICKED) {
-            ToggleWholeRead(window, dialog);
+            VerifyGameFiles(window, dialog);
         }
         break;
     case IdPrompts:
@@ -3480,11 +3502,6 @@ INT_PTR CALLBACK DialogProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         return TRUE;
     case WM_HSCROLL:
         ShowSliderValue(*dialog, reinterpret_cast<HWND>(lparam));
-        return TRUE;
-    case WM_TIMER:
-        if (wparam == VerifyTimer) {
-            UpdateWholeRead(window, *dialog, false);
-        }
         return TRUE;
     case WM_NOTIFY: {
         const auto* header = reinterpret_cast<const NMHDR*>(lparam);

@@ -187,6 +187,7 @@
     "Bad game files detected. Please re-dump your game.": "Felaktiga spelfiler upptäcktes. Dumpa spelet igen.",
     "Game Files": "Spelfiler",
     "Verify Game Files": "Verifiera spelfiler",
+    "Verifying the game's files...": "Verifierar spelfilerna...",
     "Reads the game's four archives in full and compares them with a good dump. This takes a few minutes.": "Läser spelets fyra arkiv i sin helhet och jämför dem med en korrekt dump. Det tar några minuter.",
     "A dump of loose files is not compared.": "En dump med extraherade filer jämförs inte.",
     "{0}: good": "{0}: korrekt",

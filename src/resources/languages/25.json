@@ -187,6 +187,7 @@
     "Bad game files detected. Please re-dump your game.": "Εντοπίστηκαν λανθασμένα αρχεία παιχνιδιού. Κάντε ξανά dump του παιχνιδιού.",
     "Game Files": "Αρχεία παιχνιδιού",
     "Verify Game Files": "Επαλήθευση αρχείων παιχνιδιού",
+    "Verifying the game's files...": "Επαλήθευση αρχείων παιχνιδιού...",
     "Reads the game's four archives in full and compares them with a good dump. This takes a few minutes.": "Διαβάζει ολόκληρα τα τέσσερα αρχεία .psarc του παιχνιδιού και τα συγκρίνει με ένα σωστό dump. Διαρκεί λίγα λεπτά.",
     "A dump of loose files is not compared.": "Ένα dump με εξαγμένα αρχεία δεν συγκρίνεται.",
     "{0}: good": "{0}: εντάξει",
