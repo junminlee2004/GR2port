@@ -19,6 +19,7 @@
 
 #include "common/logging/log.h"
 #include "common/types.h"
+#include "core/devtools/layer.h"
 #include "graphics/gr2port/imgui_relay.h"
 #include "graphics/gr2port/settings.h"
 #include "imgui/imgui_layer.h"
@@ -165,6 +166,18 @@ extern "C" JNIEXPORT void JNICALL Java_io_github_junminlee2004_gr2port_OnScreenC
     event.user.data1 =
         reinterpret_cast<void*>(static_cast<std::uintptr_t>(static_cast<u32>(sticks)));
     SDL_PushEvent(&event);
+}
+
+// The frame rate counter's size, 0 (small) to 2 (large), or -1 while it is off.
+extern "C" JNIEXPORT jint JNICALL
+Java_io_github_junminlee2004_gr2port_OnScreenControls_nativeFps(JNIEnv*, jclass) {
+    return Overlay::SimpleFpsSize();
+}
+
+// Shows the frame rate counter at a size of nativeFps's, or hides it for -1.
+extern "C" JNIEXPORT void JNICALL
+Java_io_github_junminlee2004_gr2port_OnScreenControls_nativeSetFps(JNIEnv*, jclass, jint size) {
+    Overlay::SetSimpleFpsSize(size);
 }
 
 // The sheet the sprites shown next are of: width * height pixels, a row after another from the

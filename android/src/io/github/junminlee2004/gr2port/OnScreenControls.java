@@ -67,6 +67,11 @@ final class OnScreenControls extends FrameLayout
     private static native void nativeSheet(int[] pixels, int width, int height);
     private static native void nativeShow(int[] sprites, int count, float alpha, int width,
         int height);
+    private static native int nativeFps();
+    private static native void nativeSetFps(int size);
+
+    // The frame rate counter's sizes, as nativeFps gives them.
+    private static final String[] FPS_SIZES = {"Small", "Medium", "Large"};
 
     private interface Setter {
         void set(int value);
@@ -81,6 +86,7 @@ final class OnScreenControls extends FrameLayout
     private final OnScreenPad pad;
     private final LinearLayout top;
     private final Button drawer;
+    private final Button fps;
     private final Handle handle;
     private View panel;
     private View editor;
@@ -168,6 +174,31 @@ final class OnScreenControls extends FrameLayout
             ViewGroup.LayoutParams.WRAP_CONTENT, OnScreenEditor.dp(context, 44));
         drawerParams.topMargin = OnScreenEditor.dp(context, 10);
         top.addView(drawer, drawerParams);
+        // The game's frame rate counter, the F10 key's: off, then large, medium and small.
+        fps = OnScreenEditor.button(context, fpsText(-1));
+        fps.setVisibility(GONE);
+        fps.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                int size = nativeFps();
+                int next = size < 0 ? FPS_SIZES.length - 1 : size - 1;
+                nativeSetFps(next);
+                fps.setText(fpsText(next));
+            }
+        });
+        // Both as wide as the widest of their texts, so the drawer keeps its width while the
+        // counter's text changes.
+        float widest = fps.getPaint().measureText(drawer.getText().toString());
+        for (int size = -1; size < FPS_SIZES.length; size++) {
+            widest = Math.max(widest, fps.getPaint().measureText(fpsText(size)));
+        }
+        int width = (int) Math.ceil(widest) + fps.getPaddingLeft() + fps.getPaddingRight();
+        drawer.setMinWidth(width);
+        fps.setMinWidth(width);
+        LinearLayout.LayoutParams fpsParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, OnScreenEditor.dp(context, 44));
+        fpsParams.topMargin = OnScreenEditor.dp(context, 6);
+        top.addView(fps, fpsParams);
         handle = new Handle(context);
         handle.setOpacity(opacity / 100f);
         handle.setOnClickListener(new OnClickListener() {
@@ -185,6 +216,10 @@ final class OnScreenControls extends FrameLayout
             ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         show();
         schedule();
+    }
+
+    private static String fpsText(int size) {
+        return size < 0 ? "FPS counter: Off" : "FPS counter: ON (" + FPS_SIZES[size] + ")";
     }
 
     // ---- The pad ----
@@ -302,6 +337,9 @@ final class OnScreenControls extends FrameLayout
 
     private void setDrawer(boolean open) {
         drawer.setVisibility(open ? VISIBLE : GONE);
+        // The F10 key changes the counter too.
+        fps.setText(fpsText(nativeFps()));
+        fps.setVisibility(open ? VISIBLE : GONE);
         handle.setOpen(open);
         show();
     }
