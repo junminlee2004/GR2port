@@ -215,6 +215,13 @@ private:
     std::atomic_bool m_is_looping = false;
     std::atomic_bool m_is_paused = false;
     std::atomic_bool m_is_eof = false;
+    // If m_skip_late_frames is true, a read of the picture takes the last frame due and drops the
+    // ones before it: below a 30 fps cap the game reads fewer frames than a movie has.
+    bool m_skip_late_frames = false;
+    // The video stream's frame length in milliseconds, 0 when the stream gives no frame rate.
+    double m_video_frame_ms = 0.0;
+    // Frames the decoder drops after decoding them, set by each read of the picture.
+    std::atomic<u32> m_video_frames_to_drop = 0;
 
     std::unique_ptr<IDataStreamer> m_up_data_streamer;
 

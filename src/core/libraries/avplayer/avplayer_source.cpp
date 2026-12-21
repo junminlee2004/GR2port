@@ -12,6 +12,7 @@
 #include "core/libraries/avplayer/avplayer_source.h"
 #include "core/libraries/videodec/video_utils.h"
 #include "core/memory.h"
+#include "graphics/gr2port/settings.h"
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -58,6 +59,7 @@ bool AvPlayerSource::Init(const AvPlayerInitData& init_data, std::string_view pa
     m_memory_replacement = init_data.memory_replacement;
     m_max_num_video_framebuffers =
         std::min(std::max(2, init_data.num_output_video_framebuffers), 16);
+    m_skip_late_frames = Gr2Port::Settings::Get().game.frame_rate < 30;
 
     AVFormatContext* context = avformat_alloc_context();
     if (context == nullptr) {
@@ -238,6 +240,9 @@ bool AvPlayerSource::EnableStream(u32 stream_index) {
     switch (stream->codecpar->codec_type) {
     case AVMediaType::AVMEDIA_TYPE_VIDEO: {
         m_video_stream_index = stream_index;
+        if (stream->avg_frame_rate.num > 0) {
+            m_video_frame_ms = 1000.0 * stream->avg_frame_rate.den / stream->avg_frame_rate.num;
+        }
         LOG_INFO(Lib_AvPlayer, "Video stream {} enabled", stream_index);
         break;
     }
@@ -434,6 +439,15 @@ bool AvPlayerSource::GetVideoData(AvPlayerFrameInfoEx& video_info) {
             return false;
         }
     }
+    // The game's buffers hold a frame or two ahead, too few to skip to the frame due: the decoder
+    // drops the frames this one is behind by that are not decoded yet, before any buffer goes back.
+    if (m_skip_late_frames && m_video_frame_ms > 0.0 &&
+        m_state.GetSyncMode() == AvPlayerAvSyncMode::Default) {
+        const u64 behind =
+            u64(double(current_time - (loop_base + new_frame.info.timestamp)) / m_video_frame_ms);
+        const u64 queued = m_video_frames.Size() - 1;
+        m_video_frames_to_drop = u32(behind - std::min(behind, queued));
+    }
 
     if (m_current_video_frame.has_value()) {
         m_video_buffers.Push(std::move(m_current_video_frame->buffer));
@@ -442,6 +456,17 @@ bool AvPlayerSource::GetVideoData(AvPlayerFrameInfoEx& video_info) {
     }
 
     auto frame = m_video_frames.Pop();
+    // A 30 fps movie read 15 times a second would play at half speed: the frames due before the
+    // last one due in the same loop give back their buffers unseen.
+    if (m_skip_late_frames && m_state.GetSyncMode() == AvPlayerAvSyncMode::Default) {
+        while (m_video_frames.Size() != 0 &&
+               m_video_frames.Front().info.timestamp >= frame->info.timestamp &&
+               loop_base + m_video_frames.Front().info.timestamp <= current_time) {
+            m_video_buffers.Push(std::move(frame->buffer));
+            m_video_buffers_cv.Notify();
+            frame = m_video_frames.Pop();
+        }
+    }
     video_info = frame->info;
     m_last_video_ts =
         looped ? frame->info.timestamp : std::max(m_last_video_ts, frame->info.timestamp);
@@ -800,6 +825,15 @@ void AvPlayerSource::VideoDecoderThread(std::stop_token stop) {
                     return;
                 }
             } else {
+                // A frame to drop is decoded, as the frames after it refer to it, but takes no
+                // buffer.
+                u32 drops = m_video_frames_to_drop;
+                while (drops != 0 &&
+                       !m_video_frames_to_drop.compare_exchange_weak(drops, drops - 1)) {
+                }
+                if (drops != 0) {
+                    continue;
+                }
                 auto buffer = m_video_buffers.Pop();
                 if (!buffer.has_value()) {
                     // Video buffers queue was cleared. This means that player was stopped.
