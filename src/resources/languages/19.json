@@ -187,6 +187,7 @@
     "Bad game files detected. Please re-dump your game.": "Hatalı oyun dosyaları algılandı. Lütfen oyunun dökümünü yeniden alın.",
     "Game Files": "Oyun Dosyaları",
     "Verify Game Files": "Oyun Dosyalarını Doğrula",
+    "Verifying the game's files...": "Oyun dosyaları doğrulanıyor...",
     "Reads the game's four archives in full and compares them with a good dump. This takes a few minutes.": "Oyunun dört arşivini baştan sona okur ve doğru bir dökümle karşılaştırır. Bu işlem birkaç dakika sürer.",
     "A dump of loose files is not compared.": "Çıkarılmış dosyalardan oluşan döküm karşılaştırılmaz.",
     "{0}: good": "{0}: sorunsuz",

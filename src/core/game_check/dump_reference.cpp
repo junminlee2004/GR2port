@@ -468,6 +468,25 @@ std::vector<WholeArchive> WholeRead::Archives() const {
     return archives;
 }
 
+double ReadShare(const std::vector<WholeArchive>& archives) {
+    u64 size = 0;
+    u64 read = 0;
+    for (const WholeArchive& archive : archives) {
+        size += archive.size;
+        switch (archive.state) {
+        case WholeArchive::State::Waiting:
+            break;
+        case WholeArchive::State::Reading:
+            read += archive.read;
+            break;
+        default:
+            read += archive.size;
+            break;
+        }
+    }
+    return size == 0 ? 0.0 : static_cast<double>(read) / static_cast<double>(size);
+}
+
 bool WholeRead::Done() const {
     std::scoped_lock lock{mutex};
     return std::ranges::none_of(archives, [](const WholeArchive& archive) {
@@ -486,6 +505,23 @@ void WholeRead::Run(const std::stop_token& stop, const std::string& title_id,
         }
     }
     const std::vector<Archive>& known = TheReference().archives;
+    // The first root that holds an archive has the one the game reads. Every archive is opened
+    // before the reads, so that the bytes of all of them count from the start.
+    std::vector<std::unique_ptr<IFile>> found(known.size());
+    for (size_t index = 0; index < known.size(); ++index) {
+        const std::string name = std::string{known[index].name} + ".psarc";
+        for (const std::unique_ptr<IBackend>& files : opened) {
+            if (files->Exists(name)) {
+                found[index] = files->Open(name, Common::FS::FileAccessMode::Read);
+                break;
+            }
+        }
+        if (found[index] != nullptr) {
+            const u64 size = found[index]->Size();
+            std::scoped_lock lock{mutex};
+            archives[index].size = size;
+        }
+    }
     std::vector<u8> bytes(WholeReadBytes);
     for (size_t index = 0; index < known.size(); ++index) {
         const std::string name = std::string{known[index].name} + ".psarc";
@@ -495,14 +531,7 @@ void WholeRead::Run(const std::stop_token& stop, const std::string& title_id,
             archives[index].read = read;
             archives[index].state = state;
         };
-        // The first root that holds the archive has the one the game reads.
-        std::unique_ptr<IFile> file;
-        for (const std::unique_ptr<IBackend>& files : opened) {
-            if (files->Exists(name)) {
-                file = files->Open(name, Common::FS::FileAccessMode::Read);
-                break;
-            }
-        }
+        const std::unique_ptr<IFile>& file = found[index];
         if (file == nullptr) {
             Log(true, "{} cannot be opened", name);
             set(0, 0, State::Unread);

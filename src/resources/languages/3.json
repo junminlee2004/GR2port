@@ -188,6 +188,7 @@
     "Bad game files detected. Please re-dump your game.": "Se han detectado archivos del juego incorrectos. Vuelve a volcar el juego.",
     "Game Files": "Archivos del juego",
     "Verify Game Files": "Verificar archivos del juego",
+    "Verifying the game's files...": "Verificando los archivos del juego...",
     "Reads the game's four archives in full and compares them with a good dump. This takes a few minutes.": "Lee por completo los cuatro archivos .psarc del juego y los compara con un volcado correcto. Tarda unos minutos.",
     "A dump of loose files is not compared.": "Un volcado con archivos extraídos no se compara.",
     "{0}: good": "{0}: correcto",

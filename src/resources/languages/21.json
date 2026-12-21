@@ -187,6 +187,7 @@
     "Bad game files detected. Please re-dump your game.": "‫تم اكتشاف ملفات لعبة غير صالحة. يُرجى نسخ اللعبة من جديد.‬",
     "Game Files": "‫ملفات اللعبة‬",
     "Verify Game Files": "‫التحقق من ملفات اللعبة‬",
+    "Verifying the game's files...": "‫جارٍ التحقق من ملفات اللعبة...‬",
     "Reads the game's four archives in full and compares them with a good dump. This takes a few minutes.": "‫يقرأ أرشيفات اللعبة الأربعة كاملةً ويقارنها بنسخة سليمة. يستغرق ذلك بضع دقائق.‬",
     "A dump of loose files is not compared.": "‫لا تُقارَن النسخة المكوّنة من ملفات مستخرجة.‬",
     "{0}: good": "‫{0}: سليم‬",

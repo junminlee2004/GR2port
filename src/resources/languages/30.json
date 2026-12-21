@@ -187,6 +187,7 @@
     "Bad game files detected. Please re-dump your game.": "Виявлено неправильні файли гри. Зробіть дамп гри заново.",
     "Game Files": "Файли гри",
     "Verify Game Files": "Перевірити файли гри",
+    "Verifying the game's files...": "Перевірка файлів гри...",
     "Reads the game's four archives in full and compares them with a good dump. This takes a few minutes.": "Повністю читає чотири архіви гри та порівнює їх із правильним дампом. Це триває кілька хвилин.",
     "A dump of loose files is not compared.": "Дамп із розпакованими файлами не порівнюється.",
     "{0}: good": "{0}: у порядку",

@@ -187,6 +187,7 @@
     "Bad game files detected. Please re-dump your game.": "Au fost detectate fișiere ale jocului greșite. Faceți din nou dump-ul jocului.",
     "Game Files": "Fișierele jocului",
     "Verify Game Files": "Verifică fișierele jocului",
+    "Verifying the game's files...": "Se verifică fișierele jocului...",
     "Reads the game's four archives in full and compares them with a good dump. This takes a few minutes.": "Citește în întregime cele patru arhive ale jocului și le compară cu un dump corect. Durează câteva minute.",
     "A dump of loose files is not compared.": "Un dump cu fișiere extrase nu este comparat.",
     "{0}: good": "{0}: corect",

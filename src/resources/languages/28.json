@@ -187,6 +187,7 @@
     "Bad game files detected. Please re-dump your game.": "Phát hiện tệp trò chơi bị lỗi. Vui lòng dump lại trò chơi.",
     "Game Files": "Tệp trò chơi",
     "Verify Game Files": "Kiểm tra tệp trò chơi",
+    "Verifying the game's files...": "Đang kiểm tra tệp trò chơi...",
     "Reads the game's four archives in full and compares them with a good dump. This takes a few minutes.": "Đọc toàn bộ bốn tệp nén của trò chơi và so sánh với bản dump chuẩn. Việc này mất vài phút.",
     "A dump of loose files is not compared.": "Bản dump gồm các tệp đã giải nén không được so sánh.",
     "{0}: good": "{0}: tốt",

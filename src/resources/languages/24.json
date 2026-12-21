@@ -187,6 +187,7 @@
     "Bad game files detected. Please re-dump your game.": "Hibás játékfájlok észlelve. Készítsd el újra a játék dumpját.",
     "Game Files": "Játékfájlok",
     "Verify Game Files": "Játékfájlok ellenőrzése",
+    "Verifying the game's files...": "Játékfájlok ellenőrzése...",
     "Reads the game's four archives in full and compares them with a good dump. This takes a few minutes.": "Teljes egészében beolvassa a játék négy archívumát, és összeveti őket egy hibátlan dumppal. Ez néhány percig tart.",
     "A dump of loose files is not compared.": "A kicsomagolt fájlokból álló dump nem kerül összevetésre.",
     "{0}: good": "{0}: rendben",

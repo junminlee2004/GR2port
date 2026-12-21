@@ -27,6 +27,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPalette>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScrollArea>
@@ -161,6 +162,7 @@ constexpr int VerifyNoteTop = 327;
 constexpr int VerifyRowTop = 360;
 constexpr size_t VerifyRows = 4;
 constexpr int VerifyTimerMs = 200;
+constexpr int VerifyBarSteps = 100;
 
 // The Controller tab: GR2Launcher's controller settings in two columns of group boxes.
 constexpr Area ControllerGroup{18, 88, 290, 280};
@@ -675,7 +677,6 @@ struct Dialog {
     QRadioButton* global_folder = nullptr;
     QPushButton* verify = nullptr;
     std::array<QLabel*, VerifyRows> verify_rows{};
-    QTimer* verify_timer = nullptr;
     // Ok saved a change of the Paths tab, which the executable takes when it starts.
     bool restart = false;
     // The whole read of the game's archives, while it runs.
@@ -2252,40 +2253,48 @@ void ShowWholeRead(Dialog& dialog, const std::vector<GameCheck::WholeArchive>& a
     }
 }
 
-// Shows the whole read's lines as they stand. At its end, or when the player ends it, the button
-// starts a read again; an archive the player's end stops loses its line.
-void UpdateWholeRead(Dialog& dialog, bool end) {
-    if (dialog.whole_read == nullptr) {
-        return;
-    }
-    const bool done = dialog.whole_read->Done();
+// Ends the whole read and shows its lines as they stand; an archive the end stops loses its line.
+void EndWholeRead(Dialog& dialog) {
     std::vector<GameCheck::WholeArchive> archives = dialog.whole_read->Archives();
-    if (done || end) {
-        dialog.verify_timer->stop();
-        dialog.whole_read.reset();
-        SetText(dialog, dialog.verify, "Verify Game Files");
-        for (GameCheck::WholeArchive& archive : archives) {
-            if (archive.state == GameCheck::WholeArchive::State::Reading) {
-                archive.state = GameCheck::WholeArchive::State::Waiting;
-            }
+    dialog.whole_read.reset();
+    for (GameCheck::WholeArchive& archive : archives) {
+        if (archive.state == GameCheck::WholeArchive::State::Reading) {
+            archive.state = GameCheck::WholeArchive::State::Waiting;
         }
     }
     ShowWholeRead(dialog, archives);
 }
 
-// The button starts the whole read of the game's archives, and ends the one that runs.
-void ToggleWholeRead(Dialog& dialog) {
-    if (dialog.whole_read != nullptr) {
-        UpdateWholeRead(dialog, true);
-        return;
-    }
+// The button reads the game's archives whole behind a window with a bar of the bytes read, which
+// closes at the read's end; its Cancel ends the read. The page's lines keep each archive's answer.
+void VerifyGameFiles(Dialog& dialog) {
     dialog.whole_read = GameCheck::StartWholeRead();
     if (dialog.whole_read == nullptr) {
         return;
     }
-    SetText(dialog, dialog.verify, "Cancel");
-    dialog.verify_timer->start(VerifyTimerMs);
-    UpdateWholeRead(dialog, false);
+    QProgressDialog progress{Tr("Verifying the game's files..."), Tr("Cancel"), 0, VerifyBarSteps,
+                             dialog.window};
+    progress.setWindowTitle(Tr("Verify Game Files"));
+    progress.setFont(DialogFont());
+    progress.setWindowModality(Qt::WindowModal);
+    progress.setMinimumDuration(0);
+    progress.setAutoClose(false);
+    progress.setAutoReset(false);
+    QTimer timer;
+    QObject::connect(&timer, &QTimer::timeout, &progress, [&dialog, &progress] {
+        const bool done = dialog.whole_read->Done();
+        const std::vector<GameCheck::WholeArchive> archives = dialog.whole_read->Archives();
+        ShowWholeRead(dialog, archives);
+        progress.setValue(static_cast<int>(GameCheck::ReadShare(archives) * VerifyBarSteps));
+        if (done) {
+            progress.accept();
+        }
+    });
+    ShowWholeRead(dialog, dialog.whole_read->Archives());
+    timer.start(VerifyTimerMs);
+    progress.exec();
+    timer.stop();
+    EndWholeRead(dialog);
 }
 
 // Asks for a shadPS4 or GR2fork folder and, on the player's word, puts the saves found from it
@@ -2371,11 +2380,8 @@ void BuildPaths(Dialog& dialog, QWidget* page) {
                       Place(page, left, VerifyRowTop + static_cast<int>(row) * InfoHeight,
                             right - left, InfoHeight));
     }
-    dialog.verify_timer = new QTimer{dialog.window};
-    QObject::connect(dialog.verify_timer, &QTimer::timeout, dialog.window,
-                     [&dialog] { UpdateWholeRead(dialog, false); });
     QObject::connect(dialog.verify, &QPushButton::clicked, dialog.window,
-                     [&dialog] { ToggleWholeRead(dialog); });
+                     [&dialog] { VerifyGameFiles(dialog); });
     ShowPaths(dialog, CoreSettings.GetGameDirectory(),
               Common::FS::GetUserFolderMode() == Common::FS::UserFolderMode::Global);
     QObject::connect(browse, &QPushButton::clicked, dialog.window, [&dialog] {

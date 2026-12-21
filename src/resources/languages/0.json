@@ -188,6 +188,7 @@
     "Bad game files detected. Please re-dump your game.": "不正なゲームファイルが検出されました。ゲームをもう一度ダンプしてください。",
     "Game Files": "ゲームファイル",
     "Verify Game Files": "ゲームファイルを検証",
+    "Verifying the game's files...": "ゲームファイルを検証中...",
     "Reads the game's four archives in full and compares them with a good dump. This takes a few minutes.": "ゲームの4つのアーカイブをすべて読み込み、正しいダンプと比較します。数分かかります。",
     "A dump of loose files is not compared.": "展開済みファイルのダンプは比較されません。",
     "{0}: good": "{0}：正常",

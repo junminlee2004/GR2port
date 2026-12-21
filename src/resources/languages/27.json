@@ -187,6 +187,7 @@
     "Bad game files detected. Please re-dump your game.": "ตรวจพบไฟล์เกมที่ไม่ถูกต้อง โปรดดัมพ์เกมใหม่อีกครั้ง",
     "Game Files": "ไฟล์เกม",
     "Verify Game Files": "ตรวจสอบไฟล์เกม",
+    "Verifying the game's files...": "กำลังตรวจสอบไฟล์เกม...",
     "Reads the game's four archives in full and compares them with a good dump. This takes a few minutes.": "อ่านไฟล์เก็บถาวรทั้งสี่ของเกมทั้งหมดแล้วเปรียบเทียบกับดัมพ์ที่ถูกต้อง ใช้เวลาไม่กี่นาที",
     "A dump of loose files is not compared.": "ดัมพ์ที่แตกไฟล์แล้วจะไม่ถูกเปรียบเทียบ",
     "{0}: good": "{0}: ปกติ",
