@@ -1536,6 +1536,9 @@ inline constexpr u32 UiDrawCanvasCamera = 16;
 inline constexpr u32 UiDrawMarker = 32;
 /// The photo filter's view in the viewfinder, whose blur fetches each texel it reads once.
 inline constexpr u32 UiDrawPreview = 64;
+/// A draw the game adds to its target, for which the sprites' speedups programs write alpha 0: the
+/// premultiplied blend then adds it too, and a run holds draws of both blends.
+inline constexpr u32 UiDrawAdds = 128;
 
 /// Consecutive screen draws of one target, pair of programs, blend, primitive type and viewport:
 /// x, y, width and height, with a negative height where the game's y scale is.
@@ -1553,7 +1556,25 @@ struct UiRun {
     u32 kept;
     /// 1 when the run draws the HUD, which frame generation does not move.
     u32 hud;
+    /// The first and the count of the packet's indices that draw the run as one, for a run of
+    /// several draws that merge (MergesUiDraws). 0 for other runs, and where the packet has no
+    /// room for them.
+    u32 first_index;
+    u32 indices;
 };
+
+/// The indices of merged screen draws a packet has room for. Each holds its draw's number over the
+/// vertex's place in the draw, in 16 bits each.
+inline constexpr u32 UiIndices = 16384;
+
+/// Whether the screen draws of a pair of programs merge where they are lists: a HUD's many small
+/// sprites and texts, which a GPU may otherwise run one after another.
+constexpr bool MergesUiDraws(UiVertexProgram vertex, UiPixelProgram pixel) {
+    return (vertex == UiVertexProgram::Transform || vertex == UiVertexProgram::TransformB ||
+            vertex == UiVertexProgram::Skinned || vertex == UiVertexProgram::SkinnedB) &&
+           (pixel == UiPixelProgram::Sprite || pixel == UiPixelProgram::Masked ||
+            pixel == UiPixelProgram::Frame);
+}
 
 /// A target of the game's: its address, which names it, its size and its texture handle.
 struct UiTarget {
@@ -1797,9 +1818,12 @@ inline u64 UiCommandsOffset(const Room& room) {
 inline u64 UiListCommandsOffset(const Room& room) {
     return Aligned(UiCommandsOffset(room) + u64{room.ui_draws} * sizeof(VertexCommand));
 }
+inline u64 UiIndicesOffset(const Room& room) {
+    return Aligned(UiListCommandsOffset(room) + u64{room.ui_draws} * sizeof(VertexCommand));
+}
 /// The handles of the textures that change each frame.
 inline u64 UiDynamicOffset(const Room& room) {
-    return Aligned(UiListCommandsOffset(room) + u64{room.ui_draws} * sizeof(VertexCommand));
+    return Aligned(UiIndicesOffset(room) + u64{UiIndices} * sizeof(u32));
 }
 /// The targets the screen drawing has met so far.
 inline u64 UiTargetsOffset(const Room& room) {

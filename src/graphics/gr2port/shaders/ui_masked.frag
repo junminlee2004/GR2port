@@ -56,4 +56,9 @@ void UI_SHADE() {
 #endif
     const vec4 sprite = Sprite(draw, constants, attr0, attr1.xy, XBits);
     color0 = Export(Premultiply(sprite.rgb, fade * sprite.a));
+#ifdef SPEEDUPS
+    if ((draw.flags & DrawAdds) != 0u) {
+        color0.a = 0.0;
+    }
+#endif
 }
