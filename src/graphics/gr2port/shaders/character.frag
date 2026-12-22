@@ -437,7 +437,7 @@ void main() {
     g_light.scene_size = light.scene_size;
     g_light.point_lights = light.point_lights;
 #endif
-    for (uint turn = 0u; turn < gl_SubgroupSize; turn++) {
+    for (uint turn = 0u; turn < MostLanes; turn++) {
         const uint draw = subgroupBroadcastFirst(draw_index);
         const uvec4 words = subgroupBroadcastFirst(draw_words);
         if (draw == draw_index) {

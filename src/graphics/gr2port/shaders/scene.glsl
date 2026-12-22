@@ -501,6 +501,11 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Ro
     vec4 rows[];
 };
 
+// The most pixels a wave holds on any GPU, which bounds the turns of the programs that shade one
+// draw's pixels of a wave at a time. gl_SubgroupSize does not: Turnip makes it 1 in the pixel
+// programs of the Adreno 650 and most other 6xx, whose waves hold up to 128 pixels all the same.
+const uint MostLanes = 128u;
+
 // a - b, rounded as it stands: a driver would otherwise take a b that is the same for all of a
 // draw's pixels from the first part of the sum a, or subtract at the vertices what the pixels
 // interpolate. (A precise inside a function stays there.)

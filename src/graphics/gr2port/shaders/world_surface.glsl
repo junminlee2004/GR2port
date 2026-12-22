@@ -357,7 +357,7 @@ void main() {
     // Taken before the turns, where every pixel of each quad runs.
     const vec2 uv_dx = dFdx(texcoord.xy);
     const vec2 uv_dy = dFdy(texcoord.xy);
-    for (uint turn = 0u; turn < gl_SubgroupSize; turn++) {
+    for (uint turn = 0u; turn < MostLanes; turn++) {
         const uint draw = subgroupBroadcastFirst(draw_index);
         const uvec4 words = subgroupBroadcastFirst(draw_words);
         const vec4 color_scale = subgroupBroadcastFirst(draw_color_scale);

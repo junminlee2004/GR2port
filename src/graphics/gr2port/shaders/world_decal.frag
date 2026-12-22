@@ -114,7 +114,7 @@ void main() {
     // A wave can hold the pixels of several decals. It shades one decal's pixels at a time, so its
     // textures' handles are the same in every lane, and a texture read needs no loop over the
     // lanes' handles. It takes at most one turn a lane: every turn ends at least its first lane.
-    for (uint turn = 0u; turn < gl_SubgroupSize; turn++) {
+    for (uint turn = 0u; turn < MostLanes; turn++) {
         if (subgroupBroadcastFirst(decal) == decal) {
             Shade(depth, position, subgroupBroadcastFirst(maps));
             return;
