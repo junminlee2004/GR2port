@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstring>
 #include <map>
 #include <mutex>
@@ -56,10 +57,13 @@ constexpr vk::BufferUsageFlags BlockUsage =
     vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst;
 // Render frames after the device had no memory for a block before Grow tries again.
 constexpr u64 GrowRetryFrames = 600;
-// A cloth instance's state follows its vertex data: a header, then a position and previous
-// position per particle.
+// A cloth instance's state follows its vertex data: a header, then the State's Particle of
+// soft_body.glsl per particle.
 constexpr u64 StateHeaderBytes = 32;
-constexpr u64 ParticleStateBytes = 32;
+constexpr u64 ParticleStateBytes = 80;
+// The most steps the cloth takes for a packet. A longer time since the last one is a load or a
+// pause, not frames the renderer did not reach.
+constexpr u32 MostClothSteps = 4;
 constexpr u32 GridSlices = 10;
 constexpr u64 GridBytes = u64{Scene::GridCells} * Scene::GridEntries * 4;
 constexpr u32 LoggedInstances = 4;
@@ -130,6 +134,16 @@ struct Retiring {
 };
 const Device* g_device = nullptr;
 Pipeline g_skin;
+// The push constants of soft_body.glsl.
+struct ClothPush {
+    u64 jobs;
+    u64 effectors;
+    u64 grid;
+    u32 frame;
+    float step_at;
+    u32 last_pass;
+    float shown;
+};
 // blend.comp, and the blended vertices it writes, whose address the capture gives the outlines.
 struct BlendPush {
     u64 jobs;
@@ -332,9 +346,9 @@ bool Start(const Device& device, Memory& memory) {
             g_blended_address.store(g_blended.address, std::memory_order_release);
         }
     }
-    g_effector = CreateComputePipeline(device, EFFECTOR_COMP, 3 * sizeof(u64));
-    g_soft_body = CreateComputePipeline(device, SOFT_BODY_COMP, 3 * sizeof(u64));
-    g_soft_body_write = CreateComputePipeline(device, SOFT_BODY_WRITE_COMP, 3 * sizeof(u64));
+    g_effector = CreateComputePipeline(device, EFFECTOR_COMP, sizeof(ClothPush));
+    g_soft_body = CreateComputePipeline(device, SOFT_BODY_COMP, sizeof(ClothPush));
+    g_soft_body_write = CreateComputePipeline(device, SOFT_BODY_WRITE_COMP, sizeof(ClothPush));
     const Buffer first = memory.CreateBuffer(FirstBlockBytes, BlockUsage, Placement::Device);
     if (first.buffer) {
         std::scoped_lock lock{g_mutex};
@@ -441,7 +455,7 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed, u64 game_frame) {
     cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &copied}, dl);
 }
 
-void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address) {
+void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, float game_step) {
     const bool skins = header.skin_jobs != 0 && header.skin_jobs <= header.room.skin_jobs;
     const bool blends = header.blend_jobs != 0 && header.blend_jobs <= header.room.blend_jobs &&
                         header.blended_base != 0;
@@ -476,12 +490,19 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address) {
             vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
     };
     cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &drawn}, dl);
-    const std::array<u64, 3> cloth_push{address + Scene::SoftBodyJobsOffset(header.room),
-                                        address + Scene::EffectorsOffset, g_grid.address};
+    const double whole_time = std::floor(header.game_time);
+    ClothPush cloth_push{
+        .jobs = address + Scene::SoftBodyJobsOffset(header.room),
+        .effectors = address + Scene::EffectorsOffset,
+        .grid = g_grid.address,
+        .frame = static_cast<u32>(g_frame),
+        .shown =
+            header.whole_frames != 0 ? 1.0f : static_cast<float>(header.game_time - whole_time),
+    };
     const auto bind = [&](const Pipeline& pipeline) {
         cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline, dl);
         cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(cloth_push),
-                          cloth_push.data(), dl);
+                          &cloth_push, dl);
     };
     if (grid) {
         bind(g_effector);
@@ -507,9 +528,20 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address) {
         cmd.dispatch((header.blended_vertices + 63) / 64, 1, 1, dl);
     }
     if (cloth) {
-        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &computed}, dl);
-        bind(g_soft_body);
-        cmd.dispatch(header.soft_body_groups, header.soft_body_jobs, 1, dl);
+        const double last_time = header.game_time - game_step;
+        const u32 steps = static_cast<u32>(
+            std::min(whole_time - std::floor(last_time), static_cast<double>(MostClothSteps)));
+        // A packet without a step still takes the particles' anchors.
+        const u32 passes = std::max(steps, 1u);
+        for (u32 pass = 0; pass < passes; pass++) {
+            const double step_time = whole_time - (passes - 1 - pass);
+            cloth_push.step_at =
+                steps != 0 ? static_cast<float>((step_time - last_time) / game_step) : -1.0f;
+            cloth_push.last_pass = pass + 1 == passes;
+            cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &computed}, dl);
+            bind(g_soft_body);
+            cmd.dispatch(header.soft_body_groups, header.soft_body_jobs, 1, dl);
+        }
         cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &computed}, dl);
         bind(g_soft_body_write);
         cmd.dispatch(header.write_groups, header.soft_body_jobs, 1, dl);

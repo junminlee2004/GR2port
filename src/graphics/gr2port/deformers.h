@@ -26,8 +26,8 @@ namespace Gr2Port::Deformers {
 
 /// The renderer's copy of a deformed instance: the device addresses of its vertex data and, when
 /// it has any, of its state. A shape with cloth holds its particles' state there (a u32 the write
-/// pass sets once the particles hold positions, padding to 32 bytes, then a float4 position and
-/// previous position each).
+/// pass sets once the particles hold positions, the last frame it drew them in, padding to 32
+/// bytes, then five float4 each, the Particle of soft_body.glsl).
 struct Copy {
     u64 vertices = 0;
     u64 state = 0;
@@ -65,8 +65,9 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed, u64 game_frame);
 
 /// Render thread, outside rendering: runs the packet's effector grid, skin jobs and SoftBody jobs,
 /// in the game's order, and its blend jobs, and makes the copies visible to vertex shaders. The
-/// packet is at address.
-void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address);
+/// packet is at address. The cloth takes a step at each whole 30 fps frame of the game's time
+/// within game_step, the time since the last packet recorded in 30 fps frames.
+void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, float game_step);
 
 /// The device address of the effector grid that Record fills for a packet with cloth or vegetation.
 u64 GridAddress();

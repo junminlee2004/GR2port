@@ -473,6 +473,8 @@ struct Header {
     u32 past_room;
     /// The length of the game's frames up to this one, in 30 fps frames.
     double game_time;
+    /// 1 without the frame rate patches, when each frame of the game is a 30 fps frame.
+    u32 whole_frames;
     /// The index count of all draws, and of the largest.
     u64 indices;
     u32 max_indices;

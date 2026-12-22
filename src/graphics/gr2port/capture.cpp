@@ -100,8 +100,8 @@ constexpr u64 ObjectParticles = 0x88;
 constexpr u64 ObjectConstraints = 0xa0;
 constexpr u64 ObjectMap = 0xb8;
 // Constant words. Simulate: the grid matrix 0x10, stride 0x2d, particles 0x2e, iterations 0x2f,
-// sphere count 0x31, depth fade 0x32 and 0x33. Reset: stride 0x11, particles 0x12. Write: vertices
-// 0x10, stride 0x11.
+// sphere count 0x31, depth fade 0x32 and 0x33, drag 0x34, step 0x3b. Reset: stride 0x11, particles
+// 0x12. Write: vertices 0x10, stride 0x11.
 constexpr u32 SimulateWords = 60;
 constexpr u32 ResetWords = 20;
 constexpr u32 WriteWords = 20;
@@ -111,10 +111,16 @@ constexpr u32 SimulateParticles = 0x2e;
 constexpr u32 SimulateIterations = 0x2f;
 constexpr u32 SimulateSpheres = 0x31;
 constexpr u32 SimulateFade = 0x32;
+constexpr u32 SimulateDrag = 0x34;
+constexpr u32 SimulateStep = 0x3b;
 constexpr u32 ResetStride = 0x11;
 constexpr u32 ResetParticles = 0x12;
 constexpr u32 WriteVertices = 0x10;
 constexpr u32 WriteStride = 0x11;
+// The game's drag and step in seconds, which the frame rate patches replace. The renderer moves the
+// cloth in the game's own steps of a 30 fps frame.
+constexpr float SoftBodyDrag = 0.998f;
+constexpr float SoftBodyStep = 1.0f / 30.0f;
 // The game's programs read the normal at offset 12.
 constexpr u32 MinSoftBodyStride = 16;
 constexpr u32 MaxIterations = 16;
@@ -3216,6 +3222,8 @@ public:
             std::memcpy(&job.constants[SimulateGrid], grid.matrix.data(), sizeof(grid.matrix));
             job.constants[SimulateSpheres] = grid.spheres;
             std::memcpy(&job.constants[SimulateFade], grid.fade.data(), sizeof(grid.fade));
+            job.constants[SimulateDrag] = std::bit_cast<u32>(SoftBodyDrag);
+            job.constants[SimulateStep] = std::bit_cast<u32>(SoftBodyStep);
         }
         job.skinned = skinned ? copy.vertices : mesh->vertices;
         job.particles = mesh->particles;
@@ -5147,6 +5155,7 @@ void OnFrame(VAddr frame_graph, VAddr view) {
     }
     header.frame = frame;
     header.game_time = game_time;
+    header.whole_frames = Load<float>(MemoryPatcher::g_eboot_address + FrameShare) <= 0.0f;
     header.frame_gap_ns = FrameGap(start);
     header.point_lights = point_lights;
     header.fog = fog.flags;
