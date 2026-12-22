@@ -20,6 +20,7 @@
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/shaders/deferred_frag.h"
 #include "graphics/gr2port/shaders/deferred_speedups_frag.h"
+#include "graphics/gr2port/shaders/deferred_usual_frag.h"
 #include "graphics/gr2port/shaders/fullscreen_vert.h"
 #include "graphics/gr2port/shaders/occlusion_comp.h"
 #include "graphics/gr2port/shaders/occlusion_depth_comp.h"
@@ -143,6 +144,8 @@ Pipeline g_decals;
 // the surface is nearer than they are.
 Pipeline g_front_decals;
 Pipeline g_light;
+// With Speedups, the light's program for a frame that asks for nothing UsualLight looks at.
+Pipeline g_usual_light;
 Pipeline g_lines_pipeline;
 Pipeline g_occlusion_pipeline;
 Pipeline g_depth_level_pipeline;
@@ -470,6 +473,15 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
                                                  .push_constant_bytes = sizeof(LightPush),
                                                  .set_layouts = light_sets,
                                              });
+    if (Settings::Speedups()) {
+        g_usual_light = CreateGraphicsPipeline(device, {
+                                                           .vertex = FULLSCREEN_VERT,
+                                                           .fragment = DEFERRED_USUAL_FRAG,
+                                                           .color = scene_format,
+                                                           .push_constant_bytes = sizeof(LightPush),
+                                                           .set_layouts = light_sets,
+                                                       });
+    }
     const std::array line_sets{g_lines_layout};
     g_lines_pipeline =
         CreateComputePipeline(device, WORLD_LINES_COMP, sizeof(FramePush), line_sets);
@@ -491,8 +503,9 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
     return std::ranges::all_of(g_surface_pipelines,
                                [](const Pipeline& pipeline) { return !!pipeline.pipeline; }) &&
            g_decals.pipeline && g_front_decals.pipeline && g_light.pipeline &&
-           g_lines_pipeline.pipeline && g_occlusion_pipeline.pipeline &&
-           g_depth_level_pipeline.pipeline && Metaballs::Start(device, memory, depth_format);
+           (g_usual_light.pipeline || !Settings::Speedups()) && g_lines_pipeline.pipeline &&
+           g_occlusion_pipeline.pipeline && g_depth_level_pipeline.pipeline &&
+           Metaballs::Start(device, memory, depth_format);
 }
 
 void DeviceGone() {
@@ -886,8 +899,16 @@ void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bo
     WrittenBarrier(cmd);
 }
 
-void RecordLight(vk::CommandBuffer cmd, u64 address, std::span<const float, 3> background,
-                 vk::Extent2D extent) {
+// Whether the light is one for the usual frame's program (deferred.frag's USUAL): it has the first
+// pair of cube maps, and nothing that program leaves out: the High shadows' taps, the traced
+// shadows and a second pair.
+static bool UsualLight(const Scene::Light& light) {
+    return light.fine_shadows == 0 && light.shadow_trace == 0 && light.radiance[0] != 0 &&
+           light.irradiance[0] != 0 && light.radiance[1] == 0 && light.irradiance[1] == 0;
+}
+
+void RecordLight(vk::CommandBuffer cmd, u64 address, const Scene::Light& light,
+                 std::span<const float, 3> background, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     const vk::Viewport viewport{
         .x = 0.0f,
@@ -904,12 +925,14 @@ void RecordLight(vk::CommandBuffer cmd, u64 address, std::span<const float, 3> b
         .grid = PointLights::GridAddress(),
         .background = {background[0], background[1], background[2], 0.0f},
     };
-    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_light.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_light.layout, 0, sets, {}, dl);
+    const Pipeline& pipeline =
+        g_usual_light.pipeline && UsualLight(light) ? g_usual_light : g_light;
+    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, sets, {}, dl);
     cmd.setViewport(0, viewport, dl);
     cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
-    cmd.pushConstants(g_light.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push), &push,
-                      dl);
+    cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
+                      &push, dl);
     cmd.draw(3, 1, 0, 0, dl);
 }
 

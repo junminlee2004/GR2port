@@ -1474,7 +1474,8 @@ struct Light {
     /// first two (the game takes one), and each cascade's end blends into the next. The render
     /// thread writes it.
     u32 fine_shadows;
-    u32 fine_shadows_padding;
+    /// The distance from the eye past which no occluder shades a surface.
+    float occluder_end;
     /// The size the frame draws the scene at, in the top left of the scene's images: their size
     /// but with Dynamic Resolution. The render thread writes it.
     float scene_size[2];

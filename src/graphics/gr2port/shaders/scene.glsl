@@ -703,7 +703,7 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Li
     float shadow_influence;
     uint shadow_trace;
     uint fine_shadows;
-    uint fine_shadows_padding;
+    float occluder_end;
     vec2 scene_size;
     float jitter[2];
     vec4 occluder_spheres[MaxOccluders];

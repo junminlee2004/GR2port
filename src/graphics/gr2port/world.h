@@ -72,8 +72,9 @@ void RecordLines(vk::CommandBuffer cmd, u64 address, bool comic, vk::Extent2D ex
 void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bool behind);
 
 /// Inside a rendering into the scene's colour, after RecordOcclusion: lights the surfaces. With
-/// Speedups it also writes background where no surface lies, so the rendering need not clear.
-void RecordLight(vk::CommandBuffer cmd, u64 address, std::span<const float, 3> background,
-                 vk::Extent2D extent);
+/// Speedups it also writes background where no surface lies, so the rendering need not clear. light
+/// is the packet's.
+void RecordLight(vk::CommandBuffer cmd, u64 address, const Scene::Light& light,
+                 std::span<const float, 3> background, vk::Extent2D extent);
 
 } // namespace Gr2Port::World
