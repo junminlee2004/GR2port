@@ -519,10 +519,9 @@ void main() {
                 // Spawning by a parent emitter's particles: one block of per particles of the ring
                 // per particle of the parent's ring, its first the block's header (the carried
                 // share, the parent's time left as last seen, its age t; the head of the rest in
-                // word 13, the parent's place before in words 0 to 3). On the parent particle's
-                // birth the game's program also marks the old head as a chain's end (word 12
-                // bits 24 to 27 set, word 7 cleared) when it lies within the particle buffer's
-                // record count; GR2port's buffers carry no record count and keep both words.
+                // word 13, the parent's place before in words 0 to 3). A parent particle's birth
+                // leaves a gap at the head (word 12 bits 24 to 27 set, word 7 cleared): it keeps
+                // the new particle's ribbon apart from that of the particle before it.
                 const float burst = mode == 2u ? floor(rate) : 0.0;
                 const float rate_intensity = rate * intensity;
                 const float rated = step * rate_intensity;
@@ -584,6 +583,9 @@ void main() {
                         float extra = 0.0;
                         float carry_in = header.x;
                         if (header.y < left) {
+                            const uint gap = 1u + (cursor + base);
+                            SetParticleWord(gap, 12u, ParticleWord(gap, 12u) | 0x0f000000u);
+                            SetParticleWord(gap, 7u, 0u);
                             cursor = GameModulo(cursor + 1u, per_rest);
                             extra = burst;
                             anchor = place;
