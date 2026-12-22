@@ -50,7 +50,6 @@ constexpr u32 Noises = 2;
 constexpr u32 PerlinNoise = 0;
 constexpr u32 FbmNoise = 1;
 constexpr u32 GroupSize = 8;
-constexpr u32 ScatterGroupSize = 32;
 
 struct FogPush {
     u64 fog;
@@ -672,7 +671,8 @@ void RecordVolumes(vk::CommandBuffer cmd, const Scene::Header& header, u64 addre
     cmd.bindDescriptorSets(compute, scatter.layout, 0, g_scatter_sets[g_cells][g_shadows], {}, dl);
     cmd.pushConstants(scatter.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
                       dl);
-    cmd.dispatch(Groups(g_cells_extent.width, ScatterGroupSize), g_cells_extent.height, 1, dl);
+    cmd.dispatch(Groups(g_cells_extent.width, GroupSize), Groups(g_cells_extent.height, GroupSize),
+                 1, dl);
     g_moves = moving;
     ComputeBarrier(
         cmd, vk::PipelineStageFlagBits2::eComputeShader, vk::AccessFlagBits2::eShaderStorageWrite,
