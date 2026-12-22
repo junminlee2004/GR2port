@@ -44,6 +44,8 @@
     "Volume": "Äänenvoimakkuus",
     "HDR Peak Brightness": "HDR-huippukirkkaus",
     "HDR Paper White": "HDR-paperinvalkoinen",
+    "Contrast": "Kontrasti",
+    "Saturation": "Värikylläisyys",
     "Off": "Pois",
     "Double Buffered": "Kaksoispuskurointi",
     "Triple Buffered": "Kolmoispuskurointi",

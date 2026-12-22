@@ -5,6 +5,7 @@
 #extension GL_EXT_nonuniform_qualifier : require
 #extension GL_GOOGLE_include_directive : require
 
+#include "contrast_saturation.glsl"
 #include "hdr.glsl"
 
 #include "texture_slots.glsl"
@@ -19,6 +20,8 @@ layout(push_constant) uniform Constants {
     uint has_world;
     // The paper white in units of 10000 nits.
     float white;
+    float contrast;
+    float saturation;
 };
 
 layout(location = 0) in vec2 position;
@@ -33,11 +36,11 @@ void main() {
     const vec2 texcoord = 0.5 * position + 0.5;
     const vec4 shown =
         texture(sampler2D(textures[picture & TextureSlotMask], samplers[1]), texcoord);
-    vec3 light = DecodeGamma(shown.rgb);
+    vec3 light = DecodeGamma(ContrastSaturation(shown.rgb, contrast, saturation));
     if (has_world != 0u) {
         const vec4 drawn = texture(sampler2D(world, samplers[1]), texcoord);
         const vec3 left = clamp(drawn.rgb * shown.a, vec3(0.0), shown.rgb);
-        light += DecodeGamma(left) * (drawn.a - 1.0);
+        light += DecodeGamma(ContrastSaturation(left, contrast, saturation)) * (drawn.a - 1.0);
     }
     color = vec4(Pq(Bt2020(light) * white), 1.0);
 }

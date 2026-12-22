@@ -53,6 +53,16 @@ constexpr std::array<std::string_view, 10> DisplayRows{
     "Resolution", "Dynamic Resolution", "Aspect Ratio",        "FPS Cap",          "VSync",
     "Upscaler",   "Upscaler Quality",   "Upscaler Sharpening", "Frame Generation", "Low Latency"};
 constexpr std::array<std::string_view, 2> WindowRows{"Display Mode", "Monitor Resolution"};
+// The pause menu's rows the Display page shows as sliders below those.
+struct PercentRow {
+    std::string_view label;
+    u32 Settings::Display::* setting;
+    Settings::PercentLevels levels;
+};
+constexpr std::array PercentRows{
+    PercentRow{"Contrast", &Settings::Display::contrast, Settings::ContrastLevels},
+    PercentRow{"Saturation", &Settings::Display::saturation, Settings::SaturationLevels},
+};
 constexpr std::string_view PresetRow = "Preset";
 // The Graphics page's row for an Adreno, which shows what it does below it.
 constexpr std::string_view ClockRow = "Max GPU Clock";
@@ -263,6 +273,19 @@ Page DisplayPage() {
             page.rows.push_back(MenuRow(*setting));
         }
     }
+    for (const PercentRow& row : PercentRows) {
+        const int low = static_cast<int>(row.levels.low);
+        const int high = static_cast<int>(row.levels.high);
+        json slider =
+            Slider(row.label, low, high, static_cast<int>(g_model.values.display.*row.setting),
+                   static_cast<int>(Settings::Display{}.*row.setting), "%");
+        slider["step"] = row.levels.step;
+        page.rows.push_back(
+            {std::move(slider), [setting = row.setting, low, high](const std::string& value) {
+                 g_model.values.display.*setting =
+                     static_cast<u32>(std::clamp(Number(value), low, high));
+             }});
+    }
     page.rows.push_back(
         {Switch("Experimental Speedups", g_model.values.display.experimental_speedups),
          [](const std::string& value) {
@@ -325,7 +348,8 @@ Page GraphicsPage() {
     for (size_t i = 0; i < GraphicsMenu::SettingCount(); i++) {
         const std::string_view label = GraphicsMenu::SettingLabel(i);
         if (std::ranges::find(DisplayRows, label) == DisplayRows.end() &&
-            std::ranges::find(WindowRows, label) == WindowRows.end()) {
+            std::ranges::find(WindowRows, label) == WindowRows.end() &&
+            std::ranges::find(PercentRows, label, &PercentRow::label) == PercentRows.end()) {
             page.rows.push_back(MenuRow(i));
             if (label == ClockRow) {
                 page.rows.push_back({Note(GraphicsMenu::SettingTip(i)), nullptr});

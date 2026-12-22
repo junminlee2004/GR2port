@@ -5,6 +5,8 @@
 #extension GL_EXT_nonuniform_qualifier : require
 #extension GL_GOOGLE_include_directive : require
 
+#include "contrast_saturation.glsl"
+
 #include "texture_slots.glsl"
 layout(set = 0, binding = 0) uniform texture2D textures[];
 layout(set = 1, binding = 0) uniform sampler samplers[4];
@@ -15,6 +17,8 @@ layout(push_constant) uniform Constants {
     uint stretched;
     // The world's picture at the render size.
     uint world;
+    float contrast;
+    float saturation;
 };
 
 layout(location = 0) in vec2 position;
@@ -37,5 +41,6 @@ void main() {
     const vec3 left = clamp(drawn * shown.a, vec3(0.0), shown.rgb);
     const bvec3 lit = greaterThan(drawn, vec3(0.0));
     const vec3 share = mix(vec3(shown.a), left / mix(vec3(1.0), drawn, lit), lit);
-    color = vec4(direct * share + (shown.rgb - drawn * share), 1.0);
+    const vec3 picture_color = direct * share + (shown.rgb - drawn * share);
+    color = vec4(ContrastSaturation(picture_color, contrast, saturation), 1.0);
 }

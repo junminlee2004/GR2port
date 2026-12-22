@@ -74,6 +74,11 @@ struct Display {
     bool hdr{false};
     u32 hdr_peak_nits{0};
     u32 hdr_paper_white_nits{0};
+    /// The contrast and the colour saturation of the finished picture in percent, 100 as the game
+    /// made it (ContrastLevels and SaturationLevels). The window shows them, screen drawing and
+    /// movies included; photos and screenshots keep the game's own picture.
+    u32 contrast{100};
+    u32 saturation{100};
     /// The next start traces the GPU and watches it, the renderer and the game for a stop, for
     /// the log (Gr2Port::Catcher).
     CrashCatcher gpu_crash_catcher{CrashCatcher::Off};
@@ -371,6 +376,27 @@ inline constexpr NitLevels HdrPaperWhiteLevels{80, 500, 10};
 /// Automatic's nits where the display tells none.
 inline constexpr u32 HdrPeakFallback = 1000;
 inline constexpr u32 HdrPaperWhiteFallback = 200;
+/// The choices of Display::contrast and saturation: from low to high percent, step apart.
+struct PercentLevels {
+    u32 low;
+    u32 high;
+    u32 step;
+
+    /// How many choices there are.
+    constexpr int Count() const {
+        return 1 + static_cast<int>((high - low) / step);
+    }
+    /// The choice of percent.
+    constexpr int Choice(u32 percent) const {
+        return static_cast<int>((percent - low) / step);
+    }
+    /// The percent of a choice.
+    constexpr u32 Percent(int choice) const {
+        return low + static_cast<u32>(choice) * step;
+    }
+};
+inline constexpr PercentLevels ContrastLevels{50, 150, 5};
+inline constexpr PercentLevels SaturationLevels{0, 200, 5};
 
 /// What the renderer draws and how finely. A preset sets them all; "custom" is any other mix.
 struct Graphics {

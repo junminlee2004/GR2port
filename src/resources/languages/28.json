@@ -44,6 +44,8 @@
     "Volume": "Âm lượng",
     "HDR Peak Brightness": "Độ sáng tối đa HDR",
     "HDR Paper White": "Độ sáng trắng HDR",
+    "Contrast": "Độ tương phản",
+    "Saturation": "Độ bão hòa",
     "Off": "Tắt",
     "Double Buffered": "Bộ đệm kép",
     "Triple Buffered": "Bộ đệm ba",

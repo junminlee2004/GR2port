@@ -3087,6 +3087,9 @@ Settings::Values Live(const Settings::Values& started, const Settings::Values& w
     live.display.hdr = wanted.display.hdr;
     live.display.hdr_peak_nits = wanted.display.hdr_peak_nits;
     live.display.hdr_paper_white_nits = wanted.display.hdr_paper_white_nits;
+    // Ui::SetContrastSaturation shows these from the next frame.
+    live.display.contrast = wanted.display.contrast;
+    live.display.saturation = wanted.display.saturation;
     // The window takes these at once; Window::Apply shows them.
     live.display.fullscreen = wanted.display.fullscreen;
     live.display.exclusive = wanted.display.exclusive;

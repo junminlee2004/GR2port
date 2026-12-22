@@ -1489,6 +1489,7 @@ public class LauncherActivity extends Activity {
             LinearLayout frame = rowFrame(LinearLayout.VERTICAL, bar);
             final int low = row.optInt("low");
             final int high = row.optInt("high");
+            final int step = row.optInt("step", 1);
             final String unit = row.optString("unit");
             final int fallback = row.optInt("fallback");
             // What the row shows at 0 in place of the number, when it names it.
@@ -1501,8 +1502,8 @@ public class LauncherActivity extends Activity {
             top.addView(value);
             frame.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-            bar.setMax(high - low);
-            bar.setProgress(row.optInt("value") - low);
+            bar.setMax((high - low) / step);
+            bar.setProgress((row.optInt("value") - low) / step);
             bar.setPadding(dp(4), dp(8), dp(4), dp(4));
             bar.setFocusable(true);
             bar.setProgressTintList(ColorStateList.valueOf(Color.WHITE));
@@ -1511,7 +1512,7 @@ public class LauncherActivity extends Activity {
             final Runnable show = new Runnable() {
                 @Override
                 public void run() {
-                    int shown = bar.getProgress() + low;
+                    int shown = low + bar.getProgress() * step;
                     value.setText((shown == 0 && !zero.isEmpty() ? zero : shown + unit)
                         + (shown == fallback ? "  (default)" : ""));
                 }
@@ -1525,7 +1526,7 @@ public class LauncherActivity extends Activity {
                     show.run();
                     // A pad's Left and Right change it a step at a time.
                     if (user && !dragging) {
-                        change(index, Integer.toString(progress + low), false);
+                        change(index, Integer.toString(low + progress * step), false);
                     }
                 }
 
@@ -1537,7 +1538,7 @@ public class LauncherActivity extends Activity {
                 @Override
                 public void onStopTrackingTouch(SeekBar seek) {
                     dragging = false;
-                    change(index, Integer.toString(seek.getProgress() + low), false);
+                    change(index, Integer.toString(low + seek.getProgress() * step), false);
                 }
             });
             frame.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,

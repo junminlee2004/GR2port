@@ -44,6 +44,8 @@
     "Volume": "Hlasitost",
     "HDR Peak Brightness": "Špičkový jas HDR",
     "HDR Paper White": "Papírová bílá HDR",
+    "Contrast": "Kontrast",
+    "Saturation": "Sytost",
     "Off": "Vypnuto",
     "Double Buffered": "Dvojitá vyrovnávací paměť",
     "Triple Buffered": "Trojitá vyrovnávací paměť",

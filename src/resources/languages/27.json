@@ -44,6 +44,8 @@
     "Volume": "ระดับเสียง",
     "HDR Peak Brightness": "ความสว่างสูงสุด HDR",
     "HDR Paper White": "ความสว่างสีขาว HDR",
+    "Contrast": "คอนทราสต์",
+    "Saturation": "ความอิ่มตัวของสี",
     "Off": "ปิด",
     "Double Buffered": "บัฟเฟอร์สองชั้น",
     "Triple Buffered": "บัฟเฟอร์สามชั้น",

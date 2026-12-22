@@ -5,6 +5,7 @@
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_control_flow_attributes : require
 
+#include "contrast_saturation.glsl"
 #include "scene.glsl"
 #include "warp_carried.glsl"
 #include "warp_edge.glsl"
@@ -117,12 +118,15 @@ layout(push_constant) uniform Constants {
     uint marked;
     // The pixel of the target that shows the picture's first one.
     ivec2 window_offset;
+    // The window's contrast and saturation, 0 where the target is the generated picture.
+    float contrast;
+    float saturation;
 };
 
 #if !defined(GLOW) && !defined(GROUND)
 // Shows colour in the generated frame's pixel.
 void Show(vec4 colour) {
-    generated = vec4(colour.rgb, 1.0);
+    generated = vec4(ContrastSaturation(colour.rgb, contrast, saturation), 1.0);
 }
 #endif
 
