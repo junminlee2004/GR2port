@@ -137,16 +137,17 @@ void main() {
     const vec3 middle = Point(source, 1u);
     const vec3 end = Point(source, 2u);
     const mat4 world = jobs.jobs[index].world;
-    const vec3 world_base = (world * vec4(base, 1.0)).xyz;
-    const vec4 world_end = world * vec4(end, 1.0);
-    const vec3 span = world_end.xyz - world_base;
+    // The game subtracts world positions and turns the end there. Hundreds of metres from the
+    // origin those round to 0.03 mm, which on the palms' twigs of 1 cm held the leaves still for
+    // several frames and then moved them at once. Here only the twig itself is turned.
+    const vec3 span = mat3(world) * (end - base);
     const float span_squared = dot(span, span);
     if (span_squared == 0.0) {
         return;
     }
     const uint hit = Hit(GridList(jobs.jobs[index].world_view_projection * vec4(end, 1.0),
                                   jobs.jobs[index].cluster_scale),
-                         world_base, world_end.xyz);
+                         (world * vec4(base, 1.0)).xyz, (world * vec4(end, 1.0)).xyz);
 
     SegmentState state = SegmentState(jobs.jobs[index].state);
     const uint first_state = segment * StateFloats;
@@ -176,10 +177,10 @@ void main() {
         0.5 * sway * (1.0 + cos(base.x + phase + jobs.jobs[index].cycle + base.z));
     const vec3 along = span * inversesqrt(span_squared);
     const vec3 turned = Turned(along, Turn(vec3(0.0, along.z, -along.y), half_angle));
-    const vec3 new_end = (jobs.jobs[index].world_inverse *
-                          vec4(world_base + sqrt(span_squared) * turned, world_end.w))
-                             .xyz;
-    const vec3 new_middle = middle + 0.5 * (new_end - end);
+    const vec3 move =
+        mat3(jobs.jobs[index].world_inverse) * (sqrt(span_squared) * turned - span);
+    const vec3 new_end = end + move;
+    const vec3 new_middle = middle + 0.5 * move;
     ControlPoints points = ControlPoints(
         AddressAt(jobs.jobs[index].destination, segment, PatchPoints * PointFloats * 4u));
     for (uint axis = 0u; axis < 3u; axis++) {
