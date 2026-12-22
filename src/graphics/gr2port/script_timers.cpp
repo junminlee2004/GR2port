@@ -171,6 +171,17 @@ constexpr u32 CageCodeSize = 339;
 constexpr u64 CageStepSet = 117;
 constexpr u64 CageStepEnd = 148;
 
+// ep07_e.lua, the task that leads Raven along the race's path. One pass measures her speed, as 30
+// times the way she came since the pass before, and the task sets each of her spurts as a multiple
+// of it. The call that measures the way returns to the instruction.
+constexpr u32 RaceFirstLine = 468;
+constexpr u32 RaceLastLine = 668;
+constexpr u32 RaceCodeSize = 398;
+constexpr u64 RaceWayMeasured = 303;
+
+// VectorGetLength, the native under the scripts' Vector.Length.
+constexpr Hooks::Entry VectorGetLength{0x853180, 6, Hooks::FramePrologueR14};
+
 // The native setTransform, whose first argument is a game object's userdata.
 constexpr Hooks::Entry SetTransform{0x16c9e20, 6, Hooks::FramePrologue};
 constexpr u64 FirstArgument = 0x10;
@@ -316,6 +327,12 @@ struct Passes {
 // one 30 fps frame.
 bool g_two_steps = false;
 std::array<Passes, 64> g_passes{};
+
+// In 30 fps frames, the length of the last frame, and the time the characters moved between the
+// last two passes of a function held to whole frames, as its script sees them. A frame's move shows
+// only after the scripts of the next frame.
+float g_last_frame = 1.0f;
+float g_moved_frames = 1.0f;
 
 template <typename T>
 T Read(u64 address) {
@@ -484,6 +501,18 @@ bool IsWholeFrame() {
     return (Read<u8>(g_base + WholeFrame - Hooks::CodeBase) & 1) != 0;
 }
 
+// The call of the script function that waits or measures a vector: such a native runs under a
+// script function of its own. Returns 0 if a native asks for it.
+u64 ScriptCall(u64 state) {
+    const u64 wrapper = Read<u64>(Read<u64>(state + StateCall) + CallPrevious);
+    const u64 caller = wrapper != 0 ? Read<u64>(wrapper + CallPrevious) : 0;
+    return caller != 0 && (Read<u8>(caller + CallStatus) & CallIsLua) != 0 ? caller : 0;
+}
+
+u64 CalledFunction(u64 call) {
+    return Read<u64>(Read<u64>(Read<u64>(call)) + ClosureFunction);
+}
+
 u64 NextInstruction(u64 call, u64 function) {
     return (Read<u64>(call + CallNextInstruction) - Read<u64>(function + Code)) / sizeof(u32);
 }
@@ -521,6 +550,24 @@ void PS4_SYSV_ABI OnSetTransform(u32, const Hooks::Registers* registers, u64) {
              .object = object,
              .type = Read<VAddr>(object),
              .from = Read<Position>(object + LocalPosition)};
+}
+
+// After each length of a vector: the way Raven came becomes that of one 30 fps frame.
+void PS4_SYSV_ABI OnVectorLength(u32, const Hooks::Arguments* arguments, u64) {
+    const u64 state = arguments->rdi;
+    const u64 caller = ScriptCall(state);
+    if (caller == 0) {
+        return;
+    }
+    const u64 function = CalledFunction(caller);
+    if (Read<u32>(function + FirstLine) != RaceFirstLine ||
+        Read<u32>(function + LastLine) != RaceLastLine ||
+        Read<u32>(function + CodeSize) != RaceCodeSize ||
+        NextInstruction(caller, function) != RaceWayMeasured) {
+        return;
+    }
+    double* const length = reinterpret_cast<double*>(Read<u64>(state + StateTop) - ConstantBytes);
+    *length /= g_moved_frames;
 }
 
 // A cage's script resumes on a whole frame: its next step starts from the position of its last.
@@ -610,15 +657,11 @@ u32 PS4_SYSV_ABI OnWait(u64 state) {
     if (!stepping && !g_two_steps) {
         return 0;
     }
-    const u64 wait = Read<u64>(Read<u64>(state + StateCall) + CallPrevious);
-    if (wait == 0) {
+    const u64 caller = ScriptCall(state);
+    if (caller == 0) {
         return 0;
     }
-    const u64 caller = Read<u64>(wait + CallPrevious);
-    if (caller == 0 || (Read<u8>(caller + CallStatus) & CallIsLua) == 0) {
-        return 0;
-    }
-    const u64 function = Read<u64>(Read<u64>(Read<u64>(caller)) + ClosureFunction);
+    const u64 function = CalledFunction(caller);
     const u32 hold = stepping ? HoldWait(state, caller, function) : 0;
     if (!g_two_steps) {
         return hold;
@@ -662,7 +705,7 @@ bool InstallFrameCounts(VAddr module_base, Xbyak::CodeGenerator& c, size_t capac
         LOG_ERROR(Render_Vulkan, "GR2port: the scripts' wait is not the expected code");
         return false;
     }
-    if (capacity - c.getSize() < WaitStubBytes + 2 * Hooks::MaxStubBytes) {
+    if (capacity - c.getSize() < WaitStubBytes + 3 * Hooks::MaxStubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the scripts' wait hook");
         return false;
     }
@@ -736,15 +779,22 @@ bool InstallFrameCounts(VAddr module_base, Xbyak::CodeGenerator& c, size_t capac
         LOG_ERROR(Render_Vulkan, "GR2port: the scripts' setTransform is not the expected code");
         return false;
     }
+    if (!Hooks::Hooked(
+            Hooks::ObserveReturn(module_base, VectorGetLength, c, capacity, &OnVectorLength, 0))) {
+        LOG_ERROR(Render_Vulkan, "GR2port: the scripts' vector length is not the expected code");
+        return false;
+    }
     g_counts_hooked = true;
     return true;
 }
 
-void PlaceCages() {
+void AfterScripts() {
     if (!g_counts_hooked) {
         return;
     }
     const bool whole = IsWholeFrame();
+    g_moved_frames = (whole ? 0.0f : g_moved_frames) + g_last_frame;
+    g_last_frame = Read<float>(g_base + FrameShare - Hooks::CodeBase);
     const u32 frame = GameFrame();
     const float share = Read<float>(g_base + FramePhase - Hooks::CodeBase);
     for (u32 i = 0; i < g_rides.Size(); i++) {

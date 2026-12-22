@@ -173,6 +173,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/upkeep_rate.h
     ${CMAKE_CURRENT_LIST_DIR}/pass_times.cpp
     ${CMAKE_CURRENT_LIST_DIR}/pass_times.h
+    ${CMAKE_CURRENT_LIST_DIR}/path_steps.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/path_steps.h
     ${CMAKE_CURRENT_LIST_DIR}/pipeline.cpp
     ${CMAKE_CURRENT_LIST_DIR}/presenter.cpp
     ${CMAKE_CURRENT_LIST_DIR}/presenter.h

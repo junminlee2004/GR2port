@@ -23,13 +23,14 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 /// Once a frame, any thread: gives every loaded timer's constant the frame's value.
 void OnFrame();
 
-/// Above 30 fps, after Install: hooks the scripts' wait and setTransform. The scripts' counts of
-/// 30 fps frames step on frames that complete one, and so do a cage's steps and the passes of a
-/// few functions. Returns whether the hooks went in.
+/// At any frame rate but 30 fps, after Install: hooks the scripts' wait, setTransform and vector
+/// length. The scripts' counts of 30 fps frames step on frames that complete one, and so do a
+/// cage's steps and the passes of a few functions. The script that measures Raven's speed in the
+/// race of Episode 7 gets the way she comes in one 30 fps frame. Returns whether the hooks went in.
 bool InstallFrameCounts(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Each frame, after the scripts: places each moving cage between its last two steps, by how far
-/// the frame is into its 30 fps frame.
-void PlaceCages();
+/// the frame is into its 30 fps frame, and counts the time the characters move.
+void AfterScripts();
 
 } // namespace Gr2Port::ScriptTimers
