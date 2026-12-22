@@ -7,7 +7,7 @@
 #version 460
 #extension GL_EXT_buffer_reference : require
 
-layout(local_size_x = 8, local_size_y = 8) in;
+layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(set = 0, binding = 0) uniform texture2D color_texture;
 layout(set = 0, binding = 1) uniform sampler color_sampler;
@@ -71,7 +71,7 @@ void Step(inout vec2 end_n, inout vec2 end_p, inout float luma_n, inout float lu
 void main() {
     const vec2 size = constants.size;
     const vec2 inverse_size = constants.inverse_size;
-    const uvec2 thread = gl_WorkGroupID.xy * 8u + gl_LocalInvocationID.xy;
+    const uvec2 thread = gl_WorkGroupID.xy * 16u + gl_LocalInvocationID.xy;
     const ivec2 limit = ivec2(size);
     const ivec2 image = imageSize(output_image);
     g_shrunk = any(lessThan(limit, image));

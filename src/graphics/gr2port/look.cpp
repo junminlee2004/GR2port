@@ -139,7 +139,9 @@ constexpr u32 AntialiasImages = 2;
 constexpr vk::Format AntialiasFormat = vk::Format::eR8G8B8A8Unorm;
 constexpr vk::Format AntialiasReadFormat = vk::Format::eR8G8B8A8Srgb;
 constexpr std::array AntialiasViewFormats{AntialiasFormat, AntialiasReadFormat};
-constexpr u32 AntialiasGroupPixels = 8;
+// The pixels each way a group of the antialias program takes, and of the programs in its place: in
+// groups of 8 by 8, it took 2 to 3% longer on the Adreno 740.
+constexpr u32 AntialiasGroupPixels = 16;
 struct AntialiasConstants {
     std::array<float, 2> size;
     std::array<float, 2> inverse_size;
@@ -1611,13 +1613,14 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
         .grade = packet_address + Scene::GradeOffset,
         .meter = g_meter.address,
     };
-    // With neither antialiasing nor an upscaler, the tonemap on Turnip encodes the picture itself,
-    // as antialias_off.comp would, which spares writing and reading back the toned scene. It
-    // rounds as an Adreno stores the toned scene (0 of 147 million pixels differ); other GPUs may
-    // round otherwise.
+    // With neither antialiasing nor an upscaler, the tonemap on Turnip and KosmicKrisp encodes the
+    // picture itself, as antialias_off.comp would, which spares writing and reading back the toned
+    // scene. It rounds as an Adreno and an Apple GPU store the toned scene (0 of 147 million pixels
+    // differ); other GPUs may round otherwise.
     // Dynamic Resolution's frames need the antialias images' border and the picture's scale.
     const bool encoded = !hdr && !Upscaler::Active() && !g_antialias_enabled &&
-                         g_device->driver_id == vk::DriverId::eMesaTurnip &&
+                         (g_device->driver_id == vk::DriverId::eMesaTurnip ||
+                          g_device->driver_id == vk::DriverId::eMesaKosmickrisp) &&
                          !DynamicResolution::On();
     // Where the composite reads each pixel of the picture at its own place, without the lens and
     // at the picture's size, it tones the scene itself, which spares writing and reading back the
@@ -1625,7 +1628,7 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
     // pixels differ); the bilinear read blends a 256th of a neighbour into about 1% of them.
     Scene::Grade grade;
     std::memcpy(&grade, packet + Scene::GradeOffset, sizeof(grade));
-    g_fused = encoded && grade.distorted == 0 && world == g_picture_extent;
+    g_fused = encoded && grade.distorted == 0 && world == g_picture_extent && !Shrunk();
     if (g_fused) {
         return;
     }
