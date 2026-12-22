@@ -147,6 +147,10 @@ float AspectRatio();
 /// never less far than the game's own.
 float CrowdScale();
 
+/// How many times the game's own the margins are within which an area shows its detailed models:
+/// what the chosen Far Environment LOD makes of them, and never less than the game's own.
+float AreaMarginScale();
+
 /// Whether the chosen aspect keeps the game's screen drawing at its 16:9 shape.
 bool FitsUi();
 
