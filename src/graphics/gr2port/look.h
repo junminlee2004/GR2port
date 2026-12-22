@@ -111,12 +111,16 @@ void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_
 void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet, bool hdr,
                      vk::Extent2D world);
 
+/// After RecordAntialias: whether this frame's RecordComposite can write a second attachment too.
+bool WritesHudless();
+
 /// Inside the picture's rendering, after RecordAntialias: draws the picture, which fills extent.
 /// packet holds the bytes at packet_address, whose curve knots the experimental speedups push.
 /// peak is 0 for the SDR Composite. Above 0, the rendering has the gain image as its second
-/// attachment, and the HDR picture's highlights reach peak, in paper whites.
+/// attachment, and the HDR picture's highlights reach peak, in paper whites. If hudless is true,
+/// which needs WritesHudless, the SDR picture goes into the rendering's second attachment too.
 void RecordComposite(vk::CommandBuffer cmd, u64 packet_address, const u8* packet,
-                     vk::Extent2D extent, float peak);
+                     vk::Extent2D extent, float peak, bool hudless);
 
 /// Outside rendering, once per report: logs the frame's look and the meter's last read state, and
 /// reads the state again.

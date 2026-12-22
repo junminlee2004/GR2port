@@ -48,8 +48,16 @@ bool Presents(bool hdr);
 /// of extent, which rests in the shader read layout: copies it as the picture without the HUD.
 void CopyHudless(vk::CommandBuffer cmd, vk::Image picture, vk::Extent2D extent);
 
-/// The picture without the HUD that this frame's CopyHudless copied, which the screen drawing's
-/// later runs that are not the HUD's draw into too; null when it copied none.
+/// Outside rendering, instead of CopyHudless: the image that takes the picture without the HUD, of
+/// extent, as an attachment of the rendering that draws it, which spares the copy; null when the
+/// frame takes none.
+vk::ImageView BeginHudless(vk::CommandBuffer cmd, vk::Extent2D extent);
+
+/// After that rendering: leaves the image for shaders to read.
+void EndHudless(vk::CommandBuffer cmd);
+
+/// The picture without the HUD that this frame's CopyHudless copied or its BeginHudless took, which
+/// the screen drawing's later runs that are not the HUD's draw into too; null when there is none.
 const Image* Hudless();
 
 /// Whether the window shows the generated frame before the frame's own: FSR 3.1's, made between

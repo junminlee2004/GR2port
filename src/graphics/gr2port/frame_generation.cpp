@@ -1832,6 +1832,30 @@ void CopyHudless(vk::CommandBuffer cmd, vk::Image picture, vk::Extent2D extent) 
     g_copied = true;
 }
 
+vk::ImageView BeginHudless(vk::CommandBuffer cmd, vk::Extent2D extent) {
+    if (!Made() || extent != g_picture) {
+        return {};
+    }
+    // The last frame's interpolation or its characters read it.
+    ImageBarrier(*g_device, cmd, g_hudless.image, vk::ImageLayout::eUndefined,
+                 vk::ImageLayout::eColorAttachmentOptimal,
+                 vk::PipelineStageFlagBits2::eComputeShader |
+                     vk::PipelineStageFlagBits2::eFragmentShader,
+                 vk::AccessFlagBits2::eNone, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                 vk::AccessFlagBits2::eColorAttachmentWrite);
+    return g_hudless.view;
+}
+
+void EndHudless(vk::CommandBuffer cmd) {
+    ImageBarrier(
+        *g_device, cmd, g_hudless.image, vk::ImageLayout::eColorAttachmentOptimal,
+        vk::ImageLayout::eShaderReadOnlyOptimal, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+        vk::AccessFlagBits2::eColorAttachmentWrite,
+        vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eFragmentShader,
+        vk::AccessFlagBits2::eShaderSampledRead);
+    g_copied = true;
+}
+
 const Image* Hudless() {
     return g_copied ? &g_hudless : nullptr;
 }
