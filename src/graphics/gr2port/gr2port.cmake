@@ -428,6 +428,7 @@ gr2port_add_shader(frame_generation_behind.comp frame_generation_behind_comp)
 gr2port_add_shader(occlusion_depth.comp occlusion_depth_comp)
 gr2port_add_shader(deferred.frag deferred_frag)
 gr2port_add_shader(deferred.frag deferred_speedups_frag -DSPEEDUPS)
+gr2port_add_shader(deferred.frag deferred_usual_frag -DSPEEDUPS -DUSUAL)
 gr2port_add_shader(shadow.vert shadow_vert)
 gr2port_add_shader(shadow_alpha.vert shadow_alpha_vert)
 # The shadow programs with the pass's time budget, for GPUs with a device clock.

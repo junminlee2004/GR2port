@@ -1882,7 +1882,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                         .pColorAttachments = &lit},
                        dl);
     if (drawn) {
-        World::RecordLight(cmd, packet.address, header.background, extent);
+        World::RecordLight(cmd, packet.address, *light, header.background, extent);
     }
     cmd.endRendering(dl);
     PassTimes::Mark(cmd, PassTimes::Pass::Light);

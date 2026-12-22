@@ -4722,6 +4722,16 @@ u32 WriteLight(VAddr frame_graph, VAddr view, u8* packet) {
                                    : 0;
     std::memcpy(light.occluder_spheres, reinterpret_cast<const void*>(spheres),
                 light.occluders * sizeof(light.occluder_spheres[0]));
+    for (u32 i = 0; i < light.occluders; i++) {
+        // deferred.frag's OccluderTerm: a sphere shades within the inverse of the range along the
+        // occluders' direction, and there no farther from its centre than this. The rounding of
+        // the pixels' places stays inside the last share.
+        const float* sphere = light.occluder_spheres[i];
+        const float along = 1.0f / light.occluder_range;
+        const float reach = std::sqrt(along * along + 0.8f * along / light.occluder_penumbra +
+                                      sphere[3] * sphere[3]);
+        light.occluder_end = std::max(light.occluder_end, (reach - sphere[2]) * 1.001f + 0.01f);
+    }
     const auto [first, second] =
         HeaviestTwo(Load<VAddr>(view + ViewAmbientLights), Load<s32>(view + ViewAmbientLightCount),
                     AmbientLightBytes, AmbientLightWeight, [](VAddr) { return true; });
