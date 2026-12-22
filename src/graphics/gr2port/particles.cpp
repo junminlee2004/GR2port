@@ -2412,9 +2412,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_move.layout, 0, g_compute_depth_set,
                            {}, dl);
     cmd.pushConstants(g_move.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(move), &move, dl);
-    if (g_frames >= g_depth_ready_frame) {
-        cmd.dispatch(Groups(last_particles), 1, 1, dl);
-    }
+    cmd.dispatch(Groups(last_particles), 1, 1, dl);
     FullBarrier(cmd);
     PassTimes::Mark(cmd, PassTimes::Pass::SimMove);
 
