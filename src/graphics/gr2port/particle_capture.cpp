@@ -895,10 +895,17 @@ struct RunState {
     u32 cull;
 };
 
-// The copy of the packet's indexed commands in the slot the draw thread writes, which the render
-// thread reads.
+// The copies of the packet's commands in the slot the draw thread writes, which the render thread
+// reads: the indexed ones and the others.
 Scene::Command* IndexedCopy() {
     std::vector<Scene::Command>& copy = SceneRing::SlotCommands(SceneRing::WritingSlot()).particles;
+    copy.resize(g_room.particle_draws);
+    return copy.data();
+}
+
+Scene::VertexCommand* VertexCopy() {
+    std::vector<Scene::VertexCommand>& copy =
+        SceneRing::SlotCommands(SceneRing::WritingSlot()).sprites;
     copy.resize(g_room.particle_draws);
     return copy.data();
 }
@@ -913,7 +920,7 @@ public:
                                                            Scene::ParticleCommandsOffset(g_room))},
           indexed_commands{reinterpret_cast<Scene::Command*>(
               packet + Scene::ParticleIndexedCommandsOffset(g_room))},
-          indexed_copy{IndexedCopy()},
+          indexed_copy{IndexedCopy()}, vertex_copy{VertexCopy()},
           runs{reinterpret_cast<Scene::ParticleRun*>(packet + Scene::ParticleRunsOffset(g_room))} {}
 
     void AddSprite(const RunState& state, const Camera& camera, VAddr material, VAddr system,
@@ -926,12 +933,13 @@ public:
         const u32 draw = out.draws++;
         WriteDraw(draws[draw], camera, material, system, first, instances);
         const u32 command = out.vertex_commands++;
-        commands[command] = {
+        vertex_copy[command] = {
             .vertex_count = vertices,
             .instance_count = instances,
             .first_vertex = 0,
             .first_instance = draw << Scene::ParticleDrawShift,
         };
+        commands[command] = vertex_copy[command];
         AddCommand(state, 0, command);
     }
 
@@ -1104,6 +1112,7 @@ private:
     Scene::VertexCommand* commands;
     Scene::Command* indexed_commands;
     Scene::Command* indexed_copy;
+    Scene::VertexCommand* vertex_copy;
     Scene::ParticleRun* runs;
     Scene::ParticleRun run{};
 };

@@ -4,8 +4,10 @@
 // The GPU particle sprite vertex program (0x1b37a5c, in both passes): a quad of four corners per
 // particle in view space, turned by its billboard mode's angle or stretched between two points,
 // with the texture coordinates of the material's four map windows at its corners. Include
-// particle_gpu_surface_vertex.glsl first.
+// particle_gpu_surface_vertex.glsl first. A compute program (PARTICLE_COMPUTE) takes the corners'
+// places alone, all four at once (ParticleSpriteCorners), and needs particle_gpu_vertex.glsl.
 
+#ifndef PARTICLE_COMPUTE
 // The colour; the distance (the view position's -z) in x, the angle in y and the width in w;
 // maps 0 to 3's texture coordinates, map 0's with the corner's sides (-1 or 1) in z and w and
 // map 1's with the length of the particle's turn in z; 1 in y and the age t in w; 1 in x; the
@@ -22,6 +24,7 @@ layout(location = 7) out vec4 attr7;
 layout(location = 8) out vec4 attr8;
 layout(location = 9) out vec4 attr9;
 layout(location = 10) out vec4 attr10;
+#endif
 
 // The sign bit flipped as an integer, as the game's program does: a NaN keeps its sign. (The
 // driver turns an xor of the sign bit into a float negate; a bit insert stays.)
@@ -111,7 +114,6 @@ vec2[4] SpriteCorners(vec4 windows[4], bool turned[4], bool far_u, bool far_v, f
                    SpriteCorner(windows[3], far_u, far_v, turned[3], angle));
 }
 
-// Writes the outputs and gives the clip position.
 // A row of c_viewMat or c_projMat applied to p, as MatrixRow with the row's translation, and
 // TargetRow, of rows loaded beforehand.
 float SpriteRow(vec4 row, vec3 p) {
@@ -122,8 +124,34 @@ float SpriteTargetRow(vec4 row, vec4 p) {
     return fma(row.w, p.w, fma(row.z, p.z, fma(row.y, p.y, row.x * p.x)));
 }
 
+#ifdef PARTICLE_LISTS
+// Sets draw_index and gives the instance. The base instance of a draw of a list is odd: half of it
+// is the list's first word, and a word holds the draw over the instance (particle_list.comp).
+uint SpriteInstance() {
+    const uint base = uint(gl_BaseInstance);
+    uint word = uint(gl_InstanceIndex);
+    if ((base & 1u) != 0u) {
+        word = RecordWords(live_instances_address).words[(base >> 1) + (word - base)];
+    }
+    draw_index = word >> 20;
+    return word & 0xfffffu;
+}
+#endif
+
+#ifdef PARTICLE_COMPUTE
+// The clip positions of the four corners of the particle at instance of the draw at draw_index, or
+// false, for a particle not shown.
+bool ParticleSpriteCorners(uint instance, out vec4 corners[4]) {
+#else
+// Writes the outputs and gives the clip position.
 vec4 ParticleSpriteVertex() {
+#ifdef PARTICLE_LISTS
+    const uint instance = SpriteInstance();
+#else
     draw_index = uint(gl_BaseInstance) >> 20;
+    const uint instance = uint(gl_InstanceIndex) & 0xfffffu;
+#endif
+#endif
     vec4 color = vec4(0.0);
     float distance = 0.0;
     float angle = 0.0;
@@ -138,8 +166,11 @@ vec4 ParticleSpriteVertex() {
     uvec4 records = uvec4(0u);
     uvec4 set_bits = uvec4(0u);
     vec4 clip = vec4(0.0);
+#ifdef PARTICLE_COMPUTE
+    const uint corner = 0u;
+#else
     const uint corner = uint(gl_VertexIndex);
-    const uint instance = uint(gl_InstanceIndex) & 0xfffffu;
+#endif
     // The loads go together by what they wait for, so that each lot costs one wait: the draw's
     // words, the particle's rows, the emitter's, the description's and the effect's, the
     // material's, then the curves.
@@ -353,6 +384,22 @@ vec4 ParticleSpriteVertex() {
             const vec2 across = vec2((turns.x * pull) * half_width, (turns.y * pull) * half_width);
             const vec2 along = vec2((turns.z * pull) * half_height, (turns.w * pull) * half_height);
             const vec3 b_pulled = vec3(b.x * pull, b.y * pull, b.z * pull);
+#ifdef PARTICLE_COMPUTE
+            const vec3 a_pulled = vec3(a.x * pull, a.y * pull, a.z * pull);
+            const vec3 places[4] = vec3[4](vec3(b_pulled.xy + along - across, b_pulled.z),
+                                           vec3(b_pulled.xy + across + along, b_pulled.z),
+                                           vec3(a_pulled.xy - along - across, a_pulled.z),
+                                           vec3(a_pulled.xy + across - along, a_pulled.z));
+            for (uint i = 0u; i < 4u; i++) {
+                corners[i] = vec4(SpriteRow(clip_x, places[i]), SpriteRow(clip_y, places[i]),
+                                  SpriteRow(clip_z, places[i]), SpriteRow(clip_w, places[i]));
+            }
+            return true;
+        }
+    }
+    return false;
+}
+#else
             // The four maps' windows; each corner takes its texture coordinates from them in
             // its own branch.
             vec4 windows[4];
@@ -421,3 +468,4 @@ vec4 ParticleSpriteVertex() {
     attr0 = color;
     return clip;
 }
+#endif

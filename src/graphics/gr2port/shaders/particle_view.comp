@@ -1,0 +1,167 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+#extension GL_GOOGLE_include_directive : require
+
+// A workgroup to 64 instances of a draw of sprites, or with MODELS of a model, with the frame's
+// camera: the draw's command takes no instance past the last one that may land in the view, so a
+// draw with none draws nothing. A particle not shown gives every vertex the position 0, and one
+// whose corners all lie past a side of the view gives no fragment either, which makes the draws
+// the same as the game's. The draws into the half target also mark the part of the frame they may
+// land in, which the target's passes keep to (particle_area.vert).
+
+#define PARTICLE_PUSH_LIGHTS
+#define PARTICLE_PUSH_VIEWS
+#define PARTICLE_COMPUTE
+#include "particle_gpu_push.glsl"
+#include "particle_gpu_vertex.glsl"
+#ifdef MODELS
+#include "particle_gpu_model_vertex.glsl"
+#define MESH_VERTEX 0u
+#include "effect_mesh.glsl"
+#else
+#include "particle_gpu_sprite_vertex.glsl"
+#endif
+
+layout(local_size_x = 64) in;
+
+// As particles.cpp's ViewJob: the draw, the first of the workgroup's instances and their count,
+// where the command goes and its vertices, or its indices and the first of them, and the areas the
+// draw lands in, a bit each.
+struct ViewJob {
+    uint draw;
+    uint first;
+    uint instances;
+    uint areas;
+    Address command;
+    uint count;
+    uint first_index;
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer ViewJobs {
+    ViewJob jobs[];
+};
+
+// Scene::VertexCommand: vertex_count, instance_count, first_vertex, first_instance; or
+// Scene::Command: index_count, instance_count, first_index, vertex_offset, first_instance.
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer CommandWords {
+    uint words[];
+};
+
+// particle_area.vert's: how far each area reaches.
+layout(buffer_reference, std430, buffer_reference_align = 16) buffer Areas {
+    uint reach[];
+};
+
+// The instances up to the last one of the workgroup's that may land in the view, and how far they
+// reach.
+shared uint shown;
+shared uint reached[4];
+
+// The sides of the view that all the corners taken so far lie past, the part of the view between
+// them, from -1 to 1, and whether one lies behind the eye.
+bvec4 past = bvec4(true);
+vec2 low = vec2(1.0);
+vec2 high = vec2(-1.0);
+bool behind = false;
+
+// Takes a corner, with 2% of the view to spare for the viewport's jitter.
+void Take(vec4 clip) {
+    const float w = 1.02 * clip.w;
+    past = bvec4(past.x && clip.x > w, past.y && clip.x < -w, past.z && clip.y > w,
+                 past.w && clip.y < -w);
+    behind = behind || !(clip.w > 0.0);
+    low = min(low, clip.xy / clip.w);
+    high = max(high, clip.xy / clip.w);
+}
+
+// Takes the corners of the draw's particle at instance; false for one not shown.
+bool TakeCorners(uint instance) {
+#ifdef MODELS
+    // As the programs: a draw without a mesh shows nothing.
+    EffectMesh mesh = EffectMesh(AddressAt(draws_address, draw_index, ParticleDrawBytes, 384u));
+    if (IsNull(mesh.vertices)) {
+        return false;
+    }
+    const ParticleModelSetup setup =
+        ParticleModelSetUp(DrawWords().words[80] + instance, instance, false, vec3(0.0));
+    if (!setup.point.shown) {
+        return false;
+    }
+    // The box of the mesh's points (Scene::ParticleDraw's box_low and box_high), whose corners the
+    // particle's scale, turns and place take as they take every point of the mesh.
+    RecordWords draw = DrawWords();
+    const vec3 box_low = uintBitsToFloat(uvec3(draw.words[297], draw.words[298], draw.words[299]));
+    const vec3 box_high = uintBitsToFloat(uvec3(draw.words[300], draw.words[301], draw.words[302]));
+    for (uint corner = 0u; corner < 8u; corner++) {
+        const vec3 p = vec3((corner & 1u) != 0u ? box_high.x : box_low.x,
+                            (corner & 2u) != 0u ? box_high.y : box_low.y,
+                            (corner & 4u) != 0u ? box_high.z : box_low.z);
+        Take(ModelClip(ParticleModelAt(setup, p)));
+    }
+#else
+    vec4 corners[4];
+    if (!ParticleSpriteCorners(instance, corners)) {
+        return false;
+    }
+    for (uint corner = 0u; corner < 4u; corner++) {
+        Take(corners[corner]);
+    }
+#endif
+    return true;
+}
+
+void main() {
+    const ViewJob job = ViewJobs(view_jobs_address).jobs[gl_WorkGroupID.x];
+    const uint lane = gl_LocalInvocationIndex;
+    draw_index = job.draw;
+    if (lane == 0u) {
+        shown = 0u;
+        for (uint side = 0u; side < 4u; side++) {
+            reached[side] = 0u;
+        }
+    }
+    barrier();
+    if (lane < job.instances && TakeCorners(job.first + lane) && !any(past)) {
+        atomicMax(shown, job.first + lane + 1u);
+        if (job.areas != 0u) {
+            // From the frame's right side to the leftmost corner, from its bottom to the topmost,
+            // from its left to the rightmost and from its top to the lowest, in 65536ths of the
+            // frame and 1 more, for 0 to mean nothing.
+            const vec4 far = vec4(-low.x, high.y, high.x, -low.y);
+            const vec4 sides = behind ? vec4(1.0) : clamp(0.5 * far + 0.5, 0.0, 1.0);
+            const uvec4 reach = uvec4(65536.0 * sides) + 1u;
+            for (uint side = 0u; side < 4u; side++) {
+                atomicMax(reached[side], reach[side]);
+            }
+        }
+    }
+    barrier();
+    if (lane != 0u) {
+        return;
+    }
+    // The buffer starts the frame at 0.
+    CommandWords command = CommandWords(job.command);
+    if (job.first == 0u) {
+        command.words[0] = job.count;
+        command.words[2] = job.first_index;
+#ifdef MODELS
+        command.words[4] = draw_index << 20;
+#else
+        command.words[3] = draw_index << 20;
+#endif
+    }
+    if (shown == 0u) {
+        return;
+    }
+    atomicMax(command.words[1], shown);
+    Areas areas = Areas(areas_address);
+    for (uint area = 0u; area < 3u; area++) {
+        if ((job.areas >> area & 1u) != 0u) {
+            for (uint side = 0u; side < 4u; side++) {
+                atomicMax(areas.reach[4u * area + side], reached[side]);
+            }
+        }
+    }
+}

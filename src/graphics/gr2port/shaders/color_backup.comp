@@ -7,7 +7,7 @@
 #version 460
 #extension GL_EXT_buffer_reference : require
 
-layout(local_size_x = 8, local_size_y = 8) in;
+layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(set = 0, binding = 0) uniform texture2D input_texture;
 layout(set = 0, binding = 1) uniform sampler input_sampler;
@@ -26,7 +26,7 @@ layout(push_constant) uniform Push {
 };
 
 void main() {
-    const ivec2 pixel = ivec2(gl_WorkGroupID.xy * 8u + gl_LocalInvocationID.xy);
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     if (pixel == ivec2(0)) {
         dispatch.groups[0] = 0u;
         dispatch.groups[1] = 0u;

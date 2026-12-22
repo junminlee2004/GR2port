@@ -56,6 +56,13 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
 void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
                       const SceneRing::Commands& packet_commands, u64 address);
 
+/// Outside rendering, after the simulation and before SelfTranslucent: finds which sprites and
+/// models of the packet at address, whose commands packet_commands holds, may land in their view,
+/// and where, which the draws after it take their commands from and the half target's passes keep
+/// to.
+void RecordViews(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
+                 const SceneRing::Commands& packet_commands, u64 address);
+
 /// Inside SelfTranslucent's rendering, with its viewport set: draws the items of its three
 /// passes, each where the stencil holds its value.
 void RecordSelfTranslucent(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,

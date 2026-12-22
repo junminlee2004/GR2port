@@ -13,6 +13,7 @@
 
 #define PARTICLE_PUSH_LIGHTS
 #define PARTICLE_PUSH_MOTION
+#define PARTICLE_LISTS
 #include "particle_gpu_push.glsl"
 #include "particle_gpu_vertex.glsl"
 #include "particle_gpu_model_vertex.glsl"
@@ -43,9 +44,9 @@ void main() {
     side = vec2((corner & 1u) != 0u ? 1.0 : -1.0, (corner & 2u) != 0u ? 1.0 : -1.0);
     // The sprite's emitter is looked at before the sprite: most emitters held still, and their
     // sprites skip ParticleSpriteVertex, which sets draw_index as this does.
-    draw_index = uint(gl_BaseInstance) >> 20;
+    const uint instance = SpriteInstance();
     const Address draw = AddressAt(draws_address, draw_index, ParticleDrawBytes);
-    const uint particle = RecordWords(draw).words[80] + (uint(gl_InstanceIndex) & 0xfffffu);
+    const uint particle = RecordWords(draw).words[80] + instance;
     const uint emitter = ParticleWord(particle, 12u) & 0xffffffu;
     if (emitter == 0u) {
         return;

@@ -10,6 +10,7 @@
 #extension GL_GOOGLE_include_directive : require
 
 #define PARTICLE_PUSH_LIGHTS
+#define PARTICLE_LISTS
 #include "particle_gpu_push.glsl"
 #include "particle_gpu_vertex.glsl"
 #include "particle_gpu_model_vertex.glsl"

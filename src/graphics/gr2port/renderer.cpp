@@ -1694,6 +1694,8 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                                     scene_slots[packet.slot].buffer, offset, game_frames);
         Particles::RecordCompaction(cmd, header, packet.data, SceneRing::SlotCommands(packet.slot),
                                     packet.address);
+        Particles::RecordViews(cmd, header, packet.data, SceneRing::SlotCommands(packet.slot),
+                               packet.address);
         PassTimes::Mark(cmd, PassTimes::Pass::Simulation);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::PointLights);
         PointLights::Record(cmd, header, packet.address, frame, frame - FramesInFlight);
