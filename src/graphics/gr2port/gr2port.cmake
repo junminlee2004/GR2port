@@ -220,6 +220,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/special_cameras.h
     ${CMAKE_CURRENT_LIST_DIR}/start_error.cpp
     ${CMAKE_CURRENT_LIST_DIR}/start_error.h
+    ${CMAKE_CURRENT_LIST_DIR}/stand_ins.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/stand_ins.h
     ${CMAKE_CURRENT_LIST_DIR}/stick_tilt.cpp
     ${CMAKE_CURRENT_LIST_DIR}/stick_tilt.h
     ${CMAKE_CURRENT_LIST_DIR}/swapchain.cpp
