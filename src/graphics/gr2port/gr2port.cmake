@@ -370,6 +370,8 @@ gr2port_add_shader(tonemap.frag tonemap_frag)
 gr2port_add_shader(tonemap.frag tonemap_encode_frag -DENCODE)
 gr2port_add_shader(tonemap.frag tonemap_composite_frag -DENCODE -DCOMPOSITE)
 gr2port_add_shader(tonemap.frag tonemap_composite_speedups_frag -DENCODE -DCOMPOSITE -DSPEEDUPS)
+gr2port_add_shader(tonemap.frag tonemap_composite_hudless_frag
+                   -DENCODE -DCOMPOSITE -DSPEEDUPS -DHUDLESS)
 gr2port_add_shader(antialias.comp antialias_comp)
 gr2port_add_shader(bloom_extract.frag bloom_extract_frag)
 gr2port_add_shader(bloom_extract.frag bloom_extract_meter_frag -DMETER)

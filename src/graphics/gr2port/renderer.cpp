@@ -2274,15 +2274,27 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     const float game_step =
         recorded_time != 0.0 ? static_cast<float>(header.game_time - recorded_time) : 1.0f;
     recorded_time = header.game_time;
+    // Frame generation moves the picture without the HUD: the back buffer before the HUD's first
+    // run on it, which the later runs that are not the HUD's draw into too.
+    const u32 hud = generated ? Ui::HudRun(header, packet.data) : header.ui.runs;
+    vk::ImageView hudless;
     if (header.ui.only == 0) {
         RecordWorld(cmd, slot_index, header, packet, offset, game_frames, game_step);
         // The game's Composite draws into its back buffer, or into the view's own target.
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Composite);
-        const vk::Extent2D world = Ui::BeginWorld(cmd, header, hdr_peak > 0.0f);
+        // Where the world's picture is the one without the HUD, the composite writes both.
+        if (generated && hdr_peak == 0.0f && Look::WritesHudless() &&
+            Ui::WorldAlone(header, packet.data, packet.address, hud)) {
+            hudless = FrameGeneration::BeginHudless(cmd, Ui::TargetExtent(header.ui.picture));
+        }
+        const vk::Extent2D world = Ui::BeginWorld(cmd, header, hdr_peak > 0.0f, hudless);
         if (world.width != 0) {
             Look::RecordComposite(cmd, packet.address, packet.data, world,
-                                  Ui::WorldGain() ? hdr_peak : 0.0f);
+                                  Ui::WorldGain() ? hdr_peak : 0.0f, static_cast<bool>(hudless));
             Ui::EndWorld(cmd);
+        }
+        if (hudless) {
+            FrameGeneration::EndHudless(cmd);
         }
         PassTimes::Mark(cmd, PassTimes::Pass::Composite);
     } else if (timestamps) {
@@ -2293,14 +2305,13 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
         }
     }
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Ui);
-    // Frame generation moves the picture without the HUD: the back buffer before the HUD's first
-    // run on it, which the later runs that are not the HUD's draw into too.
-    const u32 hud = generated ? Ui::HudRun(header, packet.data) : header.ui.runs;
     Ui::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer, offset, 0,
                hud);
     if (generated) {
-        FrameGeneration::CopyHudless(cmd, Ui::TargetImage(header.ui.picture),
-                                     Ui::TargetExtent(header.ui.picture));
+        if (!hudless) {
+            FrameGeneration::CopyHudless(cmd, Ui::TargetImage(header.ui.picture),
+                                         Ui::TargetExtent(header.ui.picture));
+        }
         Ui::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer,
                    offset, hud, header.ui.runs, FrameGeneration::Hudless());
     }

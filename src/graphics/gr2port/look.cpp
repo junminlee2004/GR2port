@@ -41,6 +41,7 @@
 #include "graphics/gr2port/shaders/resample_down_comp.h"
 #include "graphics/gr2port/shaders/sky_frag.h"
 #include "graphics/gr2port/shaders/tonemap_composite_frag.h"
+#include "graphics/gr2port/shaders/tonemap_composite_hudless_frag.h"
 #include "graphics/gr2port/shaders/tonemap_composite_speedups_frag.h"
 #include "graphics/gr2port/shaders/tonemap_encode_frag.h"
 #include "graphics/gr2port/shaders/tonemap_frag.h"
@@ -290,6 +291,8 @@ Pipeline g_tonemap_encode;
 // The composite that tones the scene itself (tonemap.frag's COMPOSITE), for a frame whose
 // composite reads each pixel of the picture at its own place; such a frame writes no picture.
 Pipeline g_fused_composite;
+// It with the picture in a second attachment too; none without the experimental speedups.
+Pipeline g_fused_hudless;
 vk::DescriptorSetLayout g_fused_layout;
 bool g_fused = false;
 // Its reads of the picture: texel i of a picture image holds i in each channel.
@@ -878,6 +881,7 @@ void DeviceGone() {
     g_glow_depth = {};
     g_composite = {};
     g_fused_composite = {};
+    g_fused_hudless = {};
     g_composite_hdr = {};
     g_picture_format = vk::Format::eUndefined;
     g_meter_cleared = false;
@@ -1205,6 +1209,18 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
                            .push_constant_bytes = composite_push_bytes,
                            .set_layouts = fused_set,
                        });
+        DestroyPipeline(*g_device, g_fused_hudless);
+        if (Settings::Speedups()) {
+            const std::array both{picture_format, picture_format};
+            g_fused_hudless =
+                CreateGraphicsPipeline(*g_device, {
+                                                      .vertex = FULLSCREEN_VERT,
+                                                      .fragment = TONEMAP_COMPOSITE_HUDLESS_FRAG,
+                                                      .colors = both,
+                                                      .push_constant_bytes = composite_push_bytes,
+                                                      .set_layouts = fused_set,
+                                                  });
+        }
         DestroyPipeline(*g_device, g_composite_hdr);
         const std::array hdr_colors{picture_format, Ui::GainFormat};
         g_composite_hdr =
@@ -1753,8 +1769,12 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
     RecordResample(cmd);
 }
 
+bool WritesHudless() {
+    return g_fused && g_fused_hudless.pipeline;
+}
+
 void RecordComposite(vk::CommandBuffer cmd, u64 packet_address, const u8* packet,
-                     vk::Extent2D extent, float peak) {
+                     vk::Extent2D extent, float peak, bool hudless) {
     const auto& dl = g_device->dispatch;
     const vk::Viewport viewport{
         .x = 0.0f,
@@ -1773,7 +1793,10 @@ void RecordComposite(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
         .peak = peak,
     };
     const bool hdr = peak > 0.0f;
-    const Pipeline& pipeline = hdr ? g_composite_hdr : g_fused ? g_fused_composite : g_composite;
+    const Pipeline& pipeline = hdr       ? g_composite_hdr
+                               : hudless ? g_fused_hudless
+                               : g_fused ? g_fused_composite
+                                         : g_composite;
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
     cmd.bindDescriptorSets(
         vk::PipelineBindPoint::eGraphics, pipeline.layout, 0,

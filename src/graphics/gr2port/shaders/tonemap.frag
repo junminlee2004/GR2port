@@ -25,6 +25,10 @@ layout(push_constant) uniform Constants {
 layout(location = 0) in vec2 position;
 
 layout(location = 0) out vec4 color;
+#ifdef HUDLESS
+// The picture again, for frame generation, which moves it without the HUD.
+layout(location = 1) out vec4 hudless;
+#endif
 
 #ifdef ENCODE
 #include "picture_encode.glsl"
@@ -84,6 +88,9 @@ void main() {
     const vec3 picture = vec3(Read(Encode(Half(toned.r))), Read(Encode(Half(toned.g))),
                               Read(Encode(Half(toned.b))));
     color = vec4(Composite(picture), 1.0);
+#ifdef HUDLESS
+    hudless = color;
+#endif
 #elif defined(ENCODE)
     // The picture as antialias_off.comp encodes it from the toned scene's image.
     color = vec4(Encode(Half(toned.r)), Encode(Half(toned.g)), Encode(Half(toned.b)),

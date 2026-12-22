@@ -253,8 +253,9 @@ void TargetBarrier(vk::CommandBuffer cmd, u32 target, vk::ImageLayout from, vk::
 }
 
 // Targets rest in ShaderReadOnlyOptimal, where any draw may sample them.
-// If gain is not null, it is the rendering's second attachment.
-void BeginTarget(vk::CommandBuffer cmd, u32 target, vk::ImageView gain = {}) {
+// If second is not null, it is the rendering's second attachment, every pixel of which the draws
+// write.
+void BeginTarget(vk::CommandBuffer cmd, u32 target, vk::ImageView second = {}) {
     TargetBarrier(
         cmd, target, vk::ImageLayout::eShaderReadOnlyOptimal,
         vk::ImageLayout::eColorAttachmentOptimal, vk::PipelineStageFlagBits2::eFragmentShader,
@@ -266,16 +267,16 @@ void BeginTarget(vk::CommandBuffer cmd, u32 target, vk::ImageView gain = {}) {
         .loadOp = vk::AttachmentLoadOp::eLoad,
         .storeOp = vk::AttachmentStoreOp::eStore,
     };
-    const vk::RenderingAttachmentInfo gain_color{
-        .imageView = gain,
+    const vk::RenderingAttachmentInfo second_color{
+        .imageView = second,
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
         .loadOp = vk::AttachmentLoadOp::eDontCare,
         .storeOp = vk::AttachmentStoreOp::eStore,
     };
-    const std::array colors{color, gain_color};
+    const std::array colors{color, second_color};
     cmd.beginRendering({.renderArea = {{0, 0}, g_images[target].extent},
                         .layerCount = 1,
-                        .colorAttachmentCount = gain ? 2u : 1u,
+                        .colorAttachmentCount = second ? 2u : 1u,
                         .pColorAttachments = colors.data()},
                        g_device->dispatch);
     g_open_target = target;
@@ -1271,7 +1272,8 @@ void Prepare(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packe
     }
 }
 
-vk::Extent2D BeginWorld(vk::CommandBuffer cmd, const Scene::Header& header, bool hdr) {
+vk::Extent2D BeginWorld(vk::CommandBuffer cmd, const Scene::Header& header, bool hdr,
+                        vk::ImageView hudless) {
     const u32 world = header.ui.world;
     if (!HasImage(header, world)) {
         return {};
@@ -1309,7 +1311,7 @@ vk::Extent2D BeginWorld(vk::CommandBuffer cmd, const Scene::Header& header, bool
                      vk::PipelineStageFlagBits2::eColorAttachmentOutput,
                      vk::AccessFlagBits2::eColorAttachmentWrite);
     }
-    BeginTarget(cmd, world, g_world_gain ? g_gains[world].view : vk::ImageView{});
+    BeginTarget(cmd, world, g_world_gain ? g_gains[world].view : hudless);
     return g_images[world].extent;
 }
 
@@ -1374,6 +1376,30 @@ void CopyTarget(vk::CommandBuffer cmd, u32 target, vk::Buffer buffer) {
                   vk::ImageLayout::eShaderReadOnlyOptimal, vk::PipelineStageFlagBits2::eCopy,
                   vk::AccessFlagBits2::eTransferRead, vk::PipelineStageFlagBits2::eFragmentShader,
                   vk::AccessFlagBits2::eShaderSampledRead);
+}
+
+bool WorldAlone(const Scene::Header& header, const u8* packet, u64 address, u32 end) {
+    const u32 world = header.ui.world;
+    if (world != header.ui.picture || !HasImage(header, world) ||
+        g_images[world].extent != g_sizes[world]) {
+        return false;
+    }
+    const u32 count = std::min({header.ui.runs, header.room.ui_runs, end});
+    const u64 runs = Scene::UiRunsOffset(header.room);
+    const PacketView view{packet, address, Scene::PacketBytes(header.room)};
+    // Record follows these runs itself, from the targets as they are now.
+    static std::vector<u8> most;
+    most = g_most;
+    bool alone = true;
+    for (u32 i = 0; i < count && alone; i++) {
+        Scene::UiRun run;
+        std::memcpy(&run, packet + runs + u64{i} * sizeof(run), sizeof(run));
+        // Not over the world's gain or a stretched world, which this is not for.
+        alone = !DrawnBy(header, run, false) || LeavesOut(view, header, run, i, false) ||
+                run.target != world;
+    }
+    g_most = most;
+    return alone;
 }
 
 u32 HudRun(const Scene::Header& header, const u8* packet) {

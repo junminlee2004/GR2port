@@ -43,8 +43,14 @@ void Prepare(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packe
 
 /// Outside rendering: begins a rendering into the target the world's picture goes to, and returns
 /// its size; nothing and a size of 0 when it has no image. If hdr is true and that target is the
-/// back buffer, the target's gain image is the rendering's second attachment.
-vk::Extent2D BeginWorld(vk::CommandBuffer cmd, const Scene::Header& header, bool hdr);
+/// back buffer, the target's gain image is the rendering's second attachment. If hudless is not
+/// null, which needs an SDR window and WorldAlone, it is.
+vk::Extent2D BeginWorld(vk::CommandBuffer cmd, const Scene::Header& header, bool hdr,
+                        vk::ImageView hudless);
+
+/// Whether the world's picture goes straight into the back buffer of an SDR window and no run
+/// before end changes it there, so that it is the picture without the HUD when end is HudRun.
+bool WorldAlone(const Scene::Header& header, const u8* packet, u64 address, u32 end);
 
 /// Ends the rendering BeginWorld began and leaves the target for shaders to read.
 void EndWorld(vk::CommandBuffer cmd);
