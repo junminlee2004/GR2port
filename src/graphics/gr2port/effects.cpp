@@ -17,6 +17,7 @@
 #include "graphics/gr2port/point_lights.h"
 #include "graphics/gr2port/self_translucent.h"
 #include "graphics/gr2port/shaders/effect_frag.h"
+#include "graphics/gr2port/shaders/effect_plain_frag.h"
 #include "graphics/gr2port/shaders/effect_skinned_vert.h"
 #include "graphics/gr2port/shaders/effect_unskinned_vert.h"
 #include "graphics/gr2port/textures.h"
@@ -86,8 +87,8 @@ constexpr u32 ListTransparentBg = 4;
 constexpr u32 ListTransparentFg = 5;
 constexpr u32 ListTopMost = 6;
 
-// By whether the mesh is skinned, then by blend mode.
-using Pipelines = std::array<std::array<Pipeline, BlendModes.size()>, 2>;
+// By whether the material is plain, whether the mesh is skinned, then by blend mode.
+using Pipelines = std::array<std::array<std::array<Pipeline, BlendModes.size()>, 2>, 2>;
 
 const Device* g_device = nullptr;
 vk::Format g_scene_format;
@@ -120,13 +121,16 @@ void Build() {
     const auto start = std::chrono::steady_clock::now();
     const std::array sets{Textures::SetLayout(), g_set_layout};
     const std::array<std::span<const u32>, 2> vertex{EFFECT_UNSKINNED_VERT, EFFECT_SKINNED_VERT};
+    const std::array<std::span<const u32>, 2> fragment{EFFECT_FRAG, EFFECT_PLAIN_FRAG};
     bool built = true;
-    for (u32 skinned = 0; skinned < vertex.size(); skinned++) {
+    for (u32 program = 0; program < fragment.size() * vertex.size(); program++) {
+        const u32 plain = program / vertex.size();
+        const u32 skinned = program % vertex.size();
         for (u32 mode = 0; mode < BlendModes.size(); mode++) {
             const vk::PipelineColorBlendAttachmentState blend = BlendState(BlendModes[mode]);
             const GraphicsPipelineInfo hidden{
                 .vertex = vertex[skinned],
-                .fragment = EFFECT_FRAG,
+                .fragment = fragment[plain],
                 .color = SelfTranslucent::ColorFormat,
                 .depth = SelfTranslucent::DepthFormat,
                 .depth_test = true,
@@ -148,9 +152,11 @@ void Build() {
             scene.stencil_attachment = false;
             scene.blend = &scene_blend;
             scene.dynamic_blend_constants = true;
-            g_hidden[skinned][mode] = CreateGraphicsPipeline(*g_device, hidden);
-            g_scene[skinned][mode] = CreateGraphicsPipeline(*g_device, scene);
-            built = built && g_hidden[skinned][mode].pipeline && g_scene[skinned][mode].pipeline;
+            Pipeline& in_hidden = g_hidden[plain][skinned][mode];
+            Pipeline& in_scene = g_scene[plain][skinned][mode];
+            in_hidden = CreateGraphicsPipeline(*g_device, hidden);
+            in_scene = CreateGraphicsPipeline(*g_device, scene);
+            built = built && in_hidden.pipeline && in_scene.pipeline;
         }
     }
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -188,7 +194,7 @@ void DrawRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* pack
         if (run.list < first_list || run.list >= end_list) {
             continue;
         }
-        const Pipeline& pipeline = pipelines[run.skinned][run.blend];
+        const Pipeline& pipeline = pipelines[run.plain][run.skinned][run.blend];
         const std::array sets{Textures::Set(), g_set};
         cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
         cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, sets, {}, dl);

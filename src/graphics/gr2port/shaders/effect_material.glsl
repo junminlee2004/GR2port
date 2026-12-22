@@ -8,7 +8,9 @@
 // the lights, the alpha's tests and the soft depth. Include particle_lit.glsl first; the
 // including program gives EffectConstant(word), EffectMap(map) (the map's texture),
 // EffectBackground(place) (the background's colour) and EffectSceneDepth(pixel) (1 less the
-// scene's depth at a pixel of the game's size).
+// scene's depth at a pixel of the game's size). With EFFECT_PLAIN, the program holds what a plain
+// material takes (capture.cpp's PlainEffect): no lights, no fresnel and no map past the second,
+// whose methods are the colours' or the coordinates' shift.
 
 // The pixel constants (Buffer1) by word: the game's size and its inverse, per map a blend
 // method, colour scale, alpha scale, contrast and texture offset and repeat, the colour scale of
@@ -269,6 +271,7 @@ void EffectOtherMethod(inout EffectLayers layers, uint map, uint method, vec4 te
         layers.factor = 0.0;
     }
     layers.offset = vec2(0.0);
+#ifndef EFFECT_PLAIN
     const float contrast = EffectConstant(EffectContrast + map);
     const float scale = EffectConstant(EffectColorScale + map);
     const float alpha_scale = EffectConstant(EffectAlphaScale + map);
@@ -290,12 +293,16 @@ void EffectOtherMethod(inout EffectLayers layers, uint map, uint method, vec4 te
         layers.alpha = 1.0;
     } else if (method == 17u) {
         layers.factor = scale * exp2(contrast * log2(abs(texel.x)));
-    } else if (method == 18u) {
+    } else
+#endif
+    if (method == 18u) {
         // The coordinates of the later maps moved by twice the raised texel, less 1.
         const vec2 raised = EffectRaised(texel, map);
         layers.uv = vec2(-1.0 + (2.0 * raised.x + layers.uv.x),
                          -1.0 + (2.0 * raised.y + layers.uv.y));
-    } else if (method == 19u) {
+    }
+#ifndef EFFECT_PLAIN
+    else if (method == 19u) {
         // A cut: the map read at the world place and the pixel scaled down; the pixel goes where
         // the alpha scale times the alpha and the fresnel weight does not stay below it.
         const vec2 at = vec2(scale * (0.01 * pixel.place.x) + pixel.world.x,
@@ -342,10 +349,17 @@ void EffectOtherMethod(inout EffectLayers layers, uint map, uint method, vec4 te
         layers.fresnel = 1.0;
         layers.alpha_scale2 = 1.0;
     }
+#endif
 }
 
 // Map `map` (0 to 3) through its blend method (word 4 + map).
 void EffectLayer(inout EffectLayers layers, uint map, EffectPixel pixel, bool first) {
+#ifdef EFFECT_PLAIN
+    // Past the first, a map without a method changes nothing: the maps before it set no offset.
+    if (!first && floatBitsToUint(EffectConstant(EffectBlendMethod + map)) == 0u) {
+        return;
+    }
+#endif
     const vec4 texel = EffectTexel(layers, map, first);
     const int method = int(floatBitsToUint(EffectConstant(EffectBlendMethod + map)));
     if (0 < method && method < 13) {
@@ -382,7 +396,11 @@ EffectLayers EffectStart(vec3 normal, vec2 uv) {
     EffectLayers layers;
     const float k = 1.0 / sqrt(normal.z * normal.z + (normal.y * normal.y + normal.x * normal.x));
     layers.normal = vec3(normal.x * k, normal.y * k, normal.z * k);
+#ifdef EFFECT_PLAIN
+    layers.fresnel = 1.0;
+#else
     layers.fresnel = EffectFresnel(layers.normal.z);
+#endif
     layers.uv = uv;
     layers.offset = vec2(0.0);
     layers.alpha_scale2 = EffectConstant(EffectAlphaScale2);
@@ -394,7 +412,14 @@ EffectLayers EffectStart(vec3 normal, vec2 uv) {
 EffectPixel EffectPixelAt(vec2 place, vec4 tangent, vec2 world) {
     EffectPixel pixel;
     pixel.place = place;
+#ifdef EFFECT_PLAIN
+    // Rounded, as the whole program carries it: a compiler that sees all of 1 - (1 - z) takes z
+    // for it, and at a soft edge the one program then drops a pixel that the other keeps.
+    precise float depth = 1.0 - gl_FragCoord.z;
+    pixel.depth = depth;
+#else
     pixel.depth = 1.0 - gl_FragCoord.z;
+#endif
     pixel.world = vec2(100.0 * world.x, 100.0 * world.y);
     const float k =
         1.0 / sqrt(tangent.z * tangent.z + (tangent.y * tangent.y + tangent.x * tangent.x));
@@ -507,9 +532,11 @@ vec4 EffectFinish(EffectLayers layers, EffectPixel pixel, vec4 vertex_color, vec
     vec3 color = vec3(vertex_color.x * clamp(max(0.0, layers.color.x), 0.0, 1.0),
                       vertex_color.y * clamp(max(0.0, layers.color.y), 0.0, 1.0),
                       vertex_color.z * clamp(max(0.0, layers.color.z), 0.0, 1.0));
+#ifndef EFFECT_PLAIN
     if ((flags & EffectFlagLit) != 0u) {
         color = EffectLit(color, EffectLight(layers, pixel, view));
     }
+#endif
     const float held = vertex_color.w * clamp(max(0.0, layers.alpha), 0.0, 1.0);
     float alpha = (layers.alpha_scale2 * held) * layers.fresnel;
     const float reference = EffectConstant(EffectAlphaRef);

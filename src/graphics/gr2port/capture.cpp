@@ -594,6 +594,15 @@ constexpr u32 EffectPointLightsWord = 0x110 / 4;
 constexpr u32 EffectBlendMethodWord = 4;
 constexpr u32 EffectLayers = 4;
 constexpr u32 EffectBackgroundMethod = 16;
+// The pixel constants' flags, with those of a lit material and of one with the fresnel, and what
+// else a plain material keeps to (PlainEffect): its layers, and its methods, the colours' up to the
+// last and the shift of the texture coordinates.
+constexpr u32 EffectFlagsWord = 67;
+constexpr u32 EffectLitFlag = 0x20;
+constexpr u32 EffectFresnelFlag = 0x200;
+constexpr u32 PlainEffectLayers = 2;
+constexpr u32 EffectLastColorMethod = 12;
+constexpr u32 EffectShiftMethod = 18;
 // G2_BG_Water: an item holds the texture objects of its displacement map and its other maps, in
 // the order of the program's slots, and the constants of its programs. Its draw callback writes the
 // count of point lights and the view's water barriers into the pixel constants.
@@ -966,6 +975,23 @@ u32 DepthStep(float distance) {
     constexpr float Nearest = 0.125f;
     const u32 bits = std::bit_cast<u32>(std::max(distance, Nearest));
     return std::min((bits >> 18) - (std::bit_cast<u32>(Nearest) >> 18), DepthSteps - 1);
+}
+
+// Whether an effect's material, by its pixel constants, is a plain one, which effect.frag's program
+// with EFFECT_PLAIN draws.
+bool PlainEffect(VAddr pixel_constants) {
+    if ((Load<u32>(pixel_constants + EffectFlagsWord * 4) & (EffectLitFlag | EffectFresnelFlag)) !=
+        0) {
+        return false;
+    }
+    for (u32 layer = 0; layer < EffectLayers; layer++) {
+        const u32 method = Load<u32>(pixel_constants + (EffectBlendMethodWord + layer) * 4);
+        if (method != 0 && (layer >= PlainEffectLayers ||
+                            (method > EffectLastColorMethod && method != EffectShiftMethod))) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // Whether world.vert can read a mesh's vertices whole (Scene::WholeVertexStride): an RGB32 FLOAT
@@ -2513,6 +2539,7 @@ public:
         const u32 blend = mode < EffectBlendModes ? mode : 0;
         const u32 depth_mode = Load<u8>(item + EffectDepthMode) >> EffectDepthModeShift;
         const u32 skinned = skin.bones != 0 ? 1 : 0;
+        const u32 plain = PlainEffect(pixel_constants) ? 1 : 0;
         effects.lists |= 1u << list;
         for (u32 layer = 0; layer < EffectLayers; layer++) {
             if (Load<u32>(pixel_constants + (EffectBlendMethodWord + layer) * 4) ==
@@ -2523,7 +2550,7 @@ public:
         if (effects.runs != 0) {
             Scene::EffectRun& last = g_effect_runs[effects.runs - 1];
             if (last.list == list && last.blend == blend && last.depth_mode == depth_mode &&
-                last.skinned == skinned) {
+                last.skinned == skinned && last.plain == plain) {
                 last.count++;
                 return;
             }
@@ -2533,6 +2560,7 @@ public:
             .blend = blend,
             .depth_mode = depth_mode,
             .skinned = skinned,
+            .plain = plain,
             .first = i,
             .count = 1,
         };

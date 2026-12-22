@@ -4,7 +4,8 @@
 // The game's effect pixel program 0x1baf378, an effect model: the effect material
 // (effect_material.glsl) with the material's constants at the effect draw and its maps in the
 // effect mesh, the colour times the output's colour scale and premultiplied by the alpha. The
-// depth is 1 less the material's depth.
+// depth is 1 less the material's depth. With EFFECT_PLAIN, the program of the plain materials
+// alone (effect_material.glsl).
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_buffer_reference : require
@@ -167,8 +168,10 @@ void main() {
     EffectLayers layers = EffectStart(attr2.xyz, attr4.yz);
     EffectLayer(layers, 0u, pixel, true);
     EffectLayer(layers, 1u, pixel, false);
+#ifndef EFFECT_PLAIN
     EffectLayer(layers, 2u, pixel, false);
     EffectLayer(layers, 3u, pixel, false);
+#endif
     const vec4 finished = EffectFinish(layers, pixel, attr0, vec3(attr3.zw, attr4.x));
     const float scale = EffectConstant(EffectOutputScale);
     const float alpha = finished.a;

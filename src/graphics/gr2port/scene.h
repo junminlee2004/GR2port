@@ -1114,6 +1114,8 @@ struct EffectRun {
     u32 blend;
     u32 depth_mode;
     u32 skinned;
+    /// 1 for materials that effect.frag's program with EFFECT_PLAIN draws.
+    u32 plain;
     u32 first;
     u32 count;
 };
