@@ -26,6 +26,12 @@ layout(push_constant) uniform Constants {
 #ifdef LIST
     Light light;
 #endif
+#ifdef METER
+    // The exposure's meter, and the pixel of each 8x8 tile it takes this frame (luminance.comp);
+    // at -8, the frame has the meter's own pass.
+    Meter meter;
+    ivec2 meter_offset;
+#endif
 };
 
 layout(location = 0) in vec2 position;
@@ -106,6 +112,15 @@ void main() {
                            texture(scene, InFrame(uv - scene_pixel)).rgb));
 #endif
     color = Bright(c, depth);
+#ifdef METER
+    // The meter's pixel of a tile lies under one of the tile's four texels here.
+    const ivec2 texel = ivec2(gl_FragCoord.xy);
+    const ivec2 pixel = min(8 * (texel >> 1) + meter_offset, ivec2(grade.scene_size) - 1);
+    if ((pixel >> 2) == texel) {
+        const float luminance = dot(texelFetch(scene, pixel, 0).rgb, vec3(0.299, 0.587, 0.114));
+        atomicAdd(meter.log_sum, int(round(log(max(luminance, 1e-6)) * MeterScale)));
+    }
+#endif
 #ifdef LIST
     world_color = color;
     // The samples take the pixels within 3 of the texel's centre: none is the characters' where

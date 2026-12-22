@@ -91,9 +91,10 @@ void SetFrameExtent(vk::Extent2D extent, u8* packet);
 /// Inside the scene's rendering, after its opaque draws: draws the sky where nothing is drawn yet.
 void RecordSky(vk::CommandBuffer cmd, u64 packet_address);
 
-/// After the scene's rendering, with the scene's colour readable: measures it and sets the
-/// exposure.
-void RecordMeter(vk::CommandBuffer cmd, u64 packet_address);
+/// After the scene's rendering, with the scene's colour readable and before RecordBloom: measures
+/// it and sets the exposure, or leaves both to RecordBloom where the bright pass of the header's
+/// bloom flags bloom reads the meter's pixels.
+void RecordMeter(vk::CommandBuffer cmd, u32 bloom, u64 packet_address);
 
 /// Outside rendering, with the scene's colour and depth readable: draws the game's bloom when the
 /// header's bloom flags say it runs, with the glow draws of the packet at packet_address, in scene
