@@ -7,6 +7,9 @@
 
 #include "contrast_saturation.glsl"
 #include "scene.glsl"
+#if !defined(GLOW) && !defined(GROUND)
+#include "window_turn.glsl"
+#endif
 #include "warp_carried.glsl"
 #include "warp_edge.glsl"
 
@@ -121,7 +124,7 @@ layout(push_constant) uniform Constants {
     // Whether marks holds the frame's marks: carried tells the same of a frame of the picture's
     // size.
     uint marked;
-    // The pixel of the target that shows the picture's first one.
+    // The first pixel of the target that shows the picture.
     ivec2 window_offset;
     // The window's contrast and saturation, 0 where the target is the generated picture.
     float contrast;
@@ -1104,7 +1107,7 @@ void main() {
     g_bloom_strength = grade.bloom_strength;
 #endif
     const ivec2 size = textureSize(picture, 0);
-    const ivec2 pixel = ivec2(gl_FragCoord.xy) - window_offset;
+    const ivec2 pixel = UprightPixel(ivec2(gl_FragCoord.xy) - window_offset, size);
     g_shrunk = any(lessThan(frame, textureSize(scene_depth, 0)));
     const vec4 final_colour = texelFetch(shown, pixel, 0);
     if (any(greaterThan(abs(final_colour.rgb - texelFetch(picture, pixel, 0).rgb),

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "graphics/gr2port/device.h"
+#include "graphics/gr2port/window_turn.h"
 
 namespace Gr2Port {
 
@@ -61,6 +62,8 @@ struct GraphicsPipelineInfo {
     bool dynamic_topology = false;
     /// The blend enable and equation are dynamic state; the device has dynamic_blend.
     bool dynamic_blend = false;
+    /// How the target is turned from the picture, for programs that include window_turn.glsl.
+    Turn turn = Turn::None;
     u32 push_constant_bytes = 0;
     /// The pipeline's descriptor sets, in set order.
     std::span<const vk::DescriptorSetLayout> set_layouts;

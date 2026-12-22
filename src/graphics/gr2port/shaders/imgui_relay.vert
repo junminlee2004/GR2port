@@ -3,6 +3,9 @@
 
 #version 460
 #extension GL_EXT_buffer_reference : require
+#extension GL_GOOGLE_include_directive : require
+
+#include "window_turn.glsl"
 
 // ImGui's vertices: a position, texture coordinates and a colour of four bytes, five words each.
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Vertices {
@@ -25,5 +28,5 @@ void main() {
         uintBitsToFloat(uvec2(vertices.words[base], vertices.words[base + 1]));
     texcoord = uintBitsToFloat(uvec2(vertices.words[base + 2], vertices.words[base + 3]));
     color = unpackUnorm4x8(vertices.words[base + 4]);
-    gl_Position = vec4(position * scale + translate, 0.0, 1.0);
+    gl_Position = vec4(TurnedPosition(position * scale + translate), 0.0, 1.0);
 }

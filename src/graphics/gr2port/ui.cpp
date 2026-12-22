@@ -17,7 +17,7 @@
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/settings.h"
-#include "graphics/gr2port/shaders/fullscreen_vert.h"
+#include "graphics/gr2port/shaders/fullscreen_window_vert.h"
 #include "graphics/gr2port/shaders/ui_blur_frag.h"
 #include "graphics/gr2port/shaders/ui_blur_history_frag.h"
 #include "graphics/gr2port/shaders/ui_blur_history_speedups_frag.h"
@@ -137,6 +137,8 @@ std::vector<u8> g_most;
 Pipeline g_present;
 // With an HDR window, its paper white in units of 10000 nits, else 0.
 float g_hdr_white = 0.0f;
+// How the window's images are turned.
+Turn g_window_turn = Turn::None;
 // The push descriptor set of the gain image the HDR present reads.
 vk::DescriptorSetLayout g_gain_layout;
 // The gain images of the targets the world went into as the back buffer.
@@ -1178,28 +1180,31 @@ bool FitsScreen() {
     return g_fit_ui;
 }
 
-bool Resize(vk::Format window_format, float hdr_white) {
+bool Resize(vk::Format window_format, float hdr_white, Turn turn) {
     DestroyPipeline(*g_device, g_present);
     DestroyPipeline(*g_device, g_present_world);
     g_hdr_white = hdr_white;
+    g_window_turn = turn;
     const bool hdr = hdr_white > 0.0f;
     const std::array sets{Textures::SetLayout(), g_sampler_layout, g_gain_layout};
     const u32 push_bytes = hdr ? sizeof(HdrPresentPush) : sizeof(PresentPush);
     g_present = CreateGraphicsPipeline(
         *g_device, {
-                       .vertex = FULLSCREEN_VERT,
+                       .vertex = FULLSCREEN_WINDOW_VERT,
                        .fragment = hdr ? std::span<const u32>{UI_PRESENT_HDR_FRAG}
                                        : std::span<const u32>{UI_PRESENT_FRAG},
                        .color = window_format,
+                       .turn = turn,
                        .push_constant_bytes = push_bytes,
                        .set_layouts = std::span{sets}.first(hdr ? 3 : 2),
                    });
     if (!hdr && (g_screen_scale[0] != 1.0f || g_screen_scale[1] != 1.0f)) {
         g_present_world =
             CreateGraphicsPipeline(*g_device, {
-                                                  .vertex = FULLSCREEN_VERT,
+                                                  .vertex = FULLSCREEN_WINDOW_VERT,
                                                   .fragment = UI_PRESENT_WORLD_FRAG,
                                                   .color = window_format,
+                                                  .turn = turn,
                                                   .push_constant_bytes = sizeof(WorldPresentPush),
                                                   .set_layouts = std::span{sets}.first(2),
                                               });
@@ -1604,10 +1609,11 @@ vk::Rect2D PresentArea(const Scene::Header& header, vk::Extent2D extent) {
 void RecordPresent(vk::CommandBuffer cmd, const Scene::Header& header, vk::Extent2D extent,
                    bool generated) {
     const auto& dl = g_device->dispatch;
-    const vk::Rect2D area = PresentArea(header, extent);
-    if (area.extent.width == 0) {
+    const vk::Rect2D upright = PresentArea(header, extent);
+    if (upright.extent.width == 0) {
         return;
     }
+    const vk::Rect2D area = Turned(g_window_turn, extent, upright);
     const u32 picture = generated ? Scene::GeneratedHandle : g_handles[header.ui.picture];
     const ContrastSaturation contrast_saturation = WindowContrastSaturation();
     const vk::Viewport viewport{

@@ -40,7 +40,7 @@
 #include "graphics/gr2port/shaders/frame_generation_votes_comp.h"
 #include "graphics/gr2port/shaders/frame_generation_warp_frag.h"
 #include "graphics/gr2port/shaders/frame_generation_warp_world_frag.h"
-#include "graphics/gr2port/shaders/fullscreen_vert.h"
+#include "graphics/gr2port/shaders/fullscreen_window_vert.h"
 #include "graphics/gr2port/swapchain.h"
 #include "graphics/gr2port/textures.h"
 #include "graphics/gr2port/ui.h"
@@ -163,6 +163,7 @@ WarpPasses g_window_pass;
 Image g_warp_depth;
 vk::Format g_window_format = vk::Format::eUndefined;
 vk::Extent2D g_window_extent;
+Turn g_window_turn = Turn::None;
 bool g_to_window = false;
 vk::ImageView g_window_shown;
 vk::Image g_window_depth;
@@ -269,7 +270,7 @@ float g_camera_steadiness = 1.0f;
 // Character list, whether its bloom kept the list's change apart, the addresses of the frame's
 // grade and of the meter's state, the picture's range, the address of the frame's light, its
 // motion blur's scale and whether the blur is Low's, whether the outlines marked their lines,
-// whether the marks' image holds the frame's marks, and the target's pixel of the picture's first.
+// whether the marks' image holds the frame's marks, and the target's first pixel of the picture.
 struct WarpPush {
     float share;
     u32 characters;
@@ -733,15 +734,16 @@ bool MakeDepthPass(const Device& device) {
     return static_cast<bool>(g_depth_pass.pipeline);
 }
 
-// Makes the warp's draws into an image of format.
-WarpPasses MakeWarpDraws(const Device& device, vk::Format format) {
+// Makes the warp's draws into an image of format, turned from the picture by turn.
+WarpPasses MakeWarpDraws(const Device& device, vk::Format format, Turn turn) {
     const std::array sets{g_warp_layout, g_shown_layout};
     GraphicsPipelineInfo info{
-        .vertex = FULLSCREEN_VERT,
+        .vertex = FULLSCREEN_WINDOW_VERT,
         .fragment = FRAME_GENERATION_WARP_WORLD_FRAG,
         .color = format,
         .depth = WindowDepthFormat,
         .depth_test = true,
+        .turn = turn,
         .push_constant_bytes = sizeof(WarpPush),
         .set_layouts = sets,
     };
@@ -932,7 +934,7 @@ bool MakeWarpPasses(const Device& device) {
                                          std::array{g_marks_layout});
     g_smear_pass = CreateComputePipeline(device, FRAME_GENERATION_SMEAR_COMP, sizeof(SmearPush),
                                          std::array{g_smear_layout});
-    g_warp_pass = MakeWarpDraws(device, Ui::TargetFormat);
+    g_warp_pass = MakeWarpDraws(device, Ui::TargetFormat, Turn::None);
     g_behind_pass = CreateComputePipeline(device, FRAME_GENERATION_BEHIND_COMP, sizeof(BehindPush),
                                           std::array{g_behind_layout});
     return g_tiles_pass.pipeline && g_votes_pass.pipeline && g_fronts_pass.pipeline &&
@@ -1295,7 +1297,7 @@ void MakeWindowPass() {
     }
     DestroyPipeline(*g_device, g_window_pass.world);
     DestroyPipeline(*g_device, g_window_pass.rest);
-    g_window_pass = MakeWarpDraws(*g_device, g_window_format);
+    g_window_pass = MakeWarpDraws(*g_device, g_window_format, g_window_turn);
 }
 
 // Outside rendering: the depth attachment of a rendering that DrawWarp draws in. The last frame's
@@ -2264,9 +2266,10 @@ bool Record(vk::CommandBuffer cmd, u64 frame, u64 completed, vk::Image depth, vk
     return made && !reset;
 }
 
-void SetWindow(vk::Format format, vk::Extent2D extent) {
+void SetWindow(vk::Format format, vk::Extent2D extent, Turn turn) {
     g_window_format = format;
     g_window_extent = extent;
+    g_window_turn = turn;
     MakeWindowPass();
     if (g_warp && Made() && !MakeWarpDepth(g_picture)) {
         Free();

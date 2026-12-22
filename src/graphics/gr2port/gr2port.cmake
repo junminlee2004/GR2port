@@ -224,6 +224,7 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/stick_tilt.h
     ${CMAKE_CURRENT_LIST_DIR}/swapchain.cpp
     ${CMAKE_CURRENT_LIST_DIR}/swapchain.h
+    ${CMAKE_CURRENT_LIST_DIR}/window_turn.h
     ${CMAKE_CURRENT_LIST_DIR}/textures.cpp
     ${CMAKE_CURRENT_LIST_DIR}/textures.h
     ${CMAKE_CURRENT_LIST_DIR}/timeline.cpp
@@ -333,6 +334,8 @@ gr2port_add_shader(contour_edges.comp contour_edges_speedups_comp -DSPEEDUPS)
 gr2port_add_shader(contour.frag contour_frag)
 gr2port_add_shader(contour.frag contour_carried_frag -DCARRIED)
 gr2port_add_shader(fullscreen.vert fullscreen_vert)
+# Over the window, whose images may be turned.
+gr2port_add_shader(fullscreen.vert fullscreen_window_vert -DWINDOW)
 gr2port_add_shader(sky.frag sky_frag)
 gr2port_add_shader(luminance.comp luminance_comp)
 gr2port_add_shader(luminance.comp luminance_subgroup_comp -DSUBGROUP)
