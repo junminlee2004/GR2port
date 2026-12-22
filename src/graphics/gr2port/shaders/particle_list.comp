@@ -1,0 +1,78 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_GOOGLE_include_directive : require
+
+// After particle_view.comp, a workgroup to 256 commands of a run of sprites: lists the instances
+// they draw, in the game's order, and writes one command that draws the list. Turnip runs the
+// run's small draws one after another, each waiting out the sprite program's latency. A listed word
+// holds the draw over the instance, as gl_InstanceIndex does in a draw of its own, and the
+// command's odd base instance is twice the list's first word, plus 1
+// (particle_gpu_sprite_vertex.glsl's SpriteInstance).
+
+#include "address.glsl"
+
+layout(local_size_x = 64) in;
+
+// As particles.cpp's ListRun: the first of the commands and their count, their vertices, and the
+// first word of their list.
+struct ListRun {
+    uint first;
+    uint count;
+    uint vertices;
+    uint list;
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer ListRuns {
+    ListRun runs[];
+};
+
+// Scene::VertexCommand: vertex_count, instance_count, first_vertex, first_instance.
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Commands {
+    uvec4 commands[];
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 16) writeonly buffer ListedCommands {
+    uvec4 commands[];
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer List {
+    uint words[];
+};
+
+layout(push_constant) uniform Push {
+    Address runs_address;
+    Address commands_address;
+    // The lists' commands, each at the place of the first command it draws.
+    Address listed_address;
+    Address list_address;
+};
+
+// Each command's instances and its draw.
+shared uint instances[256];
+shared uint draws[256];
+
+void main() {
+    const ListRun run = ListRuns(runs_address).runs[gl_WorkGroupID.x];
+    const uint lane = gl_LocalInvocationID.x;
+    for (uint c = lane; c < run.count; c += 64u) {
+        const uvec4 command = Commands(commands_address).commands[run.first + c];
+        instances[c] = command.y;
+        draws[c] = command.w;
+    }
+    barrier();
+    List list = List(list_address);
+    uint word = run.list;
+    for (uint c = 0u; c < run.count; c++) {
+        for (uint i = lane; i < instances[c]; i += 64u) {
+            list.words[word + i] = draws[c] | i;
+        }
+        word += instances[c];
+    }
+    if (lane == 0u) {
+        ListedCommands(listed_address).commands[run.first] =
+            uvec4(run.vertices, word - run.list, 0u, (run.list << 1) | 1u);
+    }
+}

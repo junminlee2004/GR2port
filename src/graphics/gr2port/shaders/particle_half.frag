@@ -11,11 +11,11 @@ layout(set = 1, binding = 0) uniform sampler2D before;
 #endif
 
 // The pass: Downsample, Composite or MergeDepth (particles.cpp's HalfDownsample, HalfComposite and
-// HalfDepthMerge); the last texel of the frame the source holds, which Dynamic Resolution draws
-// into the top left of the images.
+// HalfDepthMerge); particle_area.vert's areas; the last texel of the frame the source holds, which
+// Dynamic Resolution draws into the top left of the images.
 layout(push_constant) uniform Constants {
     uint pass;
-    uint padding;
+    uint areas;
     ivec2 last;
 };
 

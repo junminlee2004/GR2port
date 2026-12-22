@@ -30,7 +30,6 @@
 #include "graphics/gr2port/shaders/color_backup_comp.h"
 #include "graphics/gr2port/shaders/emitter_color_comp.h"
 #include "graphics/gr2port/shaders/emitter_color_probe_comp.h"
-#include "graphics/gr2port/shaders/fullscreen_vert.h"
 #include "graphics/gr2port/shaders/gpu_emitter_spawn_catcher_comp.h"
 #include "graphics/gr2port/shaders/gpu_emitter_spawn_comp.h"
 #include "graphics/gr2port/shaders/gpu_object_update_comp.h"
@@ -56,6 +55,7 @@
 #include "graphics/gr2port/shaders/model_shadow_vert.h"
 #include "graphics/gr2port/shaders/model_vert.h"
 #include "graphics/gr2port/shaders/particle_active_comp.h"
+#include "graphics/gr2port/shaders/particle_area_vert.h"
 #include "graphics/gr2port/shaders/particle_compact_comp.h"
 #include "graphics/gr2port/shaders/particle_effect_frag.h"
 #include "graphics/gr2port/shaders/particle_effect_shadow_budget_vert.h"
@@ -68,6 +68,7 @@
 #include "graphics/gr2port/shaders/particle_gem_vert.h"
 #include "graphics/gr2port/shaders/particle_half_frag.h"
 #include "graphics/gr2port/shaders/particle_half_merge_frag.h"
+#include "graphics/gr2port/shaders/particle_list_comp.h"
 #include "graphics/gr2port/shaders/particle_merge_comp.h"
 #include "graphics/gr2port/shaders/particle_mesh_shadow_frag.h"
 #include "graphics/gr2port/shaders/particle_step_comp.h"
@@ -81,6 +82,8 @@
 #include "graphics/gr2port/shaders/particle_surface_tangent_frag.h"
 #include "graphics/gr2port/shaders/particle_surface_tangent_vert.h"
 #include "graphics/gr2port/shaders/particle_surface_vert.h"
+#include "graphics/gr2port/shaders/particle_view_models_comp.h"
+#include "graphics/gr2port/shaders/particle_view_sprites_comp.h"
 #include "graphics/gr2port/shaders/sprite_blur_frag.h"
 #include "graphics/gr2port/shaders/sprite_blur_soft_frag.h"
 #include "graphics/gr2port/shaders/sprite_distortion_frag.h"
@@ -235,6 +238,13 @@ struct CompactPush {
     DrawPush draw;
     u64 jobs;
     u64 commands;
+};
+
+// particle_view.comp's: the draws', then its jobs and the areas it marks.
+struct ViewPush {
+    DrawPush draw;
+    u64 jobs;
+    u64 areas;
 };
 
 // sprite_motion.vert's: the draws', then the last frame's emitters and the light's
@@ -410,12 +420,21 @@ constexpr u32 HalfDepthMerge = 2;
 Pipeline g_half_downsample;
 Pipeline g_half_composite;
 Pipeline g_half_depth_merge;
-// particle_half's push constants: the pass, and the last texel of the frame its source holds,
-// which Dynamic Resolution draws into the top left of the images.
+// The areas of the frame that the half target's draws may land in, a bit each, which
+// particle_view.comp marks: those of the draws before the scene's copy, of the draws after it and
+// of the draws that write the depth.
+constexpr u32 AreaBeforeCopy = 1;
+constexpr u32 AreaAfterCopy = 2;
+constexpr u32 AreaDepth = 4;
+// particle_half's push constants: the pass, the areas it keeps to, the last texel of the frame its
+// source holds, which Dynamic Resolution draws into the top left of the images, its target's size
+// and how far the areas reach, or 0 for all of the target.
 struct HalfPush {
     u32 pass;
-    u32 padding;
+    u32 areas;
     std::array<s32, 2> last;
+    std::array<s32, 2> size;
+    u64 reach;
 };
 
 // The half target's size for a frame's: half pixel x covers the frame's pixels 2x and 2x + 1.
@@ -488,12 +507,28 @@ struct CompactRef {
     u32 unused;
 };
 static_assert(sizeof(CompactRef) == 16);
+// As particle_view.comp's ViewJob: a draw, up to ViewInstances of its instances from the first of
+// them, the areas it lands in, where its command goes, and the command's vertices, or its indices
+// and the first of them.
+struct ViewJob {
+    u32 draw;
+    u32 first;
+    u32 instances;
+    u32 areas;
+    u64 command;
+    u32 count;
+    u32 first_index;
+};
+static_assert(sizeof(ViewJob) == 32);
+constexpr u32 ViewInstances = 64;
 // A frame's compaction: its jobs then refs and particle_merge.comp's runs, which the host writes,
 // and the lists' buffers it outgrew, which the frames in flight may still read. A frame takes the
 // one at g_frames, which the frames in flight leave alone.
 struct Compaction {
     Buffer jobs;
     Buffer merge_runs;
+    // particle_view.comp's jobs, then particle_list.comp's runs.
+    Buffer views;
     std::vector<Buffer> outgrown;
 };
 std::array<Compaction, FramesInFlight> g_compactions;
@@ -509,10 +544,33 @@ struct Lists {
     Buffer merged;
     Buffer merge_taken;
     Buffer indices;
+    // particle_view.comp's: how far the areas reach, then the packet's commands without indices and
+    // those with them, from g_view_commands, as it writes them for the runs Viewed names. Then
+    // particle_list.comp's: a command for each run of sprites (Listed), from g_listed_commands, and
+    // the lists, from g_lists_start.
+    Buffer views;
 };
 Lists g_lists;
 Pipeline g_compact;
 Pipeline g_merge;
+Pipeline g_view_sprites;
+Pipeline g_view_models;
+Pipeline g_list;
+// As particle_list.comp's ListRun and push constants.
+struct ListRun {
+    u32 first;
+    u32 count;
+    u32 vertices;
+    u32 list;
+};
+struct ListPush {
+    u64 runs;
+    u64 commands;
+    u64 listed;
+    u64 list;
+};
+// The most commands a workgroup of particle_list.comp lists.
+constexpr u32 ListCommands = 256;
 // As particle_merge.comp's MergeRun and push constants.
 struct MergeRun {
     u32 first;
@@ -540,8 +598,18 @@ constexpr u32 MergedSlotRoom = 1u << 17;
 constexpr u64 SetupBytes = 160;
 // The frame whose debris runs particle_merge.comp merged.
 u64 g_merged_frame = ~0ull;
+// Whether a packet has held a run that reads a depth copy of a frame before it (ReadsLastDepth):
+// until then, a frame whose draws all go to the half target makes no copy.
+bool g_last_depth_read = false;
 // The frame whose debris draws the compaction listed.
 u64 g_compacted_frame = ~0ull;
+// The frame whose sprites and models the views hold, where their commands without indices and with
+// them start, and the areas with a draw the views do not hold.
+u64 g_viewed_frame = ~0ull;
+std::array<u64, 2> g_view_commands{};
+u64 g_listed_commands = 0;
+u64 g_lists_start = 0;
+u32 g_unviewed_areas = 0;
 // The records of the pool CreatePool made, which bound each frame's counts.
 u32 g_pool_particles = 0;
 u32 g_pool_objects = 0;
@@ -581,6 +649,9 @@ void Build() {
     const std::array compact_sets{Textures::SetLayout(), g_compute_layout};
     batch.Add(g_compact, PARTICLE_COMPACT_COMP, sizeof(CompactPush), compact_sets);
     batch.Add(g_merge, PARTICLE_MERGE_COMP, sizeof(MergePush));
+    batch.Add(g_view_sprites, PARTICLE_VIEW_SPRITES_COMP, sizeof(ViewPush), compact_sets);
+    batch.Add(g_view_models, PARTICLE_VIEW_MODELS_COMP, sizeof(ViewPush), compact_sets);
+    batch.Add(g_list, PARTICLE_LIST_COMP, sizeof(ListPush));
     batch.Add(g_step_pipeline, PARTICLE_STEP_COMP, sizeof(StepPush));
     batch.Add(g_clear, GPU_PARTICLE_CLEAR_COMP, sizeof(ClearPush));
     batch.Add(g_move, GPU_PARTICLE_MOVE_COMP, sizeof(MovePush), compute_sets);
@@ -739,37 +810,41 @@ void Build() {
         };
         const std::array half_sets{g_half_layout};
         batch.Add(g_half_downsample, {
-                                         .vertex = FULLSCREEN_VERT,
+                                         .vertex = PARTICLE_AREA_VERT,
                                          .fragment = PARTICLE_HALF_FRAG,
                                          .depth = g_depth_format,
+                                         .topology = vk::PrimitiveTopology::eTriangleStrip,
                                          .depth_test = true,
                                          .depth_compare = vk::CompareOp::eAlways,
                                          .push_constant_bytes = sizeof(HalfPush),
                                          .set_layouts = half_sets,
                                      });
         batch.Add(g_half_composite, {
-                                        .vertex = FULLSCREEN_VERT,
+                                        .vertex = PARTICLE_AREA_VERT,
                                         .fragment = PARTICLE_HALF_FRAG,
                                         .color = g_scene_format,
+                                        .topology = vk::PrimitiveTopology::eTriangleStrip,
                                         .blend = &Composite,
                                         .push_constant_bytes = sizeof(HalfPush),
                                         .set_layouts = half_sets,
                                     });
         const std::array merge_sets{g_half_layout, g_half_layout};
         batch.Add(g_half_depth_merge, {
-                                          .vertex = FULLSCREEN_VERT,
+                                          .vertex = PARTICLE_AREA_VERT,
                                           .fragment = PARTICLE_HALF_MERGE_FRAG,
                                           .depth = g_depth_format,
+                                          .topology = vk::PrimitiveTopology::eTriangleStrip,
                                           .depth_test = true,
                                           .depth_compare = vk::CompareOp::eGreaterOrEqual,
                                           .push_constant_bytes = sizeof(HalfPush),
                                           .set_layouts = merge_sets,
                                       });
         batch.Add(g_half_composite_in_draws, {
-                                                 .vertex = FULLSCREEN_VERT,
+                                                 .vertex = PARTICLE_AREA_VERT,
                                                  .fragment = PARTICLE_HALF_FRAG,
                                                  .color = g_scene_format,
                                                  .depth = g_depth_format,
+                                                 .topology = vk::PrimitiveTopology::eTriangleStrip,
                                                  .blend = &Composite,
                                                  .push_constant_bytes = sizeof(HalfPush),
                                                  .set_layouts = half_sets,
@@ -1338,6 +1413,13 @@ DrawPush MakePush(const Scene::Room& room, u64 address) {
     };
 }
 
+// The push constants of the draws the views hold, whose sprites take their lists.
+DrawPush MakeViewedPush(const Scene::Room& room, u64 address) {
+    DrawPush push = MakePush(room, address);
+    push.live_instances = g_lists.views.address + g_lists_start;
+    return push;
+}
+
 // Whether a run's programs are the debris programs, which take their instances from the
 // compaction's lists: the surfaces' model pipelines, and the shadows' model, surface and gem
 // programs.
@@ -1353,6 +1435,41 @@ bool Compacted(const Scene::ParticleRun& run) {
                program == Scene::ParticleShadowProgram::Gem;
     }
     return false;
+}
+
+// Whether the views hold a run's commands: those of the sprites and models that the scene's draws,
+// SelfTranslucent and Motion Warp draw with the frame's camera.
+bool Viewed(const Scene::ParticleRun& run) {
+    const u32 shape = run.pipeline / ProgramCount;
+    return run.mode < Scene::ParticleShadowMode && run.mode != Scene::ParticleSurfaceMode &&
+           (shape == static_cast<u32>(Scene::ParticleShape::Sprite) ||
+            shape == static_cast<u32>(Scene::ParticleShape::Model));
+}
+
+// Whether the views hold a run's sprites in a list, which one command draws.
+bool Listed(const Scene::ParticleRun& run) {
+    return run.indexed == 0 && run.count > 1 && Viewed(run);
+}
+
+// Whether a run reads the copy of the depth that a frame before it left: the sprites, ribbons and
+// models in the world's surfaces, and the effect meshes in a cascade's map.
+bool ReadsLastDepth(const Scene::ParticleRun& run) {
+    if (run.mode == Scene::ParticleSurfaceMode) {
+        return run.pipeline >= Scene::ParticleSurfaceVariants &&
+               run.pipeline < Scene::ParticleSurfaceGem;
+    }
+    return run.mode >= Scene::ParticleShadowMode &&
+           run.pipeline == static_cast<u32>(Scene::ParticleShadowProgram::Effect);
+}
+
+// The areas a run's draws land in, none for draws at full size.
+u32 AreasOf(const Scene::ParticleRun& run) {
+    if (!g_half || !Holds(ModesOf(Group::AfterFog), run.mode)) {
+        return 0;
+    }
+    const bool before = Holds({.before_copy = ModesBeforeCopy}, run.mode);
+    const bool writes = run.write != 0 && run.tested != 0;
+    return (before ? AreaBeforeCopy : AreaAfterCopy) | (writes ? AreaDepth : 0);
 }
 
 // Makes buffer anew, at least twice as large, when it holds less than bytes. The old one goes, as
@@ -1385,19 +1502,25 @@ void SetRunState(vk::CommandBuffer cmd, const Scene::ParticleRun& run, bool can_
                     dl);
 }
 
+// Draws a run with the views' commands where they hold them, else with the packet's.
 void DrawRun(vk::CommandBuffer cmd, const Scene::Room& room, const Scene::ParticleRun& run,
              vk::Buffer buffer, u64 offset) {
     const auto& dl = g_device->dispatch;
-    if (run.indexed != 0) {
-        cmd.drawIndexedIndirect(buffer,
-                                offset + Scene::ParticleIndexedCommandsOffset(room) +
-                                    run.first * sizeof(Scene::Command),
-                                run.count, sizeof(Scene::Command), dl);
+    const bool viewed = g_viewed_frame == g_frames && Viewed(run);
+    const u64 commands = viewed             ? g_view_commands[run.indexed != 0 ? 1 : 0]
+                         : run.indexed != 0 ? offset + Scene::ParticleIndexedCommandsOffset(room)
+                                            : offset + Scene::ParticleCommandsOffset(room);
+    const vk::Buffer held = viewed ? g_lists.views.buffer : buffer;
+    if (viewed && Listed(run)) {
+        cmd.drawIndirect(held, g_listed_commands + run.first * sizeof(Scene::VertexCommand),
+                         (run.count + ListCommands - 1) / ListCommands,
+                         ListCommands * sizeof(Scene::VertexCommand), dl);
+    } else if (run.indexed != 0) {
+        cmd.drawIndexedIndirect(held, commands + run.first * sizeof(Scene::Command), run.count,
+                                sizeof(Scene::Command), dl);
     } else {
-        cmd.drawIndirect(buffer,
-                         offset + Scene::ParticleCommandsOffset(room) +
-                             run.first * sizeof(Scene::VertexCommand),
-                         run.count, sizeof(Scene::VertexCommand), dl);
+        cmd.drawIndirect(held, commands + run.first * sizeof(Scene::VertexCommand), run.count,
+                         sizeof(Scene::VertexCommand), dl);
     }
 }
 
@@ -1669,9 +1792,9 @@ void WriteCombinedImage(vk::DescriptorSet set, vk::ImageView view, vk::ImageLayo
 }
 
 // Runs one of particle_half's passes at extent, inside a rendering, from a source that holds a
-// frame of source texels.
+// frame of source texels, over what the draws of areas land in.
 void DrawHalfPass(vk::CommandBuffer cmd, const Pipeline& pipeline, vk::DescriptorSet set, u32 pass,
-                  vk::Extent2D extent, vk::Extent2D source) {
+                  vk::Extent2D extent, vk::Extent2D source, u32 areas) {
     const auto& dl = g_device->dispatch;
     const vk::Viewport viewport{
         .width = static_cast<float>(extent.width),
@@ -1682,13 +1805,18 @@ void DrawHalfPass(vk::CommandBuffer cmd, const Pipeline& pipeline, vk::Descripto
     cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, set, {}, dl);
+    // An area is marked where the views hold all of its draws.
+    const bool marked = g_viewed_frame == g_frames && (areas & g_unviewed_areas) == 0;
     const HalfPush push{
         .pass = pass,
+        .areas = areas,
         .last = {static_cast<s32>(source.width) - 1, static_cast<s32>(source.height) - 1},
+        .size = {static_cast<s32>(extent.width), static_cast<s32>(extent.height)},
+        .reach = marked ? g_lists.views.address : 0,
     };
     cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                       &push, dl);
-    cmd.draw(3, 1, 0, 0, dl);
+    cmd.draw(4, 1, 0, 0, dl);
 }
 
 // Outside rendering: writes the half depth from the scene's depth, which is readable, or an
@@ -1734,7 +1862,8 @@ void DownsampleDepth(vk::CommandBuffer cmd, const Image& depth, bool attached, v
     const vk::Extent2D extent = HalfOf(frame);
     cmd.beginRendering(
         {.renderArea = {{0, 0}, extent}, .layerCount = 1, .pDepthAttachment = &target}, dl);
-    DrawHalfPass(cmd, g_half_downsample, g_downsample_set, HalfDownsample, extent, frame);
+    DrawHalfPass(cmd, g_half_downsample, g_downsample_set, HalfDownsample, extent, frame,
+                 AreaBeforeCopy | AreaAfterCopy);
     cmd.endRendering(dl);
     constexpr auto Copy = vk::PipelineStageFlagBits2::eCopy;
     const std::array<vk::ImageMemoryBarrier2, 3> after{{
@@ -1797,22 +1926,36 @@ void DownsampleDepth(vk::CommandBuffer cmd, const Image& depth, bool attached, v
                          dl);
 }
 
-// Outside rendering, after the half draws, with the scene's depth an attachment: moves the depth
-// they wrote into the scene's where it lies nearer, which every pass after them reads.
-void MergeHalfDepth(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D extent) {
+// Outside rendering, after the half draws, with the scene's depth an attachment if attached is
+// true, or readable: moves the depth they wrote into the scene's where it lies nearer, which every
+// pass after them reads, and leaves it an attachment.
+void MergeHalfDepth(vk::CommandBuffer cmd, const Image& depth, bool attached, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
-    const vk::ImageMemoryBarrier2 written{
-        .srcStageMask = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
-                        vk::PipelineStageFlagBits2::eLateFragmentTests,
-        .srcAccessMask = vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
-        .dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead,
-        .oldLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
-        .newLayout = vk::ImageLayout::eDepthStencilReadOnlyOptimal,
-        .image = g_half_depth.image,
-        .subresourceRange = DepthRange,
-    };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &written}, dl);
+    constexpr auto Fragment = vk::PipelineStageFlagBits2::eFragmentShader;
+    constexpr auto Tests = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                           vk::PipelineStageFlagBits2::eLateFragmentTests;
+    constexpr auto ReadOnly = vk::ImageLayout::eDepthStencilReadOnlyOptimal;
+    constexpr auto Attachment = vk::ImageLayout::eDepthStencilAttachmentOptimal;
+    const std::array<vk::ImageMemoryBarrier2, 2> before{{
+        {.srcStageMask = Tests,
+         .srcAccessMask = vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+         .dstStageMask = Fragment,
+         .dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead,
+         .oldLayout = Attachment,
+         .newLayout = ReadOnly,
+         .image = g_half_depth.image,
+         .subresourceRange = DepthRange},
+        {.srcStageMask = Tests | Fragment,
+         .dstStageMask = Tests,
+         .dstAccessMask = vk::AccessFlagBits2::eDepthStencilAttachmentRead |
+                          vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+         .oldLayout = ReadOnly,
+         .newLayout = Attachment,
+         .image = depth.image,
+         .subresourceRange = DepthRange},
+    }};
+    cmd.pipelineBarrier2(
+        {.imageMemoryBarrierCount = attached ? 1u : 2u, .pImageMemoryBarriers = before.data()}, dl);
     const vk::RenderingAttachmentInfo target{
         .imageView = depth.view,
         .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
@@ -1823,7 +1966,8 @@ void MergeHalfDepth(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D exte
         {.renderArea = {{0, 0}, extent}, .layerCount = 1, .pDepthAttachment = &target}, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_half_depth_merge.layout, 1,
                            g_merge_before_set, {}, dl);
-    DrawHalfPass(cmd, g_half_depth_merge, g_merge_set, HalfDepthMerge, extent, HalfOf(extent));
+    DrawHalfPass(cmd, g_half_depth_merge, g_merge_set, HalfDepthMerge, extent, HalfOf(extent),
+                 AreaDepth);
     cmd.endRendering(dl);
 }
 
@@ -1891,8 +2035,9 @@ vk::ImageMemoryBarrier2 HalfColorToRead() {
     };
 }
 
-// Outside rendering, after the half target's rendering: blends the target over the scene.
-void CompositeHalf(vk::CommandBuffer cmd, vk::ImageView scene, vk::Extent2D extent) {
+// Outside rendering, after the half target's rendering: blends the target over the scene, over
+// what the draws of areas land in.
+void CompositeHalf(vk::CommandBuffer cmd, vk::ImageView scene, vk::Extent2D extent, u32 areas) {
     const auto& dl = g_device->dispatch;
     constexpr auto Output = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
     const vk::ImageMemoryBarrier2 to_read = HalfColorToRead();
@@ -1919,7 +2064,8 @@ void CompositeHalf(vk::CommandBuffer cmd, vk::ImageView scene, vk::Extent2D exte
                         .colorAttachmentCount = 1,
                         .pColorAttachments = &color},
                        dl);
-    DrawHalfPass(cmd, g_half_composite, g_composite_set, HalfComposite, extent, HalfOf(extent));
+    DrawHalfPass(cmd, g_half_composite, g_composite_set, HalfComposite, extent, HalfOf(extent),
+                 areas);
     cmd.endRendering(dl);
 }
 
@@ -2453,6 +2599,7 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
     const auto& dl = g_device->dispatch;
     static std::vector<Scene::ParticleRun> runs;
     CopyRuns(header, packet, runs);
+    g_last_depth_read = g_last_depth_read || std::any_of(runs.begin(), runs.end(), ReadsLastDepth);
     const Scene::Command* const commands = packet_commands.particles.data();
     static std::vector<CompactJob> jobs;
     static std::vector<CompactRef> refs;
@@ -2657,6 +2804,173 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
     g_compacted_frame = g_frames;
 }
 
+void RecordViews(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
+                 const SceneRing::Commands& packet_commands, u64 address) {
+    const Scene::ParticleHeader& frame = header.particles;
+    if (!g_ready.load(std::memory_order_acquire) || !g_pool_ready ||
+        frame.runs == frame.shadow_runs + frame.surface_runs) {
+        return;
+    }
+    const auto& dl = g_device->dispatch;
+    static std::vector<Scene::ParticleRun> runs;
+    CopyRuns(header, packet, runs);
+    // The areas come first.
+    constexpr u64 AreaBytes = 3 * 4 * sizeof(u32);
+    const std::array<u64, 2> starts{AreaBytes, AreaBytes + u64{frame.vertex_commands} *
+                                                               sizeof(Scene::VertexCommand)};
+    const u64 bytes = starts[1] + u64{frame.indexed_commands} * sizeof(Scene::Command);
+    // The runs whose sprites take a list, in parts of ListCommands commands, and the lists' words.
+    static std::vector<ListRun> lists;
+    lists.clear();
+    u32 words = 0;
+    for (const Scene::ParticleRun& run : runs) {
+        if (!Listed(run)) {
+            continue;
+        }
+        for (u32 first = run.first; first < run.first + run.count; first += ListCommands) {
+            const u32 count = std::min(run.first + run.count - first, ListCommands);
+            lists.push_back({.first = first,
+                             .count = count,
+                             .vertices = packet_commands.sprites[first].vertex_count,
+                             .list = words});
+            for (u32 i = first; i < first + count; i++) {
+                words += packet_commands.sprites[i].instance_count;
+            }
+        }
+    }
+    constexpr u64 CommandAlignment = 16;
+    const u64 listed = (bytes + CommandAlignment - 1) / CommandAlignment * CommandAlignment;
+    const u64 lists_start = listed + u64{frame.vertex_commands} * sizeof(Scene::VertexCommand);
+    Compaction& compaction = g_compactions[g_frames % FramesInFlight];
+    if (!Hold(g_lists.views, lists_start + u64{words} * sizeof(u32),
+              vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndirectBuffer |
+                  vk::BufferUsageFlagBits::eTransferDst,
+              Placement::Device, &compaction.outgrown)) {
+        return;
+    }
+    // The sprites' jobs, then the models'.
+    static std::array<std::vector<ViewJob>, 2> jobs;
+    jobs[0].clear();
+    jobs[1].clear();
+    const auto add = [](std::vector<ViewJob>& out, ViewJob job, u32 instances) {
+        for (; job.first < instances; job.first += ViewInstances) {
+            job.instances = std::min(instances - job.first, ViewInstances);
+            out.push_back(job);
+        }
+    };
+    g_unviewed_areas = 0;
+    for (const Scene::ParticleRun& run : runs) {
+        if (!Viewed(run)) {
+            g_unviewed_areas |= AreasOf(run);
+            continue;
+        }
+        const u32 areas = AreasOf(run);
+        const u64 commands = g_lists.views.address + starts[run.indexed != 0 ? 1 : 0];
+        for (u32 i = run.first; i < run.first + run.count; i++) {
+            if (run.indexed != 0) {
+                const Scene::Command& command = packet_commands.particles[i];
+                add(jobs[1],
+                    {.draw = command.first_instance >> Scene::ParticleDrawShift,
+                     .areas = areas,
+                     .command = commands + u64{i} * sizeof(Scene::Command),
+                     .count = command.index_count,
+                     .first_index = command.first_index},
+                    command.instance_count);
+            } else {
+                const Scene::VertexCommand& command = packet_commands.sprites[i];
+                add(jobs[0],
+                    {.draw = command.first_instance >> Scene::ParticleDrawShift,
+                     .areas = areas,
+                     .command = commands + u64{i} * sizeof(Scene::VertexCommand),
+                     .count = command.vertex_count},
+                    command.instance_count);
+            }
+        }
+    }
+    const u64 sprite_bytes = jobs[0].size() * sizeof(ViewJob);
+    const u64 model_bytes = jobs[1].size() * sizeof(ViewJob);
+    const u64 list_bytes = lists.size() * sizeof(ListRun);
+    if (sprite_bytes + model_bytes == 0 ||
+        !Hold(compaction.views, sprite_bytes + model_bytes + list_bytes,
+              vk::BufferUsageFlagBits::eStorageBuffer, Placement::Upload)) {
+        return;
+    }
+    std::memcpy(compaction.views.mapped, jobs[0].data(), sprite_bytes);
+    std::memcpy(compaction.views.mapped + sprite_bytes, jobs[1].data(), model_bytes);
+    std::memcpy(compaction.views.mapped + sprite_bytes + model_bytes, lists.data(), list_bytes);
+    // The simulation wrote the particles, and the last frame's draws are done with the views.
+    const vk::MemoryBarrier2 simulated{
+        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader |
+                        vk::PipelineStageFlagBits2::eDrawIndirect |
+                        vk::PipelineStageFlagBits2::eVertexShader,
+        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
+        .dstStageMask =
+            vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eClear,
+        .dstAccessMask =
+            vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eTransferWrite,
+    };
+    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &simulated}, dl);
+    cmd.fillBuffer(g_lists.views.buffer, 0, bytes, 0, dl);
+    const vk::MemoryBarrier2 cleared{
+        .srcStageMask = vk::PipelineStageFlagBits2::eClear,
+        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+        .dstAccessMask =
+            vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
+    };
+    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &cleared}, dl);
+    ViewPush push{
+        .draw = MakePush(header.room, address),
+        .jobs = compaction.views.address,
+        .areas = g_lists.views.address,
+    };
+    const std::array sets{Textures::Set(), g_compute_curve_set};
+    for (u32 shape = 0; shape < 2; shape++) {
+        if (jobs[shape].empty()) {
+            continue;
+        }
+        const Pipeline& pipeline = shape == 0 ? g_view_sprites : g_view_models;
+        push.jobs = compaction.views.address + (shape == 0 ? 0 : sprite_bytes);
+        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline, dl);
+        cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, pipeline.layout, 0, sets, {}, dl);
+        cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push),
+                          &push, dl);
+        cmd.dispatch(static_cast<u32>(jobs[shape].size()), 1, 1, dl);
+    }
+    if (!lists.empty()) {
+        const vk::MemoryBarrier2 counted{
+            .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+            .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
+            .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+            .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead,
+        };
+        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &counted}, dl);
+        const ListPush list{
+            .runs = compaction.views.address + sprite_bytes + model_bytes,
+            .commands = g_lists.views.address + starts[0],
+            .listed = g_lists.views.address + listed,
+            .list = g_lists.views.address + lists_start,
+        };
+        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_list.pipeline, dl);
+        cmd.pushConstants(g_list.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(list), &list,
+                          dl);
+        cmd.dispatch(static_cast<u32>(lists.size()), 1, 1, dl);
+    }
+    const vk::MemoryBarrier2 viewed{
+        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
+        .dstStageMask =
+            vk::PipelineStageFlagBits2::eDrawIndirect | vk::PipelineStageFlagBits2::eVertexShader,
+        .dstAccessMask =
+            vk::AccessFlagBits2::eIndirectCommandRead | vk::AccessFlagBits2::eShaderStorageRead,
+    };
+    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &viewed}, dl);
+    g_view_commands = starts;
+    g_listed_commands = listed;
+    g_lists_start = lists_start;
+    g_viewed_frame = g_frames;
+}
+
 void RecordCollision(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D extent) {
     if (!g_ready.load(std::memory_order_acquire) || !g_collision.image) {
         return;
@@ -2764,7 +3078,7 @@ void RecordColorBackup(vk::CommandBuffer cmd, const Scene::Header& header, bool 
     }
     g_color_backup_due = false;
     const auto& dl = g_device->dispatch;
-    constexpr u32 CopyGroupPixels = 8;
+    constexpr u32 CopyGroupPixels = 16;
     const std::array<u32, 3> groups{
         (g_color_copy.extent.width + CopyGroupPixels - 1) / CopyGroupPixels,
         (g_color_copy.extent.height + CopyGroupPixels - 1) / CopyGroupPixels, 1};
@@ -2809,7 +3123,7 @@ void RecordSelfTranslucent(vk::CommandBuffer cmd, const Scene::Header& header, c
         return;
     }
     const auto& dl = g_device->dispatch;
-    const DrawPush push = MakePush(header.room, address);
+    const DrawPush push = MakeViewedPush(header.room, address);
     static std::vector<Scene::ParticleRun> runs;
     CopyRuns(header, packet, runs);
     u32 bound = ~0u;
@@ -2832,10 +3146,7 @@ void RecordSelfTranslucent(vk::CommandBuffer cmd, const Scene::Header& header, c
                 cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
                                   sizeof(push), &push, dl);
             }
-            cmd.drawIndirect(buffer,
-                             offset + Scene::ParticleCommandsOffset(header.room) +
-                                 run.first * sizeof(Scene::VertexCommand),
-                             run.count, sizeof(Scene::VertexCommand), dl);
+            DrawRun(cmd, header.room, run, buffer, offset);
         }
     }
 }
@@ -2879,9 +3190,15 @@ void RecordSpriteMotion(vk::CommandBuffer cmd, const Scene::Header& header, cons
     }
     static std::vector<Scene::ParticleRun> runs;
     CopyRuns(header, packet, runs);
-    // The sprites' runs, but the distortion's, which move the scene behind them.
+    // The sprites' runs, but the distortion's, which move the scene behind them, and the shadows'.
+    // In the world's surfaces, the sprites' pipelines follow the meshes'.
     const auto sprites = [](const Scene::ParticleRun& run) {
-        return run.pipeline < ProgramCount && run.mode != 12 && run.mode != 16;
+        if (run.mode == Scene::ParticleSurfaceMode) {
+            return run.pipeline == Scene::ParticleSurfaceVariants ||
+                   run.pipeline == Scene::ParticleSurfaceVariants + 1;
+        }
+        return run.pipeline < ProgramCount && run.mode < Scene::ParticleShadowMode &&
+               run.mode != 12 && run.mode != 16;
     };
     if (std::none_of(runs.begin(), runs.begin() + frame.runs, sprites)) {
         return;
@@ -2913,7 +3230,7 @@ void RecordSpriteMotion(vk::CommandBuffer cmd, const Scene::Header& header, cons
     cmd.setViewport(0, Upscaler::SceneViewport(target->extent), dl);
     cmd.setScissor(0, vk::Rect2D{{0, 0}, target->extent}, dl);
     const SpriteMotionPush push{
-        .draw = MakePush(header.room, address),
+        .draw = MakeViewedPush(header.room, address),
         .last_emitter = g_objects[1 - g_next].address,
         .view_to_previous = address + Scene::LightOffset + offsetof(Scene::Light, view_to_previous),
     };
@@ -2944,7 +3261,7 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
     }
     const auto& dl = g_device->dispatch;
     bool begun = false;
-    const DrawPush push = MakePush(header.room, address);
+    const DrawPush push = MakeViewedPush(header.room, address);
     static std::vector<Scene::ParticleRun> runs;
     CopyRuns(header, packet, runs);
     const Modes modes = ModesOf(group);
@@ -2954,17 +3271,23 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
         std::any_of(runs.begin(), runs.begin() + frame.runs, [&](const Scene::ParticleRun& run) {
             return run.write != 0 && run.tested != 0 && is_forward(run.mode);
         });
-    if (writes_depth) {
+    // At half size, the draws go to the half target, which is blended over the scene before the
+    // scene's copy and at the end, keeping the order; the depth they write moves into the scene's.
+    // They read the half depth's copy.
+    const bool half = g_half && group == Group::AfterFog;
+    // Whether the scene's depth is an attachment, or readable.
+    bool attached = false;
+    if (writes_depth && (!half || g_last_depth_read)) {
         CopyDepth(cmd, depth, extent);
+        attached = true;
     }
     const vk::DescriptorSet set = writes_depth ? g_copy_set : g_draw_set;
     u32 bound = ~0u;
-    // At half size, the draws go to the half target, which is blended over the scene before the
-    // scene's copy and at the end, keeping the order; the depth they write moves into the scene's.
-    const bool half = g_half && group == Group::AfterFog;
     bool half_begun = false;
     bool half_used = false;
     bool half_wrote = false;
+    // The areas of the draws in the half target.
+    u32 half_areas = 0;
     // The half depth is made before the first half draw, and again after a draw at full size writes
     // the depth.
     bool half_depth_stale = true;
@@ -2978,7 +3301,8 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
                 scene_read = false;
                 TurnScene(cmd, false);
             }
-            CompositeHalf(cmd, scene, extent);
+            CompositeHalf(cmd, scene, extent, half_areas);
+            half_areas = 0;
             bound = ~0u;
         }
     };
@@ -2997,13 +3321,14 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
             }
             if (half_depth_stale) {
                 half_depth_stale = false;
-                DownsampleDepth(cmd, depth, writes_depth, extent);
+                DownsampleDepth(cmd, depth, attached, extent);
             }
             half_begun = true;
             half_used = true;
             BeginHalf(cmd, extent);
             bound = ~0u;
         }
+        half_areas |= AreasOf(run);
         // The half target's composite is the first draw of the rendering at full size after it.
         const bool composite = !to_half && half_begun;
         if (composite) {
@@ -3050,7 +3375,8 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
                                dl);
             if (composite) {
                 DrawHalfPass(cmd, g_half_composite_in_draws, g_composite_set, HalfComposite, extent,
-                             HalfOf(extent));
+                             HalfOf(extent), half_areas);
+                half_areas = 0;
                 bound = ~0u;
             }
             // A negative height keeps the game's y-up clip space.
@@ -3127,7 +3453,8 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
         TurnScene(cmd, false);
     }
     if (half_wrote) {
-        MergeHalfDepth(cmd, depth, extent);
+        MergeHalfDepth(cmd, depth, attached, extent);
+        attached = true;
     }
     if (half_used) {
         // The next users of the targets' memory wait for MotionBlur::BorrowerStages, which leave
@@ -3141,7 +3468,7 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
         };
         cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &returned}, dl);
     }
-    if (writes_depth) {
+    if (attached) {
         constexpr auto Tests = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
                                vk::PipelineStageFlagBits2::eLateFragmentTests;
         const vk::ImageMemoryBarrier2 to_read{
