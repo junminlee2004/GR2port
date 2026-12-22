@@ -29,9 +29,11 @@ layout(location = 0) out vec4 color;
 #ifdef ENCODE
 #include "picture_encode.glsl"
 
-// x rounded toward zero to a 16-bit float, as an Adreno writes floats into the toned scene's
-// R16G16B16A16_SFLOAT image.
+// x rounded toward zero to a 16-bit float, as Adreno and Apple GPUs write floats into the toned
+// scene's R16G16B16A16_SFLOAT image. The composite reads the encoded picture in 8 bits, where a
+// float under the smallest normal one is 0 and one over the largest is 1, however they round.
 float Half(float x) {
+#ifndef COMPOSITE
     const float a = abs(x);
     if (a < uintBitsToFloat(0x38800000u)) {
         return trunc(x * 16777216.0) * (1.0 / 16777216.0);
@@ -39,6 +41,7 @@ float Half(float x) {
     if (a >= 65504.0 && a <= uintBitsToFloat(0x7f7fffffu)) {
         return sign(x) * 65504.0;
     }
+#endif
     return uintBitsToFloat(floatBitsToUint(x) & 0xffffe000u);
 }
 #endif
@@ -59,6 +62,8 @@ float Read(float encoded) {
 void main() {
     vec2 texcoord = 0.5 * position + 0.5;
     vec2 scene_coord = texcoord;
+#ifndef COMPOSITE
+    // The composite's frame fills the scene's images.
     const vec2 image = vec2(textureSize(scene, 0));
     if (any(lessThan(grade.scene_size, image))) {
         // A frame smaller than the scene's images (DynamicResolution) lies in their top left. The
@@ -67,6 +72,7 @@ void main() {
         texcoord = place / grade.scene_size;
         scene_coord = place / image;
     }
+#endif
     const vec3 x = max(texture(scene, scene_coord).rgb, vec3(0.0)) * meter.exposure;
     const vec3 curve = ((0.22 * x + 0.03) * x + 0.002) / ((0.22 * x + 0.3) * x + 0.06);
     vec3 toned = 2.3060 * curve - 0.07687;
