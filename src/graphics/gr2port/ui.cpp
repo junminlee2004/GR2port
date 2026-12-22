@@ -53,8 +53,12 @@
 #include "graphics/gr2port/shaders/ui_present_frag.h"
 #include "graphics/gr2port/shaders/ui_present_hdr_frag.h"
 #include "graphics/gr2port/shaders/ui_present_world_frag.h"
+#include "graphics/gr2port/shaders/ui_skinned_b_merged_text_vert.h"
+#include "graphics/gr2port/shaders/ui_skinned_b_merged_vert.h"
 #include "graphics/gr2port/shaders/ui_skinned_b_text_vert.h"
 #include "graphics/gr2port/shaders/ui_skinned_b_vert.h"
+#include "graphics/gr2port/shaders/ui_skinned_merged_text_vert.h"
+#include "graphics/gr2port/shaders/ui_skinned_merged_vert.h"
 #include "graphics/gr2port/shaders/ui_skinned_text_vert.h"
 #include "graphics/gr2port/shaders/ui_skinned_vert.h"
 #include "graphics/gr2port/shaders/ui_sprite_adds_speedups_frag.h"
@@ -67,8 +71,12 @@
 #include "graphics/gr2port/shaders/ui_stroke_vert.h"
 #include "graphics/gr2port/shaders/ui_threshold_frag.h"
 #include "graphics/gr2port/shaders/ui_threshold_speedups_frag.h"
+#include "graphics/gr2port/shaders/ui_transform_b_merged_text_vert.h"
+#include "graphics/gr2port/shaders/ui_transform_b_merged_vert.h"
 #include "graphics/gr2port/shaders/ui_transform_b_text_vert.h"
 #include "graphics/gr2port/shaders/ui_transform_b_vert.h"
+#include "graphics/gr2port/shaders/ui_transform_merged_text_vert.h"
+#include "graphics/gr2port/shaders/ui_transform_merged_vert.h"
 #include "graphics/gr2port/shaders/ui_transform_text_vert.h"
 #include "graphics/gr2port/shaders/ui_transform_vert.h"
 #include "graphics/gr2port/textures.h"
@@ -116,6 +124,9 @@ std::array<Pipeline, VertexPrograms * PixelPrograms> g_pairs;
 // (AddsOnly), by vertex program: ui_sprite.frag's ADDS.
 constexpr u32 SpritePixel = static_cast<u32>(Scene::UiPixelProgram::Sprite);
 std::array<Pipeline, VertexPrograms> g_adding_sprites;
+// With the experimental speedups, the pipelines that draw a run of several draws as one
+// (Scene::MergesUiDraws), as g_pairs holds the others.
+std::array<Pipeline, VertexPrograms * PixelPrograms> g_merged;
 // With the experimental speedups, the most a channel of a texel of each target's image holds, in
 // 255ths, as far as the runs tell (Follow); Unknown for an image they do not tell of. 0 is an
 // image of zeros: Record leaves out a run that would write zeros over one or add one to a target.
@@ -509,6 +520,24 @@ std::span<const u32> VertexCode(u32 program) {
     }
 }
 
+// The code of a program whose draws merge, as it draws a run of several as one.
+std::span<const u32> MergedVertexCode(u32 program) {
+    const bool text = FitsText(program);
+    switch (static_cast<Scene::UiVertexProgram>(program)) {
+    case Scene::UiVertexProgram::Transform:
+        return text ? std::span<const u32>{UI_TRANSFORM_MERGED_TEXT_VERT}
+                    : UI_TRANSFORM_MERGED_VERT;
+    case Scene::UiVertexProgram::TransformB:
+        return text ? std::span<const u32>{UI_TRANSFORM_B_MERGED_TEXT_VERT}
+                    : UI_TRANSFORM_B_MERGED_VERT;
+    case Scene::UiVertexProgram::Skinned:
+        return text ? std::span<const u32>{UI_SKINNED_MERGED_TEXT_VERT} : UI_SKINNED_MERGED_VERT;
+    default:
+        return text ? std::span<const u32>{UI_SKINNED_B_MERGED_TEXT_VERT}
+                    : UI_SKINNED_B_MERGED_VERT;
+    }
+}
+
 // A program's code, or with the experimental speedups (Settings::Speedups) its variant of them.
 std::span<const u32> Pick(std::span<const u32> code, std::span<const u32> speedups) {
     return Settings::Speedups() ? speedups : code;
@@ -570,6 +599,15 @@ bool AddsOnly(const vk::PipelineColorBlendAttachmentState& blend) {
 bool AddsSprites(const Scene::UiRun& run, bool over_world) {
     return Settings::Speedups() && run.pixel == SpritePixel &&
            AddsOnly(over_world ? WorldBlendState(run.blend) : BlendState(run.blend));
+}
+
+// The pipeline that draws run's draws as one, or null when they are drawn one by one.
+const Pipeline* MergedPipeline(const Scene::UiRun& run) {
+    if (run.indices == 0) {
+        return nullptr;
+    }
+    const Pipeline& merged = g_merged[run.vertex * PixelPrograms + run.pixel];
+    return merged.pipeline ? &merged : nullptr;
 }
 
 // A packet's bytes by their device addresses, for what Follow reads of a run's draw.
@@ -834,6 +872,35 @@ const Pipeline& PipelineFor(const Scene::UiRun& run, bool over_world) {
     return entry->second;
 }
 
+// The pipeline that draws run, or null for a run that is not drawn: its target has no image, the
+// screen drawing over the picture is hidden, or its programs do not pair. If over_world is true,
+// the run blends by WorldBlendState.
+const Pipeline* DrawnBy(const Scene::Header& header, const Scene::UiRun& run, bool over_world) {
+    if (!HasImage(header, run.target) ||
+        (header.ui.hidden != 0 && run.kept == 0 && run.target == header.ui.picture) ||
+        run.vertex >= VertexPrograms || run.pixel >= PixelPrograms ||
+        !Pairs(run.vertex, run.pixel)) {
+        return nullptr;
+    }
+    const Pipeline* pipeline = nullptr;
+    if (!g_device->dynamic_blend) {
+        pipeline = &PipelineFor(run, over_world);
+    } else if (const Pipeline* merged = MergedPipeline(run)) {
+        pipeline = merged;
+    } else {
+        pipeline = AddsSprites(run, over_world) ? &g_adding_sprites[run.vertex]
+                                                : &g_pairs[run.vertex * PixelPrograms + run.pixel];
+    }
+    return pipeline->pipeline ? pipeline : nullptr;
+}
+
+// Follows run i of the frame, which has a pipeline to draw it (Follow). Returns true when Record
+// leaves it out.
+bool LeavesOut(const PacketView& view, const Scene::Header& header, const Scene::UiRun& run, u32 i,
+               bool over_world) {
+    return Settings::Speedups() && Follow(view, header, run, over_world) && i + 1 != header.ui.copy;
+}
+
 // Whether one of run's draws in packet, with room, copies a movie's frame over the picture.
 bool HasMovie(const u8* packet, const Scene::Room& room, const Scene::UiRun& run) {
     const u32 end = std::min(run.first + run.count, room.ui_draws);
@@ -1047,6 +1114,24 @@ bool Start(const Device& device, Memory& memory) {
             batch.Add(g_pairs[vertex * PixelPrograms + pixel],
                       {
                           .vertex = VertexCode(vertex),
+                          .fragment = PixelCode(pixel),
+                          .color = TargetFormat,
+                          .dynamic_topology = true,
+                          .dynamic_blend = true,
+                          .push_constant_bytes = sizeof(Push),
+                          .set_layouts = pipeline_sets,
+                      });
+            made++;
+        }
+        for (u32 pixel = 0; pixel < PixelPrograms; pixel++) {
+            if (!Settings::Speedups() || !Pairs(vertex, pixel) ||
+                !Scene::MergesUiDraws(static_cast<Scene::UiVertexProgram>(vertex),
+                                      static_cast<Scene::UiPixelProgram>(pixel))) {
+                continue;
+            }
+            batch.Add(g_merged[vertex * PixelPrograms + pixel],
+                      {
+                          .vertex = MergedVertexCode(vertex),
                           .fragment = PixelCode(pixel),
                           .color = TargetFormat,
                           .dynamic_topology = true,
@@ -1394,17 +1479,16 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
         if ((fit_scale[0] < 1.0f || fit_scale[1] < 1.0f) && HasMovie(packet, header.room, run)) {
             ClearSides(cmd, target, fit_scale);
         }
+        if (&pipeline == MergedPipeline(run)) {
+            cmd.bindIndexBuffer(buffer, offset + Scene::UiIndicesOffset(header.room),
+                                vk::IndexType::eUint32, dl);
+            cmd.drawIndexed(run.indices, 1, run.first_index, 0, 0, dl);
+            return;
+        }
         const u64 commands = listed ? Scene::UiListCommandsOffset(header.room)
                                     : Scene::UiCommandsOffset(header.room);
         cmd.drawIndirect(buffer, offset + commands + u64{run.first} * sizeof(Scene::VertexCommand),
                          run.count, sizeof(Scene::VertexCommand), dl);
-    };
-    const auto pipeline_for = [](const Scene::UiRun& run, bool over_world) -> const Pipeline& {
-        if (!g_device->dynamic_blend) {
-            return PipelineFor(run, over_world);
-        }
-        return AddsSprites(run, over_world) ? g_adding_sprites[run.vertex]
-                                            : g_pairs[run.vertex * PixelPrograms + run.pixel];
     };
     // The picture's runs that are not the HUD's, which draw into hudless too, before another target
     // or the picture's copy changes what they read.
@@ -1421,28 +1505,16 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
         BeginImage(cmd, *hudless);
         for (u32 r = 0; r < pending; r++) {
             const Scene::UiRun& run = runs[replays[r]];
-            draw(run, pipeline_for(run, g_world_gain), g_world_gain);
+            draw(run, *DrawnBy(header, run, g_world_gain), g_world_gain);
         }
         EndImage(cmd, *hudless);
         pending = 0;
     };
     for (u32 i = first; i < count; i++) {
         const Scene::UiRun& run = runs[i];
-        if (!HasImage(header, run.target) ||
-            (header.ui.hidden != 0 && run.kept == 0 && run.target == header.ui.picture)) {
-            continue;
-        }
-        if (run.vertex >= VertexPrograms || run.pixel >= PixelPrograms ||
-            !Pairs(run.vertex, run.pixel)) {
-            continue;
-        }
         const bool over_world = (g_world_gain || g_world_direct) && run.target == header.ui.picture;
-        const Pipeline& pipeline = pipeline_for(run, over_world);
-        if (!pipeline.pipeline) {
-            continue;
-        }
-        if (Settings::Speedups() && Follow(view, header, run, over_world) &&
-            i + 1 != header.ui.copy) {
+        const Pipeline* const pipeline = DrawnBy(header, run, over_world);
+        if (!pipeline || LeavesOut(view, header, run, i, over_world)) {
             continue;
         }
         if (i + 1 == header.ui.copy || run.target != header.ui.picture) {
@@ -1462,7 +1534,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
             }
             BeginTarget(cmd, run.target);
         }
-        draw(run, pipeline, over_world);
+        draw(run, *pipeline, over_world);
         if (hudless != nullptr && run.hud == 0 && run.target == header.ui.picture) {
             replays[pending++] = i;
         }

@@ -136,8 +136,8 @@ void main() {
 #ifdef TEXT_STAGE
     // The places in the draw of the triangle's corners: a list's triangle t is 3t, 3t + 1 and
     // 3t + 2, and a strip's triangle t is t, t + 1 + t % 2 and t + 2 - t % 2.
-    const uint triangle = uint(gl_VertexIndex) / 3u;
-    const uint corner = uint(gl_VertexIndex) - 3u * triangle;
+    const uint triangle = Place() / 3u;
+    const uint corner = Place() - 3u * triangle;
     const uint odd = triangle & 1u;
     const uvec3 places = strip != 0u ? uvec3(triangle, triangle + 1u + odd, triangle + 2u - odd)
                                      : 3u * triangle + uvec3(0u, 1u, 2u);

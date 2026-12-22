@@ -50,3 +50,5 @@ layout(push_constant) uniform Push {
     uint world_picture;
 };
 const uint DrawBytes = 160u;
+// Scene::UiDrawAdds, of UiDraw's flags.
+const uint DrawAdds = 128u;

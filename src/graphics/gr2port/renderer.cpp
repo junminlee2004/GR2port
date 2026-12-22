@@ -182,9 +182,9 @@ constexpr u64 StartFrameIndices = u64{192} << 20;
 // The tail keeps a program's fixed reads past a short copy at the end of a slot inside its buffer;
 // the furthest of them is the photo program's 2048 constants, 8 KB.
 constexpr u64 SlotTail = 64 * 1024;
-constexpr vk::BufferUsageFlags SlotUsage = vk::BufferUsageFlagBits::eStorageBuffer |
-                                           vk::BufferUsageFlagBits::eIndirectBuffer |
-                                           vk::BufferUsageFlagBits::eTransferSrc;
+constexpr vk::BufferUsageFlags SlotUsage =
+    vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndexBuffer |
+    vk::BufferUsageFlagBits::eIndirectBuffer | vk::BufferUsageFlagBits::eTransferSrc;
 // What each count of a scene ring room counts, in Scene::RoomCounts' order.
 constexpr std::array<std::string_view, Scene::RoomCounts.size()> RoomNames{
     "draws",

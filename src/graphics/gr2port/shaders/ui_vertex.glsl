@@ -12,9 +12,27 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer UiW
 
 layout(location = 15) flat out uint draw_index;
 
-// The draw's block. The instance names it, and the pixel program reads the same block.
+#ifdef MERGED
+// One draw of a whole run (Scene::UiRun::indices): an index holds the draw's number over the
+// vertex's place in the draw.
+uint DrawNumber() {
+    return uint(gl_VertexIndex) >> 16;
+}
+uint Place() {
+    return uint(gl_VertexIndex) & 0xffffu;
+}
+#else
+uint DrawNumber() {
+    return uint(gl_BaseInstance);
+}
+uint Place() {
+    return uint(gl_VertexIndex);
+}
+#endif
+
+// The draw's block, which the pixel program reads too.
 UiDraw Draw() {
-    draw_index = uint(gl_BaseInstance);
+    draw_index = DrawNumber();
     return UiDraw(AddressAt(draws_address, draw_index, DrawBytes));
 }
 
@@ -24,15 +42,16 @@ UiConstants VertexConstants(UiDraw draw) {
 
 // What the sprite pixel program reads of the draw, which its pixels would otherwise wait for the
 // block and then for the constants to load: the first texture and its sampler, the sampler's top
-// bit set for a blanked block, and the bits of the first three pixel constants, 0 for a blanked
-// block. A block of pixel constants holds whole rows of 16 bytes.
+// bit set for a blanked block and the next for a draw that adds, and the bits of the first three
+// pixel constants, 0 for a blanked block. A block of pixel constants holds whole rows of 16 bytes.
 layout(location = 13) flat out uvec2 sprite_texture;
 layout(location = 14) flat out uvec3 sprite_constants;
 
 void SpriteValues(UiDraw draw) {
     const bool blanked = IsNull(draw.pixel_constants);
     sprite_texture =
-        uvec2(draw.draw_textures[0], draw.draw_samplers[0] | (blanked ? 0x80000000u : 0u));
+        uvec2(draw.draw_textures[0], draw.draw_samplers[0] | (blanked ? 0x80000000u : 0u) |
+                                         ((draw.flags & DrawAdds) != 0u ? 0x40000000u : 0u));
     sprite_constants = uvec3(0u);
     if (!blanked) {
         UiWords constants = UiWords(draw.pixel_constants);
@@ -60,7 +79,7 @@ uint VertexAt(UiDraw draw, uint place) {
 }
 
 uint Vertex(UiDraw draw) {
-    return VertexAt(draw, uint(gl_VertexIndex));
+    return VertexAt(draw, Place());
 }
 
 // A component as a destination select of the attribute's format picks it: 0, 1 or a loaded one.

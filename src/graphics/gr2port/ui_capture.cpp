@@ -20,6 +20,7 @@
 #include "graphics/gr2port/marker_fit.h"
 #include "graphics/gr2port/photo_ui.h"
 #include "graphics/gr2port/scene_ring.h"
+#include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/textures.h"
 #include "graphics/gr2port/ui.h"
 #include "graphics/gr2port/ui_capture.h"
@@ -163,6 +164,8 @@ constexpr std::array<PixelProgram, static_cast<u32>(Scene::UiPixelProgram::Count
 
 // The engine's blend of the menus' own draws: the colour comes multiplied by its alpha.
 constexpr u32 PremultipliedBlend = 0x65000501;
+// The blend of the parts that glow: it adds the colour and keeps the target's alpha.
+constexpr u32 AddedBlend = 0x61000101;
 // The canvas the game lays its menus out on, which fills the picture.
 constexpr float CanvasWidth = 1920.0f;
 constexpr float CanvasHeight = 1080.0f;
@@ -386,6 +389,62 @@ bool KeepsCanvasShape(const std::array<float, 16>& m) {
     return x > 0.0f && std::abs(y / x / (16.0f / 9.0f) - 1.0f) < 0.02f;
 }
 
+// Whether a blend, a CB_BLEND0_CONTROL, leaves its target as it is under a pixel of zeros: it adds
+// the pixel to the target or takes it away, and the pixel's own colour or alpha is all that covers
+// the target.
+bool KeepsUnderZeros(u32 control) {
+    const auto keeps = [](u32 part) {
+        constexpr u32 One = 1;
+        constexpr u32 OneMinusColor = 3;
+        constexpr u32 OneMinusAlpha = 5;
+        constexpr u32 Add = 0;
+        constexpr u32 TakeAway = 4;
+        const u32 function = part >> 5 & 7;
+        const u32 target = part >> 8 & 0x1f;
+        return (function == Add || function == TakeAway) &&
+               (target == One || target == OneMinusColor || target == OneMinusAlpha);
+    };
+    const bool enabled = (control >> 30 & 1) != 0;
+    const bool separate = (control >> 29 & 1) != 0;
+    return enabled && keeps(control) && (!separate || keeps(control >> 16));
+}
+
+// Whether a draw of the Transform and Skinned programs leaves its target as it is: a widget scaled
+// to nothing, whose matrix puts every vertex on one point, or one faded out, whose pixels all come
+// out 0. The game draws many of both. The sprite programs' alpha is constant 0 times the vertices'
+// colour's, which the vertex program takes times its constant 19, or the opposite of a negative
+// constant 0; the text program's alpha is the colour's times the text's.
+bool ChangesNothing(const UiItems::Draw& item) {
+    using Vertex = Scene::UiVertexProgram;
+    using Pixel = Scene::UiPixelProgram;
+    constexpr std::array Placed{Vertex::Transform, Vertex::TransformB, Vertex::Skinned,
+                                Vertex::SkinnedB};
+    // Where the matrix, column by column, takes x, y and w from a position's x, y and z.
+    constexpr std::array<u32, 9> Axes{0, 1, 3, 4, 5, 7, 8, 9, 11};
+    constexpr u32 ColorAlpha = 19;
+    std::array<float, ColorAlpha + 1> constants;
+    if (std::ranges::find(Placed, item.vertex) == Placed.end() ||
+        item.vs_bytes < sizeof(constants)) {
+        return false;
+    }
+    constants = Load<decltype(constants)>(item.vs_constants);
+    if (std::ranges::all_of(Axes, [&](u32 i) { return constants[i] == 0.0f; })) {
+        return true;
+    }
+    if (!KeepsUnderZeros(item.blend)) {
+        return false;
+    }
+    const bool clear = constants[ColorAlpha] == 0.0f;
+    if (item.pixel == Pixel::Frame) {
+        return clear;
+    }
+    if (item.pixel != Pixel::Sprite && item.pixel != Pixel::Masked) {
+        return false;
+    }
+    const float alpha = Load<float>(item.ps_constants);
+    return alpha == 0.0f || (alpha > 0.0f && clear);
+}
+
 class Writer {
 public:
     Writer(u8* packet_, u64 address_, Scene::UiHeader& ui_, const Scene::Room& room_,
@@ -438,6 +497,7 @@ private:
                     u32 vertices, Scene::UiDraw& draw);
     u32 TextureHandle(const u32* sharp, bool* linear = nullptr);
     void AddRun(const Scene::UiRun& state);
+    void MergeRuns();
 
     u8* packet;
     u64 address;
@@ -623,19 +683,61 @@ u32 Writer::TextureHandle(const u32* sharp, bool* linear) {
     return handle;
 }
 
+// Whether run's draws merge into one.
+bool Merges(const Scene::UiRun& run) {
+    return Settings::Speedups() && run.topology == Scene::UiPrimitiveList &&
+           Scene::MergesUiDraws(static_cast<Scene::UiVertexProgram>(run.vertex),
+                                static_cast<Scene::UiPixelProgram>(run.pixel));
+}
+
+// Whether run can hold draws that add beside premultiplied ones (Scene::UiDrawAdds).
+bool MixesBlends(const Scene::UiRun& run) {
+    return Merges(run) && run.pixel != static_cast<u32>(Scene::UiPixelProgram::Frame) &&
+           (run.blend == PremultipliedBlend || run.blend == AddedBlend);
+}
+
 void Writer::AddRun(const Scene::UiRun& state) {
     if (ui.runs != 0) {
         Scene::UiRun& last = g_runs[ui.runs - 1];
         if (last.target == state.target && last.vertex == state.vertex &&
-            last.pixel == state.pixel && last.blend == state.blend &&
+            last.pixel == state.pixel &&
+            (last.blend == state.blend || (MixesBlends(last) && MixesBlends(state))) &&
             last.topology == state.topology && last.kept == state.kept && last.hud == state.hud &&
             std::equal(std::begin(last.viewport), std::end(last.viewport),
                        std::begin(state.viewport))) {
+            if (last.blend != state.blend) {
+                last.blend = PremultipliedBlend;
+            }
             last.count++;
             return;
         }
     }
     g_runs[ui.runs++] = state;
+}
+
+// Writes the indices that draw each run of several draws as one, while the packet has room.
+void Writer::MergeRuns() {
+    constexpr u32 Places = 1 << 16;
+    u32* const indices = reinterpret_cast<u32*>(packet + Scene::UiIndicesOffset(room));
+    u32 taken = 0;
+    for (Scene::UiRun& run : std::span{g_runs}.first(ui.runs)) {
+        const std::span lists = std::span{g_list_commands}.subspan(run.first, run.count);
+        u64 vertices = 0;
+        for (const Scene::VertexCommand& list : lists) {
+            vertices += list.vertex_count;
+        }
+        if (run.count < 2 || !Merges(run) || vertices > Scene::UiIndices - taken ||
+            run.first + run.count > Places) {
+            continue;
+        }
+        run.first_index = taken;
+        run.indices = static_cast<u32>(vertices);
+        for (const Scene::VertexCommand& list : lists) {
+            for (u32 place = 0; place < list.vertex_count; place++) {
+                indices[taken++] = list.first_instance << 16 | place;
+            }
+        }
+    }
 }
 
 // A draw of the screen drawing, as UiItems read it from the game's draw items.
@@ -748,6 +850,9 @@ void Writer::Draw(const UiItems::Draw& item) {
         }
         draw.palette_rows = item.palette_bytes / 16;
     }
+    if (item.blend == AddedBlend) {
+        draw.flags |= Scene::UiDrawAdds;
+    }
     std::array<u32, 8> sharp{};
     if (pixel_program.textures != 0) {
         if (item.textures[0].sharp == 0) {
@@ -833,6 +938,9 @@ void Writer::Draw(const UiItems::Draw& item) {
     }
     const bool hud = item.hud || (pass && item.pixel == Scene::UiPixelProgram::Sprite && glow_hud &&
                                   !glow_other);
+    if (ChangesNothing(item)) {
+        return;
+    }
     AddRun({
         .target = target,
         .vertex = vertex_index,
@@ -971,6 +1079,7 @@ void Writer::Finish() {
     past.ui_targets = targets - ui.targets;
     std::memcpy(packet + Scene::UiTargetsOffset(room), g_targets.data(),
                 ui.targets * sizeof(Scene::UiTarget));
+    MergeRuns();
     std::memcpy(packet + Scene::UiRunsOffset(room), g_runs.data(), ui.runs * sizeof(Scene::UiRun));
     std::memcpy(packet + Scene::UiCommandsOffset(room), g_commands.data(),
                 ui.draws * sizeof(Scene::VertexCommand));
