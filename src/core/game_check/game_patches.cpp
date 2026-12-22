@@ -217,6 +217,11 @@ constexpr u64 PropPadAtStart = 0x018c74d4;
 constexpr u64 PropPadOnMove = 0x018c7538;
 constexpr float PropPad = 30.0f;
 constexpr float PropProbeHalf = 10.0f;
+// An area keeps its props in cells of 60 m, and hides a whole cell with its trees, benches and
+// boxes while the probe misses the cell's box grown by this pad: four floats, one for each lane
+// of the vector that FUN_0101c7a0, their one reader, adds. At the game's own settings it is
+// PropPad too.
+constexpr u64 PropCellPad = 0x0188b920;
 // A prop the player can grab gets its collision PropGrabLead past the probe and half its size:
 // a shorter pad would leave it colliding but not drawn.
 constexpr float PropGrabLead = 10.0f;
@@ -503,6 +508,11 @@ void QueueObjectDistance(u32 percent, u32 far_percent) {
     // fade at that reach. The pad's clamp keeps this margin below the areas' own margins.
     const float reach = (PropProbeHalf + pad) / (PropProbeHalf + PropPad);
     if (reach > 1.0f) {
+        std::string cell_pad;
+        for (int lane = 0; lane < 4; ++lane) {
+            cell_pad += FloatBytes(pad);
+        }
+        QueueBytes(PropCellPad, std::move(cell_pad));
         for (const u64 store : EventMarginStores) {
             QueueBytes(store, std::string(StoreSkipped));
         }
