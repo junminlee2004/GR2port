@@ -1052,6 +1052,11 @@ float CrowdScale() {
     return std::clamp(reach / CrowdClip, 1.0f, CrowdScaleMost);
 }
 
+float AreaMarginScale() {
+    const u32 percent = MarginPercent(Settings::Get().graphics.far_environment_detail);
+    return static_cast<float>(std::max(percent, 100u)) / 100.0f;
+}
+
 bool FitsUi() {
     if (Settings::Get().game.render_internal) {
         return NearestAspect(OutputPicture()).fits_ui;

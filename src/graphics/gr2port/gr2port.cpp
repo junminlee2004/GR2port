@@ -57,6 +57,7 @@
 #include "graphics/gr2port/photo_tilt.h"
 #include "graphics/gr2port/photo_ui.h"
 #include "graphics/gr2port/pipeline.h"
+#include "graphics/gr2port/player_area.h"
 #include "graphics/gr2port/player_control.h"
 #include "graphics/gr2port/pool_chunks.h"
 #include "graphics/gr2port/render_entries.h"
@@ -221,6 +222,7 @@ void Install(VAddr module_base) {
     ShadowDistance::Install(module_base, c, StubAreaSize);
     OcclusionTest::Install(module_base, c, StubAreaSize);
     CrowdReach::Install(module_base, c, StubAreaSize);
+    PlayerArea::Install(module_base, c, StubAreaSize);
     EffectEmitter::Install(module_base, c, StubAreaSize);
     FloatSpin::Install(module_base, c, StubAreaSize);
     CrowCircle::Install(module_base, c, StubAreaSize);
