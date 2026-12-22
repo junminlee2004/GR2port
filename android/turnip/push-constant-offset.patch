@@ -1,0 +1,88 @@
+SPDX-FileCopyrightText: Copyright 2026 GR2port
+SPDX-License-Identifier: MIT
+
+Turnip: a push constant read at an index takes the constant part of its place, as an array's start
+and a number added to the index are, into the instruction. The reads of an array at an index and at
+the next ones then share one address register, which each of them set for itself before: the picture
+program reads four knots of each channel's curve so, and takes 230 instructions a pixel in place of
+329. For Mesa fe8e268fa378c2fde8f1109e710fccda15566139
+(.github/workflows/scripts/android-turnip.sh).
+
+--- a/src/freedreno/vulkan/tu_shader.cc
++++ b/src/freedreno/vulkan/tu_shader.cc
+@@ -301,6 +301,51 @@
+    }
+ 
+    return nir;
++}
++
++/* Takes the constant part out of a push constant's byte offset, which it adds
++ * to constant, and returns the rest. An array read at an index and at the next
++ * ones then has one offset in a register, and its reads share one a0.x.
++ */
++static nir_def *
++split_push_constant_offset(nir_builder *b, nir_scalar offset, uint32_t *constant)
++{
++   offset = nir_scalar_resolved(offset.def, offset.comp);
++   if (nir_scalar_is_const(offset)) {
++      *constant += nir_scalar_as_uint(offset);
++      return nir_imm_int(b, 0);
++   }
++
++   if (nir_scalar_is_alu(offset)) {
++      const nir_op op = nir_scalar_alu_op(offset);
++      if (op == nir_op_iadd) {
++         nir_def *first = split_push_constant_offset(
++            b, nir_scalar_chase_alu_src(offset, 0), constant);
++         nir_def *second = split_push_constant_offset(
++            b, nir_scalar_chase_alu_src(offset, 1), constant);
++         return nir_iadd(b, first, second);
++      }
++
++      if (op == nir_op_imul || op == nir_op_amul || op == nir_op_ishl) {
++         for (unsigned i = 0; i < (op == nir_op_ishl ? 1 : 2); i++) {
++            const nir_scalar scale = nir_scalar_chase_alu_src(offset, 1 - i);
++            if (!nir_scalar_is_const(scale))
++               continue;
++
++            const uint32_t factor = op == nir_op_ishl
++                                       ? 1u << (nir_scalar_as_uint(scale) & 31)
++                                       : nir_scalar_as_uint(scale);
++            uint32_t inner = 0;
++            nir_def *rest = split_push_constant_offset(
++               b, nir_scalar_chase_alu_src(offset, i), &inner);
++            *constant += inner * factor;
++            return op == nir_op_amul ? nir_amul_imm(b, rest, factor)
++                                     : nir_imul_imm(b, rest, factor);
++         }
++      }
++   }
++
++   return nir_mov_scalar(b, offset);
+ }
+ 
+ static void
+@@ -326,9 +371,22 @@
+       base += push_consts_offset_vec4 * 4;
+    }
+ 
++   uint32_t constant = 0;
++   nir_def *offset = instr->src[0].ssa;
++   if (!nir_src_is_const(instr->src[0])) {
++      nir_def *rest = split_push_constant_offset(b, nir_get_scalar(offset, 0),
++                                                 &constant);
++      /* Only a part that stays inside the constants moves to the base. */
++      if (constant && constant % 4 == 0 &&
++          constant < MAX_PUSH_CONSTANTS_SIZE) {
++         offset = rest;
++         base += constant / 4;
++      }
++   }
++
+    nir_def *load =
+       nir_load_const_ir3(b, instr->num_components, instr->def.bit_size,
+-                         nir_ushr_imm(b, instr->src[0].ssa, 2), .base = base);
++                         nir_ushr_imm(b, offset, 2), .base = base);
+ 
+    nir_def_replace(&instr->def, load);
+ }
