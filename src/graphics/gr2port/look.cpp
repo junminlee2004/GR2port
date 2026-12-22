@@ -1276,7 +1276,9 @@ namespace {
 
 // The game's bloom passes 0 and 1b: the scene's depth at the bloom's size, then the televisions'
 // glow added into target where that depth shows them, which leaves target for the blur to read.
-// If world is true, the characters' glow stays out.
+// If list is true, the draws mark the characters' texels and the depth stays for a call with world.
+// If world is true, the characters' glow stays out, and the depth is the one that such a call just
+// before left.
 void RecordGlow(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_address, u32 slot,
                 const Image& target, const GlowDraws& character_glow, bool list, bool world) {
     const u32 count = header.draw_commands[static_cast<u32>(Scene::DrawList::VisionGlow)];
@@ -1293,14 +1295,16 @@ void RecordGlow(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_a
         vk::ImageLayout::eColorAttachmentOptimal, vk::PipelineStageFlagBits2::eFragmentShader,
         vk::AccessFlagBits2::eShaderSampledRead, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
         vk::AccessFlagBits2::eColorAttachmentRead | vk::AccessFlagBits2::eColorAttachmentWrite);
-    // The last frame's glow tested against the depth.
+    // The last frame's glow tested against the depth, or the call before this one wrote it.
     const vk::ImageMemoryBarrier2 depth_barrier{
         .srcStageMask = Tests,
-        .srcAccessMask = vk::AccessFlagBits2::eNone,
+        .srcAccessMask =
+            world ? vk::AccessFlagBits2::eDepthStencilAttachmentWrite : vk::AccessFlagBits2::eNone,
         .dstStageMask = Tests,
         .dstAccessMask = vk::AccessFlagBits2::eDepthStencilAttachmentRead |
                          vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
-        .oldLayout = vk::ImageLayout::eUndefined,
+        .oldLayout =
+            world ? vk::ImageLayout::eDepthStencilAttachmentOptimal : vk::ImageLayout::eUndefined,
         .newLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
         .image = g_glow_depth.image,
         .subresourceRange = {vk::ImageAspectFlagBits::eDepth, 0, 1, 0, 1},
@@ -1316,8 +1320,8 @@ void RecordGlow(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_a
     const vk::RenderingAttachmentInfo depth{
         .imageView = g_glow_depth.view,
         .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
-        .loadOp = vk::AttachmentLoadOp::eDontCare,
-        .storeOp = vk::AttachmentStoreOp::eDontCare,
+        .loadOp = world ? vk::AttachmentLoadOp::eLoad : vk::AttachmentLoadOp::eDontCare,
+        .storeOp = list ? vk::AttachmentStoreOp::eStore : vk::AttachmentStoreOp::eDontCare,
     };
     cmd.beginRendering({.renderArea = {{0, 0}, target.extent},
                         .layerCount = 1,
@@ -1329,14 +1333,16 @@ void RecordGlow(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_a
     const float height = static_cast<float>(target.extent.height);
     cmd.setScissor(0, vk::Rect2D{{0, 0}, target.extent}, dl);
     cmd.setViewport(0, vk::Viewport{.width = width, .height = height, .maxDepth = 1.0f}, dl);
-    // The grade holds the frame's size, for its place in the scene's depth.
-    const u64 grade = packet_address + Scene::GradeOffset;
-    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_glow_depth_copy.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_glow_depth_copy.layout, 0,
-                           g_extract_set, {}, dl);
-    cmd.pushConstants(g_glow_depth_copy.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
-                      sizeof(grade), &grade, dl);
-    cmd.draw(3, 1, 0, 0, dl);
+    if (!world) {
+        // The grade holds the frame's size, for its place in the scene's depth.
+        const u64 grade = packet_address + Scene::GradeOffset;
+        cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_glow_depth_copy.pipeline, dl);
+        cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_glow_depth_copy.layout, 0,
+                               g_extract_set, {}, dl);
+        cmd.pushConstants(g_glow_depth_copy.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
+                          sizeof(grade), &grade, dl);
+        cmd.draw(3, 1, 0, 0, dl);
+    }
     if (count != 0) {
         // A negative height keeps the game's y-up clip space.
         cmd.setViewport(
