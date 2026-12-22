@@ -181,6 +181,20 @@ constexpr u64 CharacterDetailRow = 0x018af140;
 constexpr std::array WorldDetail{0.0f, 35.0f, 55.0f, 80.0f, 110.0f, 145.0f, 185.0f, 230.0f};
 constexpr std::array CharacterDetail{0.0f, 15.0f, 25.0f};
 
+// Some plants, the stocky palms of Lei Havina among them, grow their leaves from curves. Their one
+// drawing function (0x13f9530) draws their twigs up to LeafTwigs metres from the eye, takes the
+// bends out of a leaf from LeafBends[0] to LeafBends[1], where it is flat, and takes leaves off a
+// branch from LeafCount[0] to LeafCount[1], where two are left. The executable holds LeafTwigs
+// squared, and for each range its negated start and the inverse of its length, all read only there.
+constexpr u64 LeafTwigsSquare = 0x018c4e7c;
+constexpr u64 LeafBendsStart = 0x018c4e8c;
+constexpr u64 LeafBendsInverse = 0x018c4e90;
+constexpr u64 LeafCountStart = 0x018c4e98;
+constexpr u64 LeafCountInverse = 0x018c4e9c;
+constexpr float LeafTwigs = 30.0f;
+constexpr std::array LeafBends{10.0f, 40.0f};
+constexpr std::array LeafCount{50.0f, 150.0f};
+
 // An area of the world, an island of the city or a part of one, shows its detailed models while
 // the player is inside its box grown by a margin, and its low model outside. The margins are nine
 // floats of the executable, three for each kind of area that lua/area/areaAttrs.evd names enter,
@@ -479,6 +493,21 @@ void QueueDetail(u64 row, std::span<const float> distances, u32 percent) {
         bytes += FloatBytes(distance * static_cast<float>(percent) / 100.0f);
     }
     QueueBytes(row, std::move(bytes));
+}
+
+// Above 100 percent, queues the patches that keep the plants' leaves whole to percent of the game's
+// distances. At 100 and below they stay the game's, which already thins the leaves close by.
+void QueueLeafDetail(u32 percent) {
+    if (percent <= 100) {
+        return;
+    }
+    const float scale = static_cast<float>(percent) / 100.0f;
+    const float twigs = LeafTwigs * scale;
+    QueueBytes(LeafTwigsSquare, FloatBytes(twigs * twigs));
+    QueueBytes(LeafBendsStart, FloatBytes(-LeafBends[0] * scale));
+    QueueBytes(LeafBendsInverse, FloatBytes(1.0f / ((LeafBends[1] - LeafBends[0]) * scale)));
+    QueueBytes(LeafCountStart, FloatBytes(-LeafCount[0] * scale));
+    QueueBytes(LeafCountInverse, FloatBytes(1.0f / ((LeafCount[1] - LeafCount[0]) * scale)));
 }
 
 // The props' pad at percent of the game's reach, which grows only as far as the areas' margins at
@@ -1025,6 +1054,7 @@ void ApplySettings() {
     QueueAreaMargins(margin);
     QueueVideoHeap(heap_growth);
     QueueDetail(WorldDetailRow, WorldDetail, graphics.near_environment_detail);
+    QueueLeafDetail(graphics.near_environment_detail);
     QueueDetail(CharacterDetailRow, CharacterDetail, graphics.character_detail);
     QueueObjectDistance(graphics.object_distance, margin);
     if (CrowdScale() > 1.0f) {
