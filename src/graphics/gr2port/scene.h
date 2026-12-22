@@ -163,9 +163,9 @@ inline constexpr u32 ParticlePoolObjects = 98304;
 /// Descriptions the game rewrites each frame, at most, and the bytes of one.
 inline constexpr u32 MaxParticleLiveDescriptions = 0x40;
 inline constexpr u64 ParticleDescriptionBytes = 0x100;
-/// The words of the move program's constants, and which one holds the pool's size.
+/// The words of the move program's constants, and which one holds the slots of the pool in use.
 inline constexpr u32 ParticleSceneWords = 72;
-inline constexpr u32 ParticlePoolWord = 46;
+inline constexpr u32 ParticlePoolWord = 44;
 /// A draw's first_instance holds its index above this bit, and the game's instance below it.
 inline constexpr u32 ParticleDrawShift = 20;
 /// The game's sorted lists of G2_EF_Main draws.

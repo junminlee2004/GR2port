@@ -45,14 +45,17 @@ layout(push_constant) uniform Push {
     Address description_address;
     Address particle_out_address;
     // The scene's constants: the view projection (words 0 to 15), its inverse (16 to 31), the
-    // depth's and screen's words (32 to 39), the pool's size (46), the scene's fields (48 to 63)
-    // and wind boxes (64 to 71).
+    // depth's and screen's words (32 to 39), the scene's fields (48 to 63) and wind boxes (64 to
+    // 71).
     Address per_scene_address;
     // The game's noise table: 32 gradients, then the permutation, 16 bytes a record.
     Address noise_address;
     // Where each particle of the pool in a swirl goes in its 30 fps frame, 16 bytes a particle.
     Address path_in_address;
     Address path_out_address;
+    // The slots in use in particle_in. The game's own count, word 46 of the scene's constants, is
+    // that of its frame before, which the renderer may have skipped.
+    uint count;
 };
 
 #define POOL_DESCRIPTIONS description_address
@@ -1514,7 +1517,7 @@ void TurbulenceEffector(uint effector, uint emitter, inout vec3 moved, inout vec
 
 void main() {
     const uint particle = gl_WorkGroupID.x * 64u + gl_LocalInvocationID.x;
-    if (!(SceneWord(46u) > particle)) {
+    if (particle >= count) {
         return;
     }
     const uvec4 ids = ParticleWords(particle, 12u);
