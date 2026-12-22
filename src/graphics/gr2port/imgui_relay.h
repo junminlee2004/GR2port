@@ -51,7 +51,7 @@ bool Start(const Device& device, Memory& memory);
 /// out again. Update then uploads the textures from their pixels and gives them their handles.
 void DeviceGone();
 
-/// Render thread: the pipeline for the window's format. hdr_white is 0 for an SDR window, else the
+/// Render thread: the pipelines for the window's format. hdr_white is 0 for an SDR window, else the
 /// HDR window's paper white in units of 10000 nits.
 bool Resize(vk::Format window_format, float hdr_white);
 
@@ -59,7 +59,8 @@ bool Resize(vk::Format window_format, float hdr_white);
 /// samples, and its vertices. Frames up to completed are done on the GPU.
 void Update(vk::CommandBuffer cmd, u64 frame, u64 completed);
 
-/// Render thread, inside the frame's last rendering, over the picture.
-void Record(vk::CommandBuffer cmd, vk::Extent2D extent);
+/// Render thread, inside the frame's last rendering, over the picture. If depth is true, the
+/// rendering has the depth Motion Warp's draws take (FrameGeneration::BeginWindow).
+void Record(vk::CommandBuffer cmd, vk::Extent2D extent, bool depth);
 
 } // namespace Gr2Port::ImGuiRelay

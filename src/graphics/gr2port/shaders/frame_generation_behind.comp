@@ -16,7 +16,9 @@
 // fog where the list is not in the way draws over the copy next (Effects::RecordTopMost).
 // The pass also tells for each of those pixels whether the frame shows the Character list there
 // (warp_carried.glsl): where its measured motion drew, and in front of the world behind it.
-layout(local_size_x = 8, local_size_y = 8) in;
+const int GroupSize = 16;
+const int GroupThreads = GroupSize * GroupSize;
+layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(set = 0, binding = 0) uniform sampler2D scene;
 layout(set = 0, binding = 1, rgba16f) uniform writeonly image2D behind;
@@ -70,7 +72,7 @@ const int BlockSquares = BlockPixels / SquarePixels;
 
 // Each thread's squares of the group's block that the blocks it looked at have the warp read, a
 // bit each from the first row's first, and all the threads'.
-shared uint g_thread_squares[64];
+shared uint g_thread_squares[GroupThreads];
 shared uint g_squares;
 
 // a over b, rounded down.
@@ -140,7 +142,8 @@ void main() {
     const ivec2 first_around = max(block - reach, ivec2(0));
     const ivec2 around = min(block + reach, last) - first_around + 1;
     uint thread_squares = 0u;
-    for (int i = int(gl_LocalInvocationIndex); i < around.x * around.y; i += 64) {
+    for (int i = int(gl_LocalInvocationIndex); i < around.x * around.y;
+         i += GroupThreads) {
         const ivec2 other = first_around + ivec2(i % around.x, i / around.x);
         if (imageLoad(blocks, other).r != 0u) {
             thread_squares |= SquaresRead(block, other);
@@ -150,7 +153,7 @@ void main() {
     barrier();
     if (gl_LocalInvocationIndex == 0u) {
         uint squares = 0u;
-        for (int i = 0; i < min(around.x * around.y, 64); i++) {
+        for (int i = 0; i < min(around.x * around.y, GroupThreads); i++) {
             squares |= g_thread_squares[i];
         }
         g_squares = squares;
@@ -162,8 +165,8 @@ void main() {
     }
     // The list shows in none of the pixels of a block that is not one of its own.
     const bool own = imageLoad(blocks, block).r != 0u;
-    for (int y = int(gl_LocalInvocationID.y); y < BlockPixels; y += 8) {
-        for (int x = int(gl_LocalInvocationID.x); x < BlockPixels; x += 8) {
+    for (int y = int(gl_LocalInvocationID.y); y < BlockPixels; y += GroupSize) {
+        for (int x = int(gl_LocalInvocationID.x); x < BlockPixels; x += GroupSize) {
             const ivec2 pixel = block * BlockPixels + ivec2(x, y);
             const uint square = uint((y / SquarePixels) * BlockSquares + x / SquarePixels);
             if ((squares & (1u << square)) != 0u && all(lessThan(pixel, frame))) {

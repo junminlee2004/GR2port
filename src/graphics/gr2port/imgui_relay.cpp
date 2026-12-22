@@ -20,6 +20,7 @@
 
 #include "common/alignment.h"
 #include "common/logging/log.h"
+#include "graphics/gr2port/frame_generation.h"
 #include "graphics/gr2port/imgui_relay.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/pipeline.h"
@@ -146,7 +147,8 @@ constexpr vk::PipelineColorBlendAttachmentState Blend{
 
 const Device* g_device = nullptr;
 Memory* g_memory = nullptr;
-Pipeline g_pipeline;
+// In a rendering without a depth, and in one with Motion Warp's.
+std::array<Pipeline, 2> g_pipelines;
 // With an HDR window, its paper white in units of 10000 nits, else 0.
 float g_hdr_white = 0.0f;
 std::unordered_map<u32, Resident> g_resident;
@@ -477,7 +479,7 @@ bool Start(const Device& device, Memory& memory) {
 }
 
 void DeviceGone() {
-    g_pipeline = {};
+    g_pipelines = {};
     // No frame samples the textures any more.
     for (const auto& [texture, resident] : g_resident) {
         if (resident.handle != 0) {
@@ -495,20 +497,23 @@ void DeviceGone() {
 }
 
 bool Resize(vk::Format window_format, float hdr_white) {
-    DestroyPipeline(*g_device, g_pipeline);
     g_hdr_white = hdr_white;
     const std::array sets{Textures::SetLayout()};
-    g_pipeline = CreateGraphicsPipeline(
-        *g_device, {
-                       .vertex = IMGUI_RELAY_VERT,
-                       .fragment = hdr_white > 0.0f ? std::span<const u32>{IMGUI_RELAY_HDR_FRAG}
-                                                    : std::span<const u32>{IMGUI_RELAY_FRAG},
-                       .color = window_format,
-                       .blend = &Blend,
-                       .push_constant_bytes = sizeof(Push),
-                       .set_layouts = sets,
-                   });
-    return static_cast<bool>(g_pipeline.pipeline);
+    GraphicsPipelineInfo info{
+        .vertex = IMGUI_RELAY_VERT,
+        .fragment = hdr_white > 0.0f ? std::span<const u32>{IMGUI_RELAY_HDR_FRAG}
+                                     : std::span<const u32>{IMGUI_RELAY_FRAG},
+        .color = window_format,
+        .blend = &Blend,
+        .push_constant_bytes = sizeof(Push),
+        .set_layouts = sets,
+    };
+    for (Pipeline& pipeline : g_pipelines) {
+        DestroyPipeline(*g_device, pipeline);
+        pipeline = CreateGraphicsPipeline(*g_device, info);
+        info.depth = FrameGeneration::WindowDepthFormat;
+    }
+    return g_pipelines[0].pipeline && g_pipelines[1].pipeline;
 }
 
 void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
@@ -548,7 +553,7 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
     }
     g_retiring.clear();
     Slot& slot = g_slots[frame % Slots];
-    if (g_drawn.commands.empty() || !g_pipeline.pipeline || slot.frame > completed) {
+    if (g_drawn.commands.empty() || !g_pipelines[0].pipeline || slot.frame > completed) {
         return;
     }
     const u64 vertex_bytes = g_drawn.vertices.size() * sizeof(ImDrawVert);
@@ -574,7 +579,7 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
     }
 }
 
-void Record(vk::CommandBuffer cmd, vk::Extent2D extent) {
+void Record(vk::CommandBuffer cmd, vk::Extent2D extent, bool depth) {
     const Snapshot& drawn = g_drawn;
     if (drawn.size.x <= 0.0f || drawn.size.y <= 0.0f || extent.width == 0 || extent.height == 0) {
         return;
@@ -599,8 +604,9 @@ void Record(vk::CommandBuffer cmd, vk::Extent2D extent) {
         .white = g_hdr_white,
     };
     const vk::DescriptorSet set = Textures::Set();
-    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_pipeline.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_pipeline.layout, 0, set, {}, dl);
+    const Pipeline& pipeline = g_pipelines[depth ? 1 : 0];
+    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, set, {}, dl);
     cmd.bindIndexBuffer(g_slot->buffer.buffer, g_slot->indices, vk::IndexType::eUint32, dl);
     cmd.setViewport(0, vk::Viewport{.width = width, .height = height, .maxDepth = 1.0f}, dl);
     for (const Command& command : drawn.commands) {
@@ -618,7 +624,7 @@ void Record(vk::CommandBuffer cmd, vk::Extent2D extent) {
         const vk::Rect2D scissor{{static_cast<s32>(x0), static_cast<s32>(y0)},
                                  {static_cast<u32>(x1 - x0), static_cast<u32>(y1 - y0)}};
         push.texture = resident->second.handle;
-        cmd.pushConstants(g_pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
+        cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                           &push, dl);
         cmd.setScissor(0, scissor, dl);
         cmd.drawIndexed(command.index_count, 1, command.first_index,

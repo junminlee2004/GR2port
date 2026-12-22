@@ -39,6 +39,7 @@
 #include "graphics/gr2port/shaders/frame_generation_tiles_comp.h"
 #include "graphics/gr2port/shaders/frame_generation_votes_comp.h"
 #include "graphics/gr2port/shaders/frame_generation_warp_frag.h"
+#include "graphics/gr2port/shaders/frame_generation_warp_world_frag.h"
 #include "graphics/gr2port/shaders/fullscreen_vert.h"
 #include "graphics/gr2port/swapchain.h"
 #include "graphics/gr2port/textures.h"
@@ -80,6 +81,10 @@ constexpr u32 NearReach = 1;
 constexpr u32 NearReachWidth = 1920;
 constexpr u32 MaxReach = 6;
 constexpr u32 GroupPixels = 8;
+// The groups' size in the warp's passes over the frame's pixels or its nearest surfaces: an Adreno
+// 7xx starts threads by twice 64 of one group, and leaves half of what it starts for a group of 8
+// by 8 empty.
+constexpr u32 WideGroupPixels = 16;
 // The longest wait between a frame's two presents: half a frame at 20 fps.
 constexpr Clock::duration MaxHalfFrame = std::chrono::milliseconds{25};
 // The subgroup operations of the frame interpolation's and the optical flow's shaders.
@@ -145,9 +150,19 @@ Pipeline g_smear_pass;
 // that shows the picture pixel for pixel (DrawWindow). g_to_window tells that the frame's warp is
 // left to the window's pass; its push constants, the picture it shows the HUD of and the images
 // EndWindow lets go of.
-Pipeline g_warp_pass;
-Pipeline g_window_pass;
+// The warp takes two draws: a small program shows the pixels that hold the world alone or a
+// character that drew itself, the most of a picture, and drops the others, which the whole program
+// then draws. g_warp_depth, as large as the picture and the window, keeps the second draw from the
+// pixels the first showed.
+struct WarpPasses {
+    Pipeline world;
+    Pipeline rest;
+};
+WarpPasses g_warp_pass;
+WarpPasses g_window_pass;
+Image g_warp_depth;
 vk::Format g_window_format = vk::Format::eUndefined;
+vk::Extent2D g_window_extent;
 bool g_to_window = false;
 vk::ImageView g_window_shown;
 vk::Image g_window_depth;
@@ -418,6 +433,7 @@ void Free() {
     g_memory->Destroy(g_marks);
     g_memory->Destroy(g_drawn_colour);
     g_memory->Destroy(g_drawn);
+    g_memory->Destroy(g_warp_depth);
     g_memory->Destroy(g_hudless);
     g_memory->Destroy(g_output);
     g_memory->Destroy(g_still_motion);
@@ -503,6 +519,18 @@ std::array<u32, 2> FrameNear(vk::Extent2D frame) {
                        g_near_constants[1])};
 }
 
+// With the GPU idle: makes the depth of the warp's draws for a picture of picture and the window.
+// False when there is none.
+bool MakeWarpDepth(vk::Extent2D picture) {
+    g_memory->Destroy(g_warp_depth);
+    g_warp_depth = g_memory->CreateImage(WindowDepthFormat,
+                                         {std::max(picture.width, g_window_extent.width),
+                                          std::max(picture.height, g_window_extent.height)},
+                                         vk::ImageUsageFlagBits::eDepthStencilAttachment,
+                                         vk::ImageAspectFlagBits::eDepth);
+    return static_cast<bool>(g_warp_depth.image);
+}
+
 // With the GPU idle: makes a context and the images for a scene of render and a picture of
 // picture. Every pipeline is made with the context.
 bool Make(vk::Extent2D render, vk::Extent2D picture) {
@@ -516,26 +544,31 @@ bool Make(vk::Extent2D render, vk::Extent2D picture) {
                               MaxReach)};
         const vk::Extent2D near{(render.width + block - 1) / block,
                                 (render.height + block - 1) / block};
-        // The pixels a group of 8 by 8 texels gathers from each way (frame_generation_near.comp),
-        // in its shared memory if they fit.
-        const u32 gathered = (block + 2 * g_near_constants[1] + 1) & ~1u;
-        const u32 spread = (7 * block + gathered + 1) & ~1u;
+        // What a group gathers for all its texels (frame_generation_near.comp), a word for each
+        // corner of 2 by 2 pixels, or for each pixel with a block of an odd count of them, as a
+        // smaller frame's may be (FrameNear): as much of it as fits the shared memory beside the
+        // texels' motions, the sums of each tile's rows and 3 words a tile.
+        u32 held = 1;
+        for (u32 pixels = 1; pixels <= block; pixels++) {
+            const u32 span = (pixels + 2 * g_near_constants[1] + 1) & ~1u;
+            const u32 corners = ((WideGroupPixels - 1) * pixels + span + 1) / 2;
+            held = std::max(held, (pixels % 2 == 0 ? 1 : 4) * corners * corners);
+        }
+        constexpr u32 GroupThreads = WideGroupPixels * WideGroupPixels;
+        constexpr u32 OtherWords = 2 * GroupThreads + 4 * GroupThreads / 8 + 3 * GroupThreads / 64;
         const u32 shared_bytes =
             g_device->gpu.getProperties(g_device->dispatch).limits.maxComputeSharedMemorySize;
-        // Each pixel's depth, and for each corner its nearest depth and which pixel holds it.
-        const u32 spread_bytes =
-            spread * spread * sizeof(float) + spread * spread / 4 * (sizeof(float) + sizeof(u32));
-        const u32 spread_constant = spread_bytes <= shared_bytes ? spread : 2;
-        const vk::SpecializationMapEntry spread_entry{.constantID = 0, .size = sizeof(u32)};
-        const vk::SpecializationInfo spread_info{
+        held = std::min(held, shared_bytes / u32{sizeof(u32)} - OtherWords);
+        const vk::SpecializationMapEntry held_entry{.constantID = 0, .size = sizeof(u32)};
+        const vk::SpecializationInfo held_info{
             .mapEntryCount = 1,
-            .pMapEntries = &spread_entry,
-            .dataSize = sizeof(spread_constant),
-            .pData = &spread_constant,
+            .pMapEntries = &held_entry,
+            .dataSize = sizeof(held),
+            .pData = &held,
         };
         DestroyPipeline(*g_device, g_near_pass);
         g_near_pass = CreateComputePipeline(*g_device, FRAME_GENERATION_NEAR_COMP, sizeof(NearPush),
-                                            std::array{g_near_layout}, &spread_info);
+                                            std::array{g_near_layout}, &held_info);
         if (!g_near_pass.pipeline) {
             return false;
         }
@@ -588,6 +621,7 @@ bool Make(vk::Extent2D render, vk::Extent2D picture) {
                                         vk::ImageUsageFlagBits::eDepthStencilAttachment |
                                             vk::ImageUsageFlagBits::eSampled,
                                         vk::ImageAspectFlagBits::eDepth);
+        MakeWarpDepth(picture);
     } else {
         if (g_fsr316 && !MakeFsr316(render, picture)) {
             g_fsr316 = false;
@@ -626,7 +660,7 @@ bool Make(vk::Extent2D render, vk::Extent2D picture) {
                       !g_tiles.image || !g_tile_owns.image || !g_tile_lists.image ||
                       !g_cell_motions.image || !g_list_motions.image || !g_votes.image ||
                       !g_fronts.image || !g_glow.image || !g_ground.image || !g_marks.image ||
-                      !g_drawn_colour.image || !g_drawn.image
+                      !g_drawn_colour.image || !g_drawn.image || !g_warp_depth.image
                 : !g_still_motion.image || !g_still_depth.image)) {
         LOG_ERROR(Render_Vulkan, "GR2port frame generation: no images for a {}x{} picture",
                   picture.width, picture.height);
@@ -697,6 +731,24 @@ bool MakeDepthPass(const Device& device) {
     const std::array set_layouts{g_layout};
     g_depth_pass = CreateComputePipeline(device, FRAME_GENERATION_DEPTH_COMP, 0, set_layouts);
     return static_cast<bool>(g_depth_pass.pipeline);
+}
+
+// Makes the warp's draws into an image of format.
+WarpPasses MakeWarpDraws(const Device& device, vk::Format format) {
+    const std::array sets{g_warp_layout, g_shown_layout};
+    GraphicsPipelineInfo info{
+        .vertex = FULLSCREEN_VERT,
+        .fragment = FRAME_GENERATION_WARP_WORLD_FRAG,
+        .color = format,
+        .depth = WindowDepthFormat,
+        .depth_test = true,
+        .push_constant_bytes = sizeof(WarpPush),
+        .set_layouts = sets,
+    };
+    const Pipeline world = CreateGraphicsPipeline(device, info);
+    info.fragment = FRAME_GENERATION_WARP_FRAG;
+    info.depth_write = false;
+    return {world, CreateGraphicsPipeline(device, info)};
 }
 
 // Makes Motion Warp's passes: the scene's depth and motion, the nearest surfaces and the frame's
@@ -880,20 +932,13 @@ bool MakeWarpPasses(const Device& device) {
                                          std::array{g_marks_layout});
     g_smear_pass = CreateComputePipeline(device, FRAME_GENERATION_SMEAR_COMP, sizeof(SmearPush),
                                          std::array{g_smear_layout});
-    const std::array warp_sets{g_warp_layout, g_shown_layout};
-    g_warp_pass = CreateGraphicsPipeline(device, {
-                                                     .vertex = FULLSCREEN_VERT,
-                                                     .fragment = FRAME_GENERATION_WARP_FRAG,
-                                                     .color = Ui::TargetFormat,
-                                                     .push_constant_bytes = sizeof(WarpPush),
-                                                     .set_layouts = warp_sets,
-                                                 });
+    g_warp_pass = MakeWarpDraws(device, Ui::TargetFormat);
     g_behind_pass = CreateComputePipeline(device, FRAME_GENERATION_BEHIND_COMP, sizeof(BehindPush),
                                           std::array{g_behind_layout});
     return g_tiles_pass.pipeline && g_votes_pass.pipeline && g_fronts_pass.pipeline &&
            g_glow_pass.pipeline && g_ground_pass.pipeline && g_ground_spread_pass.pipeline &&
-           g_marks_pass.pipeline && g_smear_pass.pipeline && g_warp_pass.pipeline &&
-           g_behind_pass.pipeline;
+           g_marks_pass.pipeline && g_smear_pass.pipeline && g_warp_pass.world.pipeline &&
+           g_warp_pass.rest.pipeline && g_behind_pass.pipeline;
 }
 
 // Points Motion Warp's passes at the scene's depth through depth, the characters' through
@@ -1242,21 +1287,33 @@ void Release(vk::CommandBuffer cmd, vk::Image depth, vk::Image picture,
                  Fragment, Read);
 }
 
-// Makes the warp's pass for a window of g_window_format, once both it and the warp's layouts are
+// Makes the warp's draws for a window of g_window_format, once both it and the warp's layouts are
 // known.
 void MakeWindowPass() {
     if (!g_warp_layout || g_window_format == vk::Format::eUndefined) {
         return;
     }
-    DestroyPipeline(*g_device, g_window_pass);
-    const std::array sets{g_warp_layout, g_shown_layout};
-    g_window_pass = CreateGraphicsPipeline(*g_device, {
-                                                          .vertex = FULLSCREEN_VERT,
-                                                          .fragment = FRAME_GENERATION_WARP_FRAG,
-                                                          .color = g_window_format,
-                                                          .push_constant_bytes = sizeof(WarpPush),
-                                                          .set_layouts = sets,
-                                                      });
+    DestroyPipeline(*g_device, g_window_pass.world);
+    DestroyPipeline(*g_device, g_window_pass.rest);
+    g_window_pass = MakeWarpDraws(*g_device, g_window_format);
+}
+
+// Outside rendering: the depth attachment of a rendering that DrawWarp draws in. The last frame's
+// warp wrote and tested it.
+vk::RenderingAttachmentInfo WarpDepth(vk::CommandBuffer cmd) {
+    constexpr auto Tests = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                           vk::PipelineStageFlagBits2::eLateFragmentTests;
+    constexpr auto Write = vk::AccessFlagBits2::eDepthStencilAttachmentWrite;
+    ImageBarrier(*g_device, cmd, g_warp_depth.image, vk::ImageLayout::eUndefined,
+                 vk::ImageLayout::eDepthStencilAttachmentOptimal, Tests, Write, Tests,
+                 vk::AccessFlagBits2::eDepthStencilAttachmentRead | Write,
+                 vk::ImageAspectFlagBits::eDepth);
+    return {
+        .imageView = g_warp_depth.view,
+        .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
+        .loadOp = vk::AttachmentLoadOp::eClear,
+        .storeOp = vk::AttachmentStoreOp::eDontCare,
+    };
 }
 
 // The set 1 of the warp's passes, pushed with each frame: the frame's picture, the bloom its
@@ -1291,11 +1348,12 @@ void FillShown(ShownSet& set) {
     }
 }
 
-// Inside a rendering: the warp draws the frame it was left (g_window_push, g_window_shown) into
-// area with pass.
-void DrawWarp(vk::CommandBuffer cmd, const Pipeline& pass, vk::Rect2D area) {
+// Inside a rendering with WarpDepth's depth: the warp draws the frame it was left (g_window_push,
+// g_window_shown) into area with passes.
+void DrawWarp(vk::CommandBuffer cmd, const WarpPasses& passes, vk::Rect2D area) {
     const auto& dl = g_device->dispatch;
     constexpr auto Graphics = vk::PipelineBindPoint::eGraphics;
+    const Pipeline& pass = passes.world;
     g_window_push.window_offset = {area.offset.x, area.offset.y};
     cmd.bindPipeline(Graphics, pass.pipeline, dl);
     cmd.bindDescriptorSets(Graphics, pass.layout, 0, g_warp_set, {}, dl);
@@ -1304,15 +1362,23 @@ void DrawWarp(vk::CommandBuffer cmd, const Pipeline& pass, vk::Rect2D area) {
     ShownSet shown;
     FillShown(shown);
     cmd.pushDescriptorSetKHR(Graphics, pass.layout, 1, shown.writes, dl);
-    const vk::Viewport viewport{
+    // Each draw lies at one depth, the second behind the first and before the cleared depth.
+    vk::Viewport viewport{
         .x = static_cast<float>(area.offset.x),
         .y = static_cast<float>(area.offset.y),
         .width = static_cast<float>(area.extent.width),
         .height = static_cast<float>(area.extent.height),
+        .minDepth = 1.0f,
         .maxDepth = 1.0f,
     };
     cmd.setViewport(0, viewport, dl);
     cmd.setScissor(0, area, dl);
+    cmd.draw(3, 1, 0, 0, dl);
+    viewport.minDepth = 0.5f;
+    viewport.maxDepth = 0.5f;
+    cmd.setViewport(0, viewport, dl);
+    // The sets and the constants stay: the layouts are the same.
+    cmd.bindPipeline(Graphics, passes.rest.pipeline, dl);
     cmd.draw(3, 1, 0, 0, dl);
 }
 
@@ -1326,9 +1392,9 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, boo
     // The stages that read what the warp does: its pass before it, and its pixel program.
     constexpr vk::PipelineStageFlags2 warp_reads = Compute | Fragment;
     constexpr auto General = vk::ImageLayout::eGeneral;
-    const auto groups = [](vk::Extent2D extent) {
-        return std::array{(extent.width + GroupPixels - 1) / GroupPixels,
-                          (extent.height + GroupPixels - 1) / GroupPixels};
+    const auto groups = [](vk::Extent2D extent, u32 pixels = WideGroupPixels) {
+        return std::array{(extent.width + pixels - 1) / pixels,
+                          (extent.height + pixels - 1) / pixels};
     };
     constexpr auto Clear = vk::PipelineStageFlagBits2::eClear;
     constexpr vk::ImageSubresourceRange ColorRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
@@ -1393,7 +1459,8 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, boo
                      vk::AccessFlagBits2::eShaderSampledRead);
     }
     const auto tile_groups = groups({(near_frame.width + TileTexels - 1) / TileTexels,
-                                     (near_frame.height + TileTexels - 1) / TileTexels});
+                                     (near_frame.height + TileTexels - 1) / TileTexels},
+                                    GroupPixels);
     // The passes from here to the warp run in steps: the passes of a step read nothing that
     // another of the step writes, and no barrier parts them, so that they run side by side.
     const vk::MemoryBarrier2 written{
@@ -1566,10 +1633,12 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, boo
         .loadOp = vk::AttachmentLoadOp::eDontCare,
         .storeOp = vk::AttachmentStoreOp::eStore,
     };
+    const vk::RenderingAttachmentInfo depth = WarpDepth(cmd);
     cmd.beginRendering({.renderArea = {{0, 0}, g_picture},
                         .layerCount = 1,
                         .colorAttachmentCount = 1,
-                        .pColorAttachments = &generated},
+                        .pColorAttachments = &generated,
+                        .pDepthAttachment = &depth},
                        dl);
     DrawWarp(cmd, g_warp_pass, {{0, 0}, g_picture});
     cmd.endRendering(dl);
@@ -2166,7 +2235,8 @@ bool Record(vk::CommandBuffer cmd, u64 frame, u64 completed, vk::Image depth, vk
     bool made = true;
     if (g_warp) {
         // A window that shows the picture pixel for pixel takes the warp as its own pass.
-        g_to_window = g_window_pass.pipeline && shown == g_picture;
+        g_to_window =
+            g_window_pass.world.pipeline && g_window_pass.rest.pipeline && shown == g_picture;
         RecordWarp(cmd, picture_view, characters, sprites, behind);
     } else {
         made = g_context_316 != nullptr
@@ -2194,13 +2264,21 @@ bool Record(vk::CommandBuffer cmd, u64 frame, u64 completed, vk::Image depth, vk
     return made && !reset;
 }
 
-void SetWindow(vk::Format format) {
+void SetWindow(vk::Format format, vk::Extent2D extent) {
     g_window_format = format;
+    g_window_extent = extent;
     MakeWindowPass();
+    if (g_warp && Made() && !MakeWarpDepth(g_picture)) {
+        Free();
+    }
 }
 
 bool DrawsWindow() {
     return g_to_window;
+}
+
+vk::RenderingAttachmentInfo BeginWindow(vk::CommandBuffer cmd) {
+    return WarpDepth(cmd);
 }
 
 void DrawWindow(vk::CommandBuffer cmd, vk::Rect2D area) {

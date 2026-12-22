@@ -1000,7 +1000,7 @@ bool Thread::Recreate() {
     hdr_peak = swapchain->Hdr() ? std::max(peak / paper_white, 1.0f) : 0.0f;
     needs_swapchain = needs_swapchain || !Ui::Resize(swapchain->Format(), white) ||
                       !ImGuiRelay::Resize(swapchain->Format(), white);
-    FrameGeneration::SetWindow(swapchain->Format());
+    FrameGeneration::SetWindow(swapchain->Format(), swapchain->Extent());
     if (!needs_swapchain) {
         // The screen's pipelines take the window's format.
         SavePipelineCache(d);
@@ -2200,19 +2200,24 @@ void Thread::RecordWindow(vk::CommandBuffer cmd, const Scene::Header& header, u3
         .clearValue = {.color = vk::ClearColorValue{.float32 = std::array<float, 4>{0, 0, 0, 1}}},
     };
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Present);
+    // Motion Warp draws its frame itself where the window shows the picture pixel for pixel.
+    const bool warp = generated && FrameGeneration::DrawsWindow();
+    vk::RenderingAttachmentInfo depth;
+    if (warp) {
+        depth = FrameGeneration::BeginWindow(cmd);
+    }
     cmd.beginRendering({.renderArea = {{0, 0}, swapchain->Extent()},
                         .layerCount = 1,
                         .colorAttachmentCount = 1,
-                        .pColorAttachments = &picture},
+                        .pColorAttachments = &picture,
+                        .pDepthAttachment = warp ? &depth : nullptr},
                        dl);
-    // Motion Warp draws its frame itself where the window shows the picture pixel for pixel.
-    const bool warp = generated && FrameGeneration::DrawsWindow();
     if (warp) {
         FrameGeneration::DrawWindow(cmd, area);
     } else {
         Ui::RecordPresent(cmd, header, window, generated);
     }
-    ImGuiRelay::Record(cmd, swapchain->Extent());
+    ImGuiRelay::Record(cmd, swapchain->Extent(), warp);
     cmd.endRendering(dl);
 }
 

@@ -429,6 +429,7 @@ gr2port_add_shader(frame_generation_fronts.comp frame_generation_fronts_comp)
 gr2port_add_shader(frame_generation_fronts.comp frame_generation_votes_comp -DVOTE)
 # The warp is a pixel program, and with GLOW or GROUND a compute pass before it.
 gr2port_add_shader(frame_generation_warp.comp frame_generation_warp_frag -S frag)
+gr2port_add_shader(frame_generation_warp.comp frame_generation_warp_world_frag -S frag -DWORLD)
 gr2port_add_shader(frame_generation_warp.comp frame_generation_glow_comp -DGLOW)
 gr2port_add_shader(frame_generation_warp.comp frame_generation_ground_comp -DGROUND)
 gr2port_add_shader(frame_generation_warp.comp frame_generation_ground_spread_comp -DGROUND
