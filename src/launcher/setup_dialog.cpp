@@ -128,6 +128,12 @@ enum Control : int {
     IdHdrWhiteLabel,
     IdHdrWhite,
     IdHdrWhiteValue,
+    IdContrastLabel,
+    IdContrast,
+    IdContrastValue,
+    IdSaturationLabel,
+    IdSaturation,
+    IdSaturationValue,
     IdCrashCatcherLabel,
     IdCrashCatcher,
     IdAudioDeviceLabel,
@@ -609,9 +615,9 @@ struct Row {
 };
 
 // Rows RowStep pixels apart below the check boxes, then the upscaler's sharpening, frame
-// generation, low latency, the language, the volume, the audio backend, the HDR rows, the GPU Crash
-// Catcher, the audio device rows and the Experimental Speedups check box. The page scrolls down to
-// DisplayPageBottom.
+// generation, low latency, the language, the volume, the audio backend, the HDR rows, the contrast
+// and the saturation, the GPU Crash Catcher, the audio device rows and the Experimental Speedups
+// check box. The page scrolls down to DisplayPageBottom.
 constexpr int RowStep = 28;
 constexpr std::array Rows{
     Row{IdMonitorLabel, IdMonitor, L"Monitor", 140},
@@ -635,13 +641,15 @@ constexpr Row AudioBackendRow{IdAudioBackendLabel, IdAudioBackend, L"Audio Backe
 constexpr Row HdrRow{IdHdrLabel, IdHdr, L"HDR", 628};
 constexpr int HdrPeakTop = 656;
 constexpr int HdrWhiteTop = 704;
-constexpr Row CrashCatcherRow{IdCrashCatcherLabel, IdCrashCatcher, L"GPU Crash Catcher", 752};
+constexpr int ContrastTop = 752;
+constexpr int SaturationTop = 800;
+constexpr Row CrashCatcherRow{IdCrashCatcherLabel, IdCrashCatcher, L"GPU Crash Catcher", 848};
 constexpr std::array AudioRows{
-    Row{IdAudioDeviceLabel, IdAudioDevice, L"Audio Device", 780},
-    Row{IdPadSpeakerDeviceLabel, IdPadSpeakerDevice, L"DS4 Speaker Device", 808},
+    Row{IdAudioDeviceLabel, IdAudioDevice, L"Audio Device", 876},
+    Row{IdPadSpeakerDeviceLabel, IdPadSpeakerDevice, L"DS4 Speaker Device", 904},
 };
-constexpr int SpeedupsTop = 838;
-constexpr int DisplayPageBottom = 874;
+constexpr int SpeedupsTop = 934;
+constexpr int DisplayPageBottom = 970;
 
 // In the order of Settings::VSync.
 constexpr std::array VSyncNames{L"Off", L"Double Buffered", L"Triple Buffered"};
@@ -1507,6 +1515,13 @@ void ShowNits(const Dialog& dialog, int value, const Settings::NitLevels& levels
                                      : Phrase{std::to_wstring(levels.Nits(choice)) + L" nits"});
 }
 
+// Moves a slider of levels' choices to percent and shows the number beside it.
+void ShowPercent(const Dialog& dialog, int bar, int value, const Settings::PercentLevels& levels,
+                 u32 percent) {
+    SendMessageW(Item(dialog, bar), TBM_SETPOS, TRUE, levels.Choice(percent));
+    SetWindowTextW(Item(dialog, value), Percent(percent).c_str());
+}
+
 // The audio device rows list the backend's devices, each named as the system names it.
 void ShowAudioBackend(Dialog& dialog, u32 backend, const AudioDevices::Chosen& chosen) {
     Select(Item(dialog, IdAudioBackend), static_cast<int>(backend));
@@ -1548,6 +1563,15 @@ void ShowSliderValue(const Dialog& dialog, HWND bar) {
     }
     if (GetDlgCtrlID(bar) == IdHdrWhite) {
         ShowNits(dialog, IdHdrWhiteValue, Settings::HdrPaperWhiteLevels, static_cast<int>(value));
+    }
+    if (GetDlgCtrlID(bar) == IdContrast) {
+        SetWindowTextW(Item(dialog, IdContrastValue),
+                       Percent(Settings::ContrastLevels.Percent(static_cast<int>(value))).c_str());
+    }
+    if (GetDlgCtrlID(bar) == IdSaturation) {
+        SetWindowTextW(
+            Item(dialog, IdSaturationValue),
+            Percent(Settings::SaturationLevels.Percent(static_cast<int>(value))).c_str());
     }
     for (const Stick& stick : Sticks) {
         for (const Slider& slider : stick.sliders) {
@@ -2315,6 +2339,9 @@ void Show(Dialog& dialog, const Settings::Display& display) {
     const int white = Settings::HdrPaperWhiteLevels.Choice(display.hdr_paper_white_nits);
     SendMessageW(Item(dialog, IdHdrWhite), TBM_SETPOS, TRUE, white);
     ShowNits(dialog, IdHdrWhiteValue, Settings::HdrPaperWhiteLevels, white);
+    ShowPercent(dialog, IdContrast, IdContrastValue, Settings::ContrastLevels, display.contrast);
+    ShowPercent(dialog, IdSaturation, IdSaturationValue, Settings::SaturationLevels,
+                display.saturation);
     Select(Item(dialog, IdCrashCatcher), static_cast<int>(display.gpu_crash_catcher));
     Check(dialog, IdSpeedups, display.experimental_speedups);
     UpdateEnabled(dialog);
@@ -2350,6 +2377,10 @@ Settings::Display Read(const Dialog& dialog) {
         static_cast<int>(SendMessageW(Item(dialog, IdHdrPeak), TBM_GETPOS, 0, 0)));
     display.hdr_paper_white_nits = Settings::HdrPaperWhiteLevels.Nits(
         static_cast<int>(SendMessageW(Item(dialog, IdHdrWhite), TBM_GETPOS, 0, 0)));
+    display.contrast = Settings::ContrastLevels.Percent(
+        static_cast<int>(SendMessageW(Item(dialog, IdContrast), TBM_GETPOS, 0, 0)));
+    display.saturation = Settings::SaturationLevels.Percent(
+        static_cast<int>(SendMessageW(Item(dialog, IdSaturation), TBM_GETPOS, 0, 0)));
     if (const int catcher = Selected(Item(dialog, IdCrashCatcher));
         catcher >= 0 && catcher < static_cast<int>(CrashCatcherChoices.size())) {
         display.gpu_crash_catcher = static_cast<Settings::CrashCatcher>(catcher);
@@ -2566,6 +2597,10 @@ void Build(HWND window, Dialog& dialog) {
                Settings::HdrPeakLevels.Count() - 1, NitValueWidth);
     add_slider(L"HDR Paper White", IdHdrWhiteLabel, IdHdrWhite, IdHdrWhiteValue, HdrWhiteTop,
                Settings::HdrPaperWhiteLevels.Count() - 1, NitValueWidth);
+    add_slider(L"Contrast", IdContrastLabel, IdContrast, IdContrastValue, ContrastTop,
+               Settings::ContrastLevels.Count() - 1);
+    add_slider(L"Saturation", IdSaturationLabel, IdSaturation, IdSaturationValue, SaturationTop,
+               Settings::SaturationLevels.Count() - 1);
     add_row(CrashCatcherRow);
     for (const Row& row : AudioRows) {
         add_row(row);

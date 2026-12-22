@@ -44,6 +44,8 @@
     "Volume": "Volume",
     "HDR Peak Brightness": "Kecerahan puncak HDR",
     "HDR Paper White": "Putih kertas HDR",
+    "Contrast": "Kontras",
+    "Saturation": "Saturasi",
     "Off": "Mati",
     "Double Buffered": "Buffer Ganda",
     "Triple Buffered": "Buffer Rangkap Tiga",

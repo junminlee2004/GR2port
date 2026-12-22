@@ -467,6 +467,14 @@ Names NitNames(const Settings::NitLevels& levels, float own) {
     return names;
 }
 
+Names PercentNames(const Settings::PercentLevels& levels) {
+    Names names;
+    for (int choice = 0; choice < levels.Count(); ++choice) {
+        names.push_back(std::to_string(levels.Percent(choice)) + "%");
+    }
+    return names;
+}
+
 constexpr std::array<Quality, 7> ShadowQualities{Quality::Max,    Quality::High, Quality::Original,
                                                  Quality::Medium, Quality::Low,  Quality::Lowest,
                                                  Quality::Off};
@@ -1043,6 +1051,22 @@ const auto Table = std::to_array<Setting>({
      false,
      [](const Values& values) { return values.display.hdr; }},
 #endif
+    {"Contrast", [](const Values&) { return PercentNames(Settings::ContrastLevels); },
+     [](const Values& values) { return Settings::ContrastLevels.Choice(values.display.contrast); },
+     [](Values& values, int choice) {
+         values.display.contrast = Settings::ContrastLevels.Percent(choice);
+     },
+     "How far apart the dark and bright parts of the picture are. 100% is the game's own "
+     "picture."},
+    {"Saturation", [](const Values&) { return PercentNames(Settings::SaturationLevels); },
+     [](const Values& values) {
+         return Settings::SaturationLevels.Choice(values.display.saturation);
+     },
+     [](Values& values, int choice) {
+         values.display.saturation = Settings::SaturationLevels.Percent(choice);
+     },
+     "How strong the picture's colors are. 0% is black and white, and 100% is the game's own "
+     "picture."},
 #ifdef __ANDROID__
     // The last setting, which the page and the launcher list only where Turnip draws
     // (ListedCount). The renderer reads it when it starts.
@@ -1572,6 +1596,8 @@ void Change(int step, bool wrap) {
         next = (next + count) % count;
     }
     setting.set(g_values, next);
+    // The picture shows its contrast and saturation as they change, before the page is left.
+    Ui::SetContrastSaturation(g_values.display.contrast, g_values.display.saturation);
     ShowSettings();
     Sound(step > 0 ? UpSound : DownSound);
 }
@@ -1590,6 +1616,8 @@ void CopyPage(const Values& values, Values& stored) {
     stored.display.hdr = values.display.hdr;
     stored.display.hdr_peak_nits = values.display.hdr_peak_nits;
     stored.display.hdr_paper_white_nits = values.display.hdr_paper_white_nits;
+    stored.display.contrast = values.display.contrast;
+    stored.display.saturation = values.display.saturation;
     stored.display.fullscreen = values.display.fullscreen;
     stored.display.exclusive = values.display.exclusive;
     stored.display.automatic_size = values.display.automatic_size;

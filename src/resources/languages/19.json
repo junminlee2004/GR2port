@@ -44,6 +44,8 @@
     "Volume": "Ses düzeyi",
     "HDR Peak Brightness": "HDR tepe parlaklığı",
     "HDR Paper White": "HDR kâğıt beyazı",
+    "Contrast": "Kontrast",
+    "Saturation": "Doygunluk",
     "Off": "Kapalı",
     "Double Buffered": "Çift Arabellek",
     "Triple Buffered": "Üçlü Arabellek",

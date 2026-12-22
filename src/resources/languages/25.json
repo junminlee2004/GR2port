@@ -44,6 +44,8 @@
     "Volume": "Ένταση ήχου",
     "HDR Peak Brightness": "Μέγιστη φωτεινότητα HDR",
     "HDR Paper White": "Λευκό χαρτιού HDR",
+    "Contrast": "Αντίθεση",
+    "Saturation": "Κορεσμός",
     "Off": "Ανενεργό",
     "Double Buffered": "Διπλό buffer",
     "Triple Buffered": "Τριπλό buffer",

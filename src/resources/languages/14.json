@@ -44,6 +44,8 @@
     "Volume": "Lydstyrke",
     "HDR Peak Brightness": "HDR-spidslysstyrke",
     "HDR Paper White": "HDR-papirhvid",
+    "Contrast": "Kontrast",
+    "Saturation": "Farvemætning",
     "Off": "Fra",
     "Double Buffered": "Dobbelt buffering",
     "Triple Buffered": "Tredobbelt buffering",

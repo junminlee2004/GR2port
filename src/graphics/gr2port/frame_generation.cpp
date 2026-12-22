@@ -272,6 +272,7 @@ struct WarpPush {
     u32 inked;
     u32 marked;
     std::array<s32, 2> window_offset;
+    Ui::ContrastSaturation contrast_saturation;
 };
 WarpPush g_window_push;
 // The nearest surfaces' push constants: FrameNear, the frame's size, whether the
@@ -2179,6 +2180,7 @@ bool DrawsWindow() {
 }
 
 void DrawWindow(vk::CommandBuffer cmd, vk::Rect2D area) {
+    g_window_push.contrast_saturation = Ui::WindowContrastSaturation();
     DrawWarp(cmd, g_window_pass, area);
 }
 

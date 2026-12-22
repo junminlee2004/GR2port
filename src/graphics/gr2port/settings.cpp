@@ -348,6 +348,10 @@ Values FromJson(const json& root) {
     display.hdr_peak_nits = ReadU32(section, "hdr_peak_brightness", display.hdr_peak_nits);
     display.hdr_paper_white_nits =
         ReadU32(section, "hdr_paper_white", display.hdr_paper_white_nits);
+    display.contrast = std::clamp(ReadU32(section, "contrast", display.contrast),
+                                  ContrastLevels.low, ContrastLevels.high);
+    display.saturation = std::clamp(ReadU32(section, "saturation", display.saturation),
+                                    SaturationLevels.low, SaturationLevels.high);
     // Older files hold the catcher as a switch, whose on was Lite's catcher.
     if (const auto catcher = section.find("gpu_crash_catcher");
         catcher != section.end() && catcher->is_boolean()) {
@@ -407,6 +411,8 @@ json ToJson(const Values& values) {
         {"hdr", display.hdr},
         {"hdr_peak_brightness", display.hdr_peak_nits},
         {"hdr_paper_white", display.hdr_paper_white_nits},
+        {"contrast", display.contrast},
+        {"saturation", display.saturation},
         {"gpu_crash_catcher", NameOf(display.gpu_crash_catcher, CrashCatcherNames)},
         {"experimental_speedups", display.experimental_speedups},
         {"frame_rate", game.frame_rate},

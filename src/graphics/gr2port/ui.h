@@ -81,6 +81,19 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
             vk::Buffer buffer, u64 offset, u32 first = 0, u32 end = ~0u,
             const Image* hudless = nullptr);
 
+/// The player's contrast and saturation as contrast_saturation.glsl takes them: how far each is
+/// from 100%, the game's own picture.
+struct ContrastSaturation {
+    float contrast = 0.0f;
+    float saturation = 0.0f;
+};
+
+/// Any thread: the finished picture's contrast and saturation in percent, from the next frame.
+void SetContrastSaturation(u32 contrast, u32 saturation);
+
+/// What a draw of the finished picture into the window takes.
+ContrastSaturation WindowContrastSaturation();
+
 /// The part of a window of extent that shows the frame's back buffer: its own shape, centred.
 /// Empty without a back buffer.
 vk::Rect2D PresentArea(const Scene::Header& header, vk::Extent2D extent);

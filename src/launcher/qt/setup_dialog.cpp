@@ -350,8 +350,8 @@ struct Pad {
 
 // The Display tab's rows, 28 pixels apart below the check boxes, then the upscaler's sharpening,
 // frame generation, low latency, the language, the volume, the audio backend, the HDR rows, the
-// GPU Crash Catcher, the audio device rows and the Experimental Speedups check box. The page
-// scrolls down to DisplayPageBottom.
+// contrast and the saturation, the GPU Crash Catcher, the audio device rows and the Experimental
+// Speedups check box. The page scrolls down to DisplayPageBottom.
 constexpr int MonitorTop = 140;
 constexpr int ResolutionTop = 168;
 constexpr int RefreshTop = 196;
@@ -371,11 +371,13 @@ constexpr int AudioBackendTop = 600;
 constexpr int HdrTop = 628;
 constexpr int HdrPeakTop = 656;
 constexpr int HdrWhiteTop = 704;
-constexpr int CrashCatcherTop = 752;
-constexpr int AudioDeviceTop = 780;
-constexpr int PadSpeakerDeviceTop = 808;
-constexpr int SpeedupsTop = 838;
-constexpr int DisplayPageBottom = 874;
+constexpr int ContrastTop = 752;
+constexpr int SaturationTop = 800;
+constexpr int CrashCatcherTop = 848;
+constexpr int AudioDeviceTop = 876;
+constexpr int PadSpeakerDeviceTop = 904;
+constexpr int SpeedupsTop = 934;
+constexpr int DisplayPageBottom = 970;
 
 // In the order of Settings::VSync.
 constexpr std::array<std::string_view, 3> VSyncNames{"Off", "Double Buffered", "Triple Buffered"};
@@ -604,6 +606,8 @@ struct Dialog {
     QLabel* hdr_white_label = nullptr;
     QSlider* hdr_white = nullptr;
     QLabel* hdr_white_value = nullptr;
+    QSlider* contrast = nullptr;
+    QSlider* saturation = nullptr;
     QComboBox* crash_catcher = nullptr;
     QCheckBox* speedups = nullptr;
     QComboBox* audio_backend = nullptr;
@@ -1490,6 +1494,8 @@ void Show(Dialog& dialog, const Settings::Display& display) {
     dialog.hdr->setCurrentIndex(display.hdr ? 0 : 1);
     dialog.hdr_peak->setValue(Settings::HdrPeakLevels.Choice(display.hdr_peak_nits));
     dialog.hdr_white->setValue(Settings::HdrPaperWhiteLevels.Choice(display.hdr_paper_white_nits));
+    dialog.contrast->setValue(Settings::ContrastLevels.Choice(display.contrast));
+    dialog.saturation->setValue(Settings::SaturationLevels.Choice(display.saturation));
     dialog.crash_catcher->setCurrentIndex(static_cast<int>(display.gpu_crash_catcher));
     dialog.speedups->setChecked(display.experimental_speedups);
     UpdateEnabled(dialog);
@@ -1543,6 +1549,8 @@ Settings::Display Read(const Dialog& dialog) {
     display.hdr = dialog.hdr->currentIndex() == 0;
     display.hdr_peak_nits = Settings::HdrPeakLevels.Nits(dialog.hdr_peak->value());
     display.hdr_paper_white_nits = Settings::HdrPaperWhiteLevels.Nits(dialog.hdr_white->value());
+    display.contrast = Settings::ContrastLevels.Percent(dialog.contrast->value());
+    display.saturation = Settings::SaturationLevels.Percent(dialog.saturation->value());
     if (const int catcher = dialog.crash_catcher->currentIndex();
         catcher >= 0 && catcher < static_cast<int>(CrashCatcherChoices.size())) {
         display.gpu_crash_catcher = static_cast<Settings::CrashCatcher>(catcher);
@@ -1647,9 +1655,9 @@ QComboBox* MakeRow(Dialog& dialog, QWidget* page, const Phrase& text, int top,
 }
 
 // A slider between left and right with its label above it and its value at the label's right,
-// which follows the slider with suffix after the number.
+// which follows the slider: first plus unit for each of its steps, with suffix after the number.
 QSlider* MakeSlider(Dialog& dialog, QWidget* page, const Phrase& text, int left, int right, int top,
-                    int low, int high, const QString& suffix, int unit = 1) {
+                    int low, int high, const QString& suffix, int unit = 1, int first = 0) {
     MakeLabel(dialog, page, text, Qt::AlignLeft | Qt::AlignTop,
               Place(page, left, top, right - SliderValueWidth - left, InfoHeight));
     QLabel* const value =
@@ -1659,10 +1667,11 @@ QSlider* MakeSlider(Dialog& dialog, QWidget* page, const Phrase& text, int left,
     bar->setGeometry(Place(page, left - SliderOverhang, top + SliderTop,
                            right - left + 2 * SliderOverhang, SliderHeight));
     bar->setRange(low, high);
-    QObject::connect(bar, &QSlider::valueChanged, value, [value, suffix, unit](int position) {
-        value->setText(QString::number(position * unit) + suffix);
-    });
-    value->setText(QString::number(bar->value() * unit) + suffix);
+    const auto show = [value, suffix, unit, first](int position) {
+        value->setText(QString::number(first + position * unit) + suffix);
+    };
+    QObject::connect(bar, &QSlider::valueChanged, value, show);
+    show(bar->value());
     return bar;
 }
 
@@ -1687,6 +1696,15 @@ QSlider* MakeNitSlider(Dialog& dialog, QWidget* page, const Phrase& text, int to
     QObject::connect(bar, &QSlider::valueChanged, *value, show);
     show(bar->value());
     return bar;
+}
+
+// A Display tab slider of levels' choices, with its label above it and its value at the label's
+// right.
+QSlider* MakePercentSlider(Dialog& dialog, QWidget* page, const Phrase& text, int top,
+                           const Settings::PercentLevels& levels) {
+    return MakeSlider(dialog, page, text, LabelLeft, ComboLeft + ComboWidth, top, 0,
+                      levels.Count() - 1, "%", static_cast<int>(levels.step),
+                      static_cast<int>(levels.low));
 }
 
 // Shows every text again in the language in use.
@@ -1775,6 +1793,10 @@ void BuildDisplay(Dialog& dialog, QWidget* page) {
     dialog.hdr_white =
         MakeNitSlider(dialog, page, "HDR Paper White", HdrWhiteTop, Settings::HdrPaperWhiteLevels,
                       &dialog.hdr_white_label, &dialog.hdr_white_value);
+    dialog.contrast =
+        MakePercentSlider(dialog, page, "Contrast", ContrastTop, Settings::ContrastLevels);
+    dialog.saturation =
+        MakePercentSlider(dialog, page, "Saturation", SaturationTop, Settings::SaturationLevels);
     dialog.crash_catcher = MakeRow(dialog, page, "GPU Crash Catcher", CrashCatcherTop);
     dialog.audio_device = MakeRow(dialog, page, "Audio Device", AudioDeviceTop);
     dialog.pad_speaker_device = MakeRow(dialog, page, "DS4 Speaker Device", PadSpeakerDeviceTop);

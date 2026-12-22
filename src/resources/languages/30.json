@@ -44,6 +44,8 @@
     "Volume": "Гучність",
     "HDR Peak Brightness": "Пікова яскравість HDR",
     "HDR Paper White": "Яскравість білого HDR",
+    "Contrast": "Контрастність",
+    "Saturation": "Насиченість",
     "Off": "Вимк.",
     "Double Buffered": "Подвійна буферизація",
     "Triple Buffered": "Потрійна буферизація",

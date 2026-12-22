@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
@@ -148,15 +149,23 @@ bool g_world_direct = false;
 Pipeline g_present_world;
 u32 g_open_target = Scene::NoUiTarget;
 
+std::atomic<ContrastSaturation> g_contrast_saturation;
+
+struct PresentPush {
+    u32 picture;
+    ContrastSaturation contrast_saturation;
+};
 struct HdrPresentPush {
     u32 picture;
     u32 has_world;
     float white;
+    ContrastSaturation contrast_saturation;
 };
 struct WorldPresentPush {
     u32 picture;
     u32 stretched;
     u32 world;
+    ContrastSaturation contrast_saturation;
 };
 // The shape of the screen the game lays its screen drawing out for.
 constexpr float LayoutAspect = 16.0f / 9.0f;
@@ -928,6 +937,8 @@ void ClearSides(vk::CommandBuffer cmd, vk::Extent2D target, std::array<float, 2>
 
 bool Start(const Device& device, Memory& memory) {
     g_device = &device;
+    const Settings::Display display = Settings::Get().display;
+    SetContrastSaturation(display.contrast, display.saturation);
     if (device.driver_id == vk::DriverId::eAmdProprietary) {
         g_masked_ending = WithConstantTrue(UI_MASKED_SPEEDUPS_FRAG, 0);
         if (g_masked_ending.empty()) {
@@ -1087,13 +1098,14 @@ bool Resize(vk::Format window_format, float hdr_white) {
     g_hdr_white = hdr_white;
     const bool hdr = hdr_white > 0.0f;
     const std::array sets{Textures::SetLayout(), g_sampler_layout, g_gain_layout};
+    const u32 push_bytes = hdr ? sizeof(HdrPresentPush) : sizeof(PresentPush);
     g_present = CreateGraphicsPipeline(
         *g_device, {
                        .vertex = FULLSCREEN_VERT,
                        .fragment = hdr ? std::span<const u32>{UI_PRESENT_HDR_FRAG}
                                        : std::span<const u32>{UI_PRESENT_FRAG},
                        .color = window_format,
-                       .push_constant_bytes = hdr ? u32{sizeof(HdrPresentPush)} : u32{sizeof(u32)},
+                       .push_constant_bytes = push_bytes,
                        .set_layouts = std::span{sets}.first(hdr ? 3 : 2),
                    });
     if (!hdr && (g_screen_scale[0] != 1.0f || g_screen_scale[1] != 1.0f)) {
@@ -1461,6 +1473,16 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
     }
 }
 
+void SetContrastSaturation(u32 contrast, u32 saturation) {
+    g_contrast_saturation.store({.contrast = static_cast<float>(contrast) / 100.0f - 1.0f,
+                                 .saturation = static_cast<float>(saturation) / 100.0f - 1.0f},
+                                std::memory_order_relaxed);
+}
+
+ContrastSaturation WindowContrastSaturation() {
+    return g_contrast_saturation.load(std::memory_order_relaxed);
+}
+
 vk::Rect2D PresentArea(const Scene::Header& header, vk::Extent2D extent) {
     if (!HasImage(header, header.ui.picture) || extent.width == 0 || extent.height == 0) {
         return {};
@@ -1489,6 +1511,7 @@ void RecordPresent(vk::CommandBuffer cmd, const Scene::Header& header, vk::Exten
         return;
     }
     const u32 picture = generated ? Scene::GeneratedHandle : g_handles[header.ui.picture];
+    const ContrastSaturation contrast_saturation = WindowContrastSaturation();
     const vk::Viewport viewport{
         .x = static_cast<float>(area.offset.x),
         .y = static_cast<float>(area.offset.y),
@@ -1505,6 +1528,7 @@ void RecordPresent(vk::CommandBuffer cmd, const Scene::Header& header, vk::Exten
             .picture = picture,
             .stretched = Scene::UiStretchedHandle,
             .world = Scene::UiWorldHandle,
+            .contrast_saturation = contrast_saturation,
         };
         cmd.pushConstants(g_present_world.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
                           sizeof(push), &push, dl);
@@ -1533,12 +1557,14 @@ void RecordPresent(vk::CommandBuffer cmd, const Scene::Header& header, vk::Exten
             .picture = picture,
             .has_world = g_world_gain ? 1u : 0u,
             .white = g_hdr_white,
+            .contrast_saturation = contrast_saturation,
         };
         cmd.pushConstants(g_present.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                           &push, dl);
     } else {
-        cmd.pushConstants(g_present.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
-                          sizeof(picture), &picture, dl);
+        const PresentPush push{.picture = picture, .contrast_saturation = contrast_saturation};
+        cmd.pushConstants(g_present.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
+                          &push, dl);
     }
     cmd.setViewport(0, viewport, dl);
     cmd.setScissor(0, area, dl);
