@@ -73,6 +73,7 @@
 #include "graphics/gr2port/smoke_and_dust.h"
 #include "graphics/gr2port/sound_delay.h"
 #include "graphics/gr2port/special_cameras.h"
+#include "graphics/gr2port/stand_ins.h"
 #include "graphics/gr2port/stick_tilt.h"
 #include "graphics/gr2port/textures.h"
 #include "graphics/gr2port/timeline.h"
@@ -244,6 +245,7 @@ void Install(VAddr module_base) {
         ScriptTimers::InstallFrameCounts(module_base, c, StubAreaSize);
         SoundDelay::Install(module_base, c, StubAreaSize);
         UpkeepRate::Install(module_base, c, StubAreaSize);
+        StandIns::Install(module_base, c, StubAreaSize);
     }
     FieldOfView::Install(module_base, c, StubAreaSize);
     ScreenShake::Install(module_base, c, StubAreaSize);
