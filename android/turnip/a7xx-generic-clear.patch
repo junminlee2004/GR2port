@@ -1,0 +1,38 @@
+SPDX-FileCopyrightText: Copyright 2026 Igalia S.L.
+SPDX-FileCopyrightText: Copyright 2026 GR2port
+SPDX-License-Identifier: MIT
+
+Turnip: every Adreno 7xx clears a render pass's attachments with the hardware's fast clear, which
+Turnip had left to the Adreno 750. Passes that draw straight to memory otherwise clear with a blit
+first, as the far shadow cascade does. Mesa's own commit 7a43431e65fede200b2ffd18c41b4486010d0f2e,
+"tu: Enable generic clear on all A7XX", and with it, for the same GPUs, the Adreno 750's exception:
+clears of images with two 8 bit channels, which the fog's volumes are, keep the blit, since the fast
+one can fault the GPU there. For Mesa fe8e268fa378c2fde8f1109e710fccda15566139
+(.github/workflows/scripts/android-turnip.sh).
+
+--- a/src/freedreno/common/freedreno_devices.py
++++ b/src/freedreno/common/freedreno_devices.py
+@@ -795,6 +795,7 @@
+         has_pred_bit = True,
+         has_pc_dgen_so_cntl = True,
+         has_eolm_eogm = True,
++        has_generic_clear = True,
+ 
+         round_robin_errata = True,
+         max_texel_buffer_range_elements = 1 << 27,
+@@ -810,6 +811,7 @@
+         QCTDD10204462 = True,
+         QCTDD11147232 = True,
+         QCTDD11183148 = True,
++        QCTDD12766770 = True,
+     )
+ 
+ a7xx_gen1 = GPUProps(
+@@ -859,7 +861,6 @@
+         gmem_vpc_attr_buf_size = 0xc000,
+         ubwc_unorm_snorm_int_compatible = True,
+         supports_uav_ubwc = True,
+-        has_generic_clear = True,
+         gs_vpc_adjacency_quirk = True,
+         ubwc_all_formats_compatible = True,
+         has_compliant_dp4acc = True,
