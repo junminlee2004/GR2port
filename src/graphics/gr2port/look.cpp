@@ -24,6 +24,8 @@
 #include "graphics/gr2port/shaders/bloom_depth_frag.h"
 #include "graphics/gr2port/shaders/bloom_extract_frag.h"
 #include "graphics/gr2port/shaders/bloom_extract_list_frag.h"
+#include "graphics/gr2port/shaders/bloom_extract_list_meter_frag.h"
+#include "graphics/gr2port/shaders/bloom_extract_meter_frag.h"
 #include "graphics/gr2port/shaders/character_speedups_vert.h"
 #include "graphics/gr2port/shaders/character_vert.h"
 #include "graphics/gr2port/shaders/composite_frag.h"
@@ -92,9 +94,12 @@ struct KnotsCompositePush {
     std::array<std::array<float, 9>, 3> knots;
 };
 
+// bloom_extract.frag's.
 struct ExtractPush {
     u64 grade;
     std::array<float, 2> scene_pixel;
+    u64 meter;
+    std::array<s32, 2> meter_offset;
 };
 
 // bloom_extract.frag's with LIST.
@@ -102,6 +107,8 @@ struct ListExtractPush {
     u64 grade;
     std::array<float, 2> scene_pixel;
     u64 light;
+    u64 meter;
+    std::array<s32, 2> meter_offset;
 };
 
 struct BlurPush {
@@ -305,6 +312,8 @@ Buffer g_meter;
 Buffer g_meter_read;
 bool g_meter_cleared = false;
 u32 g_meter_frame = 0;
+// Whether the frame's bright pass takes the meter's pixels too (RecordMeter).
+bool g_meter_in_bloom = false;
 
 bool CreateSceneSet(const Device& d) {
     const auto& dl = d.dispatch;
@@ -591,6 +600,37 @@ void MeterBarrier(vk::CommandBuffer cmd, vk::PipelineStageFlags2 src_stage,
                          g_device->dispatch);
 }
 
+// The pixel of each tile the meter takes this frame.
+std::array<u32, 2> MeterOffset() {
+    return {TileOffsets[g_meter_frame % TileOffsets.size()],
+            TileOffsets[g_meter_frame / TileOffsets.size()]};
+}
+
+// Sets the exposure by the meter's sum, which stage wrote, and clears the sum.
+void RecordExposure(vk::CommandBuffer cmd, u64 packet_address, vk::PipelineStageFlags2 stage) {
+    const auto& dl = g_device->dispatch;
+    MeterBarrier(cmd, stage, vk::AccessFlagBits2::eShaderStorageWrite,
+                 vk::PipelineStageFlagBits2::eComputeShader,
+                 vk::AccessFlagBits2::eShaderStorageRead |
+                     vk::AccessFlagBits2::eShaderStorageWrite);
+    const u32 tiles = ((g_frame.width + TilePixels - 1) / TilePixels) *
+                      ((g_frame.height + TilePixels - 1) / TilePixels);
+    const ExposurePush exposure{
+        .grade = packet_address + Scene::GradeOffset,
+        .meter = g_meter.address,
+        .tile_share = 1.0f / static_cast<float>(tiles),
+    };
+    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_exposure.pipeline, dl);
+    cmd.pushConstants(g_exposure.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(exposure),
+                      &exposure, dl);
+    cmd.dispatch(1, 1, 1, dl);
+    // Also covers the next frame's measure of the sum this program clears.
+    MeterBarrier(
+        cmd, vk::PipelineStageFlagBits2::eComputeShader, vk::AccessFlagBits2::eShaderStorageWrite,
+        vk::PipelineStageFlagBits2::eFragmentShader | vk::PipelineStageFlagBits2::eComputeShader,
+        vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite);
+}
+
 } // namespace
 
 bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
@@ -663,13 +703,16 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
                                         sizeof(LuminancePush), scene_set);
     g_exposure = CreateComputePipeline(device, EXPOSURE_COMP, sizeof(ExposurePush));
     const std::array pair_set{g_pair_layout};
-    g_extract = CreateGraphicsPipeline(device, {
-                                                   .vertex = FULLSCREEN_VERT,
-                                                   .fragment = BLOOM_EXTRACT_FRAG,
-                                                   .color = SceneFormat,
-                                                   .push_constant_bytes = sizeof(ExtractPush),
-                                                   .set_layouts = pair_set,
-                                               });
+    g_extract = CreateGraphicsPipeline(
+        device,
+        {
+            .vertex = FULLSCREEN_VERT,
+            .fragment = device.fragment_stores ? std::span<const u32>{BLOOM_EXTRACT_METER_FRAG}
+                                               : std::span<const u32>{BLOOM_EXTRACT_FRAG},
+            .color = SceneFormat,
+            .push_constant_bytes = sizeof(ExtractPush),
+            .set_layouts = pair_set,
+        });
     g_blur = CreateGraphicsPipeline(device, {
                                                 .vertex = FULLSCREEN_VERT,
                                                 .fragment = BLOOM_BLUR_FRAG,
@@ -718,14 +761,16 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
             return false;
         }
         const std::array list_formats{SceneFormat, SceneFormat};
-        g_list_extract =
-            CreateGraphicsPipeline(device, {
-                                               .vertex = FULLSCREEN_VERT,
-                                               .fragment = BLOOM_EXTRACT_LIST_FRAG,
-                                               .colors = list_formats,
-                                               .push_constant_bytes = sizeof(ListExtractPush),
-                                               .set_layouts = std::array{g_list_extract_layout},
-                                           });
+        g_list_extract = CreateGraphicsPipeline(
+            device, {
+                        .vertex = FULLSCREEN_VERT,
+                        .fragment = device.fragment_stores
+                                        ? std::span<const u32>{BLOOM_EXTRACT_LIST_METER_FRAG}
+                                        : std::span<const u32>{BLOOM_EXTRACT_LIST_FRAG},
+                        .colors = list_formats,
+                        .push_constant_bytes = sizeof(ListExtractPush),
+                        .set_layouts = std::array{g_list_extract_layout},
+                    });
         g_list_across =
             CreateGraphicsPipeline(device, {
                                                .vertex = FULLSCREEN_VERT,
@@ -1226,22 +1271,30 @@ void RecordSky(vk::CommandBuffer cmd, u64 packet_address) {
     cmd.draw(3, 1, 0, 0, dl);
 }
 
-void RecordMeter(vk::CommandBuffer cmd, u64 packet_address) {
+void RecordMeter(vk::CommandBuffer cmd, u32 bloom, u64 packet_address) {
     const auto& dl = g_device->dispatch;
     if (!g_meter_cleared) {
         g_meter_cleared = true;
         cmd.fillBuffer(g_meter.buffer, 0, sizeof(MeterState), 0, dl);
         MeterBarrier(cmd, vk::PipelineStageFlagBits2::eClear, vk::AccessFlagBits2::eTransferWrite,
-                     vk::PipelineStageFlagBits2::eComputeShader,
+                     vk::PipelineStageFlagBits2::eFragmentShader |
+                         vk::PipelineStageFlagBits2::eComputeShader,
                      vk::AccessFlagBits2::eShaderStorageRead |
                          vk::AccessFlagBits2::eShaderStorageWrite);
     }
     g_meter_frame = (g_meter_frame + 1) % TileOffsetFrames;
+    // The bright pass reads every pixel of a frame that its texels cover.
+    const vk::Extent2D texels = g_bloom[0].extent;
+    g_meter_in_bloom =
+        g_device->fragment_stores && g_bloom_enabled && (bloom & Scene::BloomOn) != 0 &&
+        g_frame == vk::Extent2D{BloomDivisor * texels.width, BloomDivisor * texels.height};
+    if (g_meter_in_bloom) {
+        return;
+    }
     const LuminancePush luminance{
         .meter = g_meter.address,
         .size = {g_frame.width, g_frame.height},
-        .offset = {TileOffsets[g_meter_frame % TileOffsets.size()],
-                   TileOffsets[g_meter_frame / TileOffsets.size()]},
+        .offset = MeterOffset(),
     };
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_luminance.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_luminance.layout, 0, g_scene_set, {},
@@ -1250,26 +1303,7 @@ void RecordMeter(vk::CommandBuffer cmd, u64 packet_address) {
                       &luminance, dl);
     cmd.dispatch((g_frame.width + GroupPixels - 1) / GroupPixels,
                  (g_frame.height + GroupPixels - 1) / GroupPixels, 1, dl);
-    MeterBarrier(
-        cmd, vk::PipelineStageFlagBits2::eComputeShader, vk::AccessFlagBits2::eShaderStorageWrite,
-        vk::PipelineStageFlagBits2::eComputeShader,
-        vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite);
-    const u32 tiles = ((g_frame.width + TilePixels - 1) / TilePixels) *
-                      ((g_frame.height + TilePixels - 1) / TilePixels);
-    const ExposurePush exposure{
-        .grade = packet_address + Scene::GradeOffset,
-        .meter = g_meter.address,
-        .tile_share = 1.0f / static_cast<float>(tiles),
-    };
-    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_exposure.pipeline, dl);
-    cmd.pushConstants(g_exposure.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(exposure),
-                      &exposure, dl);
-    cmd.dispatch(1, 1, 1, dl);
-    // Also covers the next frame's measure of the sum this program clears.
-    MeterBarrier(
-        cmd, vk::PipelineStageFlagBits2::eComputeShader, vk::AccessFlagBits2::eShaderStorageWrite,
-        vk::PipelineStageFlagBits2::eFragmentShader | vk::PipelineStageFlagBits2::eComputeShader,
-        vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite);
+    RecordExposure(cmd, packet_address, vk::PipelineStageFlagBits2::eComputeShader);
 }
 
 namespace {
@@ -1407,10 +1441,15 @@ void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_
     const u32 current = g_bloom_ran ? (g_bloom_image + 1) % BloomImages : 0;
     const u32 next = (current + 1) % BloomImages;
     const u64 grade = packet_address + Scene::GradeOffset;
+    const std::array<u32, 2> offset = MeterOffset();
     const ExtractPush extract{
         .grade = grade,
         .scene_pixel = {1.0f / static_cast<float>(g_extent.width),
                         1.0f / static_cast<float>(g_extent.height)},
+        .meter = g_meter.address,
+        .meter_offset = g_meter_in_bloom
+                            ? std::array{static_cast<s32>(offset[0]), static_cast<s32>(offset[1])}
+                            : std::array{-8, -8},
     };
     const vk::Extent2D size = g_bloom[current].extent;
     const BlurPush across{
@@ -1431,6 +1470,8 @@ void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_
             .grade = grade,
             .scene_pixel = extract.scene_pixel,
             .light = packet_address + Scene::LightOffset,
+            .meter = extract.meter,
+            .meter_offset = extract.meter_offset,
         };
         const std::array<vk::DescriptorImageInfo, 6> extract_images{{
             {.imageView = g_scene.view, .imageLayout = Read},
@@ -1482,6 +1523,9 @@ void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_
     }
     g_bloom_image = current;
     g_bloom_ran = true;
+    if (g_meter_in_bloom) {
+        RecordExposure(cmd, packet_address, vk::PipelineStageFlagBits2::eFragmentShader);
+    }
 }
 
 // FSR 1: the game's antialiasing, or its encode without it, at the render size, then EASU to the

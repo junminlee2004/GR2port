@@ -2145,7 +2145,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eFragmentShader,
         vk::AccessFlagBits2::eShaderSampledRead);
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Meter);
-    Look::RecordMeter(cmd, packet.address);
+    Look::RecordMeter(cmd, header.bloom, packet.address);
     PassTimes::Mark(cmd, PassTimes::Pass::Meter);
     if (timestamps) {
         cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
