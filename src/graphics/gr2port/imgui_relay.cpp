@@ -151,6 +151,7 @@ Memory* g_memory = nullptr;
 std::array<Pipeline, 2> g_pipelines;
 // With an HDR window, its paper white in units of 10000 nits, else 0.
 float g_hdr_white = 0.0f;
+Turn g_window_turn = Turn::None;
 std::unordered_map<u32, Resident> g_resident;
 std::vector<Retired> g_retired;
 std::vector<u32> g_retiring;
@@ -496,8 +497,9 @@ void DeviceGone() {
     g_slots = {};
 }
 
-bool Resize(vk::Format window_format, float hdr_white) {
+bool Resize(vk::Format window_format, float hdr_white, Turn turn) {
     g_hdr_white = hdr_white;
+    g_window_turn = turn;
     const std::array sets{Textures::SetLayout()};
     GraphicsPipelineInfo info{
         .vertex = IMGUI_RELAY_VERT,
@@ -505,6 +507,7 @@ bool Resize(vk::Format window_format, float hdr_white) {
                                      : std::span<const u32>{IMGUI_RELAY_FRAG},
         .color = window_format,
         .blend = &Blend,
+        .turn = turn,
         .push_constant_bytes = sizeof(Push),
         .set_layouts = sets,
     };
@@ -608,7 +611,12 @@ void Record(vk::CommandBuffer cmd, vk::Extent2D extent, bool depth) {
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, set, {}, dl);
     cmd.bindIndexBuffer(g_slot->buffer.buffer, g_slot->indices, vk::IndexType::eUint32, dl);
-    cmd.setViewport(0, vk::Viewport{.width = width, .height = height, .maxDepth = 1.0f}, dl);
+    const vk::Extent2D image = Turned(g_window_turn, extent);
+    cmd.setViewport(0,
+                    vk::Viewport{.width = static_cast<float>(image.width),
+                                 .height = static_cast<float>(image.height),
+                                 .maxDepth = 1.0f},
+                    dl);
     for (const Command& command : drawn.commands) {
         const auto resident = g_resident.find(command.texture);
         if (resident == g_resident.end() || !resident->second.ready) {
@@ -626,7 +634,7 @@ void Record(vk::CommandBuffer cmd, vk::Extent2D extent, bool depth) {
         push.texture = resident->second.handle;
         cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                           &push, dl);
-        cmd.setScissor(0, scissor, dl);
+        cmd.setScissor(0, Turned(g_window_turn, extent, scissor), dl);
         cmd.drawIndexed(command.index_count, 1, command.first_index,
                         static_cast<s32>(command.vertex_offset), 0, dl);
     }

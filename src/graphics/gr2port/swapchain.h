@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "graphics/gr2port/device.h"
+#include "graphics/gr2port/window_turn.h"
 
 namespace Gr2Port {
 
@@ -49,6 +50,12 @@ public:
         hdr_wanted = hdr;
         hdr_peak_nits = peak_nits;
         hdr_paper_white_nits = paper_white_nits;
+    }
+
+    /// If turns is true, Create makes images that lie as the display's panel does (WindowTurn),
+    /// which the display then shows without turning them; otherwise they stay upright.
+    void SetTurns(bool turns) {
+        turns_wanted = turns;
     }
 
     /// If two is true, Create makes room for two images acquired at once, as frame generation's
@@ -96,8 +103,16 @@ public:
     vk::Format Format() const {
         return format;
     }
+    /// The window's size, upright: its images are ImageExtent.
     vk::Extent2D Extent() const {
         return extent;
+    }
+    /// How the images are turned from the window's picture.
+    Turn WindowTurn() const {
+        return turn;
+    }
+    vk::Extent2D ImageExtent() const {
+        return Turned(turn, extent);
     }
     vk::Image Image(u32 index) const {
         return images[index];
@@ -126,6 +141,8 @@ private:
     float hdr_peak_nits = 0.0f;
     float hdr_paper_white_nits = 0.0f;
     bool hdr = false;
+    bool turns_wanted = false;
+    Turn turn = Turn::None;
     bool two_wanted = false;
     bool takes_two = false;
     bool immediate = false;

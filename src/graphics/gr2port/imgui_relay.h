@@ -52,8 +52,8 @@ bool Start(const Device& device, Memory& memory);
 void DeviceGone();
 
 /// Render thread: the pipelines for the window's format. hdr_white is 0 for an SDR window, else the
-/// HDR window's paper white in units of 10000 nits.
-bool Resize(vk::Format window_format, float hdr_white);
+/// HDR window's paper white in units of 10000 nits. turn is the window's images'.
+bool Resize(vk::Format window_format, float hdr_white, Turn turn);
 
 /// Render thread, before the frame's last rendering: uploads the textures the latest ImGui frame
 /// samples, and its vertices. Frames up to completed are done on the GPU.

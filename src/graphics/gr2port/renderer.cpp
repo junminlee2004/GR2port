@@ -504,6 +504,7 @@ private:
     // With --debug-files, each report saves the next frame to a PNG in the log folder.
     Buffer snapshot;
     vk::Extent2D snapshot_extent;
+    Turn snapshot_turn = Turn::None;
     vk::Format snapshot_format = vk::Format::eUndefined;
     bool snapshot_wanted = false;
     bool needs_swapchain = false;
@@ -974,6 +975,8 @@ bool Thread::Recreate() {
             return false;
         }
     }
+    // The splash's images, which it copies into, stay upright.
+    swapchain->SetTurns(true);
 #endif
     // The splash's swapchain stays SDR; the game's takes HDR10 where the settings ask for it,
     // while the window's display shows HDR where the system tells that.
@@ -998,9 +1001,10 @@ bool Thread::Recreate() {
     needs_swapchain = !swapchain->Create(size.width, size.height);
     const float white = swapchain->Hdr() ? paper_white / 10000.0f : 0.0f;
     hdr_peak = swapchain->Hdr() ? std::max(peak / paper_white, 1.0f) : 0.0f;
-    needs_swapchain = needs_swapchain || !Ui::Resize(swapchain->Format(), white) ||
-                      !ImGuiRelay::Resize(swapchain->Format(), white);
-    FrameGeneration::SetWindow(swapchain->Format(), swapchain->Extent());
+    const Turn turn = swapchain->WindowTurn();
+    needs_swapchain = needs_swapchain || !Ui::Resize(swapchain->Format(), white, turn) ||
+                      !ImGuiRelay::Resize(swapchain->Format(), white, turn);
+    FrameGeneration::SetWindow(swapchain->Format(), swapchain->ImageExtent(), turn);
     if (!needs_swapchain) {
         // The screen's pipelines take the window's format.
         SavePipelineCache(d);
@@ -1232,7 +1236,7 @@ void Thread::ReadTimes(u32 slot_index) {
 }
 
 void Thread::RecordSnapshot(vk::CommandBuffer cmd, vk::Image image) {
-    const vk::Extent2D extent = swapchain->Extent();
+    const vk::Extent2D extent = swapchain->ImageExtent();
     const u64 bytes = u64{extent.width} * extent.height * 4;
     if (snapshot.size < bytes) {
         memory->Destroy(snapshot);
@@ -1258,13 +1262,15 @@ void Thread::RecordSnapshot(vk::CommandBuffer cmd, vk::Image image) {
                  vk::AccessFlagBits2::eTransferRead,
                  vk::PipelineStageFlagBits2::eColorAttachmentOutput,
                  vk::AccessFlagBits2::eColorAttachmentWrite);
-    snapshot_extent = extent;
+    snapshot_extent = swapchain->Extent();
+    snapshot_turn = swapchain->WindowTurn();
     snapshot_format = swapchain->Format();
 }
 
 // Writes the snapshot as pt_frame.png in the log folder, off the render thread.
 void Thread::SaveSnapshot() {
     const vk::Extent2D extent = snapshot_extent;
+    const Turn turn = snapshot_turn;
     const bool bgra = snapshot_format == vk::Format::eB8G8R8A8Unorm ||
                       snapshot_format == vk::Format::eB8G8R8A8Srgb ||
                       snapshot_format == vk::Format::eA2R10G10B10UnormPack32;
@@ -1273,7 +1279,7 @@ void Thread::SaveSnapshot() {
                         snapshot_format == vk::Format::eA2R10G10B10UnormPack32;
     std::vector<u8> pixels(snapshot.mapped,
                            snapshot.mapped + u64{extent.width} * extent.height * 4);
-    std::thread([pixels = std::move(pixels), extent, bgra, packed]() mutable {
+    std::thread([pixels = std::move(pixels), extent, turn, bgra, packed]() mutable {
         for (size_t i = 0; i < pixels.size(); i += 4) {
             if (packed) {
                 u32 word;
@@ -1286,6 +1292,17 @@ void Thread::SaveSnapshot() {
                 std::swap(pixels[i], pixels[i + 2]);
             }
             pixels[i + 3] = 0xff;
+        }
+        if (turn != Turn::None) {
+            const std::vector<u8> turned = pixels;
+            for (u32 i = 0; i < extent.width * extent.height; i++) {
+                const vk::Rect2D pixel{
+                    {static_cast<s32>(i % extent.width), static_cast<s32>(i / extent.width)},
+                    {1, 1}};
+                const vk::Offset2D at = Turned(turn, extent, pixel).offset;
+                std::memcpy(pixels.data() + size_t{i} * 4,
+                            turned.data() + (size_t{extent.height} * at.y + at.x) * 4, 4);
+            }
         }
         std::vector<u8> png;
         stbi_write_png_to_func(
@@ -2206,14 +2223,14 @@ void Thread::RecordWindow(vk::CommandBuffer cmd, const Scene::Header& header, u3
     if (warp) {
         depth = FrameGeneration::BeginWindow(cmd);
     }
-    cmd.beginRendering({.renderArea = {{0, 0}, swapchain->Extent()},
+    cmd.beginRendering({.renderArea = {{0, 0}, swapchain->ImageExtent()},
                         .layerCount = 1,
                         .colorAttachmentCount = 1,
                         .pColorAttachments = &picture,
                         .pDepthAttachment = warp ? &depth : nullptr},
                        dl);
     if (warp) {
-        FrameGeneration::DrawWindow(cmd, area);
+        FrameGeneration::DrawWindow(cmd, Turned(swapchain->WindowTurn(), window, area));
     } else {
         Ui::RecordPresent(cmd, header, window, generated);
     }
@@ -2558,7 +2575,8 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     // Presents to the native window from before the background still succeed, so only the
     // window tells that the app came back, and only the surface that it turned after the
     // swapchain was made: the window's size may be the one from before it turned and back.
-    if (SurfaceReplaced(window, d) || SurfaceResized(d, swapchain->Extent())) {
+    if (SurfaceReplaced(window, d) ||
+        SurfaceResized(d, swapchain->Extent(), swapchain->WindowTurn())) {
         needs_swapchain = true;
     }
 #endif

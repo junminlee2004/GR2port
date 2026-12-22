@@ -654,9 +654,9 @@ bool SurfaceReplaced(SDL_Window* window, const Device& d) {
     return now != nullptr && now != d.surface_window;
 }
 
-bool SurfaceResized(const Device& d, vk::Extent2D extent) {
+bool SurfaceResized(const Device& d, vk::Extent2D extent, Turn turn) {
     const auto [result, caps] = d.gpu.getSurfaceCapabilitiesKHR(d.surface, d.dispatch);
-    return result == vk::Result::eSuccess && caps.currentExtent != extent;
+    return result == vk::Result::eSuccess && (caps.currentExtent != extent || TurnOf(caps) != turn);
 }
 
 bool RemakeSurface(SDL_Window* window, Device& d) {

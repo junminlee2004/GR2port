@@ -66,6 +66,7 @@ bool Swapchain::Create(u32 width, u32 height) {
     if (extent.width == 0 || extent.height == 0) {
         return false;
     }
+    turn = turns_wanted ? TurnOf(caps) : Turn::None;
     const vk::SurfaceFormatKHR surface_format = PickFormat(formats, hdr_wanted);
     // Double and triple buffering keep two and three images where the surface allows that many;
     // without VSync the swapchain takes one more than the surface's least.
@@ -100,16 +101,17 @@ bool Swapchain::Create(u32 width, u32 height) {
         .minImageCount = image_count,
         .imageFormat = surface_format.format,
         .imageColorSpace = surface_format.colorSpace,
-        .imageExtent = extent,
+        .imageExtent = ImageExtent(),
         .imageArrayLayers = 1,
         .imageUsage = vk::ImageUsageFlagBits::eColorAttachment |
                       vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eTransferSrc,
         .imageSharingMode = shared ? vk::SharingMode::eConcurrent : vk::SharingMode::eExclusive,
         .queueFamilyIndexCount = shared ? 2u : 0u,
         .pQueueFamilyIndices = shared ? families.data() : nullptr,
-        // The image stays upright and the presentation engine turns it to the panel, as on a
-        // phone whose landscape window sits on a portrait panel.
-        .preTransform = caps.supportedTransforms & vk::SurfaceTransformFlagBitsKHR::eIdentity
+        // An upright image is turned to the panel by the presentation engine: on a phone whose
+        // landscape window sits on a portrait panel that may take the GPU, every frame.
+        .preTransform = turn == Turn::None && caps.supportedTransforms &
+                                                  vk::SurfaceTransformFlagBitsKHR::eIdentity
                             ? vk::SurfaceTransformFlagBitsKHR::eIdentity
                             : caps.currentTransform,
         .compositeAlpha = vk::CompositeAlphaFlagBitsKHR::eOpaque,
@@ -162,8 +164,9 @@ bool Swapchain::Create(u32 width, u32 height) {
         views.push_back(d.device.createImageView(view_info, nullptr, dl).value);
         rendered.push_back(d.device.createSemaphore({}, nullptr, dl).value);
     }
-    LOG_INFO(Render_Vulkan, "GR2port: swapchain {}x{}, {} images, {}, {}{}", extent.width,
-             extent.height, images.size(), vk::to_string(info.presentMode), hdr ? "HDR10" : "SDR",
+    LOG_INFO(Render_Vulkan, "GR2port: swapchain {}x{}{}, {} images, {}, {}{}", extent.width,
+             extent.height, turn != Turn::None ? " turned to the panel" : "", images.size(),
+             vk::to_string(info.presentMode), hdr ? "HDR10" : "SDR",
              paced ? (timed ? ", paced timed presents" : ", paced presents") : "");
     Vblank::SetSynced(info.presentMode != vk::PresentModeKHR::eImmediate);
     return true;

@@ -244,10 +244,20 @@ Pipeline CreateGraphicsPipeline(const Device& d, const GraphicsPipelineInfo& inf
         tessellated ? CreateModule(d, info.tessellation_control) : vk::ShaderModule{};
     const vk::ShaderModule evaluation =
         tessellated ? CreateModule(d, info.tessellation_evaluation) : vk::ShaderModule{};
+    // window_turn.glsl's constant.
+    const vk::SpecializationMapEntry turn_entry{.constantID = 101, .size = sizeof(info.turn)};
+    const vk::SpecializationInfo turn_info{
+        .mapEntryCount = 1,
+        .pMapEntries = &turn_entry,
+        .dataSize = sizeof(info.turn),
+        .pData = &info.turn,
+    };
+    const vk::SpecializationInfo* const turn = info.turn != Turn::None ? &turn_info : nullptr;
     std::vector<vk::PipelineShaderStageCreateInfo> stages{{
         .stage = vk::ShaderStageFlagBits::eVertex,
         .module = vertex,
         .pName = "main",
+        .pSpecializationInfo = turn,
     }};
     if (tessellated) {
         stages.push_back({
@@ -273,6 +283,7 @@ Pipeline CreateGraphicsPipeline(const Device& d, const GraphicsPipelineInfo& inf
             .stage = vk::ShaderStageFlagBits::eFragment,
             .module = fragment,
             .pName = "main",
+            .pSpecializationInfo = turn,
         });
     }
     const vk::PipelineVertexInputStateCreateInfo vertex_input{};

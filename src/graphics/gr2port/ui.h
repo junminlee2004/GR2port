@@ -34,8 +34,9 @@ void DeviceGone();
 bool FitsScreen();
 
 /// With the GPU idle: creates the pipeline that draws the back buffer on the window. hdr_white is
-/// 0 for an SDR window, else the HDR window's paper white in units of 10000 nits.
-bool Resize(vk::Format window_format, float hdr_white);
+/// 0 for an SDR window, else the HDR window's paper white in units of 10000 nits. turn is the
+/// window's images'.
+bool Resize(vk::Format window_format, float hdr_white, Turn turn);
 
 /// Outside rendering, before the frame's other calls here: creates the images of new targets and
 /// copies the textures that change each frame again.
@@ -105,8 +106,8 @@ ContrastSaturation WindowContrastSaturation();
 vk::Rect2D PresentArea(const Scene::Header& header, vk::Extent2D extent);
 
 /// Inside the window's rendering: draws the frame's back buffer at its own shape, centred in
-/// extent. If generated is true, it draws frame generation's picture of the back buffer's size in
-/// its place.
+/// a window of extent. If generated is true, it draws frame generation's picture of the back
+/// buffer's size in its place.
 void RecordPresent(vk::CommandBuffer cmd, const Scene::Header& header, vk::Extent2D extent,
                    bool generated = false);
 
