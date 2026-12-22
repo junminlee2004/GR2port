@@ -39,7 +39,7 @@ constexpr std::array<const char*, static_cast<u32>(Pass::Count)> PassNames{
     "simulation",       "point lights", "mesh sampling",
     "self translucent", "shadows",      "fog volumes",
     "surfaces",         "lines",        "character depth",
-    "occlusion",        "velocity",     "light",
+    "velocity",         "occlusion",    "light",
     "characters",       "sky",          "contours",
     "effects behind",   "glass",        "water",
     "effects in front", "fog apply",    "particles",

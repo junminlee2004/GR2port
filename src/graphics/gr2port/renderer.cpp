@@ -635,9 +635,9 @@ bool Thread::Make(bool first) {
     LowLatency::Choose(graphics.low_latency);
     if (!Meshes::Start(d, *memory) || !Textures::Start(d, *memory) || !Ui::Start(d, *memory) ||
         !ImGuiRelay::Start(d, *memory) || !Shadows::Start(d, *memory, FramesInFlight) ||
-        !Deformers::Start(d, *memory) || !Velocity::Start(d, *memory) ||
+        !Deformers::Start(d, *memory) ||
+        !World::Start(d, *memory, DepthFormat, Look::SceneFormat) || !Velocity::Start(d, *memory) ||
         !Look::Start(d, *memory, DepthFormat) ||
-        !World::Start(d, *memory, DepthFormat, Look::SceneFormat) ||
         !Contours::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
         !Fog::Start(d, *memory, Look::SceneFormat) ||
         !Glass::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
@@ -1824,19 +1824,18 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                      vk::PipelineStageFlagBits2::eComputeShader,
                      vk::AccessFlagBits2::eShaderSampledRead, vk::ImageAspectFlagBits::eDepth);
         PassTimes::Mark(cmd, PassTimes::Pass::CharacterDepth);
-        DeviceLost::Mark(d, cmd, DeviceLost::Pass::Occlusion);
-        // Without ambient occlusion its images keep their clear: nothing is occluded.
-        if (graphics.ambient_occlusion != Settings::Quality::Off) {
-            World::RecordOcclusion(cmd, packet.address, extent, FrameGeneration::CopiesBehind());
-        }
     }
-    PassTimes::Mark(cmd, PassTimes::Pass::Occlusion);
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Velocity);
+    // Without ambient occlusion its images keep their clear: nothing is occluded.
+    const bool occludes = drawn && graphics.ambient_occlusion != Settings::Quality::Off;
     // The velocity's readers: the antialias program, the motion blur, the upscalers and frame
-    // generation.
-    if (graphics.antialiasing || graphics.motion_blur != Settings::Quality::Off ||
-        Upscaler::Active() || FrameGeneration::Made()) {
-        Velocity::Record(cmd, drawn, packet.address, extent);
+    // generation. Its program reads the depths that the occlusion's levels take, so it writes
+    // them too, and runs before the occlusion.
+    const bool viewed = graphics.antialiasing || graphics.motion_blur != Settings::Quality::Off;
+    const bool moves = viewed || Upscaler::Active() || FrameGeneration::Made();
+    if (moves) {
+        Velocity::Record(cmd, drawn, packet.address, extent,
+                         occludes ? World::BeginDepthLevels(cmd) : vk::DescriptorSet{}, viewed);
     }
     // The world's draws that moved on their own since the last frame, drawn just before this one,
     // move by their own motion.
@@ -1847,6 +1846,11 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     const auto* light = reinterpret_cast<const Scene::Light*>(packet.data + Scene::LightOffset);
     ShadowTrace::Record(cmd, packet.address, drawn && light->shadow_trace != 0, extent);
     PassTimes::Mark(cmd, PassTimes::Pass::Velocity);
+    if (occludes) {
+        DeviceLost::Mark(d, cmd, DeviceLost::Pass::Occlusion);
+        World::RecordOcclusion(cmd, packet.address, extent, FrameGeneration::CopiesBehind(), moves);
+    }
+    PassTimes::Mark(cmd, PassTimes::Pass::Occlusion);
     if (timestamps) {
         cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
                             Timestamps * slot_index + OcclusionTimestamp, dl);

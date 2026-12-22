@@ -64,12 +64,20 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
 /// with the comic look's outlines if comic is true.
 void RecordLines(vk::CommandBuffer cmd, u64 address, bool comic, vk::Extent2D extent);
 
+/// The layout of the set BeginDepthLevels returns.
+vk::DescriptorSetLayout DepthLevelLayout();
+/// Outside rendering, before RecordOcclusion: readies the images of the occlusion's depth levels
+/// for a compute program to write (depth_level.glsl), and returns the set that holds them.
+vk::DescriptorSet BeginDepthLevels(vk::CommandBuffer cmd);
+
 /// After RecordSurfaces when drawn, with the characters' depth readable: draws the world's ambient
 /// occlusion from the depths and normals, at the scene's size or below Original at half its size.
 /// If behind is true, the world behind a character takes its occlusion too, which the frame shows
 /// nowhere and Motion Warp's copy of the world behind the Character list holds
-/// (FrameGeneration::CopyBehind).
-void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bool behind);
+/// (FrameGeneration::CopyBehind). If levels is true, Velocity::Record wrote the frame's depth
+/// levels.
+void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bool behind,
+                     bool levels);
 
 /// Inside a rendering into the scene's colour, after RecordOcclusion: lights the surfaces. With
 /// Speedups it also writes background where no surface lies, so the rendering need not clear. light

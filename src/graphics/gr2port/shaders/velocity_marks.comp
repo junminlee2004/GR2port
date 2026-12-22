@@ -1,0 +1,54 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+#extension GL_GOOGLE_include_directive : require
+
+#include "scene.glsl"
+
+// velocity.comp's marks and blocks and the occlusion's depth levels, for a frame whose velocity
+// nothing reads: Motion Warp takes the camera's motion from the depth.
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(set = 0, binding = 0) uniform sampler2D scene_depth;
+layout(set = 0, binding = 1) uniform sampler2D character_depth;
+layout(set = 0, binding = 4) uniform sampler2D character_motion;
+layout(set = 0, binding = 5, r32ui) uniform writeonly uimage2D character_blocks;
+layout(set = 0, binding = 6, r32ui) uniform uimage2D motion_marks;
+#define LEVELS_SET 1
+#include "depth_level.glsl"
+
+layout(push_constant) uniform Constants {
+    Light light;
+};
+
+// velocity.comp's.
+const float ShownDepth = 0.999;
+const int CharacterBlockPixels = 32;
+
+void main() {
+    const ivec2 size = ivec2(light.scene_size);
+    WriteLevels(size, max(size / 2, ivec2(32)));
+    // The four pixels under the thread's texel of the first level, in textureGather's order.
+    const ivec2 corner = 2 * ivec2(gl_GlobalInvocationID.xy);
+    const vec2 between = (vec2(corner) + 1.0) / vec2(textureSize(character_depth, 0));
+    const vec4 characters = textureGather(character_depth, between);
+    // Where the characters' depth holds none of them, velocity.comp marks nothing.
+    if (characters == vec4(0.0)) {
+        return;
+    }
+    const ivec4 x = corner.x + ivec4(0, 1, 1, 0);
+    const ivec4 y = corner.y + ivec4(1, 1, 0, 0);
+    const uvec4 inside = uvec4(lessThan(x, ivec4(size.x))) & uvec4(lessThan(y, ivec4(size.y)));
+    const vec4 depths = textureGather(scene_depth, between);
+    const uvec4 front = inside & uvec4(greaterThan(characters, depths));
+    const uint marks = front.x << 4 | front.y << 5 | front.z << 1 | front.w;
+    if (marks != 0u) {
+        imageAtomicOr(motion_marks, corner / MotionMarkPixels, MotionMarkBit(corner) * marks);
+    }
+    const uvec4 shown = inside & uvec4(greaterThanEqual(characters, ShownDepth * depths)) &
+                        uvec4(notEqual(textureGather(character_motion, between, 3), vec4(0.0)));
+    if (shown != uvec4(0u)) {
+        imageStore(character_blocks, corner / CharacterBlockPixels, uvec4(1u));
+    }
+}

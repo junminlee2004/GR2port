@@ -2,49 +2,24 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #version 460
+#extension GL_GOOGLE_include_directive : require
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(set = 0, binding = 0) uniform sampler2D scene_depth;
-// The levels from 1 to 5.
-layout(set = 0, binding = 1, r32f) uniform writeonly image2D level_images[5];
 layout(set = 0, binding = 2) uniform sampler2D character_depth;
 
-// The frame's size and the texels of its first level, in the top left of the images: Dynamic
-// Resolution draws a frame there.
+#define LEVELS_SET 0
+#include "depth_level.glsl"
+
+// The frame's size and the texels of its first level.
 layout(push_constant) uniform Constants {
     ivec2 frame_size;
     ivec2 level_size;
 };
 
-// The game's depth mips for its SSAO (CS 0x1c24124): a texel of a level reads the full depth, the
-// nearer of the world and the characters, at its place scaled by the level, one pixel along each
-// axis by the other axis's parity.
-void WriteLevel(int level, ivec2 texel) {
-    if (any(greaterThanEqual(texel, max(level_size >> (level - 1), ivec2(1))))) {
-        return;
-    }
-    const ivec2 source = min((texel << level) + (texel.yx & ivec2(1)), frame_size - ivec2(1));
-    const float depth =
-        max(texelFetch(scene_depth, source, 0).r, texelFetch(character_depth, source, 0).r);
-    imageStore(level_images[level - 1], texel, vec4(depth));
-}
-
-// One dispatch over the first level writes every level: a group's threads write its 16x16 texels
-// of the first level, and its first 64, next 16, next 4 and next one also write the 8x8, 4x4, 2x2
-// and one texels of the levels above that lie over them. Their reads then fall among the pixels
-// the group reads for the first level, where a level on its own reads one pixel in many.
+// The occlusion's depth levels in a frame without the velocity's program, which otherwise writes
+// them (velocity.comp's DEPTH_LEVELS and velocity_marks.comp).
 void main() {
-    WriteLevel(1, ivec2(gl_GlobalInvocationID.xy));
-    const ivec2 group = ivec2(gl_WorkGroupID.xy);
-    const int thread = int(gl_LocalInvocationIndex);
-    if (thread < 64) {
-        WriteLevel(2, 8 * group + ivec2(thread & 7, thread >> 3));
-    } else if (thread < 80) {
-        WriteLevel(3, 4 * group + ivec2(thread & 3, (thread >> 2) & 3));
-    } else if (thread < 84) {
-        WriteLevel(4, 2 * group + ivec2(thread & 1, (thread >> 1) & 1));
-    } else if (thread == 84) {
-        WriteLevel(5, group);
-    }
+    WriteLevels(frame_size, level_size);
 }

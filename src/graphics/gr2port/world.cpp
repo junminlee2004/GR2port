@@ -571,7 +571,8 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
     // At least one texel in the top level.
     const vk::Extent2D level_extent{std::max(extent.width / 2, DepthLevelMinSize),
                                     std::max(extent.height / 2, DepthLevelMinSize)};
-    // The occlusion pass alone writes every texel of the levels and reads them.
+    // Velocity::Record or the occlusion pass writes every texel of the levels, and the occlusion
+    // pass alone reads them.
     g_depth_levels =
         g_memory->CreateImageIn(second_lender, 2, DepthLevelFormat, level_extent,
                                 vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled,
@@ -833,7 +834,29 @@ void RecordLines(vk::CommandBuffer cmd, u64 address, bool comic, vk::Extent2D ex
     WrittenBarrier(cmd);
 }
 
-void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bool behind) {
+vk::DescriptorSetLayout DepthLevelLayout() {
+    return g_depth_level_layout;
+}
+
+vk::DescriptorSet BeginDepthLevels(vk::CommandBuffer cmd) {
+    // The levels' memory is the motion blur's, which the frame's other lent images used before.
+    const vk::ImageMemoryBarrier2 lent{
+        .srcStageMask = MotionBlur::BorrowerStages,
+        .srcAccessMask = MotionBlur::BorrowerWrites,
+        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
+        .oldLayout = vk::ImageLayout::eUndefined,
+        .newLayout = vk::ImageLayout::eGeneral,
+        .image = g_depth_levels.image,
+        .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, DepthLevels, 0, 1},
+    };
+    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &lent},
+                         g_device->dispatch);
+    return g_depth_level_set[0];
+}
+
+void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bool behind,
+                     bool levels) {
     const auto& dl = g_device->dispatch;
     const auto groups = [](u32 pixels) {
         return (pixels + LinesGroupPixels - 1) / LinesGroupPixels;
@@ -845,25 +868,16 @@ void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bo
         .frame_size = {static_cast<s32>(extent.width), static_cast<s32>(extent.height)},
         .level_size = {static_cast<s32>(level.width), static_cast<s32>(level.height)},
     };
-    // The levels' memory is the motion blur's, which the frame's other lent images used before.
-    const vk::ImageMemoryBarrier2 levels_lent{
-        .srcStageMask = MotionBlur::BorrowerStages,
-        .srcAccessMask = MotionBlur::BorrowerWrites,
-        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .oldLayout = vk::ImageLayout::eUndefined,
-        .newLayout = vk::ImageLayout::eGeneral,
-        .image = g_depth_levels.image,
-        .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, DepthLevels, 0, 1},
-    };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &levels_lent}, dl);
-    // A group of the first level's dispatch also writes its texels of the levels above.
-    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_depth_level_pipeline.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_depth_level_pipeline.layout, 0,
-                           g_depth_level_set, {}, dl);
-    cmd.pushConstants(g_depth_level_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0,
-                      sizeof(level_push), &level_push, dl);
-    cmd.dispatch(groups(level.width), groups(level.height), 1, dl);
+    if (!levels) {
+        const vk::DescriptorSet set = BeginDepthLevels(cmd);
+        // A group of the first level's dispatch also writes its texels of the levels above.
+        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_depth_level_pipeline.pipeline, dl);
+        cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_depth_level_pipeline.layout, 0,
+                               set, {}, dl);
+        cmd.pushConstants(g_depth_level_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0,
+                          sizeof(level_push), &level_push, dl);
+        cmd.dispatch(groups(level.width), groups(level.height), 1, dl);
+    }
     const vk::MemoryBarrier2 levels_written{
         .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
         .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
