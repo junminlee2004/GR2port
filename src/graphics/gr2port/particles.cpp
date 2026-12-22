@@ -287,6 +287,8 @@ struct MovePush {
     u64 noise;
     u64 path_in;
     u64 path_out;
+    u32 count;
+    u32 padding;
 };
 
 struct SpawnPush {
@@ -543,6 +545,8 @@ u64 g_compacted_frame = ~0ull;
 // The records of the pool CreatePool made, which bound each frame's counts.
 u32 g_pool_particles = 0;
 u32 g_pool_objects = 0;
+// The slots in use in g_particles[g_next].
+u32 g_used_particles = 0;
 bool g_curves_ready = false;
 bool g_fog_ready = false;
 struct QueuedCurve {
@@ -2099,6 +2103,7 @@ void DeviceGone() {
     g_instances = {};
     g_pool_particles = 0;
     g_pool_objects = 0;
+    g_used_particles = 0;
     g_pool_ready = false;
     g_curves_ready = false;
     g_noise_copied = false;
@@ -2329,7 +2334,8 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
     // buffer holds.
     const u32 objects = std::min(frame.objects, g_pool_objects);
     const u32 object_groups = Groups(objects);
-    const u32 particle_groups = Groups(std::min(frame.particles, g_pool_particles));
+    const u32 last_particles = g_used_particles;
+    g_used_particles = std::min(frame.particles, g_pool_particles);
 
     if (game_frames > 1) {
         constexpr u32 records = Scene::MaxParticleEffectBytes / Scene::ParticleEffectBytes;
@@ -2386,7 +2392,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_clear.pipeline, dl);
     cmd.pushConstants(g_clear.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(clear), &clear,
                       dl);
-    cmd.dispatch(particle_groups, 1, 1, dl);
+    cmd.dispatch(Groups(g_used_particles), 1, 1, dl);
     FullBarrier(cmd);
     PassTimes::Mark(cmd, PassTimes::Pass::SimClear);
 
@@ -2400,13 +2406,14 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         .noise = g_noise.address,
         .path_in = g_paths[last].address,
         .path_out = g_paths[next].address,
+        .count = last_particles,
     };
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_move.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_move.layout, 0, g_compute_depth_set,
                            {}, dl);
     cmd.pushConstants(g_move.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(move), &move, dl);
     if (g_frames >= g_depth_ready_frame) {
-        cmd.dispatch(particle_groups, 1, 1, dl);
+        cmd.dispatch(Groups(last_particles), 1, 1, dl);
     }
     FullBarrier(cmd);
     PassTimes::Mark(cmd, PassTimes::Pass::SimMove);
