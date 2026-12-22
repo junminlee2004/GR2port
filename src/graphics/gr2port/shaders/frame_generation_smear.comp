@@ -21,7 +21,7 @@
 // draws once, with taps a reach and two reaches away. Each invocation marks 4 by 4 pixels, and
 // the first pass tells the second which squares of 16 by 16 pixels hold a pixel to mark
 // (CarriedAround).
-layout(local_size_x = 8, local_size_y = 8) in;
+layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(set = 0, binding = 0) uniform usampler2D carried;
 // Whether the tiles around each tile hold the Character list (frame_generation_tiles.comp).

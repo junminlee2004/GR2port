@@ -174,12 +174,19 @@ bool Record(vk::CommandBuffer cmd, u64 frame, u64 completed, vk::Image depth, vk
             vk::Image picture, vk::ImageView picture_view, vk::Extent2D picture_extent, bool world,
             vk::Extent2D shown);
 
-/// With the GPU idle: the window's format, which Motion Warp's pass into the window takes.
-void SetWindow(vk::Format format);
+/// With the GPU idle: the window's format and size, which Motion Warp's pass into the window takes.
+void SetWindow(vk::Format format, vk::Extent2D extent);
 
 /// After Record: whether it left Motion Warp's last pass to the generated frame's window pass
 /// (DrawWindow), which draws it in place of the generated picture where Record returned true.
 bool DrawsWindow();
+
+/// The format of the depth that BeginWindow gives the window's rendering.
+inline constexpr vk::Format WindowDepthFormat = vk::Format::eD16Unorm;
+
+/// Outside rendering, with DrawsWindow: the depth attachment of the window's rendering, which
+/// DrawWindow's draws take.
+vk::RenderingAttachmentInfo BeginWindow(vk::CommandBuffer cmd);
 
 /// Inside the window's rendering, with DrawsWindow: draws Motion Warp's frame into area, the part
 /// of the window that shows the picture.

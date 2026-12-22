@@ -32,8 +32,13 @@
 // ground around it.
 // The warp is a pixel program: it draws the generated picture, or straight into a window that
 // shows the picture pixel for pixel (FrameGeneration::DrawWindow), which then takes no copy of
-// it. With GLOW the file is the compute pass before it.
-#if defined(GLOW) || defined(GROUND)
+// it. With GLOW the file is the compute pass before it. With WORLD it is the warp's first draw,
+// of the pixels that show the world alone or a character that drew itself, the most of a picture:
+// that takes a tenth of the program, in which many more pixels run at once. It drops the others,
+// which the whole program then draws (FrameGeneration's DrawWarp).
+#ifdef GLOW
+layout(local_size_x = 16, local_size_y = 16) in;
+#elif defined(GROUND)
 layout(local_size_x = 8, local_size_y = 8) in;
 #else
 layout(location = 0) out vec4 generated;
@@ -398,11 +403,20 @@ vec3 BloomAt(vec2 uv) {
                                          : vec3(0.0);
 }
 
+#ifdef WORLD
+// The bloom's strength, which main reads ahead of every branch: the driver loads it there once for
+// the draw, and after a branch once a pixel.
+vec4 g_bloom_strength;
+#define BLOOM_STRENGTH g_bloom_strength
+#else
+#define BLOOM_STRENGTH grade.bloom_strength
+#endif
+
 // What the Character list changes of the bloom the tonemap adds at uv, which goes on with the
 // list: its own light, less the light of the world it hides. Zero without it kept apart.
 vec3 ListBloomAt(vec2 uv) {
-    return list_bloom_kept != 0u && grade.bloom_strength.w != 0.0
-               ? grade.bloom_strength.rgb * textureLod(list_bloom, uv, 0.0).rgb
+    return list_bloom_kept != 0u && BLOOM_STRENGTH.w != 0.0
+               ? BLOOM_STRENGTH.rgb * textureLod(list_bloom, uv, 0.0).rgb
                : vec3(0.0);
 }
 
@@ -1086,6 +1100,9 @@ void main() {
 }
 #else
 void main() {
+#ifdef WORLD
+    g_bloom_strength = grade.bloom_strength;
+#endif
     const ivec2 size = textureSize(picture, 0);
     const ivec2 pixel = ivec2(gl_FragCoord.xy) - window_offset;
     g_shrunk = any(lessThan(frame, textureSize(scene_depth, 0)));
@@ -1108,7 +1125,7 @@ void main() {
     const vec3 front = front_around.xyz;
     // Whether the list is within its bloom's reach of the pixel's tile, where the bloom kept the
     // list's change apart.
-    const bool blooms = list_bloom_kept != 0u && grade.bloom_strength.w != 0.0;
+    const bool blooms = list_bloom_kept != 0u && BLOOM_STRENGTH.w != 0.0;
     const bool to_around = blooms && front_around.a > 0.0;
     g_tile = tile;
     g_tile_lists = texelFetch(tile_lists, tile, 0).rgb;
@@ -1139,6 +1156,46 @@ void main() {
         at = Farther(own, list, list_motion);
         uncovered = true;
     }
+#ifdef WORLD
+    // A character that drew itself here shows as the whole program shows it.
+    if (drawn_depth > 0.0) {
+        const vec4 character = imageLoad(characters_drawn, pixel);
+        if (character.a > 0.5 &&
+            (ShowsCharacter(at) ||
+             texelFetch(scene_depth, SceneTexel(at), 0).r <= InFront * drawn_depth)) {
+            Show(character);
+            return;
+        }
+    }
+    // The pixel shows the picture at the place found where the whole program changes nothing of
+    // it: no character drew here, neither the pixel nor the place has the list or its bloom's
+    // share near it, nor the place what the frame's blur spread of the list, and what the list
+    // changes of the bloom moves by less than Uncurve tells apart (MovedToned).
+    bool alone = characters == 0u;
+    if (!alone && drawn_depth <= 0.0 && list <= 0.0 &&
+        (g_tile_lists.b <= 0.0 || GlowAt(uv).z <= 0.0)) {
+        const ivec2 world_tile = min(ivec2(at * vec2(scene_size)) / 8, tile_count - 1);
+        const vec3 world_lists = TileLists(world_tile);
+        if ((blur_scale == 0.0 || world_lists.r <= 0.0) &&
+            (world_lists.b <= 0.0 || GlowAt(at).z <= 0.0)) {
+            const bool from_around =
+                blooms &&
+                (world_tile == tile ? front_around.a : texelFetch(tiles, world_tile, 0).a) > 0.0;
+            vec3 moved = vec3(0.0);
+            if (to_around) {
+                moved = ListBloomAt(uv - AheadAt(uv, ListMotionAt(uv)));
+            }
+            if (from_around) {
+                moved -= ListBloomAt(at);
+            }
+            alone = all(lessThan(abs(moved), vec3(GlowStep)));
+        }
+    }
+    if (!alone) {
+        discard;
+    }
+    Show(textureLod(picture, at, 0.0));
+#else
     if (drawn_depth > 0.0) {
         const vec4 character = imageLoad(characters_drawn, pixel);
         if (character.a > 0.5 &&
@@ -1294,5 +1351,6 @@ void main() {
         world = Picture(toned);
     }
     Show(vec4(carried_colour + (1.0 - carried_share) * world, picture_colour.a));
+#endif
 }
 #endif

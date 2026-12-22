@@ -13,7 +13,9 @@
 // spread the four by four around it, weighed with Catmull-Rom (resample.comp). A frame smaller
 // than the picture so spreads the list and its lines into the pixels beside them, which the
 // frame's pixel under a place does not tell.
-layout(local_size_x = 8, local_size_y = 8) in;
+const int GroupSize = 16;
+const int GroupThreads = GroupSize * GroupSize;
+layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(set = 0, binding = 0) uniform usampler2D carried;
 // Whether the tiles around each tile hold the Character list (frame_generation_tiles.comp).
@@ -47,7 +49,7 @@ float Weight(float distance) {
 
 void main() {
     const ivec2 size = imageSize(marks);
-    const ivec2 first = ivec2(gl_WorkGroupID.xy) * 8;
+    const ivec2 first = ivec2(gl_WorkGroupID.xy) * GroupSize;
     if (gl_LocalInvocationIndex == 0) {
         g_asked = false;
         g_marked = false;
@@ -60,9 +62,10 @@ void main() {
     const ivec2 tile_count = (near_frame + 7) / 8;
     const ivec2 low_tile = max(ivec2(vec2(first) * to_near) - reach, ivec2(0)) / 8;
     const ivec2 high_tile =
-        min((ivec2(vec2(first + 8) * to_near) + reach) / 8, tile_count - 1);
+        min((ivec2(vec2(first + GroupSize) * to_near) + reach) / 8, tile_count - 1);
     const ivec2 tiles_around = high_tile - low_tile + 1;
-    for (int i = int(gl_LocalInvocationIndex); i < tiles_around.x * tiles_around.y; i += 64) {
+    for (int i = int(gl_LocalInvocationIndex); i < tiles_around.x * tiles_around.y;
+         i += GroupThreads) {
         const ivec2 tile = low_tile + ivec2(i % tiles_around.x, i / tiles_around.x);
         if (texelFetch(tile_lists, tile, 0).r > 0.0) {
             g_asked = true;
@@ -78,10 +81,12 @@ void main() {
     const ivec2 low =
         max(ivec2(floor((vec2(first) + 0.5) * to_frame - 0.5)) - ring, ivec2(0));
     const ivec2 high =
-        min(ivec2(floor((vec2(first) + 7.5) * to_frame - 0.5)) + 1 + ring, frame - 1);
+        min(ivec2(floor((vec2(first) + float(GroupSize) - 0.5) * to_frame - 0.5)) + 1 + ring,
+            frame - 1);
     const ivec2 gathers = (high - low + 2) / 2;
     const vec2 carried_texel = 1.0 / vec2(textureSize(carried, 0));
-    for (int i = int(gl_LocalInvocationIndex); i < gathers.x * gathers.y; i += 64) {
+    for (int i = int(gl_LocalInvocationIndex); i < gathers.x * gathers.y;
+         i += GroupThreads) {
         const ivec2 corner =
             clamp(low + 2 * ivec2(i % gathers.x, i / gathers.x), ivec2(0), frame - 2);
         if ((textureGather(carried, vec2(corner + 1) * carried_texel, 0) &
