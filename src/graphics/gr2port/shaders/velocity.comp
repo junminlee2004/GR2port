@@ -6,7 +6,7 @@
 
 #include "scene.glsl"
 
-layout(local_size_x = 8, local_size_y = 8) in;
+layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(set = 0, binding = 0) uniform sampler2D scene_depth;
 layout(set = 0, binding = 1) uniform sampler2D character_depth;
@@ -19,6 +19,10 @@ layout(set = 0, binding = 5, r32ui) uniform writeonly uimage2D character_blocks;
 // Motion Warp's marks of the pixels where a character is in front of the scene's depth
 // (scene.glsl's MotionMarkBit).
 layout(set = 0, binding = 6, r32ui) uniform uimage2D motion_marks;
+#ifdef DEPTH_LEVELS
+#define LEVELS_SET 1
+#include "depth_level.glsl"
+#endif
 
 // With an upscaler, its own motion image, where unmeasured characters move with the camera too.
 layout(constant_id = 0) const bool UpscalerMotion = false;
@@ -35,7 +39,7 @@ layout(constant_id = 3) const bool MotionMarks = false;
 // (frame_generation_warp.comp's ShowsCharacter), and the scene's only grows nearer from here.
 const float ShownDepth = 0.999;
 const int CharacterBlockPixels = 32;
-// The pixels each way a thread takes (velocity.cpp's GroupPixels, 8 threads of them).
+// The pixels each way a thread takes (velocity.cpp's GroupPixels, 16 threads of them).
 const int ThreadPixels = 2;
 
 layout(push_constant) uniform Constants {
@@ -99,13 +103,18 @@ void main() {
     g_inverse_projection = light.inverse_projection;
     g_view_to_previous = light.view_to_previous;
     const ivec2 first =
-        ivec2(gl_WorkGroupID.xy) * (8 * ThreadPixels) + ivec2(gl_LocalInvocationID.xy);
+        ivec2(gl_WorkGroupID.xy) * (16 * ThreadPixels) + ivec2(gl_LocalInvocationID.xy);
     for (int y = 0; y < ThreadPixels; y++) {
         for (int x = 0; x < ThreadPixels; x++) {
-            const ivec2 pixel = first + 8 * ivec2(x, y);
+            const ivec2 pixel = first + 16 * ivec2(x, y);
             if (all(lessThan(pixel, size))) {
                 Pixel(pixel, size);
             }
         }
     }
+#ifdef DEPTH_LEVELS
+    // The occlusion's depth levels, which on their own read the same depths again in a pass of
+    // theirs (occlusion_depth.comp).
+    WriteLevels(size, max(size / 2, ivec2(32)));
+#endif
 }

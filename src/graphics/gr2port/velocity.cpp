@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <limits>
@@ -15,11 +16,14 @@
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/scene.h"
 #include "graphics/gr2port/shaders/velocity_comp.h"
+#include "graphics/gr2port/shaders/velocity_levels_comp.h"
+#include "graphics/gr2port/shaders/velocity_marks_comp.h"
 #include "graphics/gr2port/shaders/world_motion_frag.h"
 #include "graphics/gr2port/shaders/world_motion_marks_frag.h"
 #include "graphics/gr2port/shaders/world_motion_vert.h"
 #include "graphics/gr2port/upscaler.h"
 #include "graphics/gr2port/velocity.h"
+#include "graphics/gr2port/world.h"
 
 namespace Gr2Port::Velocity {
 
@@ -28,9 +32,12 @@ namespace {
 // The screen motion: x and y, all that its readers take.
 constexpr vk::Format Format = vk::Format::eR16G16Sfloat;
 constexpr vk::Format MotionFormat = vk::Format::eR16G16Sfloat;
-// The pixels each way a group of the program takes: 8 threads, each 2 pixels (velocity.comp's
+// The pixels each way a group of the program takes: 16 threads, each 2 pixels (velocity.comp's
 // ThreadPixels).
-constexpr u32 GroupPixels = 16;
+constexpr u32 GroupPixels = 32;
+// The least groups each way that reach every texel of the occlusion's depth levels, whose first
+// has at least 32 (depth_level.glsl's WriteLevels).
+constexpr u32 LeastLevelGroups = 2;
 
 const Device* g_device = nullptr;
 Memory* g_memory = nullptr;
@@ -39,6 +46,11 @@ vk::DescriptorSetLayout g_layout;
 vk::DescriptorPool g_pool;
 vk::DescriptorSet g_set;
 Pipeline g_pipeline;
+// The same program, which also writes the occlusion's depth levels.
+Pipeline g_levels_pipeline;
+// Its marks and blocks and the depth levels alone, where Motion Warp alone takes the frame's
+// motion.
+Pipeline g_marks_pipeline;
 // The Moving list's motion: the scene's and the characters' depth, and the pipeline.
 vk::DescriptorSetLayout g_moving_layout;
 vk::DescriptorSet g_moving_set;
@@ -163,6 +175,16 @@ bool Start(const Device& device, Memory& memory) {
     };
     g_pipeline =
         CreateComputePipeline(device, VELOCITY_COMP, sizeof(u64), set_layouts, &specialization);
+    const std::array levels_layouts{g_layout, World::DepthLevelLayout()};
+    g_levels_pipeline = CreateComputePipeline(device, VELOCITY_LEVELS_COMP, sizeof(u64),
+                                              levels_layouts, &specialization);
+    if (g_character_blocks && g_motion_marks && !g_motion_filled) {
+        g_marks_pipeline =
+            CreateComputePipeline(device, VELOCITY_MARKS_COMP, sizeof(u64), levels_layouts);
+        if (!g_marks_pipeline.pipeline) {
+            return false;
+        }
+    }
     if (g_character_motion) {
         const std::array moving_set_layouts{g_moving_layout};
         // With Motion Warp the draws mark the pixels they give their motion.
@@ -180,10 +202,12 @@ bool Start(const Device& device, Memory& memory) {
             return false;
         }
     }
-    return static_cast<bool>(g_pipeline.pipeline);
+    return g_pipeline.pipeline && g_levels_pipeline.pipeline;
 }
 
 void DeviceGone() {
+    // Start makes it for some settings only, which may have changed.
+    g_marks_pipeline = {};
     g_image = {};
     g_motion = {};
     g_character_motion_image = {};
@@ -332,7 +356,8 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
     return true;
 }
 
-void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address, vk::Extent2D extent) {
+void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address, vk::Extent2D extent,
+            vk::DescriptorSet levels, bool viewed) {
     const auto& dl = g_device->dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
     constexpr auto Clear = vk::PipelineStageFlagBits2::eClear;
@@ -388,12 +413,21 @@ void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address, vk::Extent2D 
                      Compute, Read);
     }
     const u64 light = packet_address + Scene::LightOffset;
-    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_pipeline.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_pipeline.layout, 0, g_set, {}, dl);
-    cmd.pushConstants(g_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(light),
-                      &light, dl);
-    cmd.dispatch((extent.width + GroupPixels - 1) / GroupPixels,
-                 (extent.height + GroupPixels - 1) / GroupPixels, 1, dl);
+    const bool marks_alone = levels && !viewed && g_marks_pipeline.pipeline;
+    const Pipeline& pipeline = marks_alone ? g_marks_pipeline
+                               : levels    ? g_levels_pipeline
+                                           : g_pipeline;
+    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline, dl);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, pipeline.layout, 0, g_set, {}, dl);
+    if (levels) {
+        cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, pipeline.layout, 1, levels, {}, dl);
+    }
+    cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(light), &light,
+                      dl);
+    const auto groups = [&](u32 pixels) {
+        return std::max((pixels + GroupPixels - 1) / GroupPixels, levels ? LeastLevelGroups : 1u);
+    };
+    cmd.dispatch(groups(extent.width), groups(extent.height), 1, dl);
     for (const vk::Image image : {g_image.image, g_motion.image}) {
         ImageBarrier(*g_device, cmd, image, vk::ImageLayout::eGeneral, vk::ImageLayout::eGeneral,
                      Compute, vk::AccessFlagBits2::eShaderStorageWrite, Compute, Read);

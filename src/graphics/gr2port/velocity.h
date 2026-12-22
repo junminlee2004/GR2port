@@ -27,8 +27,11 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
 
 /// Outside rendering: a drawn frame, with both depths readable, gets its motion at its extent in
 /// the image's top left (DynamicResolution), any other frame holds still. Compute shaders can then
-/// read the image in the general layout.
-void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address, vk::Extent2D extent);
+/// read the image in the general layout. If levels is not null, a drawn frame's program also
+/// writes the occlusion's depth levels into it (World::BeginDepthLevels). If viewed is false,
+/// nothing reads View this frame, and Record may leave the image be.
+void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address, vk::Extent2D extent,
+            vk::DescriptorSet levels, bool viewed);
 /// With CharacterMotion, after Record for a drawn frame whose last frame was drawn just before it:
 /// writes the motion of the packet's Moving list (Scene::DrawList::Moving), that of scene ring
 /// slot slot, into MotionImage where the scene shows its draws. MotionImage stays in the general
