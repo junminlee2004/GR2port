@@ -11,6 +11,18 @@ layout(push_constant) uniform Constants {
 };
 
 layout(location = 0) flat out uint decal;
+#ifdef SPEEDUPS
+// The decal's record for its pixels, which would each wait for it to load: the view's matrix to the
+// decal's space with the normal's scale in w, the world's to the view's with the roughness, the
+// metallic and the translucency in w, and the rest as they are.
+layout(location = 1) flat out vec4 view_to_decal_scale[4];
+layout(location = 5) flat out vec4 world_view_material[3];
+layout(location = 8) flat out vec4 color_scale;
+layout(location = 9) flat out vec4 color_transform;
+layout(location = 10) flat out vec4 normal_transform;
+layout(location = 11) flat out vec4 parallax;
+layout(location = 12) flat out uvec2 maps;
+#endif
 
 #ifdef GR2PORT_ANDROID
 // The game's decal box, x and y from -1 to 1 and z from 0 to 1: the corner of each of its 36
@@ -41,6 +53,24 @@ vec3 BoxPoint(uint vertex) {
 void main() {
     WorldDecals decals = scene_decals;
     decal = gl_InstanceIndex;
+#ifdef SPEEDUPS
+    const mat4 view_to_decal = decals.decals[gl_InstanceIndex].view_to_decal;
+    const mat4 world_view = decals.decals[gl_InstanceIndex].world_view;
+    const vec4 normal_scale = decals.decals[gl_InstanceIndex].normal_scale;
+    view_to_decal_scale[0] = vec4(view_to_decal[0].xyz, normal_scale.x);
+    view_to_decal_scale[1] = vec4(view_to_decal[1].xyz, normal_scale.y);
+    view_to_decal_scale[2] = vec4(view_to_decal[2].xyz, normal_scale.z);
+    view_to_decal_scale[3] = vec4(view_to_decal[3].xyz, 0.0);
+    world_view_material[0] = vec4(world_view[0].xyz, decals.decals[gl_InstanceIndex].roughness);
+    world_view_material[1] = vec4(world_view[1].xyz, decals.decals[gl_InstanceIndex].metallic);
+    world_view_material[2] = vec4(world_view[2].xyz, decals.decals[gl_InstanceIndex].translucency);
+    color_scale = decals.decals[gl_InstanceIndex].color_scale;
+    color_transform = decals.decals[gl_InstanceIndex].color_transform;
+    normal_transform = decals.decals[gl_InstanceIndex].normal_transform;
+    parallax = decals.decals[gl_InstanceIndex].parallax;
+    maps = uvec2(decals.decals[gl_InstanceIndex].color_map,
+                 decals.decals[gl_InstanceIndex].normal_map);
+#endif
     vec4 clip = decals.decals[gl_InstanceIndex].world_view_projection *
 #ifdef GR2PORT_ANDROID
                 vec4(BoxPoint(uint(gl_VertexIndex)), 1.0);

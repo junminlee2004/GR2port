@@ -501,6 +501,14 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Ro
     vec4 rows[];
 };
 
+// a - b, rounded as it stands: a driver would otherwise take a b that is the same for all of a
+// draw's pixels from the first part of the sum a, or subtract at the vertices what the pixels
+// interpolate. (A precise inside a function stays there.)
+float Less(float a, float b) {
+    precise const float rest = a - b;
+    return rest;
+}
+
 // The game's packed normal: three unsigned components in the exponent and upper mantissa bits of
 // a half float, 11, 11 and 10 bits, holding n * 0.5 + 0.5.
 vec3 UnpackNormal(uint word) {

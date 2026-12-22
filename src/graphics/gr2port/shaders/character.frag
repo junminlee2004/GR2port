@@ -37,6 +37,11 @@ layout(push_constant) uniform Constants {
     CATCHER_PUSH
 };
 
+// One character's record.
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer CharacterRecord {
+    Character character;
+};
+
 layout(location = 0) in vec3 view_position;
 layout(location = 1) in vec4 normal;
 layout(location = 2) in vec4 tangent;
@@ -149,24 +154,34 @@ vec3 AmbientOn(vec3 n) {
 // The game's G2_CH_Main pixel programs, in the order they run: bands of the toon light, ambient
 // light, point lights, camera light, reflection, detail, highlight, rim, self-translucency.
 void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
-    Characters table = scene_characters;
-    const uint index = words.x - 1u;
+    CharacterRecord record =
+        CharacterRecord(AddressAt(Address(scene_characters), words.x - 1u, CharacterBytes));
     const uint color_handle = words.y;
-    const uint normal_handle = table.characters[index].normal_map;
+    // Values of the record that lie together load together: on the Adreno 740 a load of four words
+    // takes no longer than one of a word, and the pixels wait for each.
+    const uvec4 maps =
+        uvec4(record.character.normal_map, record.character.reflection, record.character.detail,
+              floatBitsToUint(record.character.glow));
+    const uvec4 detail_words =
+        uvec4(floatBitsToUint(vec3(record.character.detail_blend, record.character.detail_repeat,
+                                   record.character.detail_mask)),
+              record.character.alpha_step);
+    const vec3 details = uintBitsToFloat(detail_words.xyz);
+    const uint normal_handle = maps.x;
     const vec2 uv = texcoord;
     const vec4 color_map = Sample(color_handle, uv);
     float mask = color_map.a;
-    if (table.characters[index].alpha_step != 0u) {
+    if (detail_words.w != 0u) {
         const vec2 height_uv =
-            table.characters[index].normal_offset + table.characters[index].normal_repeat * uv;
+            record.character.normal_offset + record.character.normal_repeat * uv;
         const float height = pow(abs(Sample(normal_handle, height_uv).a), 2.2);
-        if (table.characters[index].alpha_reference >= height * mask) {
+        if (record.character.alpha_reference >= height * mask) {
             demote;
         }
         mask = 1.0;
     }
     // A screen door fades instances in, each with its own pattern.
-    const vec2 punch = table.characters[index].punch_through;
+    const vec2 punch = record.character.punch_through;
     const float seed =
         256.0 * punch.x * (0.0771356 * gl_FragCoord.x + 0.00888381 * gl_FragCoord.y) + 1e-7;
     if (punch.y < fract(fract(abs(123456792.0 / seed)) * abs(seed))) {
@@ -176,16 +191,14 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
         return;
     }
 
-    const vec3 detail =
-        Sample(table.characters[index].detail, table.characters[index].detail_repeat * uv).rgb;
+    const vec3 detail = Sample(maps.z, details.y * uv).rgb;
     const float detail_value = (detail.r + detail.g + detail.b) / 3.0;
-    const float detail_mask =
-        max(1.0 - table.characters[index].detail_mask * detail_value, 0.0);
+    const float detail_mask = max(1.0 - details.z * detail_value, 0.0);
     const float shadow = KeyShadow();
 
     // The normal map's strength follows the detail map.
     const float strength =
-        table.characters[index].detail_border * (100.0 * detail_value - 50.0) + 1.0;
+        record.character.detail_border * (100.0 * detail_value - 50.0) + 1.0;
     // A material without a normal map holds a constant texture.
     vec4 normal_texel = vec4(128.0 / 255.0, 128.0 / 255.0, 1.0, 1.0);
     if (normal_handle != 0u) {
@@ -201,38 +214,38 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
                              base_normal * surface_normal.z);
 
     // Bands of the toon light, over half Lambert.
-    const vec3 travel = table.characters[index].light_direction.xyz;
+    const vec3 travel = record.character.light_direction.xyz;
     const float half_lambert = 0.5 - 0.5 * dot(travel, n);
     const float facing = max(n.z, 0.0);
     const float facing8 = pow(facing, 8.0);
-    const float highlight_center = 1.0 + table.characters[index].highlight_fresnel * facing8 -
-                                   (1.0 - table.characters[index].highlight_border) * roughness_map;
+    const float highlight_center = 1.0 + record.character.highlight_fresnel * facing8 -
+                                   (1.0 - record.character.highlight_border) * roughness_map;
     const float highlight_soft =
-        max(table.characters[index].highlight_smooth * roughness_map, 1e-4);
+        max(record.character.highlight_smooth * roughness_map, 1e-4);
     const float highlight = SoftStep(highlight_center - highlight_soft,
                                      highlight_center + highlight_soft, half_lambert);
     const float diffuse =
-        SoftStep(table.characters[index].diffuse_border - table.characters[index].diffuse_smooth,
-                 table.characters[index].diffuse_border + table.characters[index].diffuse_smooth,
+        SoftStep(record.character.diffuse_border - record.character.diffuse_smooth,
+                 record.character.diffuse_border + record.character.diffuse_smooth,
                  half_lambert);
-    const float darkened = table.characters[index].mask_density * (1.0 - shadow);
-    const vec3 ambient_color = table.characters[index].ambient_color.rgb;
-    const vec3 tone = mix(mix(table.characters[index].diffuse_color.rgb, ambient_color, darkened),
-                          mix(table.characters[index].highlight_color.rgb, ambient_color, darkened),
+    const float darkened = record.character.mask_density * (1.0 - shadow);
+    const vec3 ambient_color = record.character.ambient_color.rgb;
+    const vec3 tone = mix(mix(record.character.diffuse_color.rgb, ambient_color, darkened),
+                          mix(record.character.highlight_color.rgb, ambient_color, darkened),
                           highlight);
-    const vec3 light_color = table.characters[index].light_color.rgb;
-    const float light_scale = table.characters[index].light_color.a;
+    const vec3 light_color = record.character.light_color.rgb;
+    const float light_scale = record.character.light_color.a;
     const vec3 lit_tone = light_color * tone;
     const vec3 line = mix(0.5 * (ambient_color + lit_tone), ambient_color * (0.89 - 0.39 * shadow),
-                          table.characters[index].diffuse_line);
+                          record.character.diffuse_line);
     const vec3 toon = mix(mix(lit_tone, line, min(2.0 - 2.0 * diffuse, 1.0)), ambient_color,
                           2.0 * max(0.5 - diffuse, 0.0));
 
     // The surface colour, drawn to the gradation where the vertex colour's z is low, with its
     // decal. A material without a decal file holds a white constant texture.
-    const vec4 gradation = table.characters[index].gradation_color;
-    vec3 albedo = mix(color_map.rgb * table.characters[index].color_scale.rgb, gradation.rgb,
-                      gradation.a * (1.0 - vertex_color.z));
+    const vec4 gradation = record.character.gradation_color;
+    vec3 albedo = mix(color_map.rgb * record.character.color_scale.rgb, gradation.rgb,
+                      gradation.a * Less(1.0, vertex_color.z));
     vec4 decal = vec4(1.0);
     const uint decal_index = words.z;
     if (decal_index != 0u) {
@@ -244,17 +257,19 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
     albedo *= mix(vec3(1.0), mix(decal.rgb, gradation.rgb, gradation.a), decal.a * mask);
 
     // In shadow, the shadow colour carries a share of the surface's colour.
-    const vec3 shadow_color = table.characters[index].shadow_color.rgb;
+    const vec3 shadow_color = record.character.shadow_color.rgb;
     const vec3 in_shadow =
-        shadow_color * (1.0 + table.characters[index].shadow_gradation * (albedo - 1.0));
+        shadow_color * (1.0 + record.character.shadow_gradation * (albedo - 1.0));
     const float lit_share = SoftStep(
-        clamp(table.characters[index].shadow_border - table.characters[index].shadow_smooth, 0.0,
+        clamp(record.character.shadow_border - record.character.shadow_smooth, 0.0,
               1.0),
-        table.characters[index].shadow_border + table.characters[index].shadow_smooth,
-        half_lambert + table.characters[index].shadow_fresnel * n.z * n.z);
+        record.character.shadow_border + record.character.shadow_smooth,
+        half_lambert + record.character.shadow_fresnel * n.z * n.z);
     vec3 result = light_scale * mix(in_shadow, albedo * toon, lit_share);
-    result += table.characters[index].ibl_blend * albedo *
-              AmbientOn(normalize(mat3(table.characters[index].view_inverse) * n));
+    const vec4 ambient_rim = vec4(record.character.ibl_blend, record.character.vertex_shadow,
+                                  record.character.rim_lighting, record.character.rim_intensity);
+    result += ambient_rim.x * albedo *
+              AmbientOn(normalize(mat3(record.character.view_inverse) * n));
 
     // Point lights from the pixel's cell of the grid: each wraps round the surface as the camera's
     // light does and fades over the end of its range, less where the key light is shadowed or
@@ -265,8 +280,8 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
             GridCellFirst(gl_FragCoord.xy * abs(target_inverse), -view_position.z,
                           1.0 / (LIGHT.inverse_projection.w - LIGHT.inverse_projection.z), entries);
         const float key_lit = max(-dot(travel, n), 0.0) * shadow;
-        const float key_reach = 1.0 + table.characters[index].shadow_influence * (key_lit - 1.0);
-        const float scale = table.characters[index].light_intensity_scale * key_reach;
+        const float key_reach = 1.0 + record.character.shadow_influence * (key_lit - 1.0);
+        const float scale = record.character.light_intensity_scale * key_reach;
         for (uint i = 0u; i < min(LIGHT.point_lights, entries); i++) {
             const uint light_index = grid.light_indices[first + i];
             // ~0 ends the cell's list; an index past the lights ends it too.
@@ -288,34 +303,40 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
     const vec3 to_eye = -view_position / distance_to_eye;
     const float camera_wrap = clamp(3.3333333 * (dot(n, to_eye) + 1.0) - 2.3333333, 0.0, 1.0);
     const float camera_reach =
-        min(max(distance_to_eye - table.characters[index].camera_light_inner, 0.0) /
-                (table.characters[index].camera_light_outer -
-                 table.characters[index].camera_light_inner),
+        min(max(distance_to_eye - record.character.camera_light_inner, 0.0) /
+                (record.character.camera_light_outer -
+                 record.character.camera_light_inner),
             1.0);
     const float camera_share =
         camera_wrap * camera_wrap * (3.0 - 2.0 * camera_wrap) *
-        (1.0 - pow(abs(camera_reach), table.characters[index].camera_light_attenuation));
+        (1.0 - pow(abs(camera_reach), record.character.camera_light_attenuation));
     const float camera_facing =
-        table.characters[index].camera_light_directivity * (max(dot(travel, to_eye), 0.0) - 1.0) +
+        record.character.camera_light_directivity * (max(dot(travel, to_eye), 0.0) - 1.0) +
         1.0;
     result +=
-        camera_facing * camera_share * table.characters[index].camera_light_color.rgb * albedo;
+        camera_facing * camera_share * record.character.camera_light_color.rgb * albedo;
     result = max(result, vec3(0.0));
 
     // The reflection map, on the model or on the screen.
-    const vec2 distortion = table.characters[index].reflection_distortion * n.xy;
-    const int reflection_mode = table.characters[index].reflection_mode;
-    const float repeat = table.characters[index].reflection_repeat;
+    const vec3 reflected =
+        vec3(record.character.reflection_blend, record.character.reflection_repeat,
+             record.character.reflection_distortion);
+    const ivec3 rim_mode =
+        ivec3(floatBitsToInt(vec2(record.character.rim_smooth, record.character.rim_border)),
+              record.character.reflection_mode);
+    const vec2 rim_edge = intBitsToFloat(rim_mode.xy);
+    const vec2 distortion = reflected.z * n.xy;
+    const int reflection_mode = rim_mode.z;
+    const float repeat = reflected.y;
     const vec2 reflection_uv =
         reflection_mode == 0
-            ? table.characters[index].reflection_offset + repeat * (model_xy + distortion)
+            ? record.character.reflection_offset + repeat * (model_xy + distortion)
             : repeat * (distortion + gl_FragCoord.xy * target_inverse);
     // A material without a reflection map holds a black constant texture.
-    const uint reflection_map = table.characters[index].reflection;
+    const uint reflection_map = maps.y;
     const vec3 reflection =
         reflection_map != 0u ? Sample(reflection_map, reflection_uv).rgb : vec3(0.0);
-    const float reflection_share =
-        light_scale * table.characters[index].reflection_blend * mask * detail_mask;
+    const float reflection_share = light_scale * reflected.x * mask * detail_mask;
     if (reflection_mode == 1) {
         result += reflection_share * (2.0 * reflection * result - result);
     } else {
@@ -323,41 +344,39 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
     }
 
     // The detail map overlays the colour, less so in the light.
-    result += table.characters[index].detail_blend * vertex_color.w * (1.0 - 0.5 * diffuse) *
+    result += details.x * vertex_color.w * (1.0 - 0.5 * diffuse) *
               (2.0 * detail * result - result);
 
     // The highlight and the rim.
     const float half_z = normalize(n - travel).z;
     const float highlight_value =
         pow(max(half_z, 0.0), 40.0) -
-        2.0 * table.characters[index].specular_fresnel * pow(facing8, 4.0);
+        2.0 * record.character.specular_fresnel * pow(facing8, 4.0);
     const float specular = SoftStep(
-        table.characters[index].specular_border - table.characters[index].specular_smooth,
-        table.characters[index].specular_border + table.characters[index].specular_smooth,
+        record.character.specular_border - record.character.specular_smooth,
+        record.character.specular_border + record.character.specular_smooth,
         highlight_value);
-    const vec3 specular_color = table.characters[index].specular_color.rgb * diffuse;
+    const vec3 specular_color = record.character.specular_color.rgb * diffuse;
     result += min(result, specular_color) * diffuse * specular * detail_mask * vertex_color.x;
-    const float rim_light =
-        min(table.characters[index].rim_lighting * max(travel.z, 0.0), 1.0) * normal.w;
+    const float rim_light = min(ambient_rim.z * max(travel.z, 0.0), 1.0) * normal.w;
     const float rim =
-        SoftStep(table.characters[index].rim_border - table.characters[index].rim_smooth,
-                 table.characters[index].rim_border + table.characters[index].rim_smooth,
+        SoftStep(rim_edge.y - rim_edge.x, rim_edge.y + rim_edge.x,
                  rim_light * max(1.0 - n.z, 0.0));
-    result += (1.8 * result + 0.2) * light_color * table.characters[index].rim_intensity * rim;
+    result += (1.8 * result + 0.2) * light_color * ambient_rim.w * rim;
     if (words.w != 0u) {
-        result = mix(shadow_color * table.characters[index].vertex_shadow, result, vertex_color.y);
+        result = mix(shadow_color * ambient_rim.y, result, vertex_color.y);
     }
 
     // The colour or alpha of a glow. The alpha is the colour map's, which picks the bloom blur's
     // kernel in a glow draw.
-    const uint bloom_mode = table.characters[index].bloom_fresnel_mode;
+    const uint bloom_mode = record.character.bloom_fresnel_mode;
     float glow_alpha = mask;
     if (bloom_mode != 0u) {
         const float glow = SoftStep(
-            table.characters[index].bloom_fresnel_border -
-                table.characters[index].bloom_fresnel_smooth,
-            table.characters[index].bloom_fresnel_border +
-                table.characters[index].bloom_fresnel_smooth,
+            record.character.bloom_fresnel_border -
+                record.character.bloom_fresnel_smooth,
+            record.character.bloom_fresnel_border +
+                record.character.bloom_fresnel_smooth,
             1.0 - n.z * n.z);
         if (bloom_mode == 1u) {
             result *= glow;
@@ -367,34 +386,34 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
     }
 
     // What SelfTranslucent drew shows through the skin, by how much skin lies over it.
-    const float translucency = table.characters[index].self_translucency;
+    const float translucency = record.character.self_translucency;
     if (translucency > 0.0) {
         // It drew the frame's size, and a glow draw's target is smaller.
         const vec2 size = LIGHT.scene_size;
         const ivec2 pixel = ivec2(gl_FragCoord.xy * abs(target_inverse) * size);
         const vec3 inside =
-            table.characters[index].self_translucency_scale *
+            record.character.self_translucency_scale *
             texelFetch(sampler2D(self_translucent_color, clamp_sampler), pixel, 0).rgb;
         // Its reverse depth as the game's depth, then as a distance.
         const float game_depth =
             1.0 - texelFetch(sampler2D(self_translucent_depth, clamp_sampler), pixel, 0).r;
-        const vec2 inverse_z = table.characters[index].inverse_z;
+        const vec2 inverse_z = record.character.inverse_z;
         const float inside_distance = 1.0 / (inverse_z.y + inverse_z.x * (2.0 * game_depth - 1.0));
         const float start = smoothstep(
-            0.0, 1.0, inside_distance / table.characters[index].self_translucency_start);
+            0.0, 1.0, inside_distance / record.character.self_translucency_start);
         const float skin = smoothstep(0.0, 1.0,
                                       (inside_distance + view_position.z) / start /
-                                          table.characters[index].self_translucency_depth);
+                                          record.character.self_translucency_depth);
         const float share =
-            translucency * pow(max(n.z, 0.0), table.characters[index].self_translucency_power) *
-            clamp(1.0 + table.characters[index].self_translucency_offset - skin, 0.0, 1.0);
-        result = table.characters[index].self_translucency_mode != 0u ? result + share * inside
+            translucency * pow(max(n.z, 0.0), record.character.self_translucency_power) *
+            clamp(1.0 + record.character.self_translucency_offset - skin, 0.0, 1.0);
+        result = record.character.self_translucency_mode != 0u ? result + share * inside
                                                                       : mix(result, inside, share);
     }
     color = vec4(result, 0.0);
     // A glow draw takes the game's blend constant.
     if (glow_pass != 0u) {
-        color = vec4(result * table.characters[index].glow, glow_alpha);
+        color = vec4(result * uintBitsToFloat(maps.w), glow_alpha);
         // The sign marks the texel as the characters' (bloom_extract.frag's ListLeast).
         if (glow_pass == 2u) {
             color.a = -max(glow_alpha, 1.0 / 16384.0);
@@ -404,7 +423,8 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
 
 // A wave can hold the pixels of several draws. It shades one draw's pixels at a time, so the draw's
 // constants and textures load once for the wave, into scalar registers. It takes at most one turn a
-// lane, whatever the driver makes of the turns: a lane no turn reached shades its own draw.
+// lane, whatever the driver makes of the turns: a lane no turn reached shades its own draw, without
+// the experimental speedups.
 void main() {
     // Taken before the turns, where every pixel of each quad runs.
     const vec2 decal_dx = dFdx(decal_texcoord);
@@ -426,5 +446,8 @@ void main() {
         }
     }
     CatcherCountLanes(CountCharacterTurns)
+#ifndef SPEEDUPS
+    // No lane should come here (world_surface.glsl's main says what the copy costs).
     Shade(draw_words, decal_dx, decal_dy);
+#endif
 }

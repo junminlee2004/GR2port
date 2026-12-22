@@ -351,32 +351,12 @@ void EndDropped() {
 
 // A wave can hold the pixels of several draws. It shades one draw's pixels at a time, so the draw's
 // constants and textures load once for the wave, into scalar registers. It takes at most one turn a
-// lane, whatever the driver makes of the turns: a lane no turn reached shades its own draw.
+// lane, whatever the driver makes of the turns: a lane no turn reached shades its own draw, without
+// the experimental speedups.
 void main() {
     // Taken before the turns, where every pixel of each quad runs.
     const vec2 uv_dx = dFdx(texcoord.xy);
     const vec2 uv_dy = dFdy(texcoord.xy);
-#ifdef SPEEDUPS
-    // The lanes no turn reaches shade lane by lane in a last turn inside the loop, not after it.
-    // The compiler cannot tell that a turn's lanes are done, so a pass after the loop keeps every
-    // pixel input in a register all through the turns; and the more registers a program holds,
-    // the fewer of its waves the GPU runs at once (the Adreno 740: 12 of this program, not 8).
-    for (uint turn = 0u; turn <= gl_SubgroupSize; turn++) {
-        if (turn == gl_SubgroupSize) {
-            Shade(draw_words, draw_color_scale, uv_dx, uv_dy);
-            EndDropped();
-            return;
-        }
-        const uint draw = subgroupBroadcastFirst(draw_index);
-        const uvec4 words = subgroupBroadcastFirst(draw_words);
-        const vec4 color_scale = subgroupBroadcastFirst(draw_color_scale);
-        if (draw == draw_index) {
-            Shade(words, color_scale, uv_dx, uv_dy);
-            EndDropped();
-            return;
-        }
-    }
-#else
     for (uint turn = 0u; turn < gl_SubgroupSize; turn++) {
         const uint draw = subgroupBroadcastFirst(draw_index);
         const uvec4 words = subgroupBroadcastFirst(draw_words);
@@ -388,6 +368,10 @@ void main() {
         }
     }
     CatcherCountLanes(CountWorldTurns)
+#ifndef SPEEDUPS
+    // Every turn ends at least its first lane, so no lane should come here. A second copy of the
+    // surface for one makes the program twice as long, more than the Adreno 740 loads ahead of a
+    // draw, and takes registers all through the turns, so that fewer waves run at once.
     Shade(draw_words, draw_color_scale, uv_dx, uv_dy);
     EndDropped();
 #endif

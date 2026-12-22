@@ -29,6 +29,7 @@
 #include "graphics/gr2port/shaders/world_catcher_frag.h"
 #include "graphics/gr2port/shaders/world_decal_frag.h"
 #include "graphics/gr2port/shaders/world_decal_speedups_frag.h"
+#include "graphics/gr2port/shaders/world_decal_speedups_vert.h"
 #include "graphics/gr2port/shaders/world_decal_vert.h"
 #include "graphics/gr2port/shaders/world_frag.h"
 #include "graphics/gr2port/shaders/world_lines_comp.h"
@@ -409,8 +410,8 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
     constexpr auto None = vk::CullModeFlagBits::eNone;
     std::span<const u32> opaque{WORLD_FRAG};
     std::span<const u32> tested{WORLD_ALPHA_FRAG};
-    // With the experimental speedups, the builds whose lane by lane pass is the per-draw loop's
-    // last turn (world_surface.glsl's SPEEDUPS): the same pixels in fewer registers.
+    // With the experimental speedups, the builds without the lane by lane pass
+    // (world_surface.glsl's SPEEDUPS): the same pixels from half the program.
     if (Settings::Speedups()) {
         opaque = WORLD_SPEEDUPS_FRAG;
         tested = WORLD_ALPHA_SPEEDUPS_FRAG;
@@ -425,11 +426,14 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
                            CreateSurfacePipeline(device, depth_format, tested, Back),
                            CreateSurfacePipeline(device, depth_format, tested, None)};
     const std::array decal_sets{Textures::SetLayout(), g_set_layout};
+    const std::span<const u32> decal_vertex = Settings::Speedups()
+                                                  ? std::span<const u32>{WORLD_DECAL_SPEEDUPS_VERT}
+                                                  : std::span<const u32>{WORLD_DECAL_VERT};
     const std::span<const u32> decal_fragment =
         Settings::Speedups() ? std::span<const u32>{WORLD_DECAL_SPEEDUPS_FRAG}
                              : std::span<const u32>{WORLD_DECAL_FRAG};
     g_decals = CreateGraphicsPipeline(device, {
-                                                  .vertex = WORLD_DECAL_VERT,
+                                                  .vertex = decal_vertex,
                                                   .fragment = decal_fragment,
                                                   .colors = SurfaceFormats,
                                                   .depth = depth_format,
@@ -441,7 +445,7 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
                                               });
     g_front_decals =
         CreateGraphicsPipeline(device, {
-                                           .vertex = WORLD_DECAL_VERT,
+                                           .vertex = decal_vertex,
                                            .fragment = decal_fragment,
                                            .colors = SurfaceFormats,
                                            .depth = depth_format,
