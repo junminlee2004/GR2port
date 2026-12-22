@@ -1680,7 +1680,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                         sizeof(blend));
         }
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Deformers);
-        Deformers::Record(cmd, header, packet.address);
+        Deformers::Record(cmd, header, packet.address, game_step);
         PassTimes::Mark(cmd, PassTimes::Pass::Deformers);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Kernels);
         Vegetation::RecordKernels(cmd, header, packet.address, game_step);

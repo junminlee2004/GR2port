@@ -5,7 +5,8 @@
 // Simulate (0x1c20954) moves it by verlet integration under gravity, wind, a push along the
 // anchor's normal and the effector spheres of its grid cell, relaxes its distance constraints,
 // then holds it near its anchor. Each invocation is a particle; the workgroup's y is the job. The
-// particles of a job reset when the game resets them or when they hold no positions yet.
+// particles of a job reset when the game resets them or when they hold no positions yet. A step is
+// a 30 fps frame's, with the anchor where it was at the step's time.
 
 #version 460
 
@@ -35,14 +36,21 @@ void main() {
     const vec3 anchor =
         uintBitsToFloat(uvec3(skinned.words[0], skinned.words[1], skinned.words[2]));
     const mat4 world = ConstantMatrix(job, 0u);
+    const vec4 here = vec4((world * vec4(anchor, 1.0)).xyz, 0.0);
     if (game_reset || state.valid == 0u) {
-        const vec3 x = (world * vec4(anchor, 1.0)).xyz;
-        state.particles[2u * i].xyz = x;
-        state.particles[2u * i + 1u].xyz = x;
+        state.particles[i] = Particle(here, here, here, vec4(0.0), vec4(0.0));
         return;
     }
-    const vec4 p = state.particles[2u * i];
-    const float previous_w = state.particles[2u * i + 1u].w;
+    const vec3 there =
+        state.frame_drawn + 1u == frame ? state.particles[i].anchor.xyz : here.xyz;
+    if (last_pass != 0u) {
+        state.particles[i].anchor = here;
+    }
+    if (step_at < 0.0) {
+        return;
+    }
+    const vec3 target = mix(there, here.xyz, step_at);
+    const vec4 p = state.particles[i].position;
     vec3 n = mat3(world) * UnpackNormal(skinned.words[3]);
     n *= inversesqrt(dot(n, n));
     const float a = Constant(job, 0x24u) * (dot(p.xyz, p.xyz) + Constant(job, 0x25u));
@@ -82,7 +90,7 @@ void main() {
         force += inversesqrt(l2) * (d * t);
     }
 
-    const vec3 previous = state.particles[2u * i + 1u].xyz;
+    const vec3 previous = state.particles[i].previous.xyz;
     const float step = Constant(job, 0x3bu);
     vec3 x = Constant(job, 0x34u) * (p.xyz - previous) + p.xyz + (step * step) * force;
 
@@ -99,17 +107,17 @@ void main() {
             const uint link = constraints.words[j];
             // A neighbour past the job's particles reads 0, as the game's buffer load gives.
             const uint neighbour = link & 0xffffu;
-            const vec3 at = state.particles[2u * min(neighbour, count - 1u)].xyz;
+            const vec3 at = state.particles[min(neighbour, count - 1u)].position.xyz;
             const vec3 d = (neighbour < count ? at : vec3(0.0)) - x;
             const float l2 = max(1e-6, dot(d, d));
             sum += 0.5 *
                    (d * ((sqrt(l2) - rest_scale * unpackHalf2x16(link).y) * inversesqrt(l2)));
         }
         x += stiffness * sum;
-        state.particles[2u * i] = vec4(x, p.w);
-        state.particles[2u * i + 1u] = vec4(p.xyz, previous_w);
+        state.particles[i].position = vec4(x, 0.0);
+        state.particles[i].previous = p;
     }
-    state.particles[2u * i + 1u] = vec4(p.xyz, previous_w);
+    state.particles[i].previous = p;
 
     // Hold: within a distance of the anchor, pulled toward it by the anchor weight and by depth
     // past the grid's fade start, and out of the anchor's surface along its normal.
@@ -119,11 +127,12 @@ void main() {
     const float held = 1.0 - (fade - (anchor_weight * fade) * (1.0 / 255.0));
     const float pin = Constant(job, 0x36u);
     const float f = max(0.0, held - pin) * (1.0 / (1.0 - pin));
-    const vec3 target = (world * vec4(anchor, 1.0)).xyz;
     const vec3 offset = x - target;
     const float l2 = max(1e-6, dot(offset, offset));
     x = offset * inversesqrt(l2) * min(Constant(job, 0x39u), sqrt(l2)) + target;
     x += (target - x) * f;
     x += (Constant(job, 0x3au) * n) * max(0.0, dot(n, target - x));
-    state.particles[2u * i] = vec4(x, p.w);
+    state.particles[i].position = vec4(x, 0.0);
+    state.particles[i].offset_before = state.particles[i].offset;
+    state.particles[i].offset = vec4(mat3(WriteMatrix(job)) * (x - target), 0.0);
 }
