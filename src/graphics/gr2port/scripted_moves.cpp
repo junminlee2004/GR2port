@@ -150,7 +150,7 @@ void PS4_SYSV_ABI OnScriptMove(VAddr object) {
 }
 
 void PS4_SYSV_ABI OnAfterScripts() {
-    ScriptTimers::PlaceCages();
+    ScriptTimers::AfterScripts();
     if (g_moving == 0 || *g_step_time == 0.0f) {
         return;
     }

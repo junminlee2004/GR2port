@@ -54,6 +54,7 @@
 #include "graphics/gr2port/occlusion_test.h"
 #include "graphics/gr2port/part_hits.h"
 #include "graphics/gr2port/particle_capture.h"
+#include "graphics/gr2port/path_steps.h"
 #include "graphics/gr2port/photo_tilt.h"
 #include "graphics/gr2port/photo_ui.h"
 #include "graphics/gr2port/pipeline.h"
@@ -238,6 +239,7 @@ void Install(VAddr module_base) {
         LayoutClock::Install(module_base, c, StubAreaSize);
         ScriptedMoves::Install(module_base, c, StubAreaSize);
         CordBend::Install(module_base, c, StubAreaSize);
+        PathSteps::Install(module_base, c, StubAreaSize);
         FrameWindows::Install(module_base, c, StubAreaSize);
         ScriptTimers::InstallFrameCounts(module_base, c, StubAreaSize);
         SoundDelay::Install(module_base, c, StubAreaSize);
