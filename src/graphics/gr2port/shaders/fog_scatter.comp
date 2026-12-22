@@ -7,7 +7,9 @@
 #include "scene.glsl"
 #include "fog.glsl"
 
-layout(local_size_x = 32) in;
+// A group's columns lie in a square, so that its threads read texels near one another: in rows of 32,
+// the pass took a third longer on the Adreno 740.
+layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(set = 0, binding = 0) uniform sampler3D noise;
 // The clouds' density in red and darkness in green.
