@@ -548,8 +548,8 @@ gr2port_add_shader(particle_gem_shadow.vert particle_gem_shadow_budget_vert -DSH
 gr2port_add_shader(particle_mesh_shadow.frag particle_mesh_shadow_frag)
 gr2port_add_shader(particle_surface.frag particle_surface_frag)
 gr2port_add_shader(particle_surface.vert particle_surface_vert)
-gr2port_add_shader(particle_surface_shadow.vert particle_surface_shadow_vert)
-gr2port_add_shader(particle_surface_shadow.vert particle_surface_shadow_budget_vert
+gr2port_add_shader(model_shadow.vert particle_surface_shadow_vert -DSURFACE)
+gr2port_add_shader(model_shadow.vert particle_surface_shadow_budget_vert -DSURFACE
                    -DSHADOW_BUDGET)
 gr2port_add_shader(particle_surface_color.frag particle_surface_color_frag)
 gr2port_add_shader(particle_surface.vert particle_surface_color_vert -DVERTEX_COLOR)
