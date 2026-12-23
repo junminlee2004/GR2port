@@ -58,6 +58,33 @@ constexpr Hooks::Entry KeptMotion{
     0x8b87e1, 9, {0xc4, 0xc1, 0x70, 0x5c, 0x8e, 0x20, 0x5f, 0x00, 0x00}};
 constexpr VAddr KeptMotionNext = 0x8b87ea;
 
+// The velocity of a bounce off a wall, in xmm0, is a new one: vmovaps [r13 + 0x50], xmm0 stores it.
+// The style's numbers are at rsi + rdx. The game writes xmm1 before it reads it again.
+constexpr Hooks::Entry NewBounce{0x8b9145, 6, {0xc4, 0xc1, 0x78, 0x29, 0x45, 0x50}};
+constexpr VAddr NewBounceNext = 0x8b914b;
+
+// The slide's velocities at r13: its own, a second one and the bounce. At r14, the velocity the
+// last step moved Kat with: their sum and the shift of her body as she turns, made a velocity.
+constexpr u32 OwnVelocity = 0x10;
+constexpr u32 SecondVelocity = 0x30;
+constexpr u32 Bounce = 0x50;
+constexpr u32 AskedVelocity = 0x4cb0;
+
+// The fraction of a bounce that is left after a 30 fps frame, 0.3, in the style's numbers.
+constexpr u32 BounceLeft = 0x614;
+
+// Before each use of the bounce: vmovss xmm0, [rax + rcx + 0x614] starts pow(that fraction, step),
+// and the game multiplies the bounce by the result, in xmm0 at BounceFadeNext.
+constexpr Hooks::Entry BounceFade{
+    0x8b855a, 9, {0xc5, 0xfa, 0x10, 0x84, 0x08, 0x14, 0x06, 0x00, 0x00}};
+constexpr VAddr BounceFadeNext = 0x8b8568;
+
+// With the velocity that reaches the point in xmm3: vsubps xmm3, xmm3, [r13 + 0x30] leaves the
+// slide's own velocity, which now holds the bounce too. The game writes xmm4 before it reads it
+// again.
+constexpr Hooks::Entry KeepBounce{0x8b873b, 6, {0xc4, 0xc1, 0x60, 0x5c, 0x5d, 0x30}};
+constexpr VAddr KeepBounceNext = 0x8b8741;
+
 // FUN_00bc5cb0, the job that breaks a panel of glass after Kat touches it: vmovss [rcx + 0x18],
 // xmm0 stores the job's time. The game does not read xmm0 again.
 constexpr Hooks::Entry BreakTime{0xbc5f97, 5, {0xc5, 0xfa, 0x11, 0x41, 0x18}};
@@ -72,7 +99,7 @@ constexpr float BreakFrames = 2.0f;
 constexpr u32 KeptBytes = 0xa0;
 
 // The stubs and their constants.
-constexpr size_t StubBytes = 480;
+constexpr size_t StubBytes = 800;
 
 } // namespace
 
@@ -178,6 +205,59 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     const void* kept_motion = c.getCurr();
     c.jmp(code(KeptMotionNext));
 
+    // A bounce is 2 to 4 times the velocity the wall took. Kat can turn onto a wall in one step,
+    // and the shift of her body, about a metre, is then a velocity that grows with the frame rate.
+    // The bounce is scaled to that of a 30 fps frame, where the shift counts f as much.
+    const void* new_bounce = c.getCurr();
+    c.lea(rsp, ptr[rsp - KeptBytes]);
+    c.vmovups(ptr[rsp], ymm2);
+    c.vmovaps(xmm1, xword[r13 + OwnVelocity]);
+    c.vaddps(xmm1, xmm1, xword[r13 + SecondVelocity]);
+    c.vaddps(xmm1, xmm1, xword[r13 + Bounce]);
+    c.vsubps(xmm1, xmm1, xword[r14 + AskedVelocity]);
+    c.vbroadcastss(xmm2, dword[rip + code(FrameShare)]);
+    c.vmulps(xmm2, xmm2, xmm1);
+    c.vsubps(xmm1, xmm1, xmm2);
+    c.vmovaps(xmm2, xword[r14 + AskedVelocity]);
+    c.vaddps(xmm1, xmm1, xmm2);
+    c.vdpps(xmm1, xmm1, xmm1, 0x7f);
+    c.vdpps(xmm2, xmm2, xmm2, 0x7f);
+    c.vdivps(xmm1, xmm1, xmm2);
+    c.vsqrtps(xmm1, xmm1);
+    c.vbroadcastss(xmm2, dword[rip + one]);
+    c.vminps(xmm1, xmm1, xmm2);
+    c.vmulps(xmm0, xmm0, xmm1);
+    c.vmovups(ymm2, ptr[rsp]);
+    c.lea(rsp, ptr[rsp + KeptBytes]);
+
+    // With p the fraction of a bounce left after a 30 fps frame, a step of f such frames takes
+    // f * (1 - p) of it away and adds f of the rest to the slide's own velocity. A new bounce is
+    // divided by (1 - f) / p + f, so that its first use is p of it, as at 30 fps. The speed it
+    // gives the slide and the distance it covers are then the same at every frame rate.
+    c.vmovss(xmm1, dword[rip + one]);
+    c.vsubss(xmm1, xmm1, dword[rip + code(FrameShare)]);
+    c.vdivss(xmm1, xmm1, dword[rsi + rdx + BounceLeft]);
+    c.vaddss(xmm1, xmm1, dword[rip + code(FrameShare)]);
+    c.vshufps(xmm1, xmm1, xmm1, 0);
+    c.vdivps(xmm0, xmm0, xmm1);
+    c.vmovaps(xword[r13 + Bounce], xmm0);
+    c.jmp(code(NewBounceNext));
+
+    const void* bounce_fade = c.getCurr();
+    c.vmovss(xmm1, dword[rip + one]);
+    c.vsubss(xmm0, xmm1, dword[rax + rcx + BounceLeft]);
+    c.vmulss(xmm0, xmm0, dword[rip + code(FrameShare)]);
+    c.vsubss(xmm0, xmm1, xmm0);
+    c.jmp(code(BounceFadeNext));
+
+    const void* keep_bounce = c.getCurr();
+    c.vsubps(xmm3, xmm3, xword[r13 + SecondVelocity]);
+    c.vsubps(xmm3, xmm3, xword[r13 + Bounce]);
+    c.vbroadcastss(xmm4, dword[rip + code(FrameShare)]);
+    c.vmulps(xmm4, xmm4, xword[r13 + Bounce]);
+    c.vaddps(xmm3, xmm3, xmm4);
+    c.jmp(code(KeepBounceNext));
+
     // The job's time gains what its frames lose against 30 fps frames.
     const void* break_time = c.getCurr();
     c.lea(rsp, ptr[rsp - KeptBytes]);
@@ -201,6 +281,14 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         Hooks::Replace(module_base, KeptMotion, c, capacity, kept_motion) !=
             Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the gravity slide's ground is not the expected code");
+        return false;
+    }
+    if (Hooks::Replace(module_base, NewBounce, c, capacity, new_bounce) != Hooks::Result::Hooked ||
+        Hooks::Replace(module_base, BounceFade, c, capacity, bounce_fade) !=
+            Hooks::Result::Hooked ||
+        Hooks::Replace(module_base, KeepBounce, c, capacity, keep_bounce) !=
+            Hooks::Result::Hooked) {
+        LOG_ERROR(Render_Vulkan, "GR2port: the gravity slide's bounce is not the expected code");
         return false;
     }
     if (Hooks::Replace(module_base, BreakTime, c, capacity, break_time) != Hooks::Result::Hooked) {
