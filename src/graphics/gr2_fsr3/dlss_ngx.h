@@ -52,9 +52,8 @@ struct DlssEvaluateInfo {
 
 #if defined(ENABLE_GR2_FSR3) && defined(ARCH_X86_64) && !defined(__APPLE__) && !defined(__ANDROID__)
 
-/// Main thread, before the guest address space is reserved: for a Gravity Rush game with DLSS on,
-/// starts CUDA, which NGX needs, with the free space below 512 GiB held, so the space CUDA reserves
-/// below 1 TiB stays out of the game's memory.
+/// Main thread, before the guest address space is reserved: with DLSS chosen, starts CUDA, which
+/// NGX needs, with the space below 512 GiB held, so that CUDA stays out of the game's memory.
 void StartCudaForDlss();
 
 /**
@@ -78,14 +77,13 @@ void OnDeviceCreated(vk::Instance instance, vk::PhysicalDevice physical_device, 
 /// The folder the DLSS library loads from: dlss in the user folder.
 std::filesystem::path DlssDir();
 
-/// Whether NGX runs DLSS on the device. Any thread after the device is created.
+/// Whether NGX runs DLSS on the device.
 bool DlssRunning();
 
 /// Why DLSS does not run.
 std::string DlssBootNotice();
 
-/// GPU command thread, while no other DLSS call runs: the render sizes the mode accepts, or empty
-/// with `notice` set.
+/// The render sizes the mode accepts, or empty with `notice` set.
 std::optional<DlssRange> DlssOptimalRange(DlssMode mode, DlssPreset preset,
                                           vk::Extent2D output_size, std::string& notice);
 
@@ -93,18 +91,16 @@ std::optional<DlssRange> DlssOptimalRange(DlssMode mode, DlssPreset preset,
 /// DlssCreate makes the NGX feature with.
 void DlssSetOptions(DlssMode mode, DlssPreset preset);
 
-/// Record thread, with no feature made: makes the NGX feature for the sizes, recording its start-up
-/// commands in cmdbuf, which must run before the first evaluation. Returns why it failed, or an
-/// empty string.
+/// Makes the NGX feature for the sizes, recording start-up commands in cmdbuf that must run before
+/// the first evaluation. Returns why it failed, or an empty string.
 std::string DlssCreate(vk::CommandBuffer cmdbuf, vk::Extent2D render_size,
                        vk::Extent2D output_size);
 
-/// Record thread, with the feature made: evaluates DLSS into info.images.output; returns why it
-/// failed, or an empty string. The inputs are written and in
-/// VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, and the output is in VK_IMAGE_LAYOUT_GENERAL.
+/// Evaluates DLSS into info.images.output, in VK_IMAGE_LAYOUT_GENERAL, from inputs in
+/// VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL. Returns why it failed, or an empty string.
 std::string DlssEvaluate(vk::CommandBuffer cmdbuf, const DlssEvaluateInfo& info);
 
-/// Record thread, after the GPU finished every evaluation: releases the NGX feature.
+/// Releases the NGX feature, after the GPU finished every evaluation.
 void DlssFree();
 
 #else

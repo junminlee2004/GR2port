@@ -1,12 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's SoftBody programs. Reset (0x1c20544) puts each particle on its anchor vertex.
-// Simulate (0x1c20954) moves it by verlet integration under gravity, wind, a push along the
-// anchor's normal and the effector spheres of its grid cell, relaxes its distance constraints,
-// then holds it near its anchor. Each invocation is a particle; the workgroup's y is the job. The
-// particles of a job reset when the game resets them or when they hold no positions yet. A step is
-// a 30 fps frame's, with the anchor where it was at the step's time.
+// The game's SoftBody programs, a particle a thread, with the job in the workgroup's y. Reset
+// (0x1c20544) puts the particles on their anchor vertices. Simulate (0x1c20954) takes a step of a
+// 30 fps frame, by verlet integration, with the anchor where it was at the step's time.
 
 #version 460
 
@@ -117,8 +114,7 @@ void main() {
     const float stiffness = k13.y;
     for (uint k = 0u; k < iterations; k++) {
         vec3 sum = vec3(0.0);
-        // Four links load together, then their neighbours: a load for each link in turn waits for
-        // memory twice a link.
+        // Four links at a time: one at a time, each waits for memory twice.
         uint j = 0u;
         for (; j + 4u <= links; j += 4u) {
             const uvec4 four = uvec4(constraints.words[j], constraints.words[j + 1u],

@@ -6,8 +6,7 @@
 namespace Gr2Port::GameCheck {
 
 /// Keeps how the executable was started: the program that started it, from a terminal or not, and
-/// its options as given. Call first in main, after the terminal is attached and before any option
-/// is read or taken out.
+/// its options. Call first in main, once the terminal is attached and before any option is read.
 void RememberStart(int argc, char* argv[]);
 
 /// Logs each GPU Vulkan lists: name, type, memory of its own, Vulkan version and driver. The

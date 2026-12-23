@@ -5,16 +5,9 @@
 #extension GL_EXT_buffer_reference : require
 #extension GL_GOOGLE_include_directive : require
 
-// After particle_compact.comp, a workgroup to a debris run: merges the run into
-// one draw, in the order of its commands and their instances. Turnip runs the run's small draws
-// one after another, each waiting out the debris vertex programs' latency. A merged index holds
-// the instance's slot in the run in its upper 16 bits and the mesh vertex in its lower 16; the
-// slot's live word holds the draw over the instance, and the merged command's odd base instance
-// is twice the live word of the run's first slot, plus 1 (particle_merged_vertex.glsl).
-//
-// The workgroup sums the run's indices and slots, takes the run's room from the frame's and
-// writes the merged command, or one that draws nothing where the run does not fit; then each
-// command's slots and indices, and leaves the run's commands drawing nothing.
+// After particle_compact.comp, a workgroup to a debris run: merges its commands into one draw, for
+// Turnip waits out the vertex programs' latency for each small draw. A merged index holds the
+// instance's slot in the run over the mesh vertex (particle_merged_vertex.glsl).
 
 #include "address.glsl"
 
@@ -123,8 +116,7 @@ void main() {
     if (!merged) {
         return;
     }
-    // Each command's slots and indices in turn, an instance's indices then the next instance's,
-    // as the command's instances come.
+    // Each command's slots and indices in turn, an instance's indices after the last instance's.
     Words live = Words(live_address);
     Words merged_indices = Words(indices_address);
     Words mesh_indices = Words(mesh_indices_address);
@@ -144,10 +136,8 @@ void main() {
         for (uint k = lane; k < shown; k += 256u) {
             live.words[slot_at + k] = (draw << 20) | live.words[list + k];
         }
-        // A lane writes four of an instance's indices a turn: the turn's words load together, so
-        // the lane waits for memory once, and the four leave in adjacent stores. An instance's
-        // last turn may hold fewer. The command's turns go an instance after the last, and a
-        // lane's are 256 apart.
+        // A turn writes four of an instance's indices, its last turn maybe fewer, so that a lane
+        // waits for memory once a turn. A lane's turns are 256 apart.
         const uint turns = (count + 3u) >> 2;
         const uint instance_step = 256u / max(turns, 1u);
         const uint turn_step = 256u - instance_step * turns;

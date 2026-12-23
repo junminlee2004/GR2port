@@ -284,8 +284,7 @@ constexpr std::array<PadInput, 20> PadInputs{{
     {"rpaddle_low", SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2, SDL_GAMEPAD_AXIS_INVALID},
 }};
 
-// A pad button's name as the layout's prompts show it: the face buttons by position, the rest by
-// their print on that pad.
+// A pad button's name as the layout's prompts show it.
 QString PadText(std::string_view layout, std::string_view name) {
     if (name.empty()) {
         return QString{QChar{0x2014}};
@@ -294,8 +293,7 @@ QString PadText(std::string_view layout, std::string_view name) {
         std::string_view layout;
         std::array<std::string_view, 16> text;
     };
-    // cross circle square triangle l1 r1 l2 r2 l3 r3 options back, then the back paddles: upper
-    // left, upper right, lower left, lower right
+    // In Order's order: the paddles are upper left, upper right, lower left, lower right.
     static constexpr std::array<Names, 5> Layouts{{
         {"xbox",
          {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "LS", "RS", "Menu", "View", "P3", "P1", "P4",
@@ -337,8 +335,8 @@ QString PadText(std::string_view layout, std::string_view name) {
     return QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size()));
 }
 
-// The PlayStation button a function is on in a control type, or empty when the type uses a
-// stick, a touch pad flick or a button held with another.
+// The PlayStation button a function is on in a control type; empty for a stick, a touch pad flick
+// or a button held with another.
 std::string_view GameButton(const Game::Function& function, u32 type) {
     const auto buttons = Input::PadBindings::GameButtons();
     if (std::ranges::find(buttons, function.output) != buttons.end()) {
@@ -355,10 +353,9 @@ std::string_view GameButton(const Game::Function& function, u32 type) {
 
 // ------------------------------------------------------------------------------- key capture
 
-// A popup that takes the next key or mouse button, or a pad button when pad_buttons is true, or
-// up to three keys or pad buttons held together when combination_wanted is true, or two pad
-// buttons held together or one alone for a photo function when photo_wanted is true, or nothing
-// when the countdown ends.
+// A popup that takes the next key or mouse button, or nothing when the countdown ends. pad_buttons:
+// a pad button; combination_wanted: up to three keys or pad buttons held together; photo_wanted: a
+// photo function's two pad buttons held together, or one alone.
 class Capture : public QDialog {
 public:
     Capture(QWidget* owner, QString function_name, bool pad_buttons,
@@ -636,12 +633,11 @@ private:
 
 struct Editor {
     KeyBindings keys;
-    // The Key Bindings dialog's keyboard hotkeys, in rows after the functions, and the trophy
-    // list's keys, which no other row may take.
+    // Key Bindings: the hotkeys, in rows after the functions, and the trophy list's keys, which no
+    // row may take.
     HotkeyInputs hotkeys;
     std::string trophy_keys;
-    // The Button Bindings dialog edits buttons and back paddles, named as layout's prompts show
-    // them.
+    // Button Bindings: edits buttons and paddles, named as layout's prompts show them.
     bool pad = false;
     Input::PadBindings::Map buttons;
     Input::PadBindings::Map paddles;
@@ -655,8 +651,7 @@ struct Editor {
     QLabel* status = nullptr;
 };
 
-// The input config name of a photo function's pad binding, after its key line's
-// ("gr2_hide_ui" -> "gr2_hide_ui_pad"); empty for a function without one.
+// The name of a photo function's pad binding ("gr2_hide_ui" -> "gr2_hide_ui_pad"), or empty.
 std::string PhotoName(const Game::Function& function) {
     std::string name = std::string(function.name) + "_pad";
     const auto photo = Input::PadBindings::PhotoFunctions();
@@ -681,9 +676,8 @@ QString PhotoText(const Editor& editor, const std::string& photo, std::string_vi
                : CombinationText(bound->second, true, layout);
 }
 
-// The pad button bound to the PlayStation button a function is on in the type shown, then the
-// back paddles that press it too, or a photo function's binding; blank for a function on a stick,
-// a flick or a combination.
+// The pad button and the back paddles that press the function's PlayStation button in the type
+// shown, or a photo function's binding; blank for a stick, a flick or a combination.
 QString PadCell(const Editor& editor, const Game::Function& function) {
     if (const std::string photo = PhotoName(function); !photo.empty()) {
         return PhotoText(editor, photo, editor.layout);
@@ -706,9 +700,8 @@ QString PadCell(const Editor& editor, const Game::Function& function) {
     return names.isEmpty() ? PadText(editor.layout, {}) : names.join(QStringLiteral(", "));
 }
 
-// The pad column shows the type's pad inputs, and a photo function's binding by its PlayStation
-// names; the key column is the same in every type, and the button column shows the pad button of
-// each function's PlayStation button.
+// Column 1 shows what a function is on in the type shown, by PlayStation names; column 2 its key or
+// pad button.
 void ShowRows(const Editor& editor) {
     const auto functions = Game::Functions();
     for (size_t i = 0; i < functions.size(); ++i) {
@@ -744,8 +737,7 @@ QString FunctionsOn(const Editor& editor, std::string_view button) {
     return names;
 }
 
-// A back paddle given to something else no longer does the photo function it did alone; adds
-// those functions to the status line.
+// Frees the photo functions a back paddle did alone, and tells so in status.
 void FreePaddle(Editor& editor, std::string_view paddle, QString& status) {
     for (auto& [photo, bound] : editor.photo) {
         if (bound == paddle) {
@@ -756,9 +748,8 @@ void FreePaddle(Editor& editor, std::string_view paddle, QString& status) {
     }
 }
 
-// Takes two pad buttons held together, the first held while the second is pressed, or a back
-// paddle, for a photo function. A binding another photo function had moves to this one, and a
-// back paddle stops pressing the PlayStation button it pressed.
+// Takes two pad buttons held together, or a back paddle, for a photo function. The binding leaves
+// another photo function that had it, and a paddle stops pressing its PlayStation button.
 void ChangePhotoBinding(Editor& editor, const std::string& photo, const QString& label) {
     Capture capture{editor.dialog, label, true, false, true};
     capture.exec();
@@ -797,8 +788,8 @@ void ChangePhotoBinding(Editor& editor, const std::string& photo, const QString&
     editor.status->setText(status);
 }
 
-// Takes a pad button for the selected function's PlayStation button. A pad button that another
-// PlayStation button had moves to this one, and a back paddle presses it beside its pad button.
+// Takes a pad button for the selected function's PlayStation button. It leaves the button it was on
+// before; a back paddle is bound beside the pad button.
 void ChangeButton(Editor& editor, int row) {
     const Game::Function& function = Game::Functions()[row];
     const QString label = Tr(function.label);
@@ -921,8 +912,7 @@ QPushButton* MakeButton(QDialog* dialog, std::string_view text, const QRect& are
     return button;
 }
 
-// Shows the editor's dialog over owner, opened on the control type the game used last. True on
-// OK.
+// Shows the editor's dialog, opened on the control type the game used last. True on OK.
 bool ShowEditor(QWidget* owner, Editor& editor, u32 control_type) {
     QDialog dialog{owner};
     dialog.setWindowTitle(Tr(editor.pad ? "Button Bindings" : "Key Bindings"));

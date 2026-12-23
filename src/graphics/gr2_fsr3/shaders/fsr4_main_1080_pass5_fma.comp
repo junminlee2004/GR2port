@@ -4,11 +4,9 @@
 #version 460
 #extension GL_EXT_control_flow_attributes : require
 
-// FSR 4 Lite's pass 5 for the 1080p size tier (fsr4_model_v07_fp8_no_scale_pass2 of
-// fsr4_lite_main_1080_pass5.spv) for GPUs without 8-bit dot product instructions: each product of
-// signed bytes is one float multiply-add, where AMD's module needs one to two instructions more.
-// It reads and writes the bytes AMD's module does and its results are identical: every sum is an
-// integer below 2^24, which floats hold exactly. One thread per quarter-resolution pixel.
+// AMD's fsr4_lite_main_1080_pass5.spv for GPUs without 8-bit dot product instructions: each product
+// of bytes is one float multiply-add. Every sum is an integer below 2^24, which a float holds
+// exactly, so the results are identical. One thread per quarter-resolution pixel.
 
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
@@ -27,9 +25,8 @@ const uint QuarterRow = 7712u;      // (480 + 2) * 16
 const uint QuarterPlane = 2097664u; // 482 * 272 * 16
 const uint InBase = 16684928u;
 
-// The weights as floats, which the upscaler appends to AMD's model data. Each layer's weights are
-// divided by the power of two its results are, and inputs read from the scratch buffer are
-// offset by 128, which the biases take back.
+// The weights the upscaler appends to AMD's model data (FloatWeights), divided by the power of two
+// their layer's results are. The biases take back the 128 that Offset adds.
 const uint WeightsA = 6848u; // [tap][output][input], 9 x 16 x 16
 const uint BiasA = WeightsA + 2304u;
 const uint WeightsC = BiasA + 16u; // [output][input], 64 x 32

@@ -78,9 +78,8 @@ struct Area {
     int bottom;
 };
 
-// Pixels at 96 DPI in the dialog's client area, as in the Windows launcher, which measured them
-// from Rise of the Tomb Raider's Setup dialog. Each page's controls sit PageDrop lower than the
-// Windows launcher's, about 2 mm further from the tabs, and the window is as much taller.
+// Pixels at 96 DPI in the dialog's client area, as in the Windows launcher, but with each page's
+// controls PageDrop lower and the window as much taller.
 constexpr int PageDrop = 8;
 constexpr int ClientWidth = 602;
 constexpr int ClientHeight = 461 + PageDrop;
@@ -129,8 +128,7 @@ constexpr int OnlineIdTop = 121;
 constexpr int PasswordTop = 150;
 constexpr int AvatarTop = 192;
 constexpr Area AvatarChooseButton{338, 252, 448, 274};
-// More Settings below the profile picture's note, closed at first. Open, it shows the proxy's
-// group below it and the page scrolls down to OnlineMoreBottom.
+// More Settings, when open, shows the proxy's group, and the page scrolls down to OnlineMoreBottom.
 constexpr Area MoreSettingsButton{18, 356, 218, 379};
 constexpr Area ProxyGroup{18, 388, 577, 565};
 constexpr int ProxyHostTop = 410;
@@ -153,8 +151,7 @@ constexpr int FolderPathInset = 18;
 constexpr int FolderPathDrop = 18;
 constexpr int PathsNoteTop = 262;
 constexpr Area ImportSaveButton{18, 281, 288, 304};
-// The whole read of the game's archives below them: its button with a note beside it, then a
-// line for each archive, which a timer keeps up with the read.
+// Verify Game Files: its button with a note beside it, then a line for each archive.
 constexpr Area VerifyGroup{18, 310, 577, 424};
 constexpr Area VerifyButton{30, 329, 210, 352};
 constexpr int VerifyNoteLeft = 218;
@@ -164,7 +161,7 @@ constexpr size_t VerifyRows = 4;
 constexpr int VerifyTimerMs = 200;
 constexpr int VerifyBarSteps = 100;
 
-// The Controller tab: GR2Launcher's controller settings in two columns of group boxes.
+// The Controller tab, in two columns of group boxes.
 constexpr Area ControllerGroup{18, 88, 290, 280};
 constexpr Area ActivePadGroup{300, 88, 577, 154};
 constexpr Area DefaultPadGroup{300, 160, 577, 280};
@@ -193,7 +190,7 @@ struct Toggle {
     bool fallback;
 };
 
-// GR2Launcher's controller check boxes, the settings they show and those settings' defaults.
+// The controller check boxes, the settings they show and their defaults.
 constexpr std::array Toggles{
     Toggle{"Enable Motion Controls", &CoreSettingsImpl::IsMotionControlsEnabled,
            &CoreSettingsImpl::SetMotionControlsEnabled, true},
@@ -258,10 +255,8 @@ constexpr std::array Triggers{
              Slider{"Max Deadzone (def:127 max:127)", 127, 462}}},
 };
 
-// The sensitivity sliders of the System Menu's Camera Configuration page, below the triggers in the
-// page's order: the game's own two, then those of the Special Attack's flight and Panther Mode.
-// Each shows the page's place, 0 to 100 with 50 for the game's default; its setting holds twice
-// that, in percent of the default.
+// The sliders of the System Menu's Camera Configuration page, in its order. A slider goes from 0 to
+// 100 with 50 for the game's default; its setting holds twice that, in percent of the default.
 constexpr Area SensitivityGroup{18, 518, 577, 704};
 constexpr int SensitivityPlaces = 100;
 constexpr int SensitivityStep = 2;
@@ -279,14 +274,12 @@ constexpr std::array Sensitivities{
     Sensitivity{"Panther Mode Camera Sensitivity", 662, &Settings::Mouse::panther_camera},
 };
 
-// The Mouse && Keyboard tab: each camera's mouse look speeds, in percent of the base speed, then
-// the mouse's DPI scale below them. The page scrolls down to MousePageBottom.
+// The Mouse && Keyboard tab. The camera speeds are in percent of the base speed.
 constexpr int SpeedLow = 10;
 constexpr int SpeedHigh = 300;
 constexpr int MouseDpiTop = 226;
 constexpr int PromptsTop = 274;
-// The Controller tab shows the same setting below the Controller Sensitivity sliders. The page
-// scrolls down to ControllerPageBottom.
+// The same setting on the Controller tab.
 constexpr int PadPromptsTop = 712;
 constexpr int MouseNoteTop = 328;
 constexpr int TouchSwipeTop = 384;
@@ -298,8 +291,7 @@ constexpr int ControllerPageBottom = 770;
 constexpr int MousePageBottom = 475;
 constexpr int TrophyPopupsTop = 118;
 constexpr Area TrophyViewerButton{18, 146, 178, 169};
-// The inputs that open the trophy list in the game: a heading, then the keys' row and the pad
-// buttons' row, each with the inputs and their Change and Clear buttons.
+// The inputs that open the trophy list in the game: a heading, the keys' row and the pad's row.
 constexpr int TrophyListTop = 192;
 constexpr int TrophyKeysTop = 214;
 constexpr int TrophyButtonsTop = 244;
@@ -348,10 +340,7 @@ struct Pad {
     std::string guid;
 };
 
-// The Display tab's rows, 28 pixels apart below the check boxes, then the upscaler's sharpening,
-// frame generation, low latency, the language, the volume, the audio backend, the HDR rows, the
-// contrast and the saturation, the GPU Crash Catcher, the audio device rows and the Experimental
-// Speedups check box. The page scrolls down to DisplayPageBottom.
+// The Display tab's rows. The page scrolls down to DisplayPageBottom.
 constexpr int MonitorTop = 140;
 constexpr int ResolutionTop = 168;
 constexpr int RefreshTop = 196;
@@ -388,8 +377,7 @@ constexpr std::array<std::string_view, 5> UpscaleQualityChoices{"Native AA", "Qu
                                                                 "Performance", "Ultra Performance"};
 // After Off, the target frame rates in the order of Settings::DynamicResolution.
 constexpr std::array<std::string_view, 4> DynamicResolutionTargets{"30", "60", "120", "144"};
-// In the order of Settings::LowLatency.
-// In the order of Settings::CrashCatcher.
+// In the order of Settings::CrashCatcher and Settings::LowLatency.
 constexpr std::array<std::string_view, 3> CrashCatcherChoices{"Off", "Lite", "Max"};
 constexpr std::array<std::string_view, 4> LowLatencyChoices{"Off", "NVIDIA Reflex",
                                                             "AMD Anti-Lag 2", "Universal"};
@@ -397,8 +385,7 @@ constexpr std::array<std::string_view, 4> LowLatencyChoices{"Off", "NVIDIA Refle
 constexpr std::array<std::string_view, 4> FrameGenerationChoices{"Off", "Motion Warp", "FSR 3.1.4",
                                                                  "FSR 3.1.6"};
 
-// The upscalers the Upscaler row lists, in the order of UpscalerChoices: those this build offers,
-// without XeSS, which runs on Windows alone.
+// The upscalers the Upscaler row lists: those this build offers but XeSS, which needs Windows.
 std::vector<Settings::Upscaler> ListedUpscalers() {
     std::vector<Settings::Upscaler> listed;
     for (std::size_t i = 0; i < UpscalerChoices.size(); ++i) {
@@ -410,11 +397,9 @@ std::vector<Settings::Upscaler> ListedUpscalers() {
     return listed;
 }
 
-// The Graphics tab, after Rise of the Tomb Raider's launcher: the preset at the top, then each
-// pass's choice in one column of rows 26 pixels apart, the switches as check boxes on the right
-// with the HUD's in a grey box, then the note. The page scrolls to the note's end, down to
-// GraphicsPageBottom. The shadows' choices are in the order of ShadowQualities, the fog's in the
-// order of Settings::Quality.
+// The Graphics tab: the preset, a column of rows, the switches as check boxes on the right with the
+// HUD's in a grey box, and the note. The page scrolls down to GraphicsPageBottom. The shadows'
+// choices are in the order of ShadowQualities, the fog's in the order of Settings::Quality.
 constexpr int PresetTop = 88;
 constexpr int PassTop = 118;
 constexpr int PassStep = 26;
@@ -426,8 +411,7 @@ constexpr QRect HudBox{QPoint{364, 280}, QPoint{576, 351}};
 constexpr int HudInset = 8;
 constexpr int GraphicsNoteTop = 524;
 constexpr int GraphicsPageBottom = 608;
-// The Texture Streaming choices after Auto, in MB. One at least the GPU's memory keeps within the
-// driver's budget, as Auto does.
+// The Texture Streaming choices after Auto, in MB.
 constexpr std::array<u32, 13> TextureStreamingSizes{1024,  1536,  2048,  3072,  4096,  6144, 8192,
                                                     10240, 11264, 12288, 16384, 24576, 32768};
 constexpr std::array<std::string_view, 7> ShadowChoices{"Max", "High",   "PS4 Original", "Medium",
@@ -450,28 +434,26 @@ constexpr std::array<std::string_view, 2> ParticleChoices{"Full Resolution", "Ha
 // The most anisotropic filtering samples of each choice; 2 is the game's.
 constexpr std::array<std::string_view, 5> AnisotropyChoices{"Off", "2x (PS4)", "4x", "8x", "16x"};
 constexpr std::array<u32, 5> AnisotropyLevels{0, 2, 4, 8, 16};
-// The near environment's and the characters' detail choices, in the order of
-// Settings::DetailLevels, the far environment's in the order of Settings::FarDetailLevels, and the
-// game's own among either.
+// In the order of Settings::DetailLevels and Settings::FarDetailLevels. OwnDetail is the game's own
+// in both.
 constexpr std::array<std::string_view, 7> DetailChoices{"400%", "200%", "150%", "PS4 Original",
                                                         "75%",  "50%",  "25%"};
 constexpr std::array<std::string_view, 4> FarDetailChoices{"400%", "200%", "150%", "PS4 Original"};
 constexpr int OwnDetail = 3;
-// The field of view's choices, in the order of Settings::FieldOfViewLevels, and the game's own.
+// In the order of Settings::FieldOfViewLevels.
 constexpr std::array<std::string_view, 15> FieldOfViewChoices{
     "80%",  "85%",  "90%",  "95%",  "PS4 Original", "105%", "110%", "115%",
     "120%", "125%", "130%", "135%", "140%",         "145%", "150%"};
 constexpr int OwnFieldOfView = 4;
-// The screen shake's choices, in the order of Settings::ScreenShakeLevels, and the game's own.
+// In the order of Settings::ScreenShakeLevels.
 constexpr std::array<std::string_view, 11> ScreenShakeChoices{
     "Off", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "PS4 Original"};
 constexpr int OwnScreenShake = 10;
-// The shadow draw distance's choices, in the order of Settings::ShadowDistanceLevels, and the
-// game's own.
+// In the order of Settings::ShadowDistanceLevels.
 constexpr std::array<std::string_view, 6> ShadowDistanceChoices{"50%",  "75%",  "PS4 Original",
                                                                 "125%", "150%", "200%"};
 constexpr int OwnShadowDistance = 2;
-// The outlines' choices, in the order of Settings::Outlines.
+// In the order of Settings::Outlines.
 constexpr std::array<std::string_view, 3> OutlineChoices{"Off", "PS4 Original", "Comic"};
 
 // Labels fit their longest translation.
@@ -542,8 +524,7 @@ struct Dialog {
     QTabBar* tab = nullptr;
     std::array<QWidget*, PageCount> pages{};
     std::vector<GamePatches::Extra> extras;
-    // What each control and combo box item says in English, so a change of language can show it
-    // again.
+    // The English text of each control and combo box item, for a change of language.
     std::unordered_map<QWidget*, Phrase> texts;
     std::unordered_map<QComboBox*, std::vector<Phrase>> items;
     // The user on controller port 1, who signs in to shadNet; null when there is none.
@@ -557,21 +538,19 @@ struct Dialog {
     bool pad_picked = false;
     // The default gamepad's GUID as Ok saves it; empty for none.
     std::string default_pad;
-    // The input config that holds the stick deadzones and the touch pad swipe switch, and their
-    // values in it.
+    // The input config, and its deadzones and touch pad swipe switch as read.
     std::filesystem::path input_config;
     Deadzones deadzones{};
     bool touch_swipe = false;
-    // The keys of the game's functions as the Key Bindings dialog left them, to save on Ok.
+    // The Key Bindings dialog's keys, to save on Ok.
     std::optional<KeyBindings> key_bindings;
-    // The pad buttons as the Button Bindings dialog left them, to save on Ok.
+    // The Button Bindings dialog's buttons, to save on Ok.
     std::optional<PadBindings> pad_bindings;
-    // The global input config, and the inputs of its trophy list hotkeys as it holds them and as
-    // the Trophies tab shows them.
+    // The global input config, and its trophy list inputs as read and as the tab shows them.
     std::filesystem::path global_config;
     TrophyListInputs trophy_list_saved;
     TrophyListInputs trophy_list;
-    // Its keyboard hotkeys as it holds them and as the Key Bindings dialog left them.
+    // Its keyboard hotkeys as read and as the Key Bindings dialog left them.
     HotkeyInputs hotkeys_saved;
     HotkeyInputs hotkeys;
     // The MB of each Texture Streaming choice; 0 for Auto.
@@ -902,8 +881,8 @@ std::string PadPromptsChoice(const Dialog& dialog) {
                : std::string("auto");
 }
 
-// The prompts whose names the Button Bindings dialog gives the pad's buttons: the Controller
-// tab's Button Prompts choice, PlayStation for the keyboard's.
+// The prompts that name the pad's buttons: the Button Prompts choice, or PlayStation's for the
+// keyboard's.
 std::string PadNamesLayout(const Dialog& dialog) {
     std::string layout = PadPromptsChoice(dialog);
     if (layout == "auto") {
@@ -912,8 +891,7 @@ std::string PadNamesLayout(const Dialog& dialog) {
     return layout == "keyboard" ? std::string("playstation") : layout;
 }
 
-// The Trophies tab's inputs that open the trophy list, with pad buttons named as the button
-// prompts show them.
+// Shows the inputs that open the trophy list, the pad's buttons named as the prompts show them.
 void ShowTrophyList(Dialog& dialog) {
     dialog.trophy_inputs[0]->setText(CombinationText(dialog.trophy_list[0], false, {}));
     dialog.trophy_inputs[1]->setText(
@@ -1003,10 +981,8 @@ void ShowPads(Dialog& dialog) {
     ShowDefaultPad(dialog);
 }
 
-// The Controller tab shows config.json's controller settings and the deadzones of the input
-// config the game reads, the Mouse && Keyboard tab that config's touch pad swipe switch, and the
-// Trophies tab the global input config's trophy list inputs. The gamepads are listed when the tab
-// is shown.
+// Shows what CoreSettings and the input configs hold on the Controller, Mouse && Keyboard and
+// Trophies tabs. The gamepads are listed when the Controller tab is shown.
 void ShowController(Dialog& dialog) {
     for (size_t i = 0; i < Toggles.size(); ++i) {
         dialog.toggles[i]->setChecked((CoreSettings.*Toggles[i].get)());
@@ -1027,9 +1003,8 @@ void ShowController(Dialog& dialog) {
     dialog.default_pad = CoreSettings.GetDefaultControllerId();
 }
 
-// Saves the check boxes, the gyro deadzone and the default gamepad to config.json and the stick
-// deadzones and the touch pad swipe switch to the input config. The gamepad picked plays as player
-// 1 in this run.
+// Saves the controller settings to config.json, and changed deadzones and a changed touch pad swipe
+// switch to the input config. The gamepad picked plays as player 1 in this run.
 void SaveController(const Dialog& dialog) {
     for (size_t i = 0; i < Toggles.size(); ++i) {
         (CoreSettings.*Toggles[i].set)(dialog.toggles[i]->isChecked(), false);
@@ -1399,8 +1374,8 @@ void ShowPreset(const Dialog& dialog) {
 
 void ShowTextureStreaming(const Dialog& dialog, u32 megabytes);
 
-// Shows a preset's passes, texture budget and shadow and object draw distances and, for those
-// that set them, its aspect, render size and Dynamic Resolution and its handheld settings.
+// Shows a preset's choices, with the Display tab's sizes and the handheld settings of those that
+// set them.
 void ApplyPreset(const Dialog& dialog, int index) {
     if (index < 0 || index >= static_cast<int>(Settings::Presets.size())) {
         return;
@@ -1441,8 +1416,7 @@ std::string Gigabytes(u64 megabytes) {
     return text + " GB";
 }
 
-// Auto, naming the GPU and its memory, or for an integrated GPU its share of RAM, then the
-// sizes, then saved when it is none of them.
+// Auto names the GPU and its memory. A saved size that is not in the list goes at its end.
 void FillTextureStreaming(Dialog& dialog, u32 saved) {
     const VideoCard card = FindVideoCard();
     Phrase automatic = "Auto";
@@ -1605,7 +1579,6 @@ QLabel* MakeNote(Dialog& dialog, QWidget* page, const Phrase& text, const QRect&
     return note;
 }
 
-// A link opens in the browser.
 QLabel* MakeLink(Dialog& dialog, QWidget* page, const Phrase& text, const QRect& place) {
     QLabel* const link = MakeLabel(dialog, page, text, Qt::AlignLeft | Qt::AlignTop, place);
     link->setTextFormat(Qt::RichText);
@@ -1654,8 +1627,8 @@ QComboBox* MakeRow(Dialog& dialog, QWidget* page, const Phrase& text, int top,
     return MakeCombo(page, Place(page, ComboLeft, top, ComboWidth, ComboHeight));
 }
 
-// A slider between left and right with its label above it and its value at the label's right,
-// which follows the slider: first plus unit for each of its steps, with suffix after the number.
+// A slider with its label above it and its value at the label's right: first plus unit for each
+// step, then suffix.
 QSlider* MakeSlider(Dialog& dialog, QWidget* page, const Phrase& text, int left, int right, int top,
                     int low, int high, const QString& suffix, int unit = 1, int first = 0) {
     MakeLabel(dialog, page, text, Qt::AlignLeft | Qt::AlignTop,
@@ -1675,8 +1648,7 @@ QSlider* MakeSlider(Dialog& dialog, QWidget* page, const Phrase& text, int left,
     return bar;
 }
 
-// A Display tab slider of HDR nits, Automatic at its left end and then levels' choices, with its
-// label above it and its value at the label's right.
+// A Display tab slider of HDR nits: Automatic at its left end, then levels' choices.
 QSlider* MakeNitSlider(Dialog& dialog, QWidget* page, const Phrase& text, int top,
                        const Settings::NitLevels& levels, QLabel** label, QLabel** value) {
     const int right = ComboLeft + ComboWidth;
@@ -1698,8 +1670,7 @@ QSlider* MakeNitSlider(Dialog& dialog, QWidget* page, const Phrase& text, int to
     return bar;
 }
 
-// A Display tab slider of levels' choices, with its label above it and its value at the label's
-// right.
+// A Display tab slider of levels' choices.
 QSlider* MakePercentSlider(Dialog& dialog, QWidget* page, const Phrase& text, int top,
                            const Settings::PercentLevels& levels) {
     return MakeSlider(dialog, page, text, LabelLeft, ComboLeft + ComboWidth, top, 0,
@@ -1707,9 +1678,8 @@ QSlider* MakePercentSlider(Dialog& dialog, QWidget* page, const Phrase& text, in
                       static_cast<int>(levels.low));
 }
 
-// Shows every text again in the language in use.
-// Takes the same share of the space around its name from every tab when a language's names need
-// more than the bar's width, which otherwise scrolls the last tabs out of sight.
+// Narrows the space around every tab's name when a language's names are wider than the bar, which
+// would scroll the last tabs out of sight.
 void FitTabs(QTabBar* tab) {
     const auto lay_out = [tab](int taken) {
         tab->setProperty(TabSpaceTaken, taken);
@@ -2136,7 +2106,6 @@ void BuildTrophies(Dialog& dialog, QWidget* page) {
              Phrase{"Sign in to <a href=\"{0}\">shadNet Trophies</a> to view your trophies.",
                     {std::string(GamePatches::ShadNetTrophies)}},
              Place(page, LabelLeft, FullscreenTop, ExtrasList.right - LabelLeft, CheckHeight));
-    // The game shows a pop-up when the player earns a trophy.
     dialog.trophy_popups =
         MakeCheck(dialog, page, "Show Trophy Pop-ups",
                   Place(page, LabelLeft, TrophyPopupsTop, CheckWidth, CheckHeight));
@@ -2209,9 +2178,8 @@ void BuildExtras(Dialog& dialog, QWidget* page) {
     dialog.extras_list->setSelectionMode(QAbstractItemView::SingleSelection);
     dialog.extras_list->setHeaderHidden(true);
     dialog.extras_list->setUniformRowHeights(true);
-    // A patch's switch sits under the one its Parent names, closed, when the list has that one
-    // above it. A switch with others under it turns them all, and shows partly on while only some
-    // of them are on.
+    // A switch sits under the one its Parent names when that one is above it in the list. One with
+    // others under it turns them all, and shows partly on while only some of them are on.
     dialog.extra_items.clear();
     for (const GamePatches::Extra& extra : dialog.extras) {
         QTreeWidgetItem* above = nullptr;
@@ -2287,8 +2255,7 @@ void EndWholeRead(Dialog& dialog) {
     ShowWholeRead(dialog, archives);
 }
 
-// Tells the answers of a whole read that came to its end: the page's lines in a box, as a warning
-// when an archive differs from a good dump or could not be read.
+// Shows the page's lines in a box, as a warning when an archive differs or could not be read.
 void TellWholeRead(const Dialog& dialog, const std::vector<GameCheck::WholeArchive>& archives) {
     using State = GameCheck::WholeArchive::State;
     QStringList lines;
@@ -2305,8 +2272,8 @@ void TellWholeRead(const Dialog& dialog, const std::vector<GameCheck::WholeArchi
     }
 }
 
-// The button reads the game's archives whole behind a window with a bar of the bytes read, which
-// closes at the read's end; its Cancel ends the read. The page's lines keep each archive's answer.
+// Reads the game's archives whole behind a window with a progress bar, whose Cancel ends the read.
+// The page's lines keep each archive's answer.
 void VerifyGameFiles(Dialog& dialog) {
     dialog.whole_read = GameCheck::StartWholeRead();
     if (dialog.whole_read == nullptr) {
@@ -2342,8 +2309,8 @@ void VerifyGameFiles(Dialog& dialog) {
     }
 }
 
-// Asks for a shadPS4 or GR2fork folder and, on the player's word, puts the saves found from it
-// in the place of GR2port's, which stay beside them.
+// Asks for a shadPS4 or GR2fork folder and puts its saves in the place of GR2port's, which are
+// kept beside them.
 void ImportSave(const Dialog& dialog) {
     const QString folder = QFileDialog::getExistingDirectory(
         dialog.window, Tr("Choose your shadPS4 or GR2fork folder"));
@@ -2411,7 +2378,6 @@ void BuildPaths(Dialog& dialog, QWidget* page) {
                      [&dialog] { ImportSave(dialog); });
     MakeGroup(dialog, page, "Game Files", VerifyGroup);
     dialog.verify = MakeButton(dialog, page, "Verify Game Files", VerifyButton);
-    // The button is off for a dump of loose files, whose note says that they are not compared.
     const bool loose_files = GameCheck::LooseFiles();
     dialog.verify->setEnabled(!loose_files);
     MakeNote(dialog, page,
@@ -2474,8 +2440,7 @@ void Save(Dialog& dialog) {
     dialog.values.mouse = ReadMouse(dialog);
     dialog.values.proxy = ReadProxy(dialog);
     Settings::Set(dialog.values);
-    // The game starts in the language the launcher shows; SaveController saves it, the volume, the
-    // audio backend and devices and the trophy pop-ups' switch.
+    // SaveController saves these to config.json.
     CoreSettings.SetConsoleLanguage(Language::Current());
     CoreSettings.SetVolumeSlider(dialog.volume->value());
     const u32 audio_backend = static_cast<u32>(dialog.audio_backend->currentIndex());
@@ -2533,8 +2498,7 @@ void SetDefaults(Dialog& dialog) {
 
 void Build(Dialog& dialog) {
     QDialog* const window = dialog.window;
-    // The window stretches down from its built size, up to the height that shows the longest page
-    // whole.
+    // The window stretches down, up to the height that shows the longest page whole.
     window->setFixedWidth(ClientWidth);
     window->setMinimumHeight(ClientHeight);
     window->resize(ClientWidth, ClientHeight);
@@ -2547,7 +2511,7 @@ void Build(Dialog& dialog) {
     banner->setPixmap(
         ComposeBanner(*dialog.art, ClientWidth, BannerHeight, window->devicePixelRatioF()));
 
-    // The tabs sit on the frame that holds the pages, as a tab control's do.
+    // The tabs sit on the frame that holds the pages.
     dialog.tab = new QTabBar{window};
     dialog.tab->setExpanding(false);
     dialog.tab->setUsesScrollButtons(true);
@@ -2670,7 +2634,7 @@ void Build(Dialog& dialog) {
     for (const std::string_view name : CrashCatcherChoices) {
         AddText(dialog, dialog.crash_catcher, name);
     }
-    // Each language is named in itself, whatever the language in use.
+    // Each language is listed by its own name.
     for (const int language : Language::Listed()) {
         AddText(dialog, dialog.language, Phrase{"{0}", {Language::Name(language)}});
     }

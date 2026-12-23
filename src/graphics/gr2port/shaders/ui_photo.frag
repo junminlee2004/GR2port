@@ -1,11 +1,10 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's UI program 0x1b72c8c, the photo's filter: the photo in the first texture blurred by
-// a Gaussian over 33 x 33 reads, put through the colour curves, with its brightness, saturation
-// and film grain set by the distance from the middle, under the filter's frame in the second
-// texture. The constants are 16-byte rows: rows 0-255 hold the curves by a channel's 8-bit value,
-// with the brightness curve in w, and rows 256-511 the settings by distance and the grain by
+// The game's UI program 0x1b72c8c, the photo's filter: the photo in the first texture blurred and
+// put through curves, with brightness, saturation and grain by the distance from the middle, under
+// the frame in the second texture. The constants are rows of 16 bytes: 0-255 hold the curves by
+// 8-bit value, the brightness curve in w; 256-511 the settings by distance, and in w the grain by
 // brightness.
 #version 460
 #extension GL_GOOGLE_include_directive : require
@@ -40,10 +39,9 @@ float K(uint bits) {
 // The most texels the viewfinder's blur fetches along each axis.
 const int SpanTexels = 16;
 
-// The viewfinder's blur: the photo's sum, which weights each read by a factor per axis and mixes
-// the two nearest texels per axis in each read. So it is a sum of texels, each weighted by a
-// column weight times a row weight, and fetching each texel once replaces the 1089 reads. False
-// when the reads span more than SpanTexels texels along an axis.
+// The viewfinder's blur: the photo's sum with each texel fetched once, weighted by a column weight
+// times a row weight, in place of 1089 reads that each mix two texels per axis. False when the
+// reads span more than SpanTexels texels along an axis.
 bool PreviewBlur(uvec2 first, vec2 photo, float radius, out vec4 blurred) {
     // Without a radius each read takes the same place.
     if (radius == 0.0) {

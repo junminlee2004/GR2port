@@ -45,9 +45,8 @@ struct Aspect {
     /// own 16:9 1080p.
     std::string_view category;
     float ratio;
-    /// Whether the game's screen drawing keeps its 16:9 shape in the middle of the screen, with
-    /// the layers that reach the screen's edges still reaching them. Otherwise it stretches to the
-    /// screen.
+    /// Whether the game's screen drawing keeps its 16:9 shape in the middle of the screen, with the
+    /// layers that reach the edges still reaching them; otherwise it stretches.
     bool fits_ui;
 };
 
@@ -104,9 +103,8 @@ inline constexpr std::string_view EpisodeSelectPatch = "Episode Select (All Comp
 inline constexpr std::string_view EpisodeSelectGranularPatch = "Episode Select (Granular)";
 inline constexpr std::string_view DebugPrintPatch = "Print+DebugPrint Fixes";
 
-/// The game keeps the auto save in slot 0 and its Game Data saves in slots 1 to 19. Slot 20 holds
-/// its settings save and 21 asks for its newest save, so the Game Data saves past the 19th take
-/// slots FirstExtraSaveSlot to LastSaveSlot: 99 Game Data saves in all.
+/// The game's slots: 0 the auto save, 1 to 19 Game Data, 20 its settings, 21 asks for the newest
+/// save. Game Data past the 19th takes FirstExtraSaveSlot to LastSaveSlot, 99 saves in all.
 inline constexpr std::array<u32, 2> HeldSaveSlots{20, 21};
 inline constexpr u32 FirstExtraSaveSlot = 22;
 inline constexpr u32 LastSaveSlot = 101;
@@ -133,22 +131,18 @@ std::vector<Extra> Extras();
 /// the patch file.
 bool IsEnabled(std::string_view name, std::string_view category, bool listed_on);
 
-/// After the game's own settings load: sets the vblank to the chosen frame rate's, raises the
-/// extra direct memory to what the chosen resolution's patch needs, turns GR2 online on, and
-/// queues the patches that scale the game's level of detail distances and its areas' margins
-/// to the chosen detail.
+/// After the game's own settings load: sets the vblank, the extra memory and GR2 online for the
+/// chosen settings, and queues the patches GR2port makes itself.
 void ApplySettings();
 
 /// The chosen aspect's width over height.
 float AspectRatio();
 
-/// How far the game's crowd reaches, as a share of its own reach of 80 m from the eye: as far as
-/// the props people sit at reach at the chosen Object Draw Distance and Far Environment LOD, and
-/// never less far than the game's own.
+/// How far the game's crowd reaches, as a share of its own 80 m from the eye: as far as the props
+/// people sit at, and never less than the game's own.
 float CrowdScale();
 
-/// How many times the game's own the margins are within which an area shows its detailed models:
-/// what the chosen Far Environment LOD makes of them, and never less than the game's own.
+/// How many times the game's own the margins are within which an area shows its detailed models.
 float AreaMarginScale();
 
 /// Whether the chosen aspect keeps the game's screen drawing at its 16:9 shape.
@@ -158,9 +152,8 @@ bool FitsUi();
 /// sizes, where text is hard to read.
 inline constexpr std::string_view ScreenDrawingSize = "720p";
 
-/// How many times wider and taller than the game's picture its screen drawing is drawn: the
-/// columns and lines of ScreenDrawingSize over the chosen render size's when that is smaller,
-/// otherwise 1 and 1.
+/// How many times wider and taller than the game's picture its screen drawing is drawn: up to
+/// ScreenDrawingSize for a smaller render size, otherwise 1 and 1.
 std::array<float, 2> ScreenDrawingScale();
 
 /// Whether the Halloween photo items mod pack is on.
@@ -175,9 +168,8 @@ struct Picture {
 /// ("Resolution 2560x1440 ..."), or the game's own 1920 x 1080 when none applies.
 Picture ChosenPicture();
 
-/// The window's size in pixels, which the game's picture takes with an internal render size: the
-/// monitor's desktop mode with an automatic size, in fullscreen without a mode of its own and on
-/// Android, else the display settings' width x height.
+/// The window's size in pixels, the game's picture with an internal render size: the monitor's
+/// desktop mode where the window takes it, else the display settings' width x height.
 Picture OutputPicture();
 
 /// The picture the game draws at the aspect and render size named, as ChosenPicture.

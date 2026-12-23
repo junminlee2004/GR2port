@@ -73,9 +73,8 @@ const vec2 SecondCascadeTaps[4] = vec2[4](vec2(1.3e-4, 3.64e-4), vec2(3.56e-4, 1
                                           vec2(-2.24e-4, 7.96e-5), vec2(2.02e-4, -4.23e-4));
 
 #ifdef SPEEDUPS
-// The light block's values the pixels read, which main loads before the turns: a load inside a
-// turn runs for every wave, while the driver makes one ahead of them all once for the draw. The
-// cascade then picks among matrices already loaded.
+// The light block's values, which main loads before the turns: the driver makes such a load once
+// for the draw, and one inside a turn for every wave.
 mat4 g_shadow_projection[Cascades];
 struct LightValues {
     vec4 inverse_projection;
@@ -103,8 +102,8 @@ vec4 Sample(uint handle, vec2 uv) {
                    uv);
 }
 
-// A tap reads level 0 by name: pixels take the branches around it apart, where implicit
-// derivatives are undefined, and with them Intel's Windows driver loses the device.
+// Reads level 0 by name: implicit derivatives are undefined in the branches around the taps, and
+// Intel's Windows driver loses the device with them.
 float CascadeTap(uint cascade, vec3 coord, vec2 offset) {
     if (cascade == 2u) {
         return textureLod(last_shadow_map, vec3(coord.xy + offset, coord.z), 0.0);
@@ -157,8 +156,7 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
     CharacterRecord record =
         CharacterRecord(AddressAt(Address(scene_characters), words.x - 1u, CharacterBytes));
     const uint color_handle = words.y;
-    // Values of the record that lie together load together: on the Adreno 740 a load of four words
-    // takes no longer than one of a word, and the pixels wait for each.
+    // Loaded together: on the Adreno 740 a load of four words takes no longer than one of a word.
     const uvec4 maps =
         uvec4(record.character.normal_map, record.character.reflection, record.character.detail,
               floatBitsToUint(record.character.glow));
@@ -271,8 +269,7 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
     result += ambient_rim.x * albedo *
               AmbientOn(normalize(mat3(record.character.view_inverse) * n));
 
-    // Point lights from the pixel's cell of the grid: each wraps round the surface as the camera's
-    // light does and fades over the end of its range, less where the key light is shadowed or
+    // Point lights from the pixel's cell of the grid, weaker where the key light is shadowed or
     // faces away.
     if (LIGHT.point_lights > 0u) {
         const uint entries = grid.light_indices[0];
@@ -421,10 +418,9 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
     }
 }
 
-// A wave can hold the pixels of several draws. It shades one draw's pixels at a time, so the draw's
-// constants and textures load once for the wave, into scalar registers. It takes at most one turn a
-// lane, whatever the driver makes of the turns: a lane no turn reached shades its own draw, without
-// the experimental speedups.
+// A wave can hold the pixels of several draws. It shades one draw's at a time, so the draw's
+// constants and textures load once for the wave, into scalar registers. Without SPEEDUPS, a lane no
+// turn reached shades its own draw.
 void main() {
     // Taken before the turns, where every pixel of each quad runs.
     const vec2 decal_dx = dFdx(decal_texcoord);

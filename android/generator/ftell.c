@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// For the generator's programs on Android, in place of the C library's ftell: Android's writes
-// what the file's buffer holds at every call, and the generator asks where it is in the C it
-// writes at each instruction, which made its run ten times a desktop's.
+// The C library's ftell for the generator's programs: Android's writes the file's buffer out at
+// every call, and the generator calls it at each instruction.
 
 #include <stdio.h>
 #include <stdio_ext.h>

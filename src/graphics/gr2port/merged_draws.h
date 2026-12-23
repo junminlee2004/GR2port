@@ -11,24 +11,20 @@ namespace Gr2Port {
 class Memory;
 } // namespace Gr2Port
 
-// The character, Lambert, world and shadow caster vertex programs' lists with their draws merged,
-// on the render thread: a program writes the draws' 16-bit indices into one list of 32-bit
-// indices, each with its record in the upper 16 bits, and a run of merged draws is one draw.
-// Turnip runs a list's small draws one after another, each waiting out its programs' latency: as
-// one draw, the Character list's forward pass at Jirga Para Lhao takes 0.92 ms where its hundred
-// draws took 1.4.
+// The character, Lambert, world and shadow caster lists with their draws merged: a program writes
+// the draws' 16-bit indices into one list of 32-bit indices, each with its record in the upper 16
+// bits, and a run is one draw. Turnip waits out the programs' latency for every small draw.
 namespace Gr2Port::MergedDraws {
 
-/// Whether the device tests the world's triangles and draws those alone that can cover a pixel's
-/// centre: an Adreno 6xx's fixed units take far longer over a triangle that draws nothing than its
-/// programs take to find it out. With Turnip, on the Adreno 650.
+/// Whether the device draws only the world's triangles that can cover a pixel's centre: an Adreno
+/// 6xx with Turnip, whose fixed units take longer over an empty triangle than a program that tests
+/// it.
 bool TestsTriangles(const Device& device);
 
 /// Creates the program that merges the lists, and the draws' slots, one per frame in flight.
 bool Start(const Device& device, Memory& memory, u32 frames_in_flight);
 
-/// Render thread, after the device is lost and before Start runs again on a new one: drops the
-/// slots' buffers unmade, as they vanish with the device, so Record makes them anew.
+/// Render thread, after the device is lost: forgets the buffers, which Memory::DestroyAll destroys.
 void DeviceGone();
 
 /// Outside rendering, before the passes that draw the lists: merges the lists of packet_commands,

@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// What the game's distortion model programs share beside particle_distortion.glsl: the scene's
-// red, green and blue each read a step along the distortion map's direction turned into the
-// particle's frame.
+// What the game's distortion model programs share beside particle_distortion.glsl: the scene read a
+// step along the distortion map's direction turned into the particle's frame.
 
 #include "particle_distortion.glsl"
 
@@ -36,9 +35,8 @@ vec4 FrameTap(vec2 position, vec3 direction, vec3 normal, vec3 tangent, vec2 bit
     return FrameMoveTap(position, direction * step, normal, tangent, bitangent, inverse_size);
 }
 
-// The scene's red, green and blue, each moved ten times its own strength along the map's
-// direction in the frame of the normal and tangent; blue is read first, then green and red, as in
-// the game's programs.
+// The scene's red, green and blue, each moved ten times its own strength along the map's direction
+// in the frame. The game reads blue first, then green and red.
 vec3 FrameScene(vec2 position, vec4 map, vec3 normal, vec3 tangent, vec3 strengths,
                 vec2 inverse_size) {
     const vec3 direction = FrameDirection(map);

@@ -7,15 +7,9 @@
 #include "scene.glsl"
 #include "warp_carried.glsl"
 
-// Motion Warp's world behind the Character list (FrameGeneration::CopyBehind): the scene's colour
-// in each square of 8 by 8 pixels the warp may read it in (frame_generation_warp.comp's
-// BehindToned) around a block of 32 by 32 pixels where the Character list or an enemy may show
-// (velocity.comp, SquaresRead), under the frame's fog as the frame's own fog leaves the scene
-// (fog_apply.frag), with the scene's distance from the eye in alpha: the warp carries the world
-// behind the list on by the camera's motion at its own distance. What the frame draws over its
-// fog where the list is not in the way draws over the copy next (Effects::RecordTopMost).
-// The pass also tells for each of those pixels whether the frame shows the Character list there
-// (warp_carried.glsl): where its measured motion drew, and in front of the world behind it.
+// Motion Warp's world behind the Character list (FrameGeneration::CopyBehind), around each block of
+// 32 by 32 pixels that may show the list or an enemy: the scene under its fog (fog_apply.frag), its
+// distance from the eye in alpha, and whether the frame shows the list there (warp_carried.glsl).
 const int GroupSize = 16;
 const int GroupThreads = GroupSize * GroupSize;
 layout(local_size_x = 16, local_size_y = 16) in;
@@ -36,9 +30,8 @@ layout(push_constant) uniform Constants {
     ivec2 frame;
     // The blocks each way a block looks for the list in.
     int reach;
-    // What the warp reads around a pixel of the list (SquaresRead): the pixels each way the
-    // nearest surface that holds it may lie from it, the pixels of a tile of the nearest surfaces,
-    // and the pixels the copy's filter and the blur's taps take past a place.
+    // For SquaresRead: the pixels each way from a pixel of the list to the nearest surface that
+    // holds it, of a tile of nearest surfaces, and past a place that the filter and the taps read.
     int near_pixels;
     int tile_pixels;
     int filter_pixels;
@@ -51,9 +44,8 @@ layout(push_constant) uniform Constants {
 // The greatest distance the copy's 16-bit float holds.
 const float FarthestDistance = 65000.0;
 
-// The light's and the fog's values the pixels take, read in main before any branch: read in a
-// pixel's branch, they were read from memory by each pixel, which waited for them, where a read
-// outside every branch is made once, before the program (its preamble).
+// The light's and the fog's values, read once in main before any branch: a read in a pixel's branch
+// makes each pixel wait for memory.
 vec2 g_distance_terms;
 mat4 g_view_to_rotated;
 vec2 g_projection;
@@ -80,12 +72,9 @@ int FloorOver(int a, int b) {
     return (a >= 0 ? a : a - b + 1) / b;
 }
 
-// The squares of block that the warp may read for a pixel of the list in the block other: the
-// list's pixel is the nearest surface of a texel no farther than near_pixels from it
-// (frame_generation_near.comp), the tiles around that texel's tile hold the places the warp asks
-// about (frame_generation_warp.comp's MarksAt), a cell of 2 by 2 tiles with one of them tells of
-// its ground at any of its places (its main with GROUND), and the filter and the blur's taps take
-// filter_pixels more.
+// The squares of block the warp may read for a pixel of the list in the block other: a texel that
+// holds the pixel lies within near_pixels of it, the warp asks about the tiles around that texel's
+// tile and their cells of 2 by 2 tiles, and its filter and taps read filter_pixels more.
 uint SquaresRead(ivec2 block, ivec2 other) {
     const ivec2 first_pixel = other * BlockPixels - near_pixels;
     const ivec2 last_pixel = other * BlockPixels + BlockPixels - 1 + near_pixels;

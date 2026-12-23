@@ -9,9 +9,8 @@
 #include "drawn_triangles.glsl"
 #include "scene.glsl"
 
-// A workgroup to a piece of a draw, in one subgroup: lists the piece's triangles that can cover a
-// pixel's centre, in their order. The others draw nothing, yet each costs the GPU's fixed units as
-// much as one that does.
+// A workgroup to a piece of a draw, in one subgroup: lists the triangles that can cover a pixel's
+// centre, in their order. The others cost the GPU's fixed units as much but draw nothing.
 layout(local_size_x = 64) in;
 
 layout(buffer_reference, std430, buffer_reference_align = 2) readonly buffer ShortIndices {
@@ -45,9 +44,8 @@ layout(push_constant) uniform Constants {
     float greatest_scale;
 };
 
-// How far apart a clip coordinate of the vertex program and this one's can be, over the sum of its
-// terms' magnitudes, but for the positions' rounding: together they take fewer than 32 roundings of
-// 2^-24. Twice that.
+// How far a clip coordinate can be from the vertex program's, over the sum of its terms' magnitudes
+// and without the positions' rounding: twice the 32 roundings of 2^-24 they take at most.
 const float Rounding = 1.0 / 262144.0;
 // The rasterizer's own rounding of a place, in pixels: it keeps 1/256.
 const float Snap = 1.0 / 128.0;
@@ -65,8 +63,8 @@ struct Test {
     float error_xy;
     float error_w;
     vec2 size;
-    // The greatest 1 / w that the errors cannot turn, and the scale of a facing's slack: where back
-    // faces draw, so great that none faces away.
+    // The greatest 1 / w that the errors cannot turn, and the scale of a facing's slack, so great
+    // where back faces draw that none faces away.
     float nearest;
     float slack_scale;
 };
@@ -121,8 +119,7 @@ bool Covers(Test test, uint first) {
     const float away =
         (e1.x * e2.y - e2.x * e1.y) -
         slack * (abs(e1.x) + abs(e1.y) + abs(e2.x) + abs(e2.y) + 2.0 * slack);
-    // Above 0 when the triangle's corners all lie ahead of the eye's plane, by more than their
-    // errors.
+    // Above 0 when all corners lie ahead of the eye's plane by more than their errors.
     const float ahead = min(least, test.nearest - greatest);
     return min(ahead, max(max(between.x, between.y), away)) <= 0.0;
 }

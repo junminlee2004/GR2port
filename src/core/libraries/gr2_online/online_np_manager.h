@@ -9,9 +9,8 @@ class SymbolsResolver;
 
 namespace Libraries::Gr2Online::NpManager {
 
-/// The libSceNpManager functions Gravity Rush 2 needs in another form than the emulator's own:
-/// the name of the player, the delivery of the sign-in state to the game's toolkit, and the
-/// avatar address the toolkit never produces here.
+/// The libSceNpManager functions Gravity Rush 2 needs in another form: the player's name, the
+/// sign-in state for the game's toolkit, and the avatar address.
 void RegisterLib(Core::Loader::SymbolsResolver* sym);
 
 } // namespace Libraries::Gr2Online::NpManager

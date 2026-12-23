@@ -12,11 +12,7 @@
 #include "particle_combiner.glsl"
 #include "particle_gpu_material.glsl"
 
-// The particle's alpha in w; its distance in x and the scale of its dissolve's place in w; map 0's
-// texture coordinates in x and y, and a vector whose length can pick the place on its curve in z
-// and w; map 1's coordinates, and a value in thousandths that can pick it in z; map 2's
-// coordinates; map 3's coordinates; the place on the material's curves in w; the particle's curve,
-// material set and material, as bits.
+// sprite_plain_soft.frag's inputs; of the colour only the alpha is read.
 layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;

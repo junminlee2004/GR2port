@@ -2051,8 +2051,7 @@ static s32 GetKerning(OrbisFontHandle fontHandle, u32 preCode, u32 code, OrbisFo
         const auto char_h = static_cast<FT_F26Dot6>(static_cast<s32>(scaled_h * 64.0f));
         (void)FT_Set_Char_Size(resolved_face, char_w, char_h, 72, 72);
 
-        // The kerning comes from the kern table, or from the GPOS table if the face has no kern
-        // table. It is scaled and not rounded to whole pixels.
+        // From the kern table, or the GPOS table if there is none. Not rounded to whole pixels.
         *kerning = {};
         if (FT_HAS_KERNING(resolved_face)) {
             FT_Vector delta{};

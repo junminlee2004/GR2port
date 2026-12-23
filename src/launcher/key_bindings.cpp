@@ -66,8 +66,7 @@ struct Editor {
     // list's keys, which no other row may take.
     HotkeyInputs hotkeys;
     std::string trophy_keys;
-    // The Button Bindings dialog edits buttons and back paddles, named as layout's prompts show
-    // them.
+    // True in the Button Bindings dialog, which names buttons as layout's prompts do.
     bool pad = false;
     Input::PadBindings::Map buttons;
     Input::PadBindings::Map paddles;
@@ -310,8 +309,7 @@ constexpr std::array<PadInput, 20> PadInputs{{
     {"rpaddle_low", SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2, SDL_GAMEPAD_AXIS_INVALID},
 }};
 
-// A pad button's name as the layout's prompts show it: the face buttons by position, the rest by
-// their print on that pad.
+// A pad button's name as layout's prompts show it: face buttons by position, the rest by print.
 std::wstring PadText(std::string_view layout, std::string_view name) {
     if (name.empty()) {
         return L"\x2014";
@@ -320,8 +318,7 @@ std::wstring PadText(std::string_view layout, std::string_view name) {
         std::string_view layout;
         std::array<const wchar_t*, 16> text;
     };
-    // cross circle square triangle l1 r1 l2 r2 l3 r3 options back, then the back paddles: upper
-    // left, upper right, lower left, lower right
+    // Each layout's names, in the order of Order.
     static constexpr std::array<Names, 5> Layouts{{
         {"xbox",
          {L"A", L"B", L"X", L"Y", L"LB", L"RB", L"LT", L"RT", L"LS", L"RS", L"Menu", L"View", L"P3",
@@ -600,9 +597,9 @@ LRESULT CALLBACK CaptureProc(HWND window, UINT message, WPARAM wparam, LPARAM lp
     }
 }
 
-// Waits for a key or mouse button over owner, or a pad button when pad is set, or a combination of
-// them when combination is set, or two pad buttons or one for a photo function when photo is set.
-// Empty when the countdown ends first.
+// Waits for one key or mouse button, or one pad button if pad is true. If combination is true, it
+// takes up to three held together; if photo is true, one or two pad buttons. Empty when the
+// countdown ends first.
 std::string CaptureKey(HWND owner, const Editor& editor, const std::wstring& function, bool pad,
                        bool combination = false, bool photo = false) {
     const HINSTANCE instance = GetModuleHandleW(nullptr);
@@ -722,9 +719,8 @@ std::wstring PhotoText(const Editor& editor, const std::string& photo, std::stri
                : CombinationText(bound->second, true, layout);
 }
 
-// The pad button bound to the PlayStation button a function is on in the type shown, then the
-// back paddles that press it too, or a photo function's binding; blank for a function on a stick,
-// a flick or a combination.
+// The pad button and back paddles that do a function in the type shown, or a photo function's
+// binding; blank for a function on a stick, a flick or a combination.
 std::wstring PadCell(const Editor& editor, const Game::Function& function) {
     if (const std::string photo = PhotoName(function); !photo.empty()) {
         return PhotoText(editor, photo, editor.layout);
@@ -747,9 +743,8 @@ std::wstring PadCell(const Editor& editor, const Game::Function& function) {
     return names.empty() ? PadText(editor.layout, {}) : names;
 }
 
-// The pad column shows the type's pad inputs, and a photo function's binding by its PlayStation
-// names; the key column is the same in every type, and the button column shows the pad button of
-// each function's PlayStation button.
+// Fills the pad column, with a photo function's binding by its PlayStation names, and the key or
+// button column.
 void ShowRows(const Editor& editor) {
     const auto functions = Game::Functions();
     for (size_t i = 0; i < functions.size(); ++i) {
@@ -792,8 +787,7 @@ std::wstring FunctionsOn(const Editor& editor, std::string_view button) {
     return names;
 }
 
-// A back paddle given to something else no longer does the photo function it did alone; adds
-// those functions to the status line.
+// Clears the photo functions a back paddle did alone, and names them in the status line.
 void FreePaddle(Editor& editor, std::string_view paddle, std::wstring& status) {
     for (auto& [photo, bound] : editor.photo) {
         if (bound == paddle) {
@@ -803,9 +797,8 @@ void FreePaddle(Editor& editor, std::string_view paddle, std::wstring& status) {
     }
 }
 
-// Takes two pad buttons held together, the first held while the second is pressed, or a back
-// paddle, for a photo function. A binding another photo function had moves to this one, and a
-// back paddle stops pressing the PlayStation button it pressed.
+// Takes two pad buttons held together, or a back paddle, for a photo function. The binding leaves
+// the photo function that had it, and a paddle stops pressing its PlayStation button.
 void ChangePhotoBinding(HWND window, Editor& editor, const std::string& photo,
                         const std::wstring& label) {
     std::string inputs = CaptureKey(window, editor, label, true, false, true);

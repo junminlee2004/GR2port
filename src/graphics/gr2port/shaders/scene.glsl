@@ -245,14 +245,12 @@ const uint NoClipHistory = 0xffffffffu;
 // Scene::ClipSwap: a last clip history that counts the palette rows from the draw's palette to the
 // last frame's world-view-projection matrix and palette of the shape it took over from.
 const uint ClipSwap = 0x80000000u;
-// The characters' depth pass's motion: a measured pixel holds a motion less than MaxMotion each
-// way and 1 in alpha, and a pixel that no Character list draw measured holds zeros, as the pass's
-// clear leaves it: a GPU clears to zeros without writing the pixels.
+// The characters' depth pass's motion: a measured pixel holds a motion less than MaxMotion each way
+// and 1 in alpha, any other the clear's zeros, which a GPU clears to without writing the pixels.
 const float MaxMotion = 1024.0;
-// Motion Warp's marks of the scene's motion, a texel for each MotionMarkPixels by MotionMarkPixels
-// of the scene's pixels and a bit of MotionMarkBit a pixel: where a character stood in front of the
-// scene's depth at the velocity pass (velocity.comp) and, MovingMarkShift bits higher, where the
-// Moving list drew its motion (world_motion.frag).
+// Motion Warp's marks of the scene's motion: a texel for each 4 x 4 pixels, with a bit a pixel
+// where a character stood in front of the scene's depth (velocity.comp) and, MovingMarkShift bits
+// higher, where the Moving list drew its motion (world_motion.frag).
 const int MotionMarkPixels = 4;
 const uint MovingMarkShift = 16u;
 uint MotionMarkBit(ivec2 pixel) {
@@ -523,9 +521,8 @@ vec3 UnpackNormal(uint word) {
     return halves * 2.0 - 1.0;
 }
 
-// Row r of a bone. A bone past the palette reads zeros, as the game's buffer loads past its records
-// do. Such a bone loads the first bone's row instead, so the load needs no branch, and its 32-bit
-// offset from the palette lets the load take the palette's address in scalar registers.
+// A bone past the palette reads zeros, as the game's buffer loads do. It loads the first bone's row
+// instead of taking a branch; the 32-bit offset keeps the palette's address in scalar registers.
 vec4 BoneRow(Rows palette, uint bones, int bone, uint r) {
     const bool inside = uint(bone) < bones;
     const vec4 row =

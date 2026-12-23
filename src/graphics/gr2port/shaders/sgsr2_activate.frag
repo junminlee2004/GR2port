@@ -3,10 +3,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: BSD-3-Clause
 
-// Snapdragon Game Super Resolution 2's activate pass, of Qualcomm's 3-pass compute variant
-// (sgsr/v2/include/glsl_3_pass_cs/sgsr2_activate.comp), drawn as a fragment program over the
-// render size to two targets: where the last frame's depth does not hold
-// the pixel, and its luma history.
+// SGSR 2's activate pass (Qualcomm's sgsr/v2/include/glsl_3_pass_cs/sgsr2_activate.comp) as a
+// fragment program over the render size: where the last frame's depth does not hold the pixel, and
+// its luma history.
 
 #extension GL_GOOGLE_include_directive : require
 

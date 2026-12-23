@@ -42,7 +42,6 @@ vec3 Position(float depth) {
     const float distance_to_eye =
         1.0 / (inverse_projection.z * (1.0 - 2.0 * depth) + inverse_projection.w);
     // The upscaler's jitter moved the surface this depth belongs to by its offset.
-    // The frame's size, in the top left of the images (DynamicResolution).
     const vec2 uv_on_screen =
         (gl_FragCoord.xy - vec2(light.jitter[0], light.jitter[1])) / light.scene_size;
     const vec2 ndc = vec2(2.0 * uv_on_screen.x - 1.0, 1.0 - 2.0 * uv_on_screen.y);
@@ -111,9 +110,8 @@ void main() {
     const float depth = texelFetch(scene_depth, ivec2(gl_FragCoord.xy), 0).r;
     const vec3 position = Position(depth);
 #ifdef SPEEDUPS
-    // A wave can hold the pixels of several decals. It shades one decal's pixels at a time, so its
-    // textures' handles are the same in every lane, and a texture read needs no loop over the
-    // lanes' handles. It takes at most one turn a lane: every turn ends at least its first lane.
+    // A wave can hold the pixels of several decals. It shades one decal's at a time, so a texture
+    // read needs no loop over the lanes' handles. Every turn ends at least its first lane.
     for (uint turn = 0u; turn < MostLanes; turn++) {
         if (subgroupBroadcastFirst(decal) == decal) {
             Shade(depth, position, subgroupBroadcastFirst(maps));

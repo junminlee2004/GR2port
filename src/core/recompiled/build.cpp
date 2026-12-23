@@ -50,14 +50,13 @@ constexpr std::string_view Target = "x86_64-linux";
 constexpr std::string_view Target = "arm64-apple-macos";
 #endif
 
-// Set by RestartForHookCode for the start it makes ("dumped"), and by that start for its own
-// load of the hook code ("built"), which then does not start again.
+// "dumped" for the start RestartForHookCode makes; that start sets "built" for its own load of the
+// hook code, which then does not start again.
 constexpr const char* RestartVariable = "GR2PORT_HOOK_CODE";
 
-// The generator's tree: in a Mac's app, Contents/Resources/recompiler, with digest.txt, a hash of
-// all of it, which the app's packaging writes. An Android app holds the tree packed, with the
-// compiler and the Python that a device lacks, and its activity unpacks it into the app's
-// storage for a build. A Linux AppImage holds it in usr/share/gr2port, beside usr/bin.
+// The generator's tree with digest.txt, its hash, which the packaging writes: Contents/Resources in
+// a Mac's app, usr/share/gr2port in an AppImage. An Android app's activity unpacks it, with a
+// compiler and Python, into the app's storage for a build.
 fs::path Generator() {
 #ifdef __ANDROID__
     const char* const code = std::getenv("GR2PORT_CODE_DIR");
@@ -75,8 +74,8 @@ fs::path Builder() {
     return Generator() / "src" / "core" / "recompiled" / "build-library.py";
 }
 
-// The generator's work folder: its tools, the objects it compiled and, during a build, the game's
-// files and the generated C. On Android it is in the app's own cache, which its activity names.
+// The generator's work folder: its tools, its objects and, during a build, the game's files and the
+// generated C. On Android it is in the app's own cache.
 fs::path Work() {
 #ifdef __ANDROID__
     if (const char* const cache = std::getenv("GR2PORT_CACHE_DIR")) {
@@ -149,10 +148,9 @@ bool Move(const fs::path& from, const fs::path& to) {
     return true;
 }
 
-// Apple's compiler and Python, of the Command Line Tools, whatever a terminal's PATH names
-// first, and no compiled Python files written into the app. On Android, the Python of the
-// generator's tree, which finds its library from its home. On Linux, the system's clang and
-// Python, without the AppImage's libraries, which its AppRun puts in LD_LIBRARY_PATH.
+// macOS and Linux: the system's compiler and Python, whatever PATH names, without the AppImage's
+// LD_LIBRARY_PATH. Android: the tree's Python, which finds its library from PYTHONHOME.
+// No compiled Python files go into the app.
 std::vector<std::pair<std::string, std::string>> Environment() {
 #ifdef __ANDROID__
     return {{"PYTHONHOME", Shown(Generator() / "toolchain" / "python")},
@@ -174,8 +172,8 @@ fs::path Python() {
 #endif
 }
 
-// What the builder is told besides the build: on Android its compiler, Android's headers and
-// libraries for it, and the generator's programs, which a device cannot compile for itself.
+// The builder's extra arguments on Android: the compiler, its sysroot and the generator's programs,
+// which a device cannot compile for itself.
 std::vector<std::string> Toolchain() {
 #ifdef __ANDROID__
     const fs::path toolchain = Generator() / "toolchain";

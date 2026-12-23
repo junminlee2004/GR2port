@@ -16,10 +16,9 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
-// The window of a build of recompiled mode's libraries, over the game's surface while the game
-// waits for them: what is built, the step the build is at, its bar and Cancel, in the look of the
-// on screen controls' cards. libmain.so runs the build (src/launcher/android/recompile.cpp) and
-// calls the activity, which shows this and passes the steps on. The screen stays on meanwhile.
+// The window over the game's surface while recompiled mode's libraries build: what is built, the
+// step, its bar and Cancel. libmain.so runs the build (src/launcher/android/recompile.cpp) and
+// calls the activity, which shows this.
 final class Recompile extends FrameLayout {
     // The bar's length, the build's count of its steps.
     private static final int STEPS = 1000;

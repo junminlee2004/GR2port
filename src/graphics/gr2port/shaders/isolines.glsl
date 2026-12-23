@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The points of an isoline patch with equal spacing, as the D3D11 reference tessellator places
-// them in 16.16 fixed point: the rules the PS4's tessellator and Mesa's poly tessellator, which
-// KosmicKrisp runs, follow. A factor is clamped to 1 to 64 and rounded up; one not above 0 culls
-// the patch.
+// The points of an isoline patch with equal spacing, as the D3D11 reference tessellator, the PS4's
+// and Mesa's place them in 16.16 fixed point. A factor is clamped to 1 to 64 and rounded up; one
+// not above 0 culls the patch.
 
 // The lines of a patch, or the segments of each line, for a factor: 0 when it culls the patch.
 uint IsolineCount(float factor) {

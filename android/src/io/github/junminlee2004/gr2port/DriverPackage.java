@@ -19,16 +19,13 @@ import java.util.zip.ZipInputStream;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-// A Vulkan driver package the player picked (Install Driver): a ZIP of meta.json, which names the
-// driver and its library, beside the library and any files it loads, as libadrenotools' drivers
-// come. Each goes to a folder of its own, numbered as installed, in drivers in the app's internal
-// files folder, the only place the app may load code from; libmain.so lists and opens them there
-// (device.cpp).
+// A Vulkan driver package the player picked (Install Driver): a ZIP of meta.json and the driver's
+// library, as libadrenotools' drivers come. Each goes to a numbered folder in drivers in the app's
+// internal files folder, the only place the app may load code from (device.cpp opens them).
 final class DriverPackage {
     private DriverPackage() {}
 
-    // Installs the package and returns its folder's name. The message of what it throws is for
-    // the player.
+    // Installs the package and returns its folder's name. The player sees an exception's message.
     static String install(Context context, Uri zip) throws IOException {
         File drivers = new File(context.getFilesDir(), "drivers");
         File unpacked = new File(drivers, ".new");
@@ -98,8 +95,7 @@ final class DriverPackage {
         }
     }
 
-    // Whether the file is a shared library for 64-bit ARM: ELF, 64-bit, little-endian, a shared
-    // object (type 3) for AArch64 (machine 183).
+    // Whether the file is an ELF shared object (type 3) for 64-bit little-endian ARM (machine 183).
     private static boolean isArm64Library(File file) throws IOException {
         byte[] header = new byte[20];
         try (InputStream in = new FileInputStream(file)) {

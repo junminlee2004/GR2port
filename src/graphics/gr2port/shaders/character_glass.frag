@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's character glass pixel program 0x1ba747c: the light through the shadow cascade the
-// pixel's depth falls in, the normal map turned by the tangent frame, the reflection map moved by
-// that normal, a highlight where the light crosses the normal map's alpha, and the colour map,
-// each scaled by the program's constants.
+// The game's character glass pixel program 0x1ba747c: the light through the shadow cascades, a
+// normal map, a reflection map moved by it, a highlight where the light crosses the normal map's
+// alpha, and the colour map.
 #version 460
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_nonuniform_qualifier : require
@@ -82,9 +81,8 @@ const uvec2 Cascade1Taps[4] = uvec2[](
     uvec2(0x39087ffbu, 0x39bec07cu), uvec2(0x39ba9634u, 0x38d3d71du),
     uvec2(0xb96af366u, 0x38a6fec7u), uvec2(0x3953b3feu, 0xb9dd771bu));
 
-// A tap of a cascade's layer: the place over its w moved by the offset, its depth compared. The
-// taps read level 0 by name: pixels take the branches around them apart, where implicit
-// derivatives are undefined, and with them Intel's Windows driver loses the device.
+// One compared tap of a cascade's layer, moved by the offset. It reads level 0 by name: implicit
+// derivatives are undefined in the branches around it, and Intel's Windows driver loses the device.
 float CascadeTap(vec4 place, float inverse_w, uvec2 offset, float cascade_layer) {
     const vec2 moved = vec2(place.x * inverse_w + uintBitsToFloat(offset.x),
                             place.y * inverse_w + uintBitsToFloat(offset.y));

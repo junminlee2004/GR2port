@@ -49,8 +49,7 @@ namespace Gr2Port::Launcher {
 
 namespace {
 
-// Pixels at 96 DPI, as in the Windows launcher, which measured them from Rise of the Tomb
-// Raider's launcher.
+// Pixels at 96 DPI, measured from Rise of the Tomb Raider's launcher.
 constexpr int Width = 790;
 constexpr int Height = 445;
 constexpr int MenuFontSize = 16;
@@ -77,8 +76,7 @@ enum class Item {
     Quit,
 };
 
-// How the launcher ends. Restart starts the executable again, for a change of the Paths tab or
-// an update to take effect.
+// How the launcher ends. Restart starts the executable again after a new folder or an update.
 enum class Choice {
     Quit,
     Play,
@@ -201,8 +199,7 @@ QString VersionText() {
     return text;
 }
 
-// The splash fills the window from its middle and darkens under the menu; the logo sits at the
-// bottom left, and a grey line edges the window.
+// The splash, darker under the menu, with the logo at the bottom left and a grey line at the edges.
 QPixmap ComposeBackground(const Art& art, qreal ratio) {
     return Art::Render(Width, Height, ratio, [&](QPainter& painter) {
         constexpr qreal Edge = 1.0;
@@ -227,8 +224,7 @@ QPixmap ComposeBackground(const Art& art, qreal ratio) {
     });
 }
 
-// Verdana, as in the original, or the typeface closest to it. The desktop's fonts supply the
-// letters these lack.
+// Verdana, as in the original, or the closest typeface.
 QFont MenuFont() {
     QFont font;
     font.setFamilies(
@@ -244,7 +240,7 @@ QFont VersionFont() {
     return font;
 }
 
-// The dialogs are white with dark text, as the Windows launcher's, whatever the desktop's theme.
+// The dialogs are white with dark text whatever the desktop's theme.
 QPalette DialogPalette() {
     QPalette palette{QColor{240, 240, 240}};
     palette.setColor(QPalette::Window, Qt::white);
@@ -267,7 +263,7 @@ public:
         setFocusPolicy(Qt::StrongFocus);
         setAttribute(Qt::WA_OpaquePaintEvent);
         Layout();
-        // The updater's answer comes on a thread of its own; the window looks for it.
+        // The updater answers on its own thread.
         auto* const poll = new QTimer{this};
         QObject::connect(poll, &QTimer::timeout, this, [this, poll] {
             // The offer waits for a dialog over the launcher to close.
@@ -441,8 +437,7 @@ auto InApplication(Show&& show) {
     const std::string locale = std::setlocale(LC_ALL, nullptr);
     decltype(show()) shown{};
 #ifdef __APPLE__
-    // Qt names the Command key Control on macOS unless told; the game's input names it as SDL
-    // does, the Windows key, and Control as Control.
+    // Qt swaps the Command and Control keys on macOS unless told; the game's input does not.
     QCoreApplication::setAttribute(Qt::AA_MacDontSwapCtrlAndMeta);
 #endif
     {

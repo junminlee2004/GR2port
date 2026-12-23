@@ -171,8 +171,7 @@ inline constexpr int MaxVolume = 500;
 struct GeneralSettings {
     Setting<std::filesystem::path> addon_install_dir;
     Setting<std::filesystem::path> font_dir;
-    // The folder the player chose that holds the game and its update, for when none is beside
-    // the executable.
+    // The folder the player chose for the game and its update, if none is beside the executable.
     Setting<std::filesystem::path> game_directory;
 
     Setting<int> volume_slider{100};
@@ -190,8 +189,7 @@ struct GeneralSettings {
     Setting<bool> legacy_cpu_patches{false};
     // The launcher tells a player with an NVIDIA RTX GPU to update a driver too old for DLSS.
     Setting<bool> nvidia_driver_notice{true};
-    // The launcher tells a player with an Intel Iris Xe GPU to update to driver 32.0.101.6881 from
-    // an older one, or to go back to it from a newer one.
+    // The launcher tells a player with an Intel Iris Xe GPU to use driver 32.0.101.6881.
     Setting<bool> intel_driver_notice{true};
     // return a vector of override descriptors (runtime, but tiny)
     std::vector<OverrideItem> GetOverrideableFields() const {
@@ -336,8 +334,7 @@ struct InputSettings {
     Setting<bool> gyro_invert_yaw{false};    // specific
     Setting<bool> gyro_invert_x{false};      // specific
     Setting<bool> gyro_invert_roll{false};   // specific
-    // A gyro sensor's rotation slower than this many degrees per second counts as none; 0 turns
-    // the deadzone off.
+    // A rotation slower than this, in degrees per second, counts as none. 0 turns this off.
     Setting<int> gyro_deadzone{0}; // specific
     Setting<bool> use_unified_input_config{true};
     Setting<std::string> default_controller_id{""};
@@ -426,12 +423,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(AudioSettings, audio_backend, sdl_mic_device,
 struct GPUSettings {
     Setting<u32> internal_screen_width{1280};
     Setting<u32> internal_screen_height{720};
-    // Serve guest-visible backing writes from a per-thread memo of the last
-    // resolved physical chunks, revalidated by the memory map generation; the
-    // map descent runs only on a miss.
+    // Guest writes look for their physical memory in a per-thread memo of the last chunks first.
     Setting<bool> backing_write_memo{true};
-    // The game's frame rate sets it at every start (GamePatches::ApplySettings), so config.json
-    // does not hold it.
+    // GamePatches::ApplySettings sets it at every start, so config.json does not hold it.
     Setting<u32> vblank_frequency{60};
 
     std::vector<OverrideItem> GetOverrideableFields() const {

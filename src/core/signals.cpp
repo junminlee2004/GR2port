@@ -66,9 +66,8 @@ static LONG WINAPI SignalHandler(EXCEPTION_POINTERS* pExp) noexcept {
         guest_info._si_signo = POSIX_SIGSEGV;
         guest_info._si_code = POSIX_SEGV_MAPERR;
         static_protection_exception = true; // Windows static guest red-zone protection
-        // Guest signals arrive as user APCs, which the guest mask holds back while the fault is
-        // handled, so a guest handler never runs on top of a fault path that holds a tracker
-        // lock or a readback window.
+        // Hold back guest signals (user APCs) while the fault is handled, so that a guest handler
+        // never runs on top of a fault path that holds a lock.
         Sigset all_signals;
         Sigset old_mask{};
         posix_sigfillset(&all_signals);
@@ -288,13 +287,9 @@ static const char* HostModule(u64 address, u64* offset) {
 }
 #endif
 
-// Recompiled mode, on a fault at address that nothing handles. Names the host code that faulted
-// and, when the thread is in a host function guest code called, the guest's return address of
-// that call. On an execution fault the host code that faulted is the caller of address (the return
-// address on top of the stack): host code calls guest code only through the runtime, and guest
-// code calls anything else through the runtime's host call, so an execution fault in guest code is
-// a direct call of it that was missed, and one elsewhere a guest call of what is not code. All on
-// stderr, ahead of the crash path, which can end the process before the log is written.
+// Recompiled mode, on a fault at address that nothing handles. Prints to stderr, as the process can
+// end before the log is written: the host code that faulted (on an execution fault, the code that
+// called address, without Recompiled::Call if it is guest code) and its guest caller.
 static void ReportRecompiledFault(void* raw_context, void* address, bool is_exec) {
 #if defined(__linux__) || (defined(__APPLE__) && defined(ARCH_ARM64))
     const auto* context = reinterpret_cast<const ucontext_t*>(raw_context);
@@ -302,7 +297,6 @@ static void ReportRecompiledFault(void* raw_context, void* address, bool is_exec
     const u64 host = is_exec ? *reinterpret_cast<const u64*>(context->uc_mcontext.gregs[REG_RSP])
                              : static_cast<u64>(context->uc_mcontext.gregs[REG_RIP]);
 #elif defined(__APPLE__)
-    // A call's return address is in the link register.
     const u64 host = is_exec ? context->uc_mcontext->__ss.__lr : context->uc_mcontext->__ss.__pc;
 #else
     // A call's return address is in the link register, x30.
@@ -429,9 +423,8 @@ SignalDispatch::SignalDispatch() {
     action.sa_sigaction = SignalHandler;
     action.sa_flags = SA_SIGINFO | SA_ONSTACK;
     sigemptyset(&action.sa_mask);
-    // Guest signals arrive as SIGUSR1. The kernel blocks it from the moment a fault is taken until
-    // its handler returns, so a guest handler never runs on top of a fault path that holds a
-    // tracker lock or a readback window.
+    // Guest signals arrive as SIGUSR1. Block it until a fault's handler returns, so that a guest
+    // handler never runs on top of a fault path that holds a lock.
     struct sigaction fault_action = action;
     sigaddset(&fault_action.sa_mask, SIGUSR1);
 

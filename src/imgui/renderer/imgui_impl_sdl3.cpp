@@ -625,8 +625,8 @@ static void UpdateMouseData() {
         if (io.WantSetMousePos)
             SDL_WarpMouseInWindow(bd->window, io.MousePos.x, io.MousePos.y);
 
-        // GR2port: the mouse's place comes from the window's events alone, which reach ImGui in
-        // its canvas's coordinates; the global mouse state is in the window's.
+        // GR2port: mouse positions come only from the window's events, in the canvas's coordinates;
+        // the global mouse state is in the window's.
     }
 }
 

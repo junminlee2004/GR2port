@@ -130,7 +130,6 @@ void L::DrawAdvanced() {
 }
 
 void L::DrawSimple() {
-    // GR2port: the frame rates and GR2port's timings, white with a black outline.
     Gr2Port::FrameStats::Draw(DebugState.Framerate);
 }
 
@@ -219,8 +218,7 @@ void L::Draw() {
     }
 
     if (show_simple_fps) {
-        // GR2port: while the cursor is hidden, held by the window for the camera or gone idle, a
-        // drag over the overlay would move it unseen, so it stays put.
+        // GR2port: a hidden cursor (idle, or held for the camera) must not drag the overlay unseen.
         SDL_Window* mouse_window = SDL_GetMouseFocus();
         const bool cursor_hidden =
             !SDL_CursorVisible() ||

@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The GPU particle model vertex programs' particle: the mesh point scaled and turned by the
-// particle, placed at the particle (or in its emitter's frame), through the view and projection,
-// and its colour from the material. Include particle_gpu_vertex.glsl first.
+// The GPU particle model vertex programs' particle: its mesh points' positions and its colour.
+// Include particle_gpu_vertex.glsl first.
 
 // The point's view position, whether the turned point was added in view space (the material's
 // flag 8), and the colour. Particles out of their life, dropped by the model block's level of
@@ -13,11 +12,9 @@ struct ParticleModelPoint {
     bool view_turn;
     vec3 view;
     vec4 color;
-    // For the outputs past the position: the particle's emitter, material, seed (the first
-    // material plus the particle's), age t and time elapsed; its turn, the spin's cosines and
-    // sines (where the turned point spun), the emitter's turn where its frame applies, the
-    // world position where the turned point spun, and the particle's size (times the emitter's
-    // scale in its frame).
+    // For the outputs past the position. The seed is the first material plus the particle's. The
+    // spin and the world position are set where the turned point spun, the emitter's turn where its
+    // frame applies; the size is times the emitter's scale in its frame.
     uint emitter;
     uint material;
     uint seed;
@@ -32,10 +29,8 @@ struct ParticleModelPoint {
     float size;
 };
 
-// What of a particle's mesh points depends on the particle alone: the point as ParticleModel
-// gives it but for its view and world positions, the particle's place and size in w, its model
-// scale, the emitter's scale and place, and the place the turned point is added to in view space
-// (the material's flag 8).
+// What of a particle's mesh points depends on the particle alone. The point lacks its view and
+// world positions; place holds the size in w; view_place is where flag 8 adds the turned point.
 struct ParticleModelSetup {
     ParticleModelPoint point;
     vec4 place;
@@ -58,9 +53,8 @@ vec3 TurnedMeshPoint(vec4 place, vec3 scale, vec4 q, vec3 mesh_position) {
     return Turned(q, local);
 }
 
-// The turned point spun by angles of the cosines and sines about x, then y, then z, onto the
-// particle's place; where emitter_frame, then scaled by place_scale, turned by emitter_turn and
-// moved to emitter_place.
+// The turned point spun about x, then y, then z, onto the particle's place; in the emitter's frame,
+// then scaled, turned and moved by the emitter.
 vec3 SpunPosition(vec3 turned, vec3 spin_cos, vec3 spin_sin, vec3 place, bool emitter_frame,
                   float place_scale, vec4 emitter_turn, vec3 emitter_place) {
     const float u = fma(spin_cos.x, turned.z, turned.y * -spin_sin.x);
@@ -285,12 +279,8 @@ ParticleModelPoint ParticleModel(uint particle, uint instance, vec3 mesh_positio
     return ParticleModelSetUp(particle, instance, true, mesh_position).point;
 }
 
-// A shown instance's set-up as the compaction stores it for the G-buffer's debris programs, at
-// the instance's place in its draw's list of the live words: the particle's place; its scale and
-// the emitter's scale of the place; the emitter's place; the place a turn in view space starts
-// from and the size; the colour; the turn; the spin's cosines and the part of the life; the
-// spin's sines and the time lived; the emitter's turn; then the emitter, the material, the seed
-// and the flags (1: turned in view space, 2: in its emitter's frame).
+// A shown instance's set-up as the compaction stores it for the G-buffer's debris programs, at the
+// instance's place in its draw's list (StoreSetup). The flags: 1 view_turn, 2 emitter_frame.
 const uint SetupBytes = 160u;
 
 layout(buffer_reference, std430, buffer_reference_align = 16) buffer SetupRecord {
@@ -381,10 +371,8 @@ vec4 GemClip(ParticleModelPoint point) {
     return ClipPosition(MovedView(point));
 }
 
-// A direction at the mesh point (n from -1 to 1) as the point turns: turned by the particle,
-// then where it spun, spun (without the place), in the emitter's frame where that applies,
-// through c_viewMat's rotation and normalized. Where the turned point was added in view space,
-// only turned.
+// A direction at the mesh point (n from -1 to 1), turned and spun as the point is, then through
+// c_viewMat's rotation and normalized; only turned where the point was added in view space.
 vec3 ParticleNormal(ParticleModelPoint point, vec3 n) {
     const vec3 turned = Turned(point.turn, n);
     if (point.view_turn) {

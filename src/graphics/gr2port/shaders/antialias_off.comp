@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// With antialiasing off: the toned colour into the antialias program's output, encoded to sRGB as
-// that program ends, for the picture to read back through sRGB. It takes the program's set.
+// With antialiasing off: encodes the toned colour to sRGB as the antialias program does, into that
+// program's output and with its set.
 
 #version 460
 #extension GL_GOOGLE_include_directive : require
@@ -13,7 +13,7 @@ layout(set = 0, binding = 0) uniform texture2D toned;
 layout(set = 0, binding = 1) uniform sampler toned_sampler;
 layout(set = 0, binding = 2, rgba8) uniform writeonly image2D picture;
 
-// The frame's size: Dynamic Resolution draws a frame smaller than the images into their top left.
+// The frame's size, in the top left of the images (DynamicResolution).
 layout(push_constant) uniform Constants {
     ivec2 frame;
 };

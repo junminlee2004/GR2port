@@ -30,8 +30,7 @@ public:
     bool GetAudioData(AvPlayerFrameInfo& audio_info);
     bool GetVideoData(AvPlayerFrameInfo& video_info);
     bool GetVideoData(AvPlayerFrameInfoEx& video_info);
-    /// The frame GetVideoData(AvPlayerFrameInfoEx&) last gave out, which the game holds until its
-    /// next call; false before the first.
+    /// See Libraries::AvPlayer::LastVideoData.
     bool LastVideoData(AvPlayerFrameInfoEx& video_info) const;
     bool IsActive();
     u64 CurrentTime();

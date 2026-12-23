@@ -98,7 +98,7 @@ std::optional<fs::path> ImportSaveData(const fs::path& found, const fs::path& sa
     if (Within(fs::weakly_canonical(saves, ec), found)) {
         return std::nullopt;
     }
-    // The copy is whole before the folders change names, so a copy that fails changes nothing.
+    // The copy is whole before any folder is renamed, so a failed copy changes nothing.
     fs::path staged = saves;
     staged += ".importing";
     fs::remove_all(staged, ec);

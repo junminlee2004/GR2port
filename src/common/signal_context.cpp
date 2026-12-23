@@ -19,8 +19,7 @@
 namespace Common {
 
 #if defined(__linux__) && defined(ARCH_ARM64)
-// The fault's syndrome, from the ESR record the kernel puts among the signal frame's records; 0
-// when the signal comes from no fault.
+// The fault's syndrome from the signal frame's ESR record, 0 when the signal comes from no fault.
 static u64 FaultSyndrome(void* ctx) {
     const u8* record = ((ucontext_t*)ctx)->uc_mcontext.__reserved;
     for (;;) {

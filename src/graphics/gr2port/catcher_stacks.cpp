@@ -31,8 +31,7 @@ std::atomic<u64> g_game{0};
 
 #ifdef _WIN32
 
-// The calls read of one thread, the stack slots looked through for calls the walk cannot follow,
-// the callers guessed from them, and the threads read at most.
+// The most calls, scanned stack slots and guessed callers of a thread, and the most threads read.
 constexpr u32 MaxFrames = 28;
 constexpr u32 ScanSlots = 384;
 constexpr u32 MaxGuesses = 6;
@@ -70,9 +69,8 @@ bool Executable(u64 address) {
     return address > 0x10000 && Query(address, info) && (info.Protect & Code) != 0;
 }
 
-// Follows a stopped thread's calls outwards. Code with unwind data is unwound; the game's code
-// has none, so there the walk follows the frame pointers while they look like a chain, and then
-// lists the stack's words that point into code. Makes no calls that take the heap or the log.
+// Follows a stopped thread's calls outwards: by unwind data, by frame pointers in the game's code,
+// which has none, then by the stack's words that point into code. Takes neither heap nor log.
 void Walk(CONTEXT& context, Raw& raw) {
     __try {
         bool innermost = true;
@@ -128,8 +126,7 @@ std::string Narrow(const wchar_t* text) {
     return out;
 }
 
-// The executable's own table of functions, which its link puts in the file after the image:
-// each function's place in the image and its name.
+// The executable's functions, from the symbol table its link puts in the file after the image.
 struct Function {
     u32 rva;
     u32 name;

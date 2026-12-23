@@ -71,9 +71,8 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.pop(rax);
     c.jmp(code(AlertVolume.address + AlertVolume.size));
 
-    // FUN_00672d80 leaves a volume above 1.0 at 1.0, so a sound that starts at the alert's volume
-    // above 1.0 then takes it by the wide command. The game reads no caller-saved register after
-    // the call.
+    // A sound that starts at the alert's volume above 1.0 then takes it by the wide command. The
+    // game reads no caller-saved register after the call.
     Xbyak::Label done;
     const void* start = c.getCurr();
     c.mov(edi, r15d);

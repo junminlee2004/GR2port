@@ -2,14 +2,13 @@
 # SPDX-FileCopyrightText: Copyright 2026 GR2port
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# Turnip, Mesa's Vulkan driver for Adreno GPUs, which the app loads in place of the device's own
-# (android-apk.sh's ANDROID_TURNIP): the driver alone, built with the NDK for arm64 and for KGSL,
-# the kernel driver of a device that came with Qualcomm's, with the patches of android/turnip.
+# Builds Turnip, Mesa's Vulkan driver for Adreno GPUs, for Qualcomm's kernel driver (KGSL) and with
+# the patches of android/turnip. The app loads it in place of the device's own (android-apk.sh's
+# ANDROID_TURNIP).
 #   android-turnip.sh SRC BUILD
-# SRC: Mesa's source at the commit below, which gets the patches it does not have yet; BUILD: the
-# build's folder, which receives libvulkan_freedreno.so and Mesa's license beside it.
-# ANDROID_NDK_HOME names the NDK. The build runs Meson, Ninja, flex, bison and Python with the
-# mako, packaging and yaml modules.
+# SRC: Mesa's source at the commit below, which this patches. BUILD: receives
+# libvulkan_freedreno.so and Mesa's license. ANDROID_NDK_HOME names the NDK. Needs Meson, Ninja,
+# flex, bison and Python with mako, packaging and yaml.
 #   Mesa: fe8e268fa378c2fde8f1109e710fccda15566139 (27.0.0-devel)
 #   https://gitlab.freedesktop.org/mesa/mesa/-/archive/COMMIT/mesa-COMMIT.tar.gz
 set -e

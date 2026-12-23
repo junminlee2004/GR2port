@@ -10,10 +10,7 @@
 #include "particle_gpu_push.glsl"
 #include "particle_combiner.glsl"
 
-// The particle's colour and alpha; its distance in x; map 0's texture coordinates in x and y, and
-// a vector whose length can pick the place on its curve in z and w; map 1's coordinates, and a
-// value in thousandths that can pick it in z; map 2's coordinates; map 3's coordinates; the
-// particle's normal; the particle's curve and material, as bits.
+// sprite_plain.frag's inputs, with the particle's normal before the curve.
 layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;

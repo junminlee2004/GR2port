@@ -5,8 +5,7 @@
 
 layout(location = 0) out vec4 attr0;
 
-// A triangle over the whole target, passing the screen's texture coordinates, with the top left
-// at 0, as the game's full-screen vertex program does for MotionBlur's reconstruction.
+// A triangle over the whole target, passing texture coordinates with the top left at 0.
 void main() {
     const vec2 position =
         vec2(float((gl_VertexIndex & 1) * 4 - 1), float((gl_VertexIndex & 2) * 2 - 1));

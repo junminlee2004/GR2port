@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // The game's particle pixel program 0x1bcfe7c, a GPU particle's distortion sprite: as
-// sprite_distortion.frag, with the alpha dissolved by the material's noise, the depth fade scaled
-// by the material, the curve picked by the particle, and the alpha after c_materialAttr2.w held to
-// the dissolve's threshold.
+// sprite_distortion.frag, with the soft steps of sprite_plain_soft.frag.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
@@ -12,10 +10,8 @@
 #include "particle_distortion.glsl"
 #include "particle_gpu_material.glsl"
 
-// The strengths of red, green and blue and the particle's alpha; its distance in x and the scale
-// of its dissolve's place in w; the map's texture coordinates in x and y, and a vector whose
-// length can pick the place on its curve in z and w; a value in thousandths that can pick it in z;
-// the place on the material's curves in w; the particle's curve, material set and material, as
+// sprite_distortion.frag's inputs, with the scale of the dissolve's place beside the distance, in
+// w; the place on the material's curves in w; the particle's curve, material set and material, as
 // bits.
 layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;

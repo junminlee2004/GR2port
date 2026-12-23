@@ -124,9 +124,8 @@ void PS4_SYSV_ABI OnParticleTables(u32, const Hooks::Arguments* arguments, u64) 
     ParticleCapture::OnTablesFilled(arguments->rdi);
 }
 
-// Before it fills them, FUN_00766b70 zeros the owners and the effects of the ring's slot with
-// memset: call memset at 0x766bd7 and at 0x766c20. FUN_00771390 frees the memory of a buffer, the
-// tables' among others.
+// FUN_00766b70's two calls of memset, which zero the owners and the effects of the ring's slot
+// before the fill. FUN_00771390 frees a buffer's memory, the tables' among others.
 constexpr Hooks::Entry ClearOwners{0x766bd7, 5, {0xe8, 0xd4, 0x17, 0x09, 0x01}};
 constexpr VAddr ClearOwnersNext = 0x766bdc;
 constexpr Hooks::Entry ClearEffects{0x766c20, 5, {0xe8, 0x8b, 0x17, 0x09, 0x01}};
@@ -232,7 +231,7 @@ void Install(VAddr module_base) {
     PoolChunks::Install(module_base, c, StubAreaSize);
     ViewSplit::Install(module_base, c, StubAreaSize);
     TreeWalk::Install(module_base, c, StubAreaSize);
-    // At the game's own 30 fps the motions, the hits and the comics keep the stock code.
+    // At the game's own 30 fps these keep the stock code.
     if (Settings::Get().game.frame_rate != 30) {
         MotionEnds::Install(module_base, c, StubAreaSize);
         PartHits::Install(module_base, c, StubAreaSize);
@@ -304,7 +303,7 @@ void Install(VAddr module_base) {
     }
     FrameGraphDraws::Install(module_base, c, StubAreaSize);
     if (recompiled) {
-        // Online play's stubs are hook code as well, which only this area holds.
+        // Online play's stubs are hook code too, so they go into this area.
         Libraries::Gr2Online::Patches::HookNames(module_base, c, StubAreaSize);
         Core::Recompiled::LoadHookLibrary();
     }

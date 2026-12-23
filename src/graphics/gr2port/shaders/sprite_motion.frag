@@ -1,14 +1,11 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Motion Warp's sprites that move with their emitter (sprite_motion.vert), drawn at the size of
-// Motion Warp's nearest surfaces: the core of the sprite holds its centre's motion and, in z, its
-// reversed depth, which frame_generation_near.comp takes where it is nearer than the scene. The
-// sprite's glow beyond the core keeps the scene's motion, and so does the core where the sprite's
-// alpha through its maps leaves more than half of the scene behind it showing: the large, faint
-// field around Kat as she shifts gravity moved the scene behind it with her. So does a sprite
-// whose core is narrower than a tile of the nearest surfaces: a mote of dust that moved by itself
-// left a hole of the scene behind it several times its size.
+// Motion Warp's sprites that move with their emitter (sprite_motion.vert), drawn at the size of its
+// nearest surfaces: the sprite's core holds its centre's motion and, in z, its reversed depth, for
+// frame_generation_near.comp. The glow around the core keeps the scene's motion. So do sprites that
+// let more than half of the scene through and cores narrower than a tile of the nearest surfaces,
+// which would drag the scene behind them along.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 

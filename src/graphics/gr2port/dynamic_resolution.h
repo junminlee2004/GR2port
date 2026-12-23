@@ -7,11 +7,10 @@
 #include "graphics/gr2port/settings.h"
 #include "graphics/renderer_vulkan/vk_common.h"
 
-// The Dynamic Resolution setting: the scene's images keep their full size, and each frame draws
-// the scene into their top left corner at a scale of that size, from a third to all of it, which
-// falls while the scene's GPU time is over the target frame rate's and rises again while it is
-// well under. The game thread writes each frame's scale into its packet as it captures the frame,
-// and the render thread draws the frame at that scale and measures it.
+// The Dynamic Resolution setting: each frame draws the scene into the top left of its full-size
+// images, at a scale from a third to 1 that falls while the scene's GPU time is over the target
+// frame rate's and rises while it is well under. The game thread writes the scale into the frame's
+// packet; the render thread draws the frame at it and measures it.
 namespace Gr2Port::DynamicResolution {
 
 /// Render thread, before the first frame: runs at target, or not at all when it is Off; least is

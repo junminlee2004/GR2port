@@ -29,8 +29,8 @@ constexpr size_t NameBytes = 0x20;
 
 VAddr g_base = 0;
 
-// After the save list's search: the names of the held slots join the list in name order, so that
-// the save list's walk to the first free slot passes them.
+// Adds the held slots' names to the list in name order, so that the save list's walk to the first
+// free slot passes them.
 void PS4_SYSV_ABI OnSavesListed(u32, const Hooks::Arguments* arguments, u64 result) {
     if (static_cast<u32>(result) != 0 ||
         static_cast<u32>(arguments->rsi) != GamePatches::SaveListBound) {
@@ -61,8 +61,7 @@ void PS4_SYSV_ABI OnSavesListed(u32, const Hooks::Arguments* arguments, u64 resu
     *count = static_cast<u32>(list.size());
 }
 
-// After a save's title is made: a slot past the held ones shows the number of its Game Data save,
-// which is the slot less the held slots.
+// A slot past the held ones shows the number of its Game Data save: the slot less the held slots.
 void PS4_SYSV_ABI OnTitleMade(u32, const Hooks::Arguments* arguments, u64) {
     const u32 slot = static_cast<u32>(arguments->rsi);
     if (slot < GamePatches::FirstExtraSaveSlot) {
@@ -84,8 +83,8 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_base = module_base;
     if (!Hooks::Hooked(
             Hooks::ObserveReturn(module_base, ListSaves, c, capacity, &OnSavesListed, 0))) {
-        // Without the held slots in the list, the walk to a free slot would give a new save slot
-        // 20, the settings save's: the save list keeps the game's last slot.
+        // Without the held slots in the list, a new save could take slot 20, the settings save's:
+        // the save list keeps the game's last slot.
         LOG_ERROR(Render_Vulkan, "GR2port: the save list's search is not the expected code");
         const VAddr limit = module_base + GamePatches::NewSaveLimit - Hooks::CodeBase;
         Core::Recompiled::CheckWrite(limit, 1);

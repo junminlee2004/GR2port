@@ -88,9 +88,8 @@ constexpr char ModelKey[] = "ui_camera_guide_06";
 // The game's number of L3, the first button of Hide UI and the button of Rotate Camera.
 constexpr s32 L3Number = 8;
 
-// The rows GR2port adds, Hide UI and Rotate Camera, the slot each one takes and its English text.
-// Rotate Camera's row shows one row below Hide UI's, where the list has no slot: its clip hangs
-// from a place of its own there.
+// The rows GR2port adds, the slot each one takes and its English text. The list has no slot below
+// Hide UI's row, so Rotate Camera's clip hangs from a place of its own there.
 constexpr std::array<ListRow, 2> Rows{{
     {L3Number, -1, -1, -1, "gr2port_photo_hide", HideIcon, HideIcon},
     {L3Number, -1, -1, -1, "gr2port_photo_rotate", RotateIcon, RotateIcon},
@@ -208,17 +207,15 @@ void PS4_SYSV_ABI RunItem(VAddr item) {
     UiItems::RunItem(item, kept);
 }
 
-// Any thread: whether the pause menu shows. While it shows, Hide UI's screen drawing shows and its
-// filter is off.
+// Any thread: whether the pause menu shows.
 bool PauseMenuOpen() {
     const VAddr menu = MenuKit::Read<VAddr>(MenuKit::Game(MenuKit::PauseMenu));
     const u32 state = menu != 0 ? MenuKit::Read<u32>(menu + PauseMenuState) : 0;
     return state >= 2 && state <= 7;
 }
 
-// Any thread: whether Change Costumes, Collection or Picture Roll shows. While one shows, Hide
-// UI's screen drawing shows, as the window draws in it: hidden, the window left the frame looking
-// frozen.
+// Any thread: whether Change Costumes, Collection or Picture Roll shows. They draw in the screen
+// drawing: with it hidden the frame would look frozen.
 bool WindowOpen() {
     const VAddr camera = g_camera.load(std::memory_order_relaxed);
     if (!CameraOut() || camera == 0) {

@@ -17,14 +17,12 @@ namespace Gr2Port::ComicCamera {
 
 namespace {
 
-// The real length of this frame in 30 fps frames, at most 1 above 30 fps and at most 2 below, a
-// float. Slow motion and a stopped game clock leave it alone.
+// This frame's real time in 30 fps frames, a float: at most 1 above 30 fps and at most 2 below.
 constexpr VAddr FrameShare = 0x1f7c600;
 
 // FUN_017742c0, a 3D comic page's update, with the page in rbx and the frames since the panel
-// change in r12d: mov edx, [rbx + 0x2e4], mov eax, [rbx + 0x2e8] and mov ecx, [rbx + 0x2ec] load
-// the frames before the fractions grow, the frames the angles wait and the frames the growth
-// takes. The game writes xmm2 and xmm3 before it reads them again.
+// change in r12d: mov edx, [rbx + 0x2e4]; mov eax, [rbx + 0x2e8]; mov ecx, [rbx + 0x2ec]. The game
+// writes xmm2 and xmm3 before it reads them again.
 constexpr Hooks::Entry Counts{0x177585c, 6, {0x8b, 0x93, 0xe4, 0x02, 0x00, 0x00}};
 constexpr std::array<u8, 12> LaterCounts{0x8b, 0x83, 0xe8, 0x02, 0x00, 0x00,
                                          0x8b, 0x8b, 0xec, 0x02, 0x00, 0x00};
@@ -41,21 +39,18 @@ constexpr VAddr MoveNext = 0x1775b03;
 constexpr Hooks::Entry Turn{0x1775bc4, 6, {0xc4, 0xc3, 0x79, 0x04, 0xcb, 0x00}};
 constexpr VAddr TurnNext = 0x1775bca;
 
-// After the steps the game keeps three gaps between the camera and the panel in stack slots, in
-// the first float of each: two of the camera's points and one of its angles. Gaps under 1, 1 and
-// 10 start the panel's animation, and gaps under 0.00001 end the move once no animation plays.
-// vmovaps xmm0, [rbp - 0x1c0] follows the last of the three stores, and the game writes rax and
-// xmm0 before it reads them again.
+// The game keeps three gaps from the camera to the panel in the first float of stack slots. Under
+// 1, 1 and 10 they start the panel's animation, under 0.00001 they end the move once none plays.
+// vmovaps xmm0, [rbp - 0x1c0] follows the last store; rax and xmm0 are free there.
 constexpr Hooks::Entry Gaps{0x17760a0, 8, {0xc5, 0xf8, 0x28, 0x85, 0x40, 0xfe, 0xff, 0xff}};
 constexpr VAddr GapsNext = 0x17760a8;
 constexpr std::array<s32, 2> PointGaps{-0x230, -0x240};
 constexpr s32 AngleGap = -0x250;
 constexpr s32 TurnFraction = -0x1c0;
 
-// FUN_017772a0, a 3D comic's update, with the comic's menu in r12. On the last page,
-// mov ecx, [r12 + 0xa0] loads the frames left to wait, 20 in a new menu, and the comic can end once
-// they run out and no animation plays. The call before it leaves no vector register live, and the
-// game writes rax and rdx right after it.
+// FUN_017772a0, a 3D comic's update: mov ecx, [r12 + 0xa0] loads the frames the menu in r12 still
+// waits on the last page, 20 at first. The comic can end once they run out and no animation plays.
+// No vector register is live there, and the game writes rax and rdx right after.
 constexpr Hooks::Entry LastPageWait{0x1778382, 8, {0x41, 0x8b, 0x8c, 0x24, 0xa0, 0x00, 0x00, 0x00}};
 constexpr u32 LastPageFrames = 0xa0;
 // The game's own count of the wait, and the instruction that takes the wait's result from al.
@@ -91,11 +86,9 @@ float StepFrames() {
     return frames > ShortestStep ? frames : ShortestStep;
 }
 
-// The fraction of the way the step moves when a 30 fps frame moves fraction of it:
-// 1 - (1 - fraction)^f, with f the step's time in 30 fps frames. At 30 fps it is fraction itself.
-// A step shorter than a 30 fps frame then gives rest (1 - fraction)^(1 - f), which takes the gap
-// this step leaves to the gap a 30 fps frame's step leaves. A longer step completes that frame, so
-// the game tests its own gap.
+// The step's share of a 30 fps frame's fraction: 1 - (1 - fraction)^f, with f its time in 30 fps
+// frames. rest, (1 - fraction)^(1 - f), takes the gap a shorter step leaves to the gap a 30 fps
+// step leaves. A longer step completes that frame, so the game tests its own gap.
 float PS4_SYSV_ABI StepFraction(float fraction, float* rest) {
     const float frames = StepFrames();
     if (frames == 1.0f || !(fraction > 0.0f) || fraction >= 1.0f) {
@@ -108,9 +101,8 @@ float PS4_SYSV_ABI StepFraction(float fraction, float* rest) {
     return 1.0f - left;
 }
 
-// Writes a stub that calls StepFraction with the low float of from and with rest, leaves the
-// result in each lane of to, as vpermilps would, and jumps to next. It keeps the flags and every
-// other register.
+// A stub that fills to's lanes with StepFraction of from's low float and rest, as vpermilps would,
+// and jumps to next. It keeps the flags and every other register.
 const void* FractionStub(Xbyak::CodeGenerator& c, const Xbyak::Xmm& from, const Xbyak::Xmm& to,
                          float* rest, const u8* next) {
     using namespace Xbyak::util;
@@ -207,9 +199,8 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.vmovaps(xmm0, ptr[rbp + TurnFraction]);
     c.jmp(code(GapsNext));
 
-    // The wait's count drops once per 30 fps frame of real time. A frame that does not complete
-    // one reports the wait as still running, and a frame that completes two drops it once here
-    // before the game's own drop.
+    // The wait's count drops once per 30 fps frame of real time: a frame that completes none skips
+    // the game's count, and one that completes two drops it once here, before the game's own drop.
     Xbyak::Label whole_frame, game_count, kept_time;
     const void* last_page = c.getCurr();
     c.mov(ecx, dword[r12 + LastPageFrames]);

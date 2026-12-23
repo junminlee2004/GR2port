@@ -1,28 +1,18 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The end of the UI's vertex programs, after their Blanked, Position and Outputs. Built without
-// TEXT_STAGE, the vertex is the game's. Built with it, for an aspect other than 16:9, a vertex is a
-// corner of one of the draw's triangles: it finds the triangle's three corners from its place in
-// the draw, as the input assembly makes a list's or a strip's triangles, and moves its own corner
-// as the whole triangle asks. A strip is drawn as a list of its triangles. The stage
-// gives text its 16:9 shape on a wider or taller screen, where the game stretches its whole screen
-// drawing. A text draw is one string; it narrows by the scale around the point the game lays it
-// out from, the origin of its matrix, so it keeps its alignment and its letters keep their
-// spacing. Text without that matrix narrows around each triangle's middle. The photo viewfinder's
-// window narrows by the scale to the square the photo takes. Everything else stays as the game
-// draws it.
-// With a fit scale, the whole screen drawing instead goes to the middle of the target at its 16:9
-// shape, and text keeps its place in it. A corner at the target's edge along a scaled axis stays
-// there, so a layer that reaches the edge, such as a backdrop, a fade or the vignette's sides,
-// still reaches it. A triangle drawn in perspective, such as a pause menu button, stays as drawn:
-// its camera already has the screen's shape. A comic page's camera keeps the 16:9 shape, with depth
-// or without, so a triangle in perspective by such a camera fits too. Its panels slide past the
-// screen's edges, so there a corner stays at the edge only on an axis where the triangle reaches
-// both edges, as the page's paper does. A movie the game plays on the screen keeps its 16:9 shape
-// too, its sides included. A marker follows an object into the screen's sides, past the 16:9
-// canvas, so it fits with no corner kept at the edge. The viewfinder narrows as before, by the fit
-// scale.
+// The end of the UI's vertex programs, after their Blanked, Position and Outputs. Without
+// TEXT_STAGE the vertex is the game's. With it, for a screen that is not 16:9, every draw is a list
+// of triangles, and a vertex moves its corner as the whole triangle asks:
+// - Text narrows by text_scale to its 16:9 shape around the origin of its matrix, or without one
+//   around the triangle's middle.
+// - The photo viewfinder's window narrows to the square the photo takes.
+// - With a fit scale the whole drawing instead goes to the middle of the target at 16:9. A corner
+//   at the target's edge stays there, so backdrops and fades still reach it, but not a movie's or a
+//   marker's, which may lie past the 16:9 canvas.
+// - A triangle in perspective stays as drawn, as its camera has the screen's shape. A comic page's
+//   camera keeps 16:9, so it fits too; its corners stay at the edge only on an axis where the
+//   triangle reaches both edges, as the page's paper does and its sliding panels do not.
 
 #ifdef TEXT_STAGE
 

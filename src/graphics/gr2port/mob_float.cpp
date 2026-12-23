@@ -33,10 +33,9 @@ constexpr VAddr FieldTurnAngle = 0x188f990;
 constexpr Hooks::Entry Tumble{0xc02769, 6, {0xc4, 0xe2, 0x79, 0x18, 0x43, 0x40}};
 constexpr VAddr TumbleNext = 0xc0276f;
 
-// FUN_00be33b0, with the task in r13 and its tilt [r13 + 0x30] in xmm0: the instructions from
-// vmulss xmm1, xmm0, [0x18bbe98] up to TiltNext make the tilt fade, 0.99 of it a frame, move the
-// angle [r13 + 0x2c] a tenth of the way to it, and leave the angle in xmm0 for the turn. The
-// game writes xmm1 to xmm4 before it reads them again.
+// FUN_00be33b0, with the task in r13 and its tilt [r13 + 0x30] in xmm0: from vmulss xmm1, xmm0,
+// [0x18bbe98] up to TiltNext, the tilt fades to 0.99 of itself and the angle [r13 + 0x2c] moves a
+// tenth of the way to it, into xmm0. The game writes xmm1 to xmm4 before it reads them again.
 constexpr Hooks::Entry Tilt{0xbe3989, 8, {0xc5, 0xfa, 0x59, 0x0d, 0x07, 0x85, 0xcd, 0x00}};
 constexpr VAddr TiltNext = 0xbe39b7;
 constexpr VAddr TiltFade = 0x18bbe98;  // 0.99

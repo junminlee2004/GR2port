@@ -16,13 +16,9 @@ uint GameDivide(uint n, uint d) {
     return d != 0u ? n / d : 0xffffffffu;
 }
 
-// The window of map 0 to 3 that its texture coordinates span. Its time is the age t through
-// the material's power curve (word 116 + map: t^p from p = 0, 1 - (1 - t)^-p below), or with
-// flag 2 of word 120 + map the time elapsed. With that word's bits 6 and 7 the window scrolls:
-// a random start in words 52 and 84 (+ 4 map) plus a random speed in 68 and 100 (+ 4 map)
-// times the time; else it is the frame of a flipbook of bits 8 to 15 frames across and 16 to
-// 23 down, the frame word 44 + map (plus with flag 1 a random share of all frames) plus word
-// 48 + map times the time.
+// The window of map 0 to 3 that its texture coordinates span. Its time is the age t through the
+// power curve, or with flag 2 the time elapsed. With flag bits 6 and 7 the window scrolls, a random
+// start plus a random speed; else it is a flipbook frame, bits 8 to 15 across and 16 to 23 down.
 vec4 MapWindow(uint material, uint seed, float t, float elapsed, uint map) {
     const float power = MaterialFloat(material, 116u + map);
     float curved;
@@ -67,9 +63,7 @@ vec4 MapWindow(uint material, uint seed, float t, float elapsed, uint map) {
     return window;
 }
 
-// MapWindow, to be kept in step with it, of words loaded beforehand:
-// the map's power (word 116 + map), flags (120 + map), first frame (44 + map) and frames a time
-// (48 + map).
+// MapWindow, to be kept in step with it, of its words loaded beforehand.
 vec4 MapWindowOf(uint material, uint seed, float t, float elapsed, uint map, float power,
                  uint flags, float first_frame, float rate) {
     float curved;
@@ -120,9 +114,8 @@ vec2 MapCoordinates(ParticleModelPoint point, uint map, ivec2 texcoord) {
                 fma(place.y, window.w - window.y, window.y));
 }
 
-// The parallax shift of a view position on a surface: its shares along the tangent and along
-// the bitangent (cross(normal, tangent) times the tangent's w) over its share along the normal,
-// times 0.1. Plain products and sums: the driver fuses them as it does the game's.
+// The parallax shift of a view position on a surface: 0.1 times its shares along the tangent and
+// the bitangent over its share along the normal, fused by the driver as the game's are.
 vec2 ParallaxShift(vec3 view, vec3 normal, vec4 tangent) {
     const float to_normal = 1.0 / (view.x * normal.x + (normal.y * view.y + view.z * normal.z));
     const vec3 bitangent = vec3(normal.z * -tangent.y + tangent.z * normal.y,
@@ -140,7 +133,6 @@ vec2 ParallaxShift(vec3 view, vec3 normal, vec4 tangent) {
 // c_materialAttr2.x reaches 1 - 2^-23.
 vec4 ListedColor(uint emitter, vec4 color) {
     if (DrawFloat(76u) >= uintBitsToFloat(0x3f7ffffeu)) {
-        // Past the list, which holds an entry an emitter of the pool, the entry reads 0.
         const vec3 listed = TableVector(color_address, emitter, PoolEmitters(), 16u, 0u).xyz;
         color.rgb = listed * color.rgb;
     }

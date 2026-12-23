@@ -12,8 +12,7 @@ class SymbolsResolver;
 
 namespace Libraries::GnmDriver {
 
-/// The compute pipes a game maps queues on, and the queues of each. The system keeps an eighth
-/// pipe.
+/// The compute pipes a game can use (the system keeps an eighth) and the queues of each.
 constexpr u32 NumComputePipes = 7;
 constexpr u32 NumQueuesPerPipe = 8;
 

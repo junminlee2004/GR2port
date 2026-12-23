@@ -11,9 +11,8 @@ namespace Libraries::Gr2Online::Session {
 /// and this account may play (GET /clientgate). Called once, from RegisterLib.
 void Arm();
 
-/// Called for every request the game creates. The first call made with online play on and the
-/// user signed in uploads the avatar of the user and brings a Dusty Token count above the
-/// server's back down to it. Returns at once; the work is on its own threads.
+/// Called for every request the game creates. The first one with online play on and the user signed
+/// in uploads the avatar and checks the Dusty Tokens, on threads of their own.
 void OnRequest();
 
 } // namespace Libraries::Gr2Online::Session

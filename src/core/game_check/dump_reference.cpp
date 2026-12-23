@@ -350,9 +350,8 @@ struct Expected {
     bool found = false;
 };
 
-// Compares an archive's entries, by their name digests and sizes, with the files of the form of
-// that index, and logs the first that differ. A file of another size goes by the name the archive
-// gives it; a missing one has its digest alone.
+// Compares an archive's entries, by name digest and size, with the files of the form of that index,
+// and logs the first that differ. A missing file is known by its digest alone.
 Difference Compare(IFile& file, const Toc& toc, const Archive& archive, size_t form) {
     std::unordered_map<std::string_view, Expected> expected;
     ForEachFile(archive, form,
@@ -396,8 +395,8 @@ Difference Compare(IFile& file, const Toc& toc, const Archive& archive, size_t f
     return difference;
 }
 
-// Adds what a comparison found to the player's list: the archive with each of the first files it
-// names, or alone where it names none, and the count of the rest.
+// Adds a comparison's result to the player's list: the files it names, or the archive alone, and
+// the count of the rest.
 void Report(std::vector<std::string>& differing, std::string_view archive,
             const Difference& difference) {
     if (difference.names.empty()) {

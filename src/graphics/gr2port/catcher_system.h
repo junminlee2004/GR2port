@@ -8,11 +8,9 @@
 
 #include "common/types.h"
 
-// What the system around the process knows about the GPU: Windows's time-out and scheduling
-// settings, the drivers' and Windows's own records of GPU errors, and a running minute of each
-// GPU's load, the NVIDIA GPU's temperature, power and clock limits, and the process's memory.
-// Every part is asked of the system when the process runs, and a part the system lacks only
-// leaves its lines out.
+// What Windows and the drivers know about the GPU: the time-out settings, their records of GPU
+// errors, and a running minute of each GPU's load, the NVIDIA GPU's state and the memory in use. A
+// part the system lacks only leaves its lines out.
 namespace Gr2Port::Catcher::System {
 
 /// Once: the settings, and the records of the last day.

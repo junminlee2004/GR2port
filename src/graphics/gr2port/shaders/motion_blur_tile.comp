@@ -24,10 +24,9 @@ layout(push_constant) uniform Constants {
 
 shared uint fastest;
 
-// The game's MotionBlur tile maxima (CS 1c31720): a group per tile reads the velocity at the
-// game's 16 by 16 points spread over the tile, four points a thread. The fastest, in pixels with
-// y down, is the tile's; its key is ten times its squared length above the point's index in the
-// game's 16 by 16 threads, so the pick is the game's.
+// The game's MotionBlur tile maxima (CS 1c31720): a group per tile reads the motion at the game's
+// 16 by 16 points, four a thread, and keeps the fastest, in pixels with y down. Its key is ten
+// times its squared length above the point's index, so the pick is the game's.
 void main() {
     if (gl_LocalInvocationIndex == 0u) {
         fastest = 0u;

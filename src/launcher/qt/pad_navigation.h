@@ -7,9 +7,7 @@
 
 namespace Gr2Port::Launcher {
 
-/// While it lives, the gamepads move through the application's windows as the keyboard does: the
-/// menu takes the arrows and Enter, and the dialogs move between their widgets, change choices
-/// and tabs, press buttons, and close as Escape closes them.
+/// While it lives, the gamepads move through the application's windows as the keyboard does.
 class PadNavigation {
 public:
     PadNavigation();

@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // The game's particle vertex program 0x1b37a5c, a GPU particle's sprite, as
-// particle_gpu_sprite_vertex.glsl writes it, with the depth (w - z) / 2. The material variant
-// (PARTICLE_MATERIAL_OUTPUTS, for the fog passes) also works out what the pixel programs read from
-// the particle's material, once a corner instead of once a pixel: a sprite's place on its curves
-// is the same at its four corners.
+// particle_gpu_sprite_vertex.glsl writes it, with the depth (w - z) / 2. The fog passes' variant
+// (PARTICLE_MATERIAL_OUTPUTS) also works out the material's values once a corner, not once a pixel:
+// a sprite's place on its curves is the same at its four corners.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 

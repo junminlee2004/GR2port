@@ -25,11 +25,9 @@ layout(location = 0) in vec2 position;
 
 layout(location = 0) out vec4 color;
 
-// The frame's back buffer over the window where the back buffer is larger than the world's
-// picture, through the clamping bilinear sampler. The back buffer's alpha holds the share of the
-// world the screen drawing left; a draw that multiplies the world leaves the alpha alone, and the
-// colour it leaves caps the share. That share of the picture comes from the world's picture
-// itself, as a back buffer of the render size shows it, and not from its stretched copy.
+// A back buffer larger than the world's picture over the window, through the clamping bilinear
+// sampler. Its alpha holds the share of the world the screen drawing left, which the colour left
+// there caps. That share comes from the world's picture itself, not from its stretched copy.
 void main() {
     const vec2 texcoord = 0.5 * position + 0.5;
     const vec4 shown =

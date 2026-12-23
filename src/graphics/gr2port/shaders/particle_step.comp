@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Each effect's record holds the time of one game frame, and the spawn and move programs advance
-// by it. They run once per drawn frame, and above 30 fps the renderer can draw fewer frames than
-// the game makes. This scales each record's time to the game frames since the programs last ran.
+// Scales each effect record's frame time to the game frames since the spawn and move programs last
+// ran: above 30 fps the renderer can draw fewer frames than the game makes.
 
 #version 460
 

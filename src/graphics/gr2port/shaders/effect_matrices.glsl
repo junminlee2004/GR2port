@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// What the effect vertex programs share beside vertex_matrices.glsl: Scene::EffectDraw's vertex
-// constants, and WorldView and WorldViewProj, taken from them or built from World, View, ViewI and
-// Proj where u_nFlags turns the model to the camera.
+// What the effect vertex programs share: Scene::EffectDraw's vertex constants, and WorldView and
+// WorldViewProj, built from World, View, ViewI and Proj where u_nFlags turns the model.
 
 #include "vertex_matrices.glsl"
 

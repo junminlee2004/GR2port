@@ -8,10 +8,8 @@
 
 namespace Libraries::Gr2Online::Secure {
 
-// The game encrypts the body of a request before it sends it and decrypts an answer after it
-// read it, both in place and both as (context, pointer to {data, size}, context). The buffer
-// stays as it is, so the request leaves in plain text and a plain answer is read as it came.
-// The other functions of the library are left to the module the game ships.
+// The game encrypts a request's body and decrypts an answer in place, as (context, pointer to
+// {data, size}, context). The buffer stays as it is, so both travel as plain text.
 s32 PS4_SYSV_ABI sceLibSecureCryptographyEncrypt(void* ctx_a, void* buf, void* ctx_b) {
     return ORBIS_OK;
 }

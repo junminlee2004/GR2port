@@ -116,8 +116,7 @@ struct Slot {
     u64 indices = 0;
 };
 
-// More than the renderer's frames in flight, so the frame's slot is free. A slot gets its buffer
-// when the first frame that draws ImGui's windows takes it.
+// More than the renderer's frames in flight, so the frame's slot is free.
 constexpr u32 Slots = 3;
 constexpr vk::BufferUsageFlags SlotUsage =
     vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndexBuffer;

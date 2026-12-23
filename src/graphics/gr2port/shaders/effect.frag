@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's effect pixel program 0x1baf378, an effect model: the effect material
-// (effect_material.glsl) with the material's constants at the effect draw and its maps in the
-// effect mesh, the colour times the output's colour scale and premultiplied by the alpha. The
-// depth is 1 less the material's depth. With EFFECT_PLAIN, the program of the plain materials
-// alone (effect_material.glsl).
+// The game's effect pixel program 0x1baf378, an effect model: effect_material.glsl with the
+// constants and maps of the effect draw, the colour times the output's scale and premultiplied by
+// the alpha, the depth 1 less the material's. With EFFECT_PLAIN, the plain materials' program.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_buffer_reference : require
@@ -42,15 +40,13 @@ layout(location = 3) in vec4 attr3;
 layout(location = 4) in vec4 attr4;
 layout(location = 0) out vec4 color0;
 
-// Scene::EffectDraw (784 bytes): the material's pixel constants from word 104, the effect mesh's
-// colour maps from word 190.
+// Scene::EffectDraw: the material's pixel constants from word 104, the colour maps from word 190.
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer EffectDrawWords {
     uint words[];
 };
 
-// main copies the record's words here before anything tests one. The record's address is a
-// constant of the draw, so the copies can load once a draw; a load past a test is paid by every
-// pixel, which waits for it.
+// The record's words, which main copies before any test: their address is constant for the draw, so
+// they load once a draw. A load past a test is paid by every pixel.
 float g_constants[70];
 uint g_maps[4];
 

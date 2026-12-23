@@ -9,8 +9,8 @@ namespace Gr2Port::Launcher {
 
 class Art;
 
-/// Shows the Setup dialog over owner until Ok or Cancel. Ok saves the settings. Returns whether
-/// it saved a change of the Paths tab, which the executable takes when it starts again.
+/// Shows the Setup dialog over owner. Returns whether Ok saved a change of the Paths tab, which the
+/// executable takes when it starts again.
 bool ShowSetup(HWND owner, const Art& art);
 
 } // namespace Gr2Port::Launcher

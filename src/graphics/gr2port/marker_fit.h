@@ -12,13 +12,9 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// The game places a marker, such as an aiming target's ring or a mission's waypoint, at the point
-// of its 1920 x 1080 canvas where the marked object appears. On a screen of another shape the
-// screen drawing keeps its 16:9 shape in the middle of the screen, which would put the marker
-// nearer the middle than the object. A marker's offset in the canvas therefore grows by the inverse
-// of the fit scale, so the fit brings it back onto the object at its own 16:9 shape. The game's
-// tests of whether a marker is on the screen read the position before it grows, and its test of a
-// layout element's bounds against the canvas passes a marker's.
+// The game places a marker, such as a waypoint, at the point of its 1920 x 1080 canvas where the
+// marked object appears. The canvas keeps 16:9 in the middle of other screens, so a marker's offset
+// grows by the inverse of the fit scale, and the game's bounds test passes a marker's elements.
 namespace Gr2Port::MarkerFit {
 
 /// What a marker's draws hold in the last column of their matrix's third row, a row the programs

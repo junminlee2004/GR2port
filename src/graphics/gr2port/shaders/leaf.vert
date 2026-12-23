@@ -34,14 +34,9 @@ layout(location = 1) flat out uint leaf;
 // corner an end of the segment in bit 1 and a side in bit 0.
 const uint QuadCorners[6] = uint[6](0u, 1u, 2u, 1u, 3u, 2u);
 
-// The game's leaf programs, with SHADOW its leaf shadow programs, for the leaf record at
-// gl_BaseInstance. The hull program gives each patch of three vertices, a branch's curve, isolines
-// leaves of tessellation segments; the domain program grows each leaf's points in the game's clip
-// space, by the view-projection, or with SHADOW by the cascade's after the leaf's world matrix, and
-// its edge's offset by its WVP; the geometry program makes each segment a quad, each end pushed out
-// to either side by the leaf's width in clip space, u across it and v from the tip. The colour pass
-// leans each end's normal along the cross of the segment and the width. A vertex is a corner of a
-// quad: of a segment, of a leaf, of a patch, in the tessellator's order.
+// The game's leaf programs, with SHADOW its leaf shadow programs, for the leaf at gl_BaseInstance.
+// Each patch of three vertices, a branch's curve, grows `lines` leaves of `segments` quads, as wide
+// as the leaf. gl_VertexIndex counts corners, in segments, in leaves, in patches.
 void main() {
     Leaves leaves = scene_leaves;
     const uint i = gl_BaseInstance;

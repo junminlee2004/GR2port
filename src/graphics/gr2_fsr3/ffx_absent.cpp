@@ -1,10 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The Android build leaves out the FidelityFX libraries and the FSR 4 provider: it offers no FSR,
-// and Motion Warp alone of frame generation (Settings::Offered). These stand in for the calls the
-// upscaler and FSR 3.1's frame generation make into them, which then never run, and report each
-// one as unsupported.
+// Stands in for the FidelityFX libraries and the FSR 4 provider, which the Android build leaves
+// out. Settings::Offered offers neither there, so these calls never run.
 
 #include "graphics/renderer_vulkan/vk_common.h"
 

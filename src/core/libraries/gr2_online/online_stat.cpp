@@ -18,10 +18,8 @@ namespace {
 using StatFunc = PS4_SYSV_ABI s32 (*)(const char* path, OrbisKernelStat* sb);
 using FstatFunc = PS4_SYSV_ABI s32 (*)(s32 fd, OrbisKernelStat* sb);
 
-// The emulator's stat and fstat. Its header does not declare them, so they are taken from the
-// table the imports of the game are resolved with. The kernel library fills that table after
-// this file is registered, and the table grows while the game loads modules, so it is searched
-// at the first call and never again.
+// The emulator's stat and fstat, which its header does not declare, from the import table. The
+// kernel library fills the table after this file registers, so it is searched at the first call.
 std::once_flag looked_up;
 StatFunc stat_func{};
 FstatFunc fstat_func{};

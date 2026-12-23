@@ -264,7 +264,7 @@ std::filesystem::path GetInputConfigFile(const std::string& game_id) {
 }
 
 bool leftjoystick_halfmode = false, rightjoystick_halfmode = false;
-// GR2port: Evade's key is also Gravity Slide's, whose binding to L2 Evade's output then drives.
+// GR2port: Evade's key is also Gravity Slide's: Evade's output then drives L2 too.
 static bool evade_slides = false;
 std::array<std::pair<int, int>, 4> leftjoystick_deadzone, rightjoystick_deadzone,
     lefttrigger_deadzone, righttrigger_deadzone;
@@ -406,13 +406,11 @@ std::optional<int> parseInt(const std::string& s) {
     }
 };
 
-// Hold-combo touchpad swipes: while the configured hold input is held, the four direction inputs
-// play back touchpad swipes instead of their normal mappings (default hold-L3 + face buttons).
-// Keys: touchpad_swipe_combo_{enabled,hold,up,down,left,right,hold_passthrough}.
+// Touch pad swipes by a hold input and one of four direction inputs, whose normal mappings are off
+// meanwhile. Keys: touchpad_swipe_combo_{enabled,hold,up,down,left,right,hold_passthrough}.
 struct TouchpadSwipeComboConfig {
     bool enabled = false;
-    // When true the hold input keeps driving its normal mappings while held; when false
-    // (default) it is a dedicated modifier whose mappings are suppressed while held.
+    // Whether the hold input keeps its own mappings while held.
     bool hold_passthrough = false;
     InputID hold = InputID(InputType::Controller, SDL_GAMEPAD_BUTTON_LEFT_STICK);
     // Indexed by ButtonSwipeDirection.
@@ -473,14 +471,13 @@ static InputID ParseSwipeComboInput(const std::string& token, const char* slot_n
     return id;
 }
 
-// GR2port: the photo mode's Hide UI, Open Collection and Open Picture Roll on the pad, which act
-// only while the camera is out: an input held with a second one pressed, or a back paddle alone.
-// Keys: gr2_hide_ui_pad, gr2_collection_pad and gr2_picture_roll_pad. A function without its line
-// is the swipe combos' hold input with R2, L1 or R1.
+// GR2port: photo mode's functions on the pad, only while the camera is out: an input held with a
+// second one pressed, or a back paddle alone. Without its line a function is the swipe combos' hold
+// input with default_press.
 struct PhotoBinding {
-    // The input held, or none for a back paddle alone.
+    // None for a back paddle alone.
     InputID hold;
-    // The input pressed, or none when the function has no binding.
+    // None when the function has no binding.
     InputID press;
 };
 struct PhotoFunction {
@@ -498,9 +495,8 @@ static constexpr std::array<PhotoFunction, 3> photo_functions{{
 // The functions' bindings from their lines; none for a function without one.
 static std::array<std::optional<PhotoBinding>, photo_functions.size()> photo_bindings;
 
-// GR2port: the photo mode's Rotate Camera on the pad: while the camera is out and its input is
-// held, the right stick rolls and tilts the camera. Key: gr2_rotate_camera_pad, one pad button,
-// trigger or back paddle. Without its line it is the swipe combos' hold input.
+// GR2port: while the camera is out and this input is held, the right stick rolls and tilts the
+// camera. Without its line it is the swipe combos' hold input.
 static constexpr std::string_view photo_turn_key = "gr2_rotate_camera_pad";
 static std::optional<InputID> photo_turn_hold;
 
@@ -530,9 +526,8 @@ static InputID ParsePadInput(std::string name, std::string_view key, int line_nu
     return id;
 }
 
-// A photo binding's inputs: "unmapped", two pad buttons or triggers, the first held while the
-// second is pressed, or a back paddle alone. One other button, which the function would take from
-// whatever the button does, binds nothing.
+// "unmapped", two pad inputs, the first held while the second is pressed, or a back paddle alone.
+// One other button binds nothing: the function would take it from whatever it does.
 static PhotoBinding ParsePhotoBinding(const std::string& inputs, std::string_view key,
                                       int line_number) {
     if (inputs.empty() || inputs == "unmapped") {
@@ -1476,8 +1471,7 @@ static std::list<std::pair<InputEvent, bool>>::iterator FindPressed(const InputI
         [&id](const std::pair<InputEvent, bool>& entry) { return entry.first.input == id; });
 }
 
-// Axis entries persist in the list with a live axis_value, so triggers are gated on the
-// same 0x40 threshold the normal button-from-axis path uses.
+// An axis stays in the list at any value: it counts as held past 0x40, as in AddUpdate.
 static bool IsHeld(std::list<std::pair<InputEvent, bool>>::iterator it) {
     if (it == pressed_keys.end()) {
         return false;
@@ -1488,9 +1482,8 @@ static bool IsHeld(std::list<std::pair<InputEvent, bool>>::iterator it) {
     return true;
 }
 
-// Pre-pass for the hold-combo swipe layer: while the hold input is held, fresh presses of the
-// combo direction inputs play back touchpad swipes on the first pad and have their normal
-// mappings suppressed until release.
+// While the swipe combos' hold input is held, a fresh press of a direction input plays a swipe on
+// the first pad and loses its normal mappings until its release.
 static void ProcessTouchpadSwipeCombo() {
     if (!swipe_combo.enabled || !swipe_combo.hold.IsValid()) {
         return;

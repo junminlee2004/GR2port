@@ -39,9 +39,8 @@ layout(location = 1) out vec2 g_normal;
 layout(location = 2) out vec4 g_surface;
 
 #ifdef ALPHA_TEST
-// The pixel an alpha or dither test drops shades on to the end and is discarded there, as the
-// PS4's whole quad mode keeps it for its quad's derivatives. A demote faults on AMD's proprietary
-// driver.
+// A pixel an alpha or dither test drops shades on to the end for its quad's derivatives, and is
+// discarded there. A demote faults on AMD's proprietary driver.
 bool g_dropped = false;
 #endif
 
@@ -170,9 +169,8 @@ vec3 Remainder(vec3 x, float y) {
 }
 
 // The game's G2_BG_Interior pixel program without its velocity: where the colour map is clear, a
-// building's window shows a room. The model's space is a lattice of rooms; the view ray from the
-// pixel's place in its room meets the walls in the room cube map, unless a plane stands before them
-// at its depth behind the window. The room cube map's alpha lights the room.
+// window shows a room of a lattice in the model's space. The view ray meets the walls in the room
+// cube map, whose alpha lights the room, unless a plane stands before them.
 void WriteRooms(uint index, uint color_handle, vec3 color_scale, vec3 n) {
     RoomMaterials table = RoomMaterials(scene_layers);
 #ifdef ALPHA_TEST
@@ -213,8 +211,8 @@ void WriteRooms(uint index, uint color_handle, vec3 color_scale, vec3 n) {
     const float across = abs(model_normal.x) < abs(model_normal.y) ? hit.x : hit.z;
     const vec2 plane_uv = vec2(plane.x + plane.w * across, plane.y - plane.w * hit.y) +
                           0.1 * distortion * tangent_normal.xy;
-    // The sheet is sampled outside the plane's test, which changes from pixel to pixel: a sample's
-    // derivatives must not read the coordinates of a quad's pixels that skip it.
+    // Sampled outside the plane's test, which changes from pixel to pixel: the derivatives must not
+    // read the coordinates of a quad's pixels that skip it.
     const vec4 sheet = Sample(plane_map, plane_uv);
     if (plane_map != 0u && lattice.w * leave > to_plane) {
         room = vec4(mix(room.rgb, sheet.rgb, sheet.a), room.a * (1.0 - sheet.a));
@@ -265,8 +263,8 @@ void Shade(uvec4 words, vec4 color_scale, vec2 uv_dx, vec2 uv_dy) {
     const bool layered = (flags & MaterialLayered) != 0u;
     const float weight = layered ? vertex_color.a : 1.0;
     // The record's values load together here and the maps are read together below, ahead of the
-    // branches on them: a load or a read after a branch starts only there, and the pixels wait for
-    // each in turn. A material without a normal map reads the white texture, which it drops.
+    // branches on them, so the pixels wait once for each. A material without a normal map reads the
+    // white texture, which it drops.
     const uint normal_map = table.materials[index].normal_map;
     const vec4 normal_transform = table.materials[index].normal_transform;
     const vec4 color_transform = table.materials[index].color_transform;
@@ -349,10 +347,9 @@ void EndDropped() {
 #endif
 }
 
-// A wave can hold the pixels of several draws. It shades one draw's pixels at a time, so the draw's
-// constants and textures load once for the wave, into scalar registers. It takes at most one turn a
-// lane, whatever the driver makes of the turns: a lane no turn reached shades its own draw, without
-// the experimental speedups.
+// A wave can hold the pixels of several draws. It shades one draw's at a time, so the draw's
+// constants and textures load once for the wave, into scalar registers. Without SPEEDUPS, a lane no
+// turn reached shades its own draw.
 void main() {
     // Taken before the turns, where every pixel of each quad runs.
     const vec2 uv_dx = dFdx(texcoord.xy);
@@ -369,9 +366,8 @@ void main() {
     }
     CatcherCountLanes(CountWorldTurns)
 #ifndef SPEEDUPS
-    // Every turn ends at least its first lane, so no lane should come here. A second copy of the
-    // surface for one makes the program twice as long, more than the Adreno 740 loads ahead of a
-    // draw, and takes registers all through the turns, so that fewer waves run at once.
+    // Every turn ends at least its first lane, so no lane should come here. This second copy of the
+    // surface doubles the program and takes registers all through the turns.
     Shade(draw_words, draw_color_scale, uv_dx, uv_dy);
     EndDropped();
 #endif

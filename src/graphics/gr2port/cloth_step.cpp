@@ -56,9 +56,8 @@ constexpr u32 WavesTable = 0x10;
 constexpr u32 WaveBytes = 0x1c;
 constexpr u32 WavePhase = 4;
 
-// The root of a character's cloth: the count of its updates, its gravity for a 30 fps frame, the
-// step's gravity and air, its axes and, while it is above 0, the steps that only put the cloth at
-// its animated place.
+// The root of a character's cloth. RootFrameGravity is for a 30 fps frame, RootGravity for the
+// step. While RootPause is above 0, the steps only put the cloth at its animated place.
 constexpr u32 RootBytes = 0x150;
 constexpr u32 RootUpdates = 0x2c;
 constexpr u32 RootFrameGravity = 0x50;

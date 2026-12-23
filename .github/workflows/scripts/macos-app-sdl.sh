@@ -29,10 +29,8 @@ done
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/gr2port.icns"
 /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string gr2port" "$app/Contents/Info.plist"
 
-# Qt's frameworks and plugins go into the bundle, and the executable finds them there. The Vulkan
-# files come after, and the search path that finds them beside the executable: macdeployqt reads
-# every file beside the executable as a library, and stops at a search path that is
-# @executable_path alone.
+# macdeployqt reads every file beside the executable as a library, and stops at a search path of
+# @executable_path alone: the Vulkan files and that search path come after it.
 install_name_tool -delete_rpath @executable_path "$app/Contents/MacOS/gr2port"
 macdeployqt "$app"
 install_name_tool -add_rpath @executable_path "$app/Contents/MacOS/gr2port"
@@ -48,8 +46,8 @@ grep -q '"../../../MacOS/libvulkan_kosmickrisp.dylib"' "$icd/kosmickrisp_mesa_ic
 
 # The generator of recompiled mode.
 "$source/.github/workflows/scripts/recompiler-tree.sh" "$app/Contents/Resources/recompiler"
-# Each library the bundle's code loads must be in the bundle or the system's. A library's own
-# name, which otool lists first, does not count.
+# Each library the bundle's code loads must be in the bundle or the system's. otool lists a
+# library's own name first, which does not count.
 if find "$app" -type f -print0 | xargs -0 file | grep 'Mach-O' | cut -d: -f1 |
 	while IFS= read -r file; do
 		otool -L "$file" | sed 1d | grep -vF "$(otool -D "$file" | sed -n 2p) ("

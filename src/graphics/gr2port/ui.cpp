@@ -104,9 +104,8 @@ std::vector<Image> g_images;
 std::vector<vk::Extent2D> g_sizes;
 // Each target's texture handle.
 std::vector<u32> g_handles;
-// How many times wider and taller than the game's picture the images of the targets of its size
-// are: the game's back buffers, where its screen drawing goes, and the targets the screen drawing
-// reads pixel for pixel with them. The world's picture keeps the render size.
+// How many times wider and taller than the game's size the images of the back buffers are, and of
+// the other targets of their size. The world's picture keeps the render size.
 std::array<float, 2> g_screen_scale{1.0f, 1.0f};
 std::unordered_map<u64, Pipeline> g_pipelines;
 // With dynamic blend, a pipeline for each pair of programs whose interfaces match, made at start:
@@ -127,11 +126,9 @@ std::array<Pipeline, VertexPrograms> g_adding_sprites;
 // With the experimental speedups, the pipelines that draw a run of several draws as one
 // (Scene::MergesUiDraws), as g_pairs holds the others.
 std::array<Pipeline, VertexPrograms * PixelPrograms> g_merged;
-// With the experimental speedups, the most a channel of a texel of each target's image holds, in
-// 255ths, as far as the runs tell (Follow); Unknown for an image they do not tell of. 0 is an
-// image of zeros: Record leaves out a run that would write zeros over one or add one to a target.
-// The game blurs the HUD's glow into its targets and adds it to the picture every frame, also
-// while the HUD hides and the glow is black.
+// With the experimental speedups, the most a channel of each target's image holds, in 255ths, as
+// far as the runs tell (Follow), else Unknown. Record leaves out a run that adds zeros or writes
+// zeros over zeros: the game draws the HUD's glow every frame, also while it is black.
 constexpr u8 Unknown = 255;
 std::vector<u8> g_most;
 Pipeline g_present;
@@ -188,9 +185,7 @@ bool g_narrow_text = false;
 // With g_narrow_text: the chosen aspect keeps the whole screen drawing at its 16:9 shape.
 bool g_fit_ui = false;
 
-// The draws' device address, then ui_text.glsl's scales, the target's size and the viewport as
-// the game gives them, the game's pixels per pixel of the target's image, and 1 when the run's
-// strips are drawn as lists.
+// The push constant block of shaders/ui_draw.glsl, which describes its members.
 struct Push {
     u64 draws;
     std::array<float, 2> text_scale;
@@ -480,9 +475,9 @@ vk::PipelineColorBlendAttachmentState BlendState(u32 control) {
     };
 }
 
-// A screen draw's blend over the world in an HDR picture. The alpha holds the share of the world
-// the draws leave, which the present gives the world's gain: none under an opaque draw, and under a
-// draw that multiplies the world the share stays, as the colour it leaves caps it.
+// A screen draw's blend over the world, for a present that draws the world's share by itself. The
+// alpha holds that share: 0 under an opaque draw, and kept under a draw that multiplies the world,
+// as the colour it leaves caps the share.
 vk::PipelineColorBlendAttachmentState WorldBlendState(u32 control) {
     vk::PipelineColorBlendAttachmentState blend = BlendState(control);
     if (!blend.blendEnable) {
@@ -630,9 +625,8 @@ struct PacketView {
     }
 };
 
-// A vertex's attribute as shaders/ui_vertex.glsl's AttributeWords loads it, for the formats of
-// three or four floats (data formats 13 and 14); false for another format and for words outside
-// the packet.
+// A vertex's attribute as shaders/ui_vertex.glsl's AttributeWords loads it. False for formats other
+// than three or four floats (data formats 13 and 14) and for words outside the packet.
 bool AttributeFloats(const PacketView& view, const Scene::UiAttribute& attribute, u32 vertex,
                      std::array<float, 4>& floats) {
     const u32 data_format = attribute.format >> 15 & 0xf;
@@ -714,10 +708,9 @@ bool CoversTarget(const PacketView& view, const Scene::UiRun& run, const Scene::
            (corners[0][0] != corners[1][0]) != (corners[0][1] != corners[1][1]);
 }
 
-// The most a texel of the BlurHistory program's image holds where the blur is 0: the history's
-// most times scale less `less`, as the program adds them. The bound takes upward what the
-// program's floats may round away of the two, its export's half float, and the 255th the value
-// rounds to, which the rules let fall either way.
+// The most a texel of the BlurHistory program's target holds where the blur is 0: the history's
+// most times scale less `less`, taken upward by what the program's floats, its half float export
+// and the rounding to 255ths may add.
 u8 Faded(u8 most, float scale, float less) {
     if (!(scale >= 0.0f) || !std::isfinite(scale) || !std::isfinite(less)) {
         return Unknown;
@@ -733,10 +726,9 @@ u8 Faded(u8 most, float scale, float less) {
         std::min(std::ceil(std::max(value, 0.0) * (1.0 + 1.0 / 512.0) + slack), 255.0));
 }
 
-// Follows what run does to its target's image in g_most. Returns true when run can be left out:
-// it would add zeros to its target or write zeros over an image of zeros, so the target stays
-// as it is. Only one draw of the Pass program is followed; any other run leaves its target
-// Unknown. If over_world is true, the run blends by WorldBlendState.
+// Follows what run does to its target's image in g_most. True when run can be left out: it adds
+// zeros, or writes zeros over zeros. Only a run of one draw of the Pass program is followed; any
+// other leaves its target Unknown. If over_world is true, the run blends by WorldBlendState.
 bool Follow(const PacketView& view, const Scene::Header& header, const Scene::UiRun& run,
             bool over_world) {
     constexpr u32 PassVertex = static_cast<u32>(Scene::UiVertexProgram::Pass);
@@ -875,9 +867,8 @@ const Pipeline& PipelineFor(const Scene::UiRun& run, bool over_world) {
     return entry->second;
 }
 
-// The pipeline that draws run, or null for a run that is not drawn: its target has no image, the
-// screen drawing over the picture is hidden, or its programs do not pair. If over_world is true,
-// the run blends by WorldBlendState.
+// The pipeline that draws run, or null for a run that is not drawn: its target has no image, it is
+// hidden, or its programs do not pair. If over_world is true, it blends by WorldBlendState.
 const Pipeline* DrawnBy(const Scene::Header& header, const Scene::UiRun& run, bool over_world) {
     if (!HasImage(header, run.target) ||
         (header.ui.hidden != 0 && run.kept == 0 && run.target == header.ui.picture) ||
@@ -1505,8 +1496,8 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
         }
         cmd.setViewport(0, viewport, dl);
         cmd.setScissor(0, vk::Rect2D{{0, 0}, g_images[run.target].extent}, dl);
-        // At 16:9 a movie's frame covers the whole picture, so beside the fitted frame the picture
-        // would keep what the game drew before it, such as the game's last frame.
+        // At 16:9 a movie's frame covers the whole picture; beside the fitted frame the game's
+        // last picture would show.
         if ((fit_scale[0] < 1.0f || fit_scale[1] < 1.0f) && HasMovie(packet, header.room, run)) {
             ClearSides(cmd, target, fit_scale);
         }

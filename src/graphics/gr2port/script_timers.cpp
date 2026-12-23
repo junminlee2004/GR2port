@@ -57,16 +57,13 @@ struct Timer {
 };
 
 constexpr std::array Timers{
-    // ep04_com_a.lua, _RESET_TIMER_DAT.Check: the count to the next shuffle of the targets in
-    // Episode 4's contest with Fi, 1200 calls. The contest's task and Fi's judge report call it
-    // once a frame each.
+    // ep04_com_a.lua, _RESET_TIMER_DAT.Check: the 1200 calls to the next shuffle of the targets in
+    // Episode 4's contest with Fi. Two tasks call it once a frame each.
     Timer{1056, 1068, 20, "_RESET_TIMER_DAT", -1.0},
-    // le_rainbow.lua, LeRainbow._setCountTime's task: subtracts 1 once a frame from the time the
-    // rainbow stays up after it fades in, 18000 calls.
+    // le_rainbow.lua, LeRainbow._setCountTime's task: the 18000 calls the rainbow stays up.
     Timer{233, 245, 19, "time", 1.0},
-    // ep06_e.lua, the task of the damage to Lei Elgona while Kat puts out the fires in Episode 6:
-    // once a frame it adds a rate to des_point for each fire still burning, and the gauge shows
-    // des_point out of 100. The rate is one of four, by how many enemies are left.
+    // ep06_e.lua: once a frame each burning fire adds a rate to des_point, the damage to Lei Elgona
+    // out of 100. The rate is one of four, by how many enemies are left.
     Timer{708, 777, 111, "des_point", 0.001},
     Timer{708, 777, 111, "des_point", 0.0015},
     Timer{708, 777, 111, "des_point", 0.002},
@@ -82,8 +79,7 @@ struct Loaded {
 
 // A count of 30 fps frames in a script function that runs every frame: the function's first and
 // last line and instruction count, and the index of the instruction that steps the count. The rest
-// of the function keeps running every frame, which a hold renewed each frame or a value of one
-// frame needs.
+// of the function keeps running every frame.
 struct FrameCount {
     u32 first_line;
     u32 last_line;
@@ -122,17 +118,14 @@ constexpr std::array FrameCounts{
     // the walls crush her, and the 5 frames out of them that start the 600 again.
     FrameCount{984, 1029, 99, 66},
     FrameCount{984, 1029, 99, 77},
-    // ep10_e.lua: the 30 frames between the shots of a cannon that shells Kat, each a tenth of her
-    // life.
+    // ep10_e.lua: the 30 frames between the shots of a cannon that shells Kat.
     FrameCount{1398, 1511, 155, 146},
-    // sm19_b.lua: the 300 frames between the cries Kat hears within CRYING_DISTANCE, each with a
-    // sound, a caption and a turn of the camera.
+    // sm19_b.lua: the 300 frames between the cries Kat hears within CRYING_DISTANCE.
     FrameCount{131, 1002, 1107, 632},
     // ep07_j.lua: the frames between the timed captions of a fight, and the 900 between its hints.
     FrameCount{197, 310, 155, 77},
     FrameCount{197, 310, 155, 85},
-    // sm40_c.lua: the seconds, 30 frames each, before a photo hint shows and between its repeats
-    // while Kat is in the hint's sensor.
+    // sm40_c.lua: the seconds, 30 frames each, before a photo hint shows and between its repeats.
     FrameCount{1040, 1079, 51, 38},
 };
 
@@ -146,19 +139,15 @@ struct WholeFrames {
 };
 
 constexpr std::array WholeFrameFunctions{
-    // sm33_c.lua: the frames Kat stays 15 m or more from the girl with her out of sight. At 150 a
-    // caption warns Kat and at 300 the mission starts over, each when the count equals the number,
-    // which a held count would repeat on every frame it holds.
+    // sm33_c.lua: the frames Kat stays 15 m or more from the girl, out of sight. A caption comes
+    // when the count equals 150 and a restart when it equals 300; a held count would repeat them.
     WholeFrames{219, 277, 90},
     // dm04_f.lua: while Kat stands on a damaging floor, each pass takes a 30th of FLOOR_DAMAGE_RATE
     // times her full life.
     WholeFrames{529, 562, 43},
-    // HeaderCommon.lua, the main task of a mission part's sandbox: it starts the part's objects
-    // once __start is set and the part's Ingame task once __runflag is set. EventCommon.lua's main
-    // task, which the patches hold to whole frames, starts the mission's NPCs once its own __start
-    // is set. Held alike, the Ingame task starts after the NPCs, as at 30 fps. Ahead of them,
-    // Episode 7's stowaway task in ep07_com_a.lua moved ep07_seleb before the NPC had started, and
-    // the game's script error for that ended the part's start-up: the loading screen never cleared.
+    // HeaderCommon.lua, the main task of a mission part's sandbox, which starts the Ingame task.
+    // The patches hold EventCommon.lua's task, which starts the NPCs, to whole frames. Held alike,
+    // Ingame comes after the NPCs, as at 30 fps; ahead of them, Episode 7 never finishes loading.
     WholeFrames{62, 152, 150},
 };
 
@@ -236,20 +225,17 @@ constexpr u32 ListedCount = 0x1c4;
 // What OnWait returns for a function that runs its next pass in this game frame.
 constexpr u32 NextPass = 2;
 
-// The frame rate patches' flag of a frame that completes a 30 fps frame, how far the frame is into
-// the next 30 fps frame from 0 to 1, and the game's count of frames. The patches also keep the
-// frame's length in 30 fps frames, at most 1 above 30 fps and at most 2 below, which leaves out the
-// game's slow motion. Below 30 fps they count the 30 fps frames the frame completes, 0 to 2, a
-// dword.
+// The frame rate patches' frame length in 30 fps frames (at most 1 above 30 fps, 2 below, without
+// slow motion), flag of a completed 30 fps frame and share of the next one (0 to 1), the game's
+// count of frames, and below 30 fps the 30 fps frames this frame completes (0 to 2, a dword).
 constexpr VAddr FrameShare = 0x1f7c600;
 constexpr VAddr WholeFrame = 0x1f7c608;
 constexpr VAddr FramePhase = 0x1f7c604;
 constexpr VAddr GameFrames = 0x1f302e4;
 constexpr VAddr CompletedFrames = 0x1f7c654;
 
-// A loaded function with a frame count, a cage's steps or whole frames: the instruction that steps
-// the count, as the script has it and with the count held. The instruction is null for the other
-// two.
+// A loaded function with a frame count, a cage's steps or whole frames. For a count: the
+// instruction that steps it, as the script has it and with the count held; null for the others.
 struct Stepped {
     std::atomic<u64> function;
     u32* instruction;
@@ -322,9 +308,8 @@ struct Passes {
     u32 count;
 };
 
-// Whether the frame rate is below 30 fps, where a frame that completes two 30 fps frames runs the
-// functions held to whole frames and the stepped functions twice, and each of their passes takes
-// one 30 fps frame.
+// Whether the frame rate is below 30 fps, where a frame that completes two 30 fps frames runs two
+// passes of each stepped or held function, each of one 30 fps frame.
 bool g_two_steps = false;
 std::array<Passes, 64> g_passes{};
 
@@ -673,8 +658,7 @@ u32 PS4_SYSV_ABI OnWait(u64 state) {
     if (AnotherPass(state)) {
         return NextPass;
     }
-    // A stepped function resumes through the hook's continuation, whose passes take one 30 fps
-    // frame each, as the patches' continuation gives the listed functions.
+    // A stepped function resumes through the hook's continuation, which returns one 30 fps frame.
     return stepped ? 1 : hold;
 }
 
@@ -711,10 +695,9 @@ bool InstallFrameCounts(VAddr module_base, Xbyak::CodeGenerator& c, size_t capac
     }
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
 
-    // A cage's wait, and each wait of a function that runs on whole frames, yields to its own
-    // continuation, which yields again until a whole frame and then returns through the game's
-    // continuation. A pass that a frame's second 30 fps frame runs returns at once. Below 30 fps
-    // both return one 30 fps frame to the script.
+    // A cage's wait and a held function's yield to a continuation of the hook's own, which yields
+    // again until a whole frame and returns through the game's. A frame's second pass returns at
+    // once. Below 30 fps both return one 30 fps frame.
     if (Settings::Get().game.frame_rate < 30) {
         g_two_steps =
             Hooks::Holds(module_base, ListedCountLoad) && Hooks::Holds(module_base, ListedLoad);

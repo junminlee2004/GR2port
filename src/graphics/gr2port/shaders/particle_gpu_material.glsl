@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // What the game's GPU particle pixel programs read beside particle_pixel.glsl: the particle's
-// material (560 bytes in the material buffer), its curves, the dissolve of its alpha by a noise of
-// its texture coordinates and a 4x4 ordered dither, and the fade by the depth behind it. Words
-// whose names the game does not give are named by what these programs do with them.
+// material, the dissolve of its alpha by a noise and a 4x4 ordered dither, and the fade by the
+// depth behind it. Words the game does not name are named by what these programs do with them.
 
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer MaterialWords {
     uint words[];
@@ -46,9 +45,8 @@ vec4 MaterialVector(uint material, uint word) {
 #include "particle_gpu_material_values.glsl"
 
 #ifdef PARTICLE_FLAT_MATERIAL
-// Sprites in the fog passes take those values from sprite.vert's material variant, which works
-// them out once a corner: the dissolve's threshold and full mark, then the lights' shift; the
-// erosion; the fog's three scales, then the depth fade's scale.
+// sprite.vert's material variant gives these once a corner: the dissolve's threshold and full mark,
+// then the lights' shift; the erosion; the fog's three scales, then the depth fade's.
 layout(location = 7) flat in vec4 flat_threshold_shift;
 layout(location = 13) flat in vec4 flat_erosion;
 layout(location = 14) flat in vec4 flat_fog_fade;
@@ -102,10 +100,9 @@ float Modulo4(float x) {
     return 0.0 > x ? -m : m;
 }
 
-// The particle's alpha through its dissolve: with the erosion's x and z above 2^-23, the alpha
-// stays where the smaller of the two noises, times the alpha, raised to erosion w and times its z,
-// reaches the threshold, and where its alpha raised to erosion y and times its x reaches the
-// dither at the cell the noises pick; elsewhere it is 0.
+// The alpha through its dissolve, 0 where it is gone: where the smaller noise times the alpha, to
+// the power of erosion w and times z, is below the threshold, or the alpha to the power of y and
+// times x is below the dither. An erosion x or z below 2^-23 turns it off.
 float Dissolved(float alpha, vec2 place, vec4 erosion, float threshold) {
     if (min(erosion.x, erosion.z) < uintBitsToFloat(0x34000000u)) {
         return alpha;
@@ -125,8 +122,7 @@ float Dissolved(float alpha, vec2 place, vec4 erosion, float threshold) {
     return exp2(log2(abs(alpha)) * erosion.y) * erosion.x < dither ? 0.0 : alpha;
 }
 
-// How far the scene lies behind the particle, before the fade's clamp: the scene's depth at the
-// place turned back to a distance through the clip planes, less the particle's distance.
+// How far the scene lies behind the particle, as DepthFade without its clamp.
 float DepthDistance(ParticleDraw draw, vec2 place, float distance) {
     const float depth =
         draw.constants[MaterialAttr + 1u] == 0.0

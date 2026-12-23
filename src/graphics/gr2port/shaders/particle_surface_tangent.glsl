@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// What the game's mesh particle surface programs with a tangent share beside
-// particle_surface.glsl: the normal map's place moved by parallax through the heights in the
-// normal map's alpha, the mesh's place back from it, and the normal map turned by the tangent
+// What the game's mesh particle surface programs with a tangent share beside particle_surface.glsl:
+// the parallax through the heights in the normal map's alpha, and the normal map in the tangent
 // frame.
 
 #include "particle_surface.glsl"
@@ -24,8 +23,7 @@ vec2 NormalPlace(ParticleMaterial material, vec2 texcoord) {
                     material.pixel_constants[NormalTransform + 1u]);
 }
 
-// The mesh's texture coordinates at a place of the normal map: the place turned back through the
-// normal map's offset and repeat.
+// The mesh's texture coordinates at a place of the normal map: NormalPlace turned back.
 vec2 MeshPlaceAt(ParticleMaterial material, vec2 normal_place) {
     const vec2 offset = vec2(material.pixel_constants[NormalTransform],
                              material.pixel_constants[NormalTransform + 1u]);
@@ -79,9 +77,8 @@ vec2 ParallaxPlace(ParticleMaterial material, vec2 place, vec2 view, float norma
     return view * -(1.0 - meet) + place;
 }
 
-// HalfOverlay with its difference in one fused step, where the game's programs take it so: green's
-// and blue's in particle_surface_tangent.frag, which takes red's from the rounded base as
-// HalfOverlay gives it, and all three in particle_surface_tangent_color.frag.
+// HalfOverlay with its difference in one fused step, for the channels where the game's programs
+// take it so.
 float FusedHalfOverlay(float factor, float other, float layer) {
     const float base = factor * other;
     const bool bright = 0.5 <= base;

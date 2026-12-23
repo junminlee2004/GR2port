@@ -12,11 +12,7 @@
 #include "particle_lit.glsl"
 #include "particle_fog.glsl"
 
-// The particle's colour and alpha; its distance in x and its angle in y; map 0's texture
-// coordinates in x and y, and the normal's x and y where no layer gives it (also a vector whose
-// length can pick the place on its curve) in z and w; map 1's coordinates, and a value in
-// thousandths that can pick it in z; map 2's coordinates; map 3's coordinates; the particle's
-// view position; the particle's curve and material, as bits.
+// sprite_lit.frag's inputs.
 layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;

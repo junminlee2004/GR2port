@@ -30,9 +30,8 @@ int NativeThread::Create(ThreadFunc func, void* arg) {
 #ifndef _WIN64
     pthread_t* pthr = reinterpret_cast<pthread_t*>(&native_handle);
 #if defined(__APPLE__) || defined(__ANDROID__)
-    // macOS gives a new thread 512 KB of stack and Android 992 KB, where Linux gives 8 MB. In
-    // recompiled mode the recompiled C takes a frame of the host thread's stack for each guest
-    // call.
+    // The default is 512 KB on macOS and 992 KB on Android. Recompiled mode needs Linux's 8 MB, as
+    // the recompiled C takes a frame of the host stack for each guest call.
     pthread_attr_t attributes;
     pthread_attr_init(&attributes);
     pthread_attr_setstacksize(&attributes, 8_MB);

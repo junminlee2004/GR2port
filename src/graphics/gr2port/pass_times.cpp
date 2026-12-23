@@ -108,9 +108,8 @@ u32 g_slot = 0;
 // Per slot, for Poll: a bit for each mark the frame's commands hold, and the game's frame.
 std::array<std::atomic<u64>, MaxSlots> g_written{};
 std::array<std::atomic<u64>, MaxSlots> g_game_frame{};
-// Per slot, the marks' values of the frame before the one its commands hold. The GPU clears a
-// slot's marks only when it begins the new frame, so until then they read as that frame's: a
-// mark is the new frame's once its value differs.
+// Per slot, the marks' values of the frame before. The GPU clears a slot's marks only when it
+// begins the new frame, so a mark is the new frame's once its value differs.
 std::array<std::array<std::atomic<u64>, Marks>, MaxSlots> g_before{};
 std::vector<Counts> g_counts;
 std::vector<bool> g_pending;

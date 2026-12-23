@@ -1,18 +1,13 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's UI programs 0x1b712f8 and 0x1c01a44, the comic panels' ink strokes. 0x1b712f8 passes
-// each point on, its position and its colour times the master colour in constants 0-3, and the
-// geometry program 0x1c01a44 draws, for each triangle of the points, two hand-drawn lines along the
-// sides that meet at the corner with the strictly widest angle, so a panel drawn as two triangles
-// is outlined without its diagonal. Each line is a quad of two triangles: its ends jittered by sums
-// of cosines of a seed, pushed out along the line by wobbling amounts, and widened sideways. The
-// constants, in the draw's palette words, are the matrix in 0-15, the width in 16 (0 draws
-// nothing), the seed in 17, the jitter in 18 and the end length in 19. Each vertex passes the
-// stroke pixel program its place along and across the line, the line's length and a phase.
-// Here a vertex is one of the 12 corners of a triangle's lines: it finds the triangle's three
-// points from its place in the draw, as the input assembly makes a list's or a strip's triangles,
-// works out both lines and takes its own corner.
+// The game's UI programs 0x1b712f8 (export) and 0x1c01a44 (geometry), the comic panels' ink
+// strokes. Each triangle draws two hand-drawn lines along the sides that meet at its strictly
+// widest corner, so a panel of two triangles is outlined without its diagonal. Constants 0-3 are
+// the master colour. The draw's palette holds the geometry program's constants: 0-15 the matrix, 16
+// the width (0 draws nothing), 17 the seed, 18 the jitter, 19 the end length. A vertex is one of
+// the 12 corners of a triangle's two quads: it works out both lines and takes its own corner. The
+// pixel program gets the place along and across the line, its length and a phase.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
@@ -86,9 +81,8 @@ float LengthOf(vec3 vector) {
     return sqrt(vector.z * vector.z + (vector.y * vector.y + vector.x * vector.x));
 }
 
-// The end moved amount times width along the direction. Each component's two scalar products
-// stay apart, as in the game's program; on a vector, the driver joins them, which rounds
-// differently.
+// The end moved amount * width along the direction, component by component: on a vector the driver
+// joins the two products, which rounds differently from the game's program.
 vec3 PushOut(vec3 end, vec3 direction, float width, float amount) {
     return vec3(amount * (width * direction.x) + end.x, amount * (width * direction.y) + end.y,
                 amount * (width * direction.z) + end.z);

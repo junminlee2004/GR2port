@@ -56,12 +56,10 @@ float HalfNearest(float x) {
 }
 #endif
 
-// The game's FogRender (CS 0x1c2b88c) as a blend over the scene: the scattered light at the
-// pixel's depth, a fog near the ground below a height, and a fade toward the fog's colour as less
-// of the scene shows. The blend adds color.rgb to the scene times 1 - color.a. With BEHIND the
-// program reads the scene and writes the blend's result, with the scene's alpha: the blend's
-// product and its sum each round to a 16-bit float, as medium precision does but for a denormal,
-// which medium precision takes for 0.
+// The game's FogRender (CS 0x1c2b88c) as a blend: the scene times 1 - color.a, plus color.rgb. With
+// BEHIND the program reads the scene and writes the blend's result, with the scene's alpha. The
+// blend's product and sum each round to a 16-bit float, as medium precision does but for a
+// denormal, which it takes for 0.
 void main() {
     const ivec2 pixel = ivec2(gl_FragCoord.xy);
     // The frame's size, in the top left of the images (DynamicResolution).

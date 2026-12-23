@@ -106,9 +106,7 @@ constexpr std::array<Source, Inputs.size()> Sources{{
     {SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2, SDL_GAMEPAD_AXIS_INVALID},
 }};
 
-// The view, laid out as a pad: the triggers and shoulder buttons along the top, SHARE and OPTIONS
-// beside the touch pad, the D-pad on its left and the face buttons on its right, the sticks below
-// it with the back paddles on the sides, then the motion sensors' rows.
+// The view is laid out as a pad, with the motion sensors' rows below it.
 struct Button {
     Part input;
     Area area;
@@ -226,9 +224,8 @@ void DrawStick(Canvas& canvas, const Area& area, bool has, bool down, float x, f
                    mark, mark);
 }
 
-// The test sound: two rising notes that fade, 0.768 s at 48 kHz, a whole number of the pad
-// speaker streams' ticks (768 samples on a DualShock 4, 512 on a DualSense), so that none of it
-// waits for more sound.
+// The test sound: two rising notes that fade, 0.768 s at 48 kHz. That is a whole number of the pad
+// speaker's ticks (768 samples on a DualShock 4, 512 on a DualSense), so none of it waits for more.
 std::vector<float> TestSound() {
     constexpr size_t Length = 36864;
     constexpr std::array<float, 2> Notes{880.0f, 1320.0f};

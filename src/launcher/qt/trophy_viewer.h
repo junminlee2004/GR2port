@@ -7,8 +7,7 @@ class QWidget;
 
 namespace Gr2Port::Launcher {
 
-/// Shows the game's trophies and the ones the player earned over owner, as GR2Launcher's trophy
-/// viewer lists them.
+/// Shows the game's trophies, and which of them the player earned, in a dialog over owner.
 void ShowTrophies(QWidget* owner);
 
 } // namespace Gr2Port::Launcher

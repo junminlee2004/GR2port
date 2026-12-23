@@ -5,9 +5,7 @@
 // sprite: the pixel programs work these out per pixel, and sprite.vert's material variant once a
 // corner for the fog passes. Define MaterialWord, MaterialVector and CurveColor first.
 
-// A material's words: the dissolve's threshold and its full mark, its four erosion values, the
-// depth fade's scale, the fog's three scales, the lights' shift, the curves that replace those
-// where they are above 0, and the first material of the particle's set.
+// A material's words. A word named Curve holds the curve that replaces its values where above 0.
 const uint MaterialDissolve = 0u;
 const uint MaterialErosion = 4u;
 const uint MaterialFadeScale = 8u;
@@ -49,8 +47,7 @@ vec4 CurvedErosion(uint material, uint curve_offset, float x) {
                          MaterialVector(material, MaterialErosion));
 }
 
-// The material's shift of the lights at x (see NoLightShift): each of its two values 0 below
-// 2^-23, else held to 0 to 2, less 1.
+// The material's shift of the lights at x (see NoLightShift): 0 below 2^-23, else -1 to 1.
 vec2 CurvedLightShift(uint material, uint curve_offset, float x) {
     const vec4 shift = MaterialCurve(material, MaterialLightShiftCurve, curve_offset, x,
                                      MaterialVector(material, MaterialLightShift));

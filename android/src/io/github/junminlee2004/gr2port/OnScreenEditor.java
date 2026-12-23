@@ -20,10 +20,9 @@ import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
-// The on screen controls' layout editor, in the launcher and over the game: the pad with every
-// control shown, where a touch picks a control and moves it, and a card that names the picked
-// control, sets its size and ends the edit. The card moves by its title, out of a control's way.
-// Its controls take no focus, which over the game stays the game's.
+// The pad's layout editor, in the launcher and over the game: a touch picks a control and moves it,
+// and a card, which moves by its title, sets its size. Its controls take no focus: over the game
+// that stays the game's.
 final class OnScreenEditor extends FrameLayout implements OnScreenPad.Listener {
     interface Done {
         // The layout the edit made, or null when it was cancelled.

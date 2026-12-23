@@ -131,14 +131,11 @@ TestFunction g_test = nullptr;
 ClipFunction g_clip = nullptr;
 RasterFunction g_raster = nullptr;
 std::array<std::array<s32, 4>, 6> g_box_faces{};
-// How many times finer Far Environment detail above the game's own makes the grid's cells, as it
-// keeps areas' models farther, and so smaller, than the game tests.
+// How many times finer Far Environment detail above the game's own makes the grid's cells.
 float g_far_scale = 1.0f;
 
-// The finer grid of a view wider than the game's own, which keeps each cell's angle at the game's,
-// or of farther areas than its own: its rasters, two cells across and down for each of its own as
-// in the game's, and its cells.
-// The build of the system in fine writes it before that build's jobs and tests read it.
+// The finer grid: its rasters, two cells across and down for each of its own as in the game's, and
+// its cells. OnBuild writes it before that build's jobs and tests read it.
 struct FineGrid {
     s32 width = GridWidth;
     s32 height = GridHeight;

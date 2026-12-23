@@ -367,10 +367,9 @@ void ReadSwitch(VAddr item) {
     SetTarget(SetPassTarget(Load<s32>(item + 0x14)));
 }
 
-// FUN_013ee790: Pass + Sprite of the target of + 0x14 over the current target, the intensity at
-// + 0x18 as constants, blending by the mode at + 0x1c. A negative mode draws through program
-// 1bb9a1cf, which GR2port does not have, into target 1 and copies that over the screen drawing's
-// target; neither draw is read.
+// FUN_013ee790: Pass + Sprite of the target of + 0x14, its intensity at + 0x18, blending by the
+// mode at + 0x1c. A negative mode draws through program 1bb9a1cf, which GR2port does not have, into
+// target 1 and copies that over the screen drawing's target: neither draw is read.
 void ReadComposite(VAddr item) {
     const s32 mode = Load<s32>(item + 0x1c);
     if (mode < 0) {
@@ -467,11 +466,9 @@ std::span<const Kind> PassKinds() {
     return kinds;
 }
 
-// FUN_0150aba0(blur, source, mode). Mode 2 converts a 1920x1620 source into StackedTarget and
-// copies StackedTarget. A blur above 0 copies a source of another size than GlowSmallB into
-// GlowSmall, then blurs across into GlowSmallB and down into GlowSmall, and copies that. The
-// copy goes over the screen drawing's target. FUN_0084b700 passes mode 0 only while its back
-// buffer is the target: before the walk with DAT_01f26c90 clear, and after 0x84d45c sets it.
+// FUN_0150aba0(blur, source, mode): copies source, blurred while blur is above 0, over the screen
+// drawing's target. FUN_0084b700 passes mode 0 only while its back buffer is the target: before
+// the walk with DAT_01f26c90 clear, and after 0x84d45c sets it.
 void Background(float blur, VAddr source, u32 mode) {
     u32 blend = ContextBlend();
     if (mode == 2) {

@@ -11,12 +11,9 @@ class Memory;
 struct Image;
 } // namespace Gr2Port
 
-// The game's G2_BG_Glass, after the scene's forward draws and before its fog. A copy of the scene's
-// colour takes the fog, as the game's BackupColorBuffer2 does, and each pane refracts that copy.
-// Without glass refraction the panes blend over the scene in two passes and read no copy.
-// In a frame that FogsOnce the scene's image and the copy's change places up to the fog: the draws
-// before the panes go to the copy's image, the copy's pass writes the scene under the fog into the
-// scene's image, which the panes refract, and RecordPaneFog then moves the panes' pixels over.
+// The game's G2_BG_Glass: panes that refract a copy of the scene under its fog (the game's
+// BackupColorBuffer2), or without refraction blend over the scene in two passes. In a frame that
+// FogsOnce the scene's image and the copy's change places until RecordPaneFog.
 namespace Gr2Port::Glass {
 
 /// After Textures::Start and Shadows::Start: creates the pipelines with glass refraction and
@@ -37,21 +34,17 @@ bool Resize(vk::Extent2D extent);
 vk::ImageView BehindView();
 vk::Image BehindImage();
 
-/// Whether the frame of the packet at data draws its fog once: it has panes that refract, and no
-/// particle before them, no water, no effect in front and no reader of the copy but the panes. The
-/// frame's draws before Record then go to BehindImage as they would to the scene, and
-/// RecordPaneFog takes the place of the fog's pass over the scene.
+/// Whether the frame draws its fog once: its panes refract, with no particle before them, no water,
+/// no effect in front and no other reader of the copy. The draws before Record then go to
+/// BehindImage, and RecordPaneFog takes the place of the fog's pass over the scene.
 bool FogsOnce(const Scene::Header& header, const u8* data);
 
 /// Outside rendering, on the first frame after a resize: leaves the copy clear and readable.
 void Prepare(vk::CommandBuffer cmd);
 
-/// Outside rendering, with the scene's colour and depth as attachments: when the packet at address,
-/// which is at offset in buffer, has water or an effect that reads the copy, or glass with
-/// refraction, copies the scene; then draws the panes into it. Leaves the scene's colour and depth
-/// as attachments. If fogs_once is true, BehindImage is the attachment that holds the scene so far:
-/// the scene's image takes it under the fog, the panes draw into BehindImage, and the scene's image
-/// is left readable.
+/// Outside rendering, with the scene's colour and depth as attachments, which it leaves so: copies
+/// the scene when the panes, the water or an effect read the copy, then draws the panes. If
+/// fogs_once is true, BehindImage is the colour attachment and the scene's image is left readable.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
             u64 offset, const Image& depth, vk::Extent2D extent, bool fogs_once);
 

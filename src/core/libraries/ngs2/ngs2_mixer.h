@@ -6,9 +6,8 @@
 #include <cstddef>
 #include "common/types.h"
 
-// The audio engine behind libSceNgs2: systems, racks and voices in host memory, driven by the
-// parameter lists and the render calls of the game. It knows nothing of guest handles: the caller
-// turns a handle into a voice.
+// The audio engine behind libSceNgs2: systems, racks and voices in host memory. The caller turns
+// guest handles into voices.
 namespace Libraries::Ngs2::Mixer {
 
 struct System;

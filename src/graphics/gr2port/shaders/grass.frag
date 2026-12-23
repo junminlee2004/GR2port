@@ -24,9 +24,8 @@ layout(location = 0) out vec4 g_albedo;
 layout(location = 1) out vec2 g_normal;
 layout(location = 2) out vec4 g_surface;
 
-// The game's grass pixel program without its velocity: the texture over the colour from the tip to
-// the root, cut out by its alpha and a screen door, with a normal map in the blade's frame. Its
-// albedo alpha, which holds the world's hatching, is 1.
+// The game's grass pixel program without its velocity. The normal map lies in the blade's frame,
+// and the albedo's alpha, which holds the world's hatching, is 1.
 void main() {
     GrassInstances instances = scene_grass;
     const vec4 color = Sample(instances.instances[instance].color_map, surface.zw);

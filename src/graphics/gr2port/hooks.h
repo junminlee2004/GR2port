@@ -13,12 +13,9 @@ class CodeGenerator;
 struct Reg64;
 } // namespace Xbyak
 
-// Observers and replacements of functions of the Gravity Rush 2 executable. An observer puts a
-// jump to a stub at a function's entry, and the function still runs: when the entry holds the
-// instructions the hook expects, the stub ends in a copy of them and a jump past them; when it
-// holds the jump of an earlier hook, the stub continues at that hook. A replacement puts a jump
-// to a native function at the entry, or a return. Stubs are written by c within capacity bytes
-// of its buffer, which a rel32 jump from the executable reaches.
+// Observers and replacements of functions of the Gravity Rush 2 executable. A hooked entry jumps to
+// a stub, which c writes within capacity bytes of its buffer, in reach of a rel32 jump. An observed
+// function still runs; a replaced one runs a native function or returns at once.
 namespace Gr2Port::Hooks {
 
 /// GoldHEN patch addresses put the executable's first byte at this address.
@@ -112,10 +109,8 @@ Result ObserveReturn(VAddr module_base, const Entry& entry, Xbyak::CodeGenerator
 inline constexpr u32 StackArguments = 2;
 
 /// Makes each call of the function at entry run target in its place, with every register as the
-/// caller left it: target takes the function's arguments and returns its result. The jump to
-/// target is written to c. With original, c also gets a trampoline that runs the function's own
-/// code, and original receives its address. The entry must hold the instructions the entry
-/// expects.
+/// caller left it. With original, c also gets a trampoline that runs the function's own code, and
+/// original receives its address. The entry must hold the instructions the entry expects.
 Result Replace(VAddr module_base, const Entry& entry, Xbyak::CodeGenerator& c, size_t capacity,
                const void* target, const void** original = nullptr);
 

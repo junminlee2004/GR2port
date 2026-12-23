@@ -32,10 +32,9 @@ constexpr VAddr ShiftCameraEnd = 0x1562700 + 15806;
 // a wall its Y axis is the wall's normal.
 constexpr Hooks::Entry Follow{0x1567bd0, 6, Hooks::FramePrologue};
 constexpr u64 FollowOrientation = 0xc0;
-// While the follow camera eases its pitch, as after a change of gravity style, it rebuilds the
-// orientation from the copy at +0xb0, which drops a turn written at FollowOrientation. This float
-// is the time the easing lasts, and the game zeroes it to end the easing when the stick turns the
-// pitch.
+// The time the follow camera's pitch easing lasts, a float. While it eases, as after a change of
+// gravity style, it rebuilds the orientation from the copy at +0xb0, which drops a turn written at
+// FollowOrientation. The game zeroes the time when the stick turns the pitch.
 constexpr u64 FollowEaseTime = 0x1cc;
 constexpr VAddr FollowFrame = 0x1f2f340;
 
@@ -68,9 +67,8 @@ constexpr u64 PoseUp = 0x30;
 // Radians the camera turns per mouse count at the default sensitivity, about 0.023 degrees.
 constexpr float RadiansPerCount = 0.0004f;
 
-// The mouse pitches the camera at most this far from the frame's horizon, about 85 degrees, as the
-// stick stops short of looking straight up or down. Past the pole the camera's up points down and
-// a yaw about the frame's up turns it against the mouse.
+// The mouse pitches the camera at most this far from the horizon, about 85 degrees. Past the pole
+// the camera's up points down, and a yaw turns it against the mouse.
 constexpr float MaxPitch = 1.48f;
 
 struct Quaternion {
@@ -185,10 +183,9 @@ Quaternion Leveled(const Quaternion& local) {
                     AboutAxis(1.0f, 0.0f, 0.0f, std::atan2(forward.y, across)));
 }
 
-// During a blend the view keeps near the pose the blend starts from, so a turn of the active camera
-// alone shows only as the blend ends. The start pose takes the same yaw about frame_up and the same
-// pitch about its own right, around the point it looks at. It can face another way than the active
-// camera, whose right would pitch it against the mouse.
+// A blend keeps the view near the pose it starts from, so that pose takes the turn too: the yaw
+// about frame_up and the pitch about its own right, as it can face another way than the active
+// camera, around the point it looks at.
 void TurnBlendStart(const Vector& frame_up, float yaw, float pitch) {
     const VAddr manager = Read<VAddr>(CameraManager);
     if (manager == 0 || *reinterpret_cast<const u32*>(manager + BlendLeft) == 0) {
@@ -217,11 +214,9 @@ void TurnBlendStart(const Vector& frame_up, float yaw, float pitch) {
 }
 
 // Turns the orientation quaternion at address by the mouse's movement since the last call, in the
-// space of frame: yaw before the orientation, pitch after it. Returns whether the mouse moved.
-// While the game ignores the stick, the movement is dropped, as the stick's would be. While a comic
-// page shows, the camera leaves the mouse to the right stick, which tilts the page, and while
-// Rotate Camera's key is held in photo mode, to the photo camera's roll and tilt. With level, the
-// turn starts from the orientation with its roll in frame taken out.
+// space of frame; true when the mouse moved. If takes is false, the movement is dropped, as the
+// stick's would be. A comic page's tilt and photo mode's Rotate Camera take the mouse instead. If
+// level is true, the orientation's roll in frame is taken out first.
 bool TurnByMouse(VAddr orientation, const Quaternion& frame, const Speeds& speeds, bool takes,
                  bool level) {
     if (StickTilt::ComicPageShown() || PhotoTilt::TakesMouse()) {

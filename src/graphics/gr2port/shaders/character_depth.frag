@@ -34,8 +34,8 @@ layout(location = 9) in vec3 last_clip;
 // and the scene's depth.
 layout(set = 1, binding = 0) uniform sampler2D picture;
 layout(set = 1, binding = 1) uniform sampler2D scene_depth;
-// The colour where this frame shows the pixel's surface, in alpha 1 where the surface shows there
-// and 0 where a nearer one hides it.
+// The frame's colour at the pixel's surface, with alpha 1 where the surface shows there and 0 where
+// a nearer one hides it.
 layout(location = 0) out vec4 colour;
 // The surface shows where its depth is at least this share of the scene's.
 const float ShownDepth = 0.995;
@@ -53,9 +53,8 @@ vec4 Sample(uint handle, vec2 uv) {
                    uv);
 }
 
-// A character's depth for the ambient occlusion: the pixels G2_CH_Main keeps, past its alpha step
-// and its screen door, as character.frag decides them. With INTERIOR, a G2_CH_Interior draw's,
-// which keeps every pixel: its Character holds other constants in their place.
+// Keeps the pixels character.frag keeps, past the alpha step and the screen door. INTERIOR keeps
+// every pixel: a G2_CH_Interior draw's Character holds other constants in their place.
 void Shade(uint draw) {
 #ifndef INTERIOR
     Characters table = scene_characters;
@@ -101,9 +100,8 @@ void Shade(uint draw) {
 #endif
 }
 
-// A wave can hold the pixels of several draws. It shades one draw's pixels at a time, so the draw's
-// constants and textures load once for the wave, into scalar registers. It takes at most one turn a
-// lane, whatever the driver makes of the turns: a lane no turn reached shades its own draw.
+// Shades one draw's pixels of the wave at a time, as character.frag. A lane no turn reached shades
+// its own draw.
 void main() {
     for (uint turn = 0u; turn < gl_SubgroupSize; turn++) {
         const uint draw = subgroupBroadcastFirst(draw_index);

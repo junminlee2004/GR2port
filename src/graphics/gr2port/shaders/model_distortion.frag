@@ -2,18 +2,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // The game's particle pixel program 0x1bea3fc, a distortion model: the scene's red, green and blue
-// behind the particle, each moved its own distance along its distortion map's direction turned
-// into the particle's frame, faded by the depth behind it and coloured by its curve, times its
-// alpha.
+// behind the particle, each moved its own distance along the distortion map's direction in the
+// particle's frame.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
 #include "particle_frame.glsl"
 
-// The strengths of red, green and blue and the particle's alpha; its distance in x; the map's
-// texture coordinates in x and y, and a vector whose length can pick the place on its curve in z
-// and w; a value in thousandths that can pick it in z; the frame's normal; the frame's tangent;
-// the particle's curve in x, as bits.
+// The strengths of red, green and blue, and alpha; distance in x; the map's coordinates in x and y,
+// the curve's vector in z and w; the curve's value in z; normal; tangent; the curve, as bits.
 layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;

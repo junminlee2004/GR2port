@@ -11,9 +11,8 @@
 #include "core/prompt_packs/keyboard_prompts.h"
 #include "input/pad_bindings.h"
 
-// Pad button prompts that follow the player's button bindings. When a game button has another pad
-// button than by default, the prompts that show it are drawn again on the keyboard pack's blank
-// textures with the bound button's name or mark as the pad's own prompts show it.
+// Pad button prompts that follow the player's button bindings. The prompts of a rebound button are
+// drawn again on the keyboard pack's blank textures with the bound button's name or mark.
 namespace PromptPacks::Pad {
 
 /// The slot buttons ("cross", "R2", "touchpad", ...) whose game button has another pad button

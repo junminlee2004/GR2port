@@ -253,7 +253,6 @@ void RecordList(vk::CommandBuffer cmd, const Scene::Header& header, const u8* pa
                         .pColorAttachments = &color,
                         .pDepthAttachment = &depth_attachment},
                        dl);
-    // A negative height keeps the game's y-up clip space.
     const vk::Viewport viewport = Upscaler::SceneViewport(extent);
     cmd.setViewport(0, viewport, dl);
     cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);

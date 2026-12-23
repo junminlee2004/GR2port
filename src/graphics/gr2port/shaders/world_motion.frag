@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The motion of world_motion.vert's draws, into the upscaler's and frame generation's motion
-// (Velocity::MotionImage) where the scene shows them: where the scene's depth is the draw's own
-// and no character is in front.
+// The motion of world_motion.vert's draws, into Velocity::MotionImage, where the scene's depth is
+// the draw's own and no character is in front.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 

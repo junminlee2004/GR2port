@@ -112,16 +112,15 @@ namespace {
 
 constexpr u32 FramesInFlight = 2;
 
-// Where character.vert finds the characters' last clip positions: in the last frame's clip
-// history, which holds that frame's positions, else where the camera alone moved them. Motion
-// Warp's frames hold them where they are instead, as the camera follows Kat: moved with the camera,
-// she jumps whenever a frame skips a game frame.
+// Where character.vert finds the characters' last clip positions: moved with the camera alone, in
+// the last frame's clip history, or held where they are. Motion Warp's frames hold them: the
+// camera follows Kat, so moved with it she jumps whenever a frame skips a game frame.
 constexpr u32 LastClipCamera = 0;
 constexpr u32 LastClipKept = 1;
 constexpr u32 LastClipHeld = 2;
 
-// Waits for fence. The catcher's wait comes back each quarter second: a wait the driver still
-// answers is not a call that never returns.
+// Waits for fence. With the catcher on, the wait returns each quarter second to tell it that the
+// driver still answers.
 vk::Result WaitFence(const Device& d, vk::Fence fence) {
     vk::Result answer = vk::Result::eTimeout;
     while (answer == vk::Result::eTimeout) {
@@ -174,10 +173,9 @@ constexpr u32 ReportFrames = 600;
 constexpr vk::Format DepthFormat = vk::Format::eD32Sfloat;
 // The game's own picture: the scene's size when the chosen one finds no room.
 constexpr vk::Extent2D DefaultSceneExtent{1920, 1080};
-// A frame with more indices than the guard is not drawn: its items are not what the capture
-// expects. The guard doubles past each such frame's indices, so the next frame of that size is
-// drawn. It starts above the 76 million indices Far Environment LOD at 400% sends from the edge
-// of Jirga Para Lhao.
+// A frame with more indices than this holds what the capture does not expect and is not drawn. The
+// limit then doubles past it, so the next frame of that size is drawn. Far Environment LOD at 400%
+// sends 76 million.
 constexpr u64 StartFrameIndices = u64{192} << 20;
 // The tail keeps a program's fixed reads past a short copy at the end of a slot inside its buffer;
 // the furthest of them is the photo program's 2048 constants, 8 KB.
@@ -242,9 +240,7 @@ struct CharacterPush {
     u64 point_lights;
     u64 light_grid;
     u32 glow_pass;
-    // The characters' motion pass: where it finds their last clip positions (LastClipKept,
-    // LastClipCamera or LastClipHeld), and the device addresses of the frame's history and the last
-    // frame's.
+    // The motion pass: one of the LastClip modes, and the addresses of the two clip histories.
     u32 last_clip_mode;
     u64 clip_history;
     u64 last_clip_history;
@@ -266,9 +262,8 @@ struct Slot {
     bool timed = false;
     // The frame's image is copied to the snapshot buffer.
     bool snapshot = false;
-    // With Dynamic Resolution: the commands that draw into the swapchain's images, which a batch of
-    // their own waits for them in so the scene's commands do not, and the scale the frame drew its
-    // scene at, 0 when it drew none.
+    // With Dynamic Resolution: the commands that draw into the window, submitted apart so that the
+    // scene's do not wait for its images, and the scale of the frame's scene, 0 for none.
     vk::CommandBuffer window_commands;
     float scale = 0.0f;
 };
@@ -296,8 +291,7 @@ struct Stats {
     double work_ms = 0.0;
     double wait_ms = 0.0;
     std::array<double, Intervals> gpu_ms{};
-    // The shortest of each interval. The GPU runs other processes' work, such as GR2fork's, in
-    // time slices, and an interval that spans a slice counts it.
+    // The shortest of each interval: a longer one may count another process's time slice.
     std::array<double, Intervals> gpu_min_ms = [] {
         std::array<double, Intervals> shortest;
         shortest.fill(1e9);
@@ -310,8 +304,7 @@ struct Stats {
     std::array<u64, static_cast<u32>(Scene::CapturePart::Count)> capture_parts_ns{};
     // Each frame's capture, for their median: work on other threads makes some much longer.
     std::array<u32, ReportFrames> captures{};
-    // Each drawn frame's gap to the game's frame before it and to the last present, in
-    // microseconds: how evenly frames arrive and leave.
+    // Each drawn frame's gap to the game's frame before it and to the last present, in us.
     std::array<u32, ReportFrames> game_gaps{};
     std::array<u32, ReportFrames> present_gaps{};
     u64 untextured = 0;
@@ -374,8 +367,7 @@ struct Stats {
     u32 max_indices = 0;
     u32 refused = 0;
     u32 held_back = 0;
-    // The most character draws, palette rows and clip history vertices a frame wanted, character
-    // draws not drawn and clip history vertices without room.
+    // The most a frame wanted, and what found no room.
     u32 most_characters = 0;
     u32 most_palette_rows = 0;
     u32 most_clip_vertices = 0;
@@ -431,8 +423,8 @@ private:
     // Each scene ring slot's buffer, and its spill (SceneRing::SpillBytes).
     std::array<Buffer, SceneRing::Slots> scene_slots;
     std::array<Buffer, SceneRing::Slots> scene_spills;
-    // Set while a slot found no memory for more room: every frame takes the least room of the
-    // slots, and the slots try to grow again from frame growth_retry.
+    // A slot found no memory to grow: every frame takes the least room of the slots, which try
+    // again from frame growth_retry.
     bool slots_capped = false;
     u64 growth_retry = 0;
     // The frames held back in a row because items found no room in them.
@@ -441,17 +433,15 @@ private:
     std::unique_ptr<Swapchain> swapchain;
     std::array<Slot, FramesInFlight> slots;
     vk::QueryPool timestamps;
-    // With Dynamic Resolution: per slot, the GPU clock when the frame's scene commands end, then
-    // before and after the window's pass that draws Motion Warp's frame
-    // (FrameGeneration::DrawsWindow), which is the scene's work too.
+    // With Dynamic Resolution, per slot: the GPU clock as the frame's scene commands end, and
+    // before and after the window's pass when it draws Motion Warp's frame, scene work too.
     static constexpr u32 SceneEnds = 3;
     vk::QueryPool scene_ends;
     // The size of the picture the scene's images make, 0 by 0 before they are made, and a size
     // they did not fit at. The scene draws at render_extent, which the upscaler makes smaller.
     vk::Extent2D scene_extent;
     vk::Extent2D refused_extent;
-    // The scene's size until a world frame names the game's target for its picture: the one the
-    // chosen resolution patch makes, which the upscaler is made for before the game starts.
+    // The scene's size until the game names its own: the chosen resolution patch's.
     vk::Extent2D first_extent = DefaultSceneExtent;
     // Whether a setting needs the scene's images made again at their size.
     bool scene_stale = false;
@@ -589,8 +579,7 @@ bool Thread::Make(bool first) {
         Splash::Show(d, *memory, *swapchain, slots[0].pool, slots[0].commands, slots[0].done,
                      slots[0].acquired);
     }
-    // The slots start as zeros with the room of the game's frame at its own level of detail and
-    // grow when a frame wants more (GrowSlots).
+    // The slots start zeroed with the game's own room and grow when a frame wants more.
     constexpr Scene::Room room = Scene::StartRoom;
     LOG_INFO(Render_Vulkan,
              "GR2port scene ring: {} slots of {} MB, each with room for {} draws, {} casters, {} "
@@ -931,10 +920,9 @@ bool Thread::Rebuild() {
     kept_clip_frame = 0;
     swapchain_size = {};
     IntelPreemption::OfferToTurnOff(d);
-    // Windows takes the GPU from a process whose work it resets a fourth time within its limit
-    // time, 60 s by default (bug check 0x142), and Intel's Windows driver then returns a null
-    // device, which the loader faults on. A third loss within the limit time, with a margin,
-    // holds the new device back until the time since the first of the three has passed.
+    // Windows bans a process from the GPU at its fourth reset within 60 s (bug check 0x142), and
+    // Intel's driver then returns a null device, which the loader faults on. So a third loss
+    // within the window waits until the first is older than it.
     constexpr auto LossWindow = std::chrono::seconds{65};
     if (began - earlier_losses[0] < LossWindow) {
         const auto resume = earlier_losses[0] + LossWindow;
@@ -979,8 +967,7 @@ bool Thread::Recreate() {
     // The splash's images, which it copies into, stay upright.
     swapchain->SetTurns(true);
 #endif
-    // The splash's swapchain stays SDR; the game's takes HDR10 where the settings ask for it,
-    // while the window's display shows HDR where the system tells that.
+    // HDR10 where the settings ask for it, unless the system tells that the display shows SDR.
     const Settings::Display display = Settings::Get().display;
     const Window::Hdr shown = Window::DisplayHdr();
     hdr_display = display;
@@ -1146,8 +1133,8 @@ bool Thread::SizeScene(const Scene::Header& header, const u8* packet) {
     return extent != DefaultSceneExtent && ResizeScene(DefaultSceneExtent);
 }
 
-// Where the Character list's motion pass for packet finds the last clip positions. After a camera
-// cut or a gap, the last frame's are no way there.
+// Where packet's motion pass finds the last clip positions. After a camera cut or a gap, the last
+// frame's are of no use.
 u32 Thread::LastClipMode(const SceneRing::Packet& packet) const {
     return kept_clip_frame != 0 && kept_clip_frame + 1 == packet.frame && !Upscaler::FrameView().cut
                ? LastClipKept
@@ -1155,10 +1142,9 @@ u32 Thread::LastClipMode(const SceneRing::Packet& packet) const {
                                       : LastClipCamera;
 }
 
-// Inside a rendering at extent: draws the packet's draws of a character list with pipeline, as
-// the bloom's glow draws when glow_pass is 1, or 2 for ones that mark their texels as the
-// characters' (Look::GlowDraws). If warp_share holds a share, the list draws
-// unjittered into Motion Warp's frame, that share of its motion on from this frame's motion pass.
+// Inside a rendering at extent: draws a character list with pipeline. glow_pass is 1 for the
+// bloom's glow, 2 for glow that marks its texels as the characters' (Look::GlowDraws). With
+// warp_share the list draws unjittered into Motion Warp's frame, that share of its motion on.
 void Thread::DrawCharacters(vk::CommandBuffer cmd, Scene::DrawList list, const Pipeline& pipeline,
                             std::span<const vk::DescriptorSet> sets, const Scene::Header& header,
                             const SceneRing::Packet& packet, vk::Extent2D extent, u32 glow_pass,
@@ -1322,12 +1308,9 @@ void Thread::SaveSnapshot() {
     }).detach();
 }
 
-// Gives each free slot with less room than the frames want a zeroed buffer with that room. The
-// buffer is made before the slot is touched, and the slot takes it only while it is still free, so
-// a kept frame always finds the free slot other frames leave it. A free slot's frames are done on
-// the GPU, so its old buffer goes at once. When no memory is left for a buffer, every frame takes
-// the least room of the slots, so that all of them leave out the same items, until a try a report
-// later finds memory for every slot.
+// Gives each free slot with less room than the frames want a larger buffer. The slot takes it only
+// while still free, when the GPU is done with the old one. Without memory every frame takes the
+// least room of the slots, so that all leave out the same items, until a later try succeeds.
 void Thread::GrowSlots() {
     if (frame < growth_retry) {
         return;
@@ -1495,16 +1478,12 @@ void Thread::LogShadows(const Scene::Header& header, const SceneRing::Packet& pa
 }
 
 // How much of the camera's motion since the last frame Motion Warp carries on, 0 to 1, from how
-// much it changed since the step before, on the screen, at points ahead of the camera from 2 to 20
-// metres. A camera that snaps, as when the game pulls it in past a wall, or that starts from rest,
-// changes by as much as it moves, and then stays where the frame shows it, as character.vert keeps
-// a vertex whose motion turned. A camera that speeds up, slows down or turns smoothly, as one that
-// follows Kat or the right stick, changes by at most half as much, and goes on whole. A change too
-// small to see carried on, as a shaking camera's, counts as none.
+// much it changed since the step before, on the screen, 2 to 20 metres ahead. A snap or a start
+// changes by as much as it moves and gives 0; a smooth motion changes by half at most and gives 1.
 float CameraSteadiness(const Scene::Camera& camera, const Scene::Camera& last,
                        const Scene::Camera& earlier) {
-    // A change of motion that carried on by half a frame moves a place less than about 3 pixels of
-    // a 1080-line screen, in normalized device coordinates (character.vert's UnseenChange).
+    // Too small to see, as a shaking camera's: under about 3 pixels of a 1080-line screen once
+    // carried on by half a frame, in normalized device coordinates (character.vert's too).
     constexpr float UnseenChange = 0.0125f;
     // A row vector's transform by a matrix of the game's layout.
     const auto transform = [](const std::array<float, 4>& p, const float* m) {
@@ -1541,10 +1520,9 @@ float CameraSteadiness(const Scene::Camera& camera, const Scene::Camera& last,
     return size > 0.0f ? std::clamp(2.0f - 2.0f * change / size, 0.0f, 1.0f) : 1.0f;
 }
 
-// The game measures a frame's motion against the frame before it, which the render thread may not
-// have drawn: the histories then hold an older frame. Before a frame's world draws, writes the
-// packet's view_to_previous against the last frame drawn. MotionBlur blurs by the motion of the
-// frame's own step, so its velocity scales take that step's share of the time since that frame.
+// The game measures motion against its last frame, which the render thread may have skipped. So
+// this writes view_to_previous against the last frame drawn, and gives MotionBlur's velocity scales
+// the game step's share of the time since that frame.
 void Thread::MeasureMotion(const SceneRing::Packet& packet) {
     Scene::Camera camera;
     std::memcpy(&camera, packet.data + Scene::CameraOffset, sizeof(camera));
@@ -1579,9 +1557,8 @@ void Thread::MeasureMotion(const SceneRing::Packet& packet) {
     camera_drawn = true;
 }
 
-// The Character list's and the enemies' depth over the other characters', with each pixel's own
-// motion for the upscaler and frame generation: the vertices keep their clip positions in the
-// packet frame's half of the clip history and read the last frame's from the other half.
+// The Character and Interior lists' and the enemies' depth, with each pixel's own motion. Vertices
+// keep their clip positions in one half of the clip history and read the last ones in the other.
 void Thread::RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& header,
                                    const SceneRing::Packet& packet, u64 offset,
                                    vk::Extent2D extent) {
@@ -1641,14 +1618,12 @@ void Thread::RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& h
     kept_clip_frame = packet.frame;
 }
 
-// The world's passes, from the deformers to the antialias, which leave the picture the composite
-// reads.
+// The world's passes, from the deformers to the antialias. The composite reads their picture.
 void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Header& header,
                          const SceneRing::Packet& packet, u64 offset, u64 game_frames,
                          float game_step) {
     const auto& dl = d.dispatch;
-    // The frame draws the scene at its scale of the scene's images (DynamicResolution), in their
-    // top left.
+    // Dynamic Resolution draws the frame in the top left of the scene's images.
     const vk::Extent2D extent = DynamicResolution::FrameExtent(render_extent, header.scene_scale);
     const bool drawn = header.draws != 0 && header.indices <= frame_indices;
     if (header.indices > frame_indices) {
@@ -1823,8 +1798,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         // The screens' depth takes the interiors' pipeline: the same vertex program and state.
         DrawCharacters(cmd, Scene::DrawList::Vision, interior_depth_pipeline, depth_sets, header,
                        packet, extent);
-        // With their motion measured, the Character and Interior lists and the enemies draw last,
-        // in a pass of their own.
+        // With CharacterMotion, RecordCharacterMotion draws these lists and the enemies.
         if (!Velocity::CharacterMotion()) {
             DrawCharacters(cmd, Scene::DrawList::Character, character_depth_pipeline, depth_sets,
                            header, packet, extent);
@@ -1848,17 +1822,15 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Velocity);
     // Without ambient occlusion its images keep their clear: nothing is occluded.
     const bool occludes = drawn && graphics.ambient_occlusion != Settings::Quality::Off;
-    // The velocity's readers: the antialias program, the motion blur, the upscalers and frame
-    // generation. Its program reads the depths that the occlusion's levels take, so it writes
-    // them too, and runs before the occlusion.
+    // For the antialiasing, the motion blur, the upscalers and frame generation. Its program also
+    // writes the depth levels of the occlusion, so it runs first.
     const bool viewed = graphics.antialiasing || graphics.motion_blur != Settings::Quality::Off;
     const bool moves = viewed || Upscaler::Active() || FrameGeneration::Made();
     if (moves) {
         Velocity::Record(cmd, drawn, packet.address, extent,
                          occludes ? World::BeginDepthLevels(cmd) : vk::DescriptorSet{}, viewed);
     }
-    // The world's draws that moved on their own since the last frame, drawn just before this one,
-    // move by their own motion.
+    // World draws that moved on their own, measured against the frame drawn just before this one.
     if (drawn && Velocity::CharacterMotion() && kept_clip_frame == packet.frame &&
         kept_clip_mode == LastClipKept) {
         Velocity::RecordMovingDraws(cmd, header, packet.address, packet.slot, extent);
@@ -1949,8 +1921,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         .pDepthAttachment = &depth_attachment,
     };
     cmd.beginRendering(rendering, dl);
-    // Motion Warp shows the ground the Character list uncovers from the world behind it, sky and
-    // all: the sky draws before the list, which draws over it.
+    // Motion Warp copies the world behind the Character list, so the sky draws before the list.
     const bool copies_behind = drawn && FrameGeneration::CopiesBehind();
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Characters, rendering);
@@ -1968,8 +1939,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                 Look::RecordSky(cmd, packet.address);
             }
             cmd.endRendering(dl);
-            // The copy reads the depth of the world behind the list, and the draws over the copy
-            // test against it and read it.
+            // The copy reads the depth behind the list. The draws over the copy test and read it.
             depth_barrier(vk::ImageLayout::eDepthStencilAttachmentOptimal,
                           vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
                           vk::PipelineStageFlagBits2::eComputeShader | depth_tests |
@@ -1983,8 +1953,8 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                                             ? FrameGeneration::Blur::None
                                         : MotionBlur::Low() ? FrameGeneration::Blur::Low
                                                             : FrameGeneration::Blur::Game);
-            // The effects the frame draws over its fog draw over the copy too, the Character list
-            // not yet in the depth they test against.
+            // The effects over the fog draw over the copy too. The Character list is not yet in the
+            // depth they test against.
             Effects::RecordTopMost(cmd, header, packet.data, packet.address,
                                    scene_slots[packet.slot].buffer, offset,
                                    FrameGeneration::BehindView(), depth.view, extent, true);
@@ -2017,9 +1987,8 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Contours, rendering);
         if (graphics.outlines != Settings::Outlines::Off) {
             if (d.driver_id == vk::DriverId::eMesaTurnip && header.contour_triangles != 0) {
-                // Outlines that start while the characters they trace are still drawing cost the
-                // Adreno 740 under Turnip about 27 ms more per 1080p frame; a render pass of their
-                // own starts them after the characters.
+                // Under Turnip on the Adreno 740, outlines that start while the characters they
+                // trace still draw are very slow. A render pass of their own waits for those.
                 cmd.endRendering(dl);
                 const vk::MemoryBarrier2 characters_drawn{
                     .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput |
@@ -2046,8 +2015,8 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     }
     cmd.endRendering(dl);
     PassTimes::Mark(cmd, PassTimes::Pass::Contours);
-    // The fog's low path draws its particles before the fog: its opaque pass with the opaque
-    // draws, the others after TransparentBg. Depth is readable while they draw.
+    // The fog's low path draws its particles before the fog: the opaque ones here, the others after
+    // TransparentBg. Depth is readable while they draw.
     const auto low_particles = [&](Particles::Group group) {
         if (!drawn || !Particles::HasDraws(header, packet.data, group)) {
             return;
@@ -2206,8 +2175,7 @@ void Thread::RecordWindow(vk::CommandBuffer cmd, const Scene::Header& header, u3
                  vk::PipelineStageFlagBits2::eColorAttachmentOutput, vk::AccessFlagBits2::eNone,
                  vk::PipelineStageFlagBits2::eColorAttachmentOutput,
                  vk::AccessFlagBits2::eColorAttachmentWrite);
-    // Black around a back buffer of another shape than the window. One of the window's shape
-    // draws over every pixel of the window, which a clear before it would write a second time.
+    // Clears to black only when the back buffer leaves part of the window uncovered.
     const vk::Extent2D window = swapchain->Extent();
     const vk::Rect2D area = Ui::PresentArea(header, window);
     const bool covered = area.offset.x == 0 && area.offset.y == 0 &&
@@ -2258,8 +2226,8 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     if (scene_ends) {
         cmd.resetQueryPool(scene_ends, SceneEnds * slot_index, SceneEnds, dl);
     }
-    // With Dynamic Resolution, the commands that draw into the swapchain's images go into a batch
-    // of their own, which alone waits for the images: the scene's GPU time leaves the wait out.
+    // With Dynamic Resolution a batch of its own draws into the swapchain's images and waits for
+    // them, so the scene's GPU time leaves the wait out.
     const auto to_window = [&] {
         if (!DynamicResolution::On() || cmd == slot.window_commands) {
             return;
@@ -2351,8 +2319,7 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::FrameGeneration);
         const bool world = header.ui.only == 0 && header.ui.world == header.ui.picture;
         const vk::Extent2D picture = Ui::TargetExtent(header.ui.picture);
-        // Motion Warp draws the Character list and the enemies into its frame from this frame's
-        // motion pass.
+        // Motion Warp draws the Character list and the enemies from this frame's motion pass.
         if (world && kept_clip_frame == packet.frame && character_warp_pipeline.pipeline) {
             // The characters read the clip positions that the frame's motion pass kept.
             const vk::MemoryBarrier2 history{
@@ -2530,11 +2497,9 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     // One read of the header: the packet is write-combined.
     Scene::Header header;
     std::memcpy(&header, packet.data, sizeof(header));
-    // A frame with items that found no room is not drawn while the slots and the deformed
-    // instances' copies can grow: the last picture stays a frame longer instead of one with items
-    // missing, and the draw thread's next frames take the room GrowSlots and Deformers::Grow gave.
-    // A kept frame is always drawn, and so is the frame after as many held back as there are slots,
-    // by when each slot was free to grow.
+    // While the slots can grow, a frame with items that found no room is not drawn: the last
+    // picture stays a frame longer. A kept frame is always drawn, and so is the frame after as many
+    // held back as there are slots, by when each slot was free to grow.
     if (header.past_room != 0 && !packet.keep && !slots_capped && held_back < SceneRing::Slots) {
         held_back++;
         stats.held_back++;
@@ -2542,8 +2507,8 @@ void Thread::Frame(const SceneRing::Packet& packet) {
         return;
     }
     held_back = 0;
-    // Character list draws past the clip history's room grow it. This frame then reads none of the
-    // last frame's positions, which the old history holds.
+    // Draws past the clip history's room grow it. The old history holds the last frame's positions,
+    // so this frame reads none.
     if (header.past_clip_vertices != 0 &&
         Velocity::GrowClipHistory(header.clip_vertices + header.past_clip_vertices, frame)) {
         kept_clip_frame = 0;
@@ -2575,9 +2540,8 @@ void Thread::Frame(const SceneRing::Packet& packet) {
         needs_swapchain = true;
     }
 #ifdef __ANDROID__
-    // Presents to the native window from before the background still succeed, so only the
-    // window tells that the app came back, and only the surface that it turned after the
-    // swapchain was made: the window's size may be the one from before it turned and back.
+    // Presents to the old native window still succeed, so only the window tells that the app came
+    // back. Only the surface tells that it turned: the window's size may be out of date.
     if (SurfaceReplaced(window, d) ||
         SurfaceResized(d, swapchain->Extent(), swapchain->WindowTurn())) {
         needs_swapchain = true;
@@ -2620,9 +2584,8 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     }
 
     u32 index = 0;
-    // A frame with a generated present acquires a second image for it. The window shows the two in
-    // the order they were acquired: AMD's Windows driver answers a present out of that order with
-    // out of date.
+    // A generated present takes a second image. The two show in the order they were acquired: AMD's
+    // Windows driver answers a present out of that order with out of date.
     std::optional<u32> generated;
     const bool generating = FrameGeneration::Presents(swapchain->Hdr()) && swapchain->TakesTwo();
     Vblank::SetTwoPresents(generating);
@@ -2646,8 +2609,7 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     }
     if (!acquired) {
         if (generated) {
-            // The first image's acquire signals its semaphore, which the next acquire with it
-            // needs unsignalled.
+            // Waits on the first acquire's semaphore, which its next use needs unsignalled.
             const vk::SemaphoreSubmitInfo pending{
                 .semaphore = slot.acquired_generated,
                 .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
@@ -2749,11 +2711,8 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     last_present = presenting;
     stats.frames++;
     // FSR 3.1's generated frame shows half a frame before the frame's own, Motion Warp's half a
-    // frame after it (FrameGeneration::GeneratedFirst). Where the swapchain is paced, the thread of
-    // the paced presents waits until the GPU has made both and spaces them, while this one goes on
-    // to the next frame. Otherwise, with VSync the screen gives each present a refresh of its own;
-    // without it each image shows when it is presented, so the first waits until the GPU has made
-    // both.
+    // frame after it. The thread of the paced presents spaces the two. Otherwise VSync gives each a
+    // refresh of its own, and without VSync the first waits until the GPU has made both.
     if (generated && swapchain->Paced()) {
         FrameGeneration::HandPresents(*swapchain, slot.done, *generated, index, low_latency,
                                       reflex);

@@ -15,11 +15,9 @@
 #include "core/libraries/gr2_photo/photo_gallery.h"
 #include "core/libraries/libs.h"
 
-// What Gravity Rush 2 calls to save a photo and to list, show and delete the album. The game
-// hands the JPEG to the export library, asks the search library for the row of what it exported
-// and later for the whole album, and opens the paths in those rows itself. The firmware modules
-// do this through a system service and its database; here the album is a host folder, and the
-// photo is already in it when the export call comes, written by the encoder HLE.
+// What Gravity Rush 2 calls to save a photo and to list, show and delete the album. The album is a
+// host folder, and the encoder HLE has written the photo there before the export call comes. The
+// game opens the paths in the rows itself.
 namespace Libraries::Gr2Photo::Content {
 
 using ContentExport::OrbisContentExportCallbackParam;
@@ -40,9 +38,8 @@ struct OrbisContentSearchMetadataValue {
     char* buffer;
 };
 
-// The conditions of a search are groups of terms, each comparing one column with one value. To
-// find one photo the game passes one group of one term: the content id equals an 8-byte value,
-// the handle of the photo.
+// A search has groups of terms, each comparing a column with a value. To find one photo the game
+// passes one group of one term: the content id equals the photo's 8-byte handle.
 struct OrbisContentSearchValue {
     u32 size;
     u64 value;
@@ -77,8 +74,7 @@ static u64 HandleAskedFor(const void* conditions, u32 num_conditions) {
     return term->value->value;
 }
 
-// The exported photo is the one the encoder just saved: its id goes back to the game, which
-// looks it up in the album right away.
+// Exports the photo the encoder just saved and gives the game its id.
 static s32 ExportPending(const OrbisContentExportParam* param, char* out, u64 out_size) {
     const std::string id = Gallery::TakePending();
     if (id.empty()) {
@@ -86,8 +82,7 @@ static s32 ExportPending(const OrbisContentExportParam* param, char* out, u64 ou
         return ORBIS_CONTENT_EXPORT_ERROR_NOTACCEPT;
     }
     Gallery::Add(id);
-    // Where the photo was taken, as the game encodes it. The game asks for it again when the
-    // photo is posted for review, and posts nothing without it.
+    // Where the photo was taken. The game asks for it again to post the photo for review.
     if (param) {
         Gallery::SetComment(id,
                             {param->comment, strnlen(param->comment, sizeof(param->comment) - 1)});
@@ -145,8 +140,8 @@ s32 PS4_SYSV_ABI sceContentSearchGetMyApplicationIndex(s32* index) {
     return ORBIS_OK;
 }
 
-// The two update counters tell the game whether the album changed between its count and its
-// search: it starts over when they differ. The album cannot change inside one query here.
+// The game starts over if the update counter differs between its count and its search. It is
+// always 0: the album cannot change inside one query.
 s32 PS4_SYSV_ABI sceContentSearchGetNumOfContent(const void* conditions, u32 num_conditions,
                                                  u32* num, u64* update_counter) {
     if (num) {
@@ -175,8 +170,7 @@ s32 PS4_SYSV_ABI sceContentSearchSearchContent(const void* conditions, u32 num_c
             photos.push_back(photo);
         }
     }
-    // The game adds the hit count to its offset until it has every row, so a page with no rows
-    // must not look like a success.
+    // The game adds the hits to its offset until it has every row, so no rows must be an error.
     if (photos.empty()) {
         return ORBIS_FAIL;
     }
@@ -199,8 +193,7 @@ s32 PS4_SYSV_ABI sceContentSearchSearchContent(const void* conditions, u32 num_c
     return ORBIS_OK;
 }
 
-// The only metadata a photo has is its comment. The game opens one photo, reads the comment and
-// closes, so one open photo is all there is to remember.
+// The game reads the comment of one open photo at a time, the only metadata a photo has.
 static std::atomic<u64> open_content{};
 
 s32 PS4_SYSV_ABI sceContentSearchOpenMetadataByContentId(u64 content_id, u32* handle) {

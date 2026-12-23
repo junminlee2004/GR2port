@@ -139,8 +139,7 @@ constexpr std::array<u16, 4> IntelFixedVersion{31, 0, 101, 5379};
 constexpr const char* IntelDriverPage =
     "https://www.intel.com/content/www/us/en/support/detect.html";
 
-// The dialog for a throw in Intel's graphics driver: out of date when older than the fix, and a
-// button that opens Intel's driver page.
+// The dialog for a throw in Intel's graphics driver, with a button that opens Intel's driver page.
 void TellIntel(const std::string& doing, const std::string& error) {
     const std::array<u16, 4> version = ThrowerVersion();
     const std::array<std::string, 3> values{

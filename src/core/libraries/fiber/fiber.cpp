@@ -138,8 +138,7 @@ extern "C" void PS4_SYSV_ABI _sceFiberSwitchEntry(OrbisFiberData* data,
 extern "C" void PS4_SYSV_ABI _sceFiberForceQuit(u64 ret) asm("_sceFiberForceQuit");
 
 #ifndef ARCH_X86_64
-// The three above are x86-64 code (fiber_context.cpp), for native mode. Any other architecture
-// runs the game in recompiled mode alone, which switches host stacks instead.
+// fiber_context.cpp has the three above for x86-64 only. Elsewhere only recompiled mode runs.
 extern "C" s32 PS4_SYSV_ABI _sceFiberSetJmp(OrbisFiberContext*) {
     UNREACHABLE_MSG("Fibers have no native mode on this architecture");
 }

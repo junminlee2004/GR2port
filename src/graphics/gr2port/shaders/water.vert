@@ -2,10 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // The game's water vertex program 0x1b29230: the position, moved along the normal by the
-// displacement map where u_nFlags' bit 1 is set, through WorldViewProj with u_fZOffset added to
-// its depth row; for the pixel program the vertex colour where bit 0 is set, the tangent and normal
-// turned by WorldView to unit length, the world and view positions, the places in the three shadow
-// cascades and texture coordinates 0.
+// displacement map where the flags say so, through WorldViewProj with u_fZOffset added to its
+// depth row; then what the pixel program takes, listed below.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_nonuniform_qualifier : require

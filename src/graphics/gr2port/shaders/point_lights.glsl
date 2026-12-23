@@ -4,9 +4,8 @@
 // What the game's lit programs share about the point lights: the cell of LightCompute's grid a
 // pixel reads, and a light's falloff. Needs scene.glsl.
 
-// The first light index of the cell a pixel at uv, at a view depth, falls in, of a grid with
-// entries light indices to a cell: the slices double in depth beyond start, the near plane's
-// distance.
+// Where the light indices of the pixel's cell start, in a grid of entries indices a cell. The
+// slices double in depth beyond start, the near plane's distance.
 uint GridCellFirst(vec2 uv, float depth, float start, uint entries) {
     const float beyond = depth - start;
     const uint slice = beyond > 1.0 ? min(uint(log2(beyond)), LightGridSlices - 1u) : 0u;
@@ -17,8 +16,7 @@ uint GridCellFirst(vec2 uv, float depth, float start, uint entries) {
     return LightGridHeader + cell * entries;
 }
 
-// The share of a light left at a distance: it falls by the light's power from where its falloff
-// starts to none at its range.
+// The share of a light left at a distance: all of it where its falloff starts, none at its range.
 float PointFade(PointLight point, float reach) {
     const float falloff =
         min(max(reach - point.falloff_start, 0.0) / (point.range - point.falloff_start), 1.0);

@@ -64,8 +64,8 @@ using Features11 = vk::PhysicalDeviceVulkan11Features;
 using Features12 = vk::PhysicalDeviceVulkan12Features;
 using Features13 = vk::PhysicalDeviceVulkan13Features;
 
-// The features the renderer cannot run without, each used by a SPIR-V capability of its shaders
-// or by its commands. The device enables these, and a GPU without one of them is not picked.
+// The features the renderer's shaders and commands need: the device enables them, and a GPU
+// without one of them is not picked.
 constexpr std::array Needs10{
     Need<Features10>{"multiDrawIndirect", &Features10::multiDrawIndirect},
     Need<Features10>{"drawIndirectFirstInstance", &Features10::drawIndirectFirstInstance},
@@ -146,8 +146,8 @@ std::string Missing(const Device& d, vk::PhysicalDevice gpu) {
     return missing;
 }
 
-// Mesa's layer gives drivers without AMD Anti-Lag 2 the extension, and does nothing until the
-// renderer turns Anti-Lag 2 on. The loader leaves it out unless asked for it.
+// Mesa's layer, which gives drivers without AMD Anti-Lag 2 the extension. The loader leaves it out
+// unless asked for it.
 constexpr const char* AntiLagLayer = "VK_LAYER_MESA_anti_lag";
 
 bool HasLayer(const Device& d, const char* name) {
@@ -160,15 +160,13 @@ bool HasLayer(const Device& d, const char* name) {
     });
 }
 
-// The validation layer checks the renderer's own instance only in runs that set
-// GR2PORT_VALIDATION, and only when the loader finds it.
+// Runs that set GR2PORT_VALIDATION check the renderer's instance, when the loader has the layer.
 bool HasValidation(const Device& d) {
     return std::getenv("GR2PORT_VALIDATION") != nullptr && HasLayer(d, ValidationLayer);
 }
 
 #ifdef __ANDROID__
-// Whether one of the device's DRM render nodes is the kernel driver's of this name, which is how
-// a Mesa driver for DRM knows its GPU.
+// Whether one of the device's DRM render nodes belongs to the kernel driver of this name.
 bool HasDrmDriver(const char* name) {
     DIR* const nodes = opendir("/dev/dri");
     if (nodes == nullptr) {
@@ -198,8 +196,8 @@ bool HasDrmDriver(const char* name) {
     return found;
 }
 
-// The chip of the device's Adreno as its kernel driver (KGSL) tells it to Turnip: core, major and
-// minor revision and patch, a byte each. 0 without KGSL.
+// The Adreno's chip from its kernel driver (KGSL): core, major and minor revision and patch, a
+// byte each. 0 without KGSL.
 uint32_t AdrenoChip() {
     // KGSL's struct kgsl_devinfo and struct kgsl_device_getproperty (msm_kgsl.h).
     struct DeviceInfo {
@@ -227,11 +225,9 @@ uint32_t AdrenoChip() {
     return told ? info.chip_id : 0;
 }
 
-// Mesa's driver for the device's GPU, which its kernel driver tells: PanVK on a Mali (kbase) and
-// RADV for Samsung Xclipse on an Xclipse (Samsung's amdgpu), whose own drivers have not all of
-// the BC textures, and Turnip on any other, an Adreno's (KGSL): on an Adreno 8xx, whose chips'
-// core is 0x44, Turnip Peanuts, which knows the Adreno 810, 812 and 840 that the Turnip built
-// here does not, and draws the Snapdragon 8 Elite without the artifacts that one shows there.
+// Mesa's driver for the GPU, told by its kernel driver: PanVK on a Mali (kbase), RADV on an Xclipse
+// (amdgpu), Turnip Peanuts on an Adreno 8xx (core 0x44), which the bundled Turnip does not know or
+// draws with artifacts, and Turnip on any other Adreno (KGSL).
 enum class MesaDriver { Turnip, PanVK, Radv, TurnipPeanuts };
 
 MesaDriver DriverOfGpu() {
@@ -252,20 +248,19 @@ constexpr std::array MesaLibraries{"libvulkan_freedreno.so", "libvulkan_panfrost
                                    "libvulkan_radeon.so", "libvulkan_freedreno_a8xx.so"};
 constexpr std::array MesaNames{"Turnip", "PanVK", "RADV", "Turnip Peanuts"};
 
-// The drivers the player installed, each in a folder of its own, and the file that names the
-// chosen one: in the app's internal files folder, the only place it may load code from.
+// The installed drivers, each in its own folder, and the file that names the chosen one, in the
+// app's internal files folder: the only place it may load code from.
 std::filesystem::path DriversFolder() {
     const char* const code = std::getenv("GR2PORT_CODE_DIR");
     return code != nullptr ? std::filesystem::path{code} / "drivers" : std::filesystem::path{};
 }
 
-// Which drivers the loader tried and which draws, for the renderer's log: the launcher opens the
-// loader before the log's file.
+// Which drivers the loader tried and which draws, logged later: the launcher opens the loader
+// before the log's file.
 std::string g_opened_driver;
 
-// Android's Vulkan loader for the renderer: a copy of the system's that libadrenotools makes load
-// the driver the player chose in place of the system driver: an installed one, else Mesa's driver
-// for the GPU from the app's native libraries, else the system's own.
+// Android's Vulkan loader for the renderer: a copy of the system's in which libadrenotools loads
+// the installed driver the player chose, else Mesa's for the GPU, else the system's.
 PFN_vkGetInstanceProcAddr OpenAndroidLoader() {
     const auto mesa = static_cast<size_t>(DriverOfGpu());
     SetMesaOptions();
@@ -300,8 +295,7 @@ PFN_vkGetInstanceProcAddr OpenAndroidLoader() {
                : nullptr;
 }
 
-// The loader, opened once: the launcher's look at the driver (TurnipLoads) comes before the
-// renderer's instance.
+// The loader, opened once: the launcher asks for it (TurnipLoads) before the renderer does.
 PFN_vkGetInstanceProcAddr AndroidLoader() {
     static const PFN_vkGetInstanceProcAddr loader = OpenAndroidLoader();
     return loader;
@@ -312,10 +306,8 @@ bool CreateInstance(Device& d) {
 #ifdef __ANDROID__
     const auto get_proc = AndroidLoader();
     // Max GPU Clock: KGSL keeps the GPU at its top clock while GR2port's commands run (the bundled
-    // Turnip's TU_KGSL_PWR, which it reads as it makes the device's queue). Left to its governor,
-    // the clock under a frame cap falls until a frame fills most of the cap's time: on the Adreno
-    // 740 at 30 fps a frame of 21.5 ms took 27 ms, and one in 200 ran past the cap's 33.3 ms where
-    // none does at the top clock, which costs 0.2 W more of 8.9 W.
+    // Turnip's TU_KGSL_PWR, which it reads as it makes the device's queue). KGSL's governor lowers
+    // the clock under a frame cap until some frames run past the cap.
     if (Settings::Get().graphics.max_gpu_clock) {
         setenv("TU_KGSL_PWR", "max", 0);
     }
@@ -454,26 +446,20 @@ bool PickGpu(Device& d) {
 
 #if defined(__linux__) && defined(ARCH_ARM64)
 void SetMesaOptions() {
-    // panvk-kbase, a PanVK that a player may install, keeps a decoded copy of each BC texture, by
-    // default in a lossy compression; exact copies show the textures as they are. The bundled
-    // PanVK decodes them exactly.
+    // panvk-kbase, a PanVK that a player may install, keeps its decoded BC textures in a lossy
+    // compression by default.
     setenv("PANVK_BC_AFRC", "0", 0);
-    // RADV for Samsung Xclipse stores a BC7 texture, which the GPU does not read, as BC3 by
-    // default and as ASTC with this: 39 dB to the texture in place of 32 by its project's
-    // measure, in the same memory, for twice the time to load one.
+    // The Xclipse does not read BC7: RADV then stores it as ASTC, closer to the texture than its
+    // default BC3 and slower to load.
     setenv("RADV_XCLIPSE_BC7_ASTC", "1", 0);
-    // Turnip times each render pass tiled and direct and keeps the faster, also for passes of a
-    // few indirect draws such as GR2port's. Its default leaves those direct and judges the others
-    // by bandwidth: on the Adreno 740 the world's surfaces drew direct and the far shadow cascade
-    // tiled, about 11 ms of a 68 ms frame lost to the slower way.
+    // Turnip times each render pass tiled and direct and keeps the faster, also for passes of a few
+    // indirect draws, which its default leaves direct.
     setenv("TU_AUTOTUNE_ALGO", "profiled", 0);
     setenv("TU_AUTOTUNE_FLAGS", "tune_small", 0);
-    // Concurrent binning bins the next tiled pass while the GPU draws this one: on the Adreno 740
-    // the world's surfaces took 2.8 ms less and the shadow maps 1.1 ms more.
+    // Turnip bins the next tiled pass while the GPU draws this one.
     setenv("tu_allow_concurrent_binning", "true", 0);
     // Turnip asks for the window's buffers in the GPU's compressed layout, as Qualcomm's driver
-    // does for its own: on the Adreno 740 the pass that draws the picture into one takes 0.21 ms
-    // at 1080p in place of 0.35 (android/turnip/swapchain-ubwc.patch).
+    // does (android/turnip/swapchain-ubwc.patch).
     setenv("TU_SWAPCHAIN_UBWC", "1", 0);
 }
 #endif
@@ -481,8 +467,8 @@ void SetMesaOptions() {
 #ifdef __ANDROID__
 bool TurnipLoads() {
     static const bool loads = [] {
-        // Max GPU Clock is the Turnip built here's (TU_KGSL_PWR), which Turnip Peanuts has not,
-        // and another GPU's loader stays shut until the renderer starts.
+        // Only the bundled Turnip has Max GPU Clock (TU_KGSL_PWR); another GPU's loader stays shut
+        // until the renderer starts.
         const auto get_proc = DriverOfGpu() == MesaDriver::Turnip ? AndroidLoader() : nullptr;
         if (get_proc == nullptr) {
             return false;
@@ -744,8 +730,7 @@ void Hook(VkResult(VKAPI_PTR*& create)(VkDevice, const Info*, const VkAllocation
     Objects<Handle>::destroy = std::exchange(destroy, Objects<Handle>::Gone);
 }
 
-// Notes the objects the device's calls make and destroy, of the kinds the renderer makes outside
-// Memory.
+// Notes the objects the renderer makes and destroys outside Memory.
 void HookObjects(Device& d) {
     auto& dl = d.dispatch;
     g_create_pipelines<VkGraphicsPipelineCreateInfo> =
@@ -765,8 +750,7 @@ void HookObjects(Device& d) {
     Hook(dl.vkCreatePipelineCache, dl.vkDestroyPipelineCache);
 }
 
-// The model of an Adreno, as 830 for the Snapdragon 8 Elite's "Turnip Adreno (TM) 830", which
-// Qualcomm's driver names "Adreno (TM) 830"; 0 for another GPU.
+// The model of an Adreno, as 830 of "Turnip Adreno (TM) 830"; 0 for another GPU.
 u32 AdrenoModel(std::string_view name) {
     const size_t adreno = name.find("Adreno");
     const size_t digits = name.find_first_of("0123456789", adreno);
@@ -799,25 +783,23 @@ bool MakeDevice(Device& d) {
     features.features.shaderStorageImageExtendedFormats = d.storage_extended_formats;
     features.features.vertexPipelineStoresAndAtomics = d.vertex_stores;
     features.features.fragmentStoresAndAtomics = d.fragment_stores;
-    // The detile shaders of 8-bit and 16-bit pixels use storage buffer access of those sizes
-    // where the GPU has it (textures.cpp): an Adreno 6xx has no 8-bit access, and the older of
-    // them have no 16-bit access.
+    // The detile shaders of 8-bit and 16-bit pixels (textures.cpp) use these where the GPU has
+    // them: an Adreno 6xx has no 8-bit access, and the older ones no 16-bit access.
     const auto sizes =
         d.gpu.getFeatures2<vk::PhysicalDeviceFeatures2, Features11, Features12>(d.dispatch);
     d.storage_8bit = sizes.get<Features12>().storageBuffer8BitAccess != VK_FALSE;
     d.storage_16bit = sizes.get<Features11>().storageBuffer16BitAccess != VK_FALSE;
     features12.storageBuffer8BitAccess = d.storage_8bit;
     features11.storageBuffer16BitAccess = d.storage_16bit;
-    // The renderer's shaders need no 64-bit integers (shaders/address.glsl); the upscalers check
-    // for them, so the device still enables them where the GPU has them.
+    // For the upscalers, which check for it: the renderer's shaders need no 64-bit integers.
     features.features.shaderInt64 = supported.shaderInt64;
     const std::array<float, 3> priorities{1.0f, 1.0f, 1.0f};
     const auto queue_families = d.gpu.getQueueFamilyProperties(d.dispatch);
     // The catcher asks a stuck GPU for a small job through a second queue, when there is one.
     const bool probe = Catcher::On && queue_families[d.queue_family].queueCount >= 2;
-    // A present waits for the work submitted to its queue before it. Frame generation's presents
-    // without VSync wait while the next frame draws, so they take a queue of their own: another
-    // of the family where it has one, else one of a family that presents.
+    // A present waits for the work submitted to its queue before it, so frame generation's presents
+    // without VSync take a queue of their own: another of the family, else one of a family that
+    // presents.
     std::optional<u32> present_family;
     if (Settings::Get().graphics.frame_generation) {
         if (queue_families[d.queue_family].queueCount > (probe ? 2u : 1u)) {
@@ -970,8 +952,7 @@ bool MakeDevice(Device& d) {
     Upscaler::ExtendDevice(d.instance, d.gpu, d.dispatch, info, features, features11, features12,
                            features13);
     const u64 setup = DeviceSetup(info);
-    // The driver keeps what its record of a fault needs: the shaders' debug information, the
-    // resources' tracking and checkpoints of its own.
+    // What the driver's record of a fault needs.
     vk::DeviceDiagnosticsConfigCreateInfoNV diagnostics{
         .flags = vk::DeviceDiagnosticsConfigFlagBitsNV::eEnableShaderDebugInfo |
                  vk::DeviceDiagnosticsConfigFlagBitsNV::eEnableResourceTracking |
@@ -1026,9 +1007,8 @@ bool MakeDevice(Device& d) {
              d.dynamic_blend, d.low_latency2, d.anti_lag, d.device_clock, driver.driverName.data(),
              driver.driverInfo.data());
     GraphicsMenu::SetGpuVendor(properties.vendorID);
-    // With the experimental speedups the Adreno 830 draws flickering squares of wrong colours on
-    // the world and the characters, which the Adreno 7xx do not. The Adreno 8xx draw without
-    // them until the speedup behind the squares is found.
+    // With the experimental speedups the Adreno 830 draws flickering squares of wrong colours, from
+    // an unknown cause: the Adreno 8xx draw without them.
     d.adreno_model = AdrenoModel(properties.deviceName.data());
     if (d.adreno_model / 100 == 8 && Settings::Get().display.experimental_speedups) {
         Settings::TurnOffSpeedups();
@@ -1053,9 +1033,8 @@ bool CreateDevice(SDL_Window* window, Device& d) {
     }
     VkSurfaceKHR surface = VK_NULL_HANDLE;
 #ifdef __APPLE__
-    // SDL makes the surface's view and its Metal layer, which macOS shows only when the main
-    // thread makes them: a layer from a thread without a run loop never reaches the screen, and
-    // the window stays black while the frames are presented.
+    // macOS shows the surface's Metal layer only when the main thread makes it: with one from a
+    // thread without a run loop the window stays black.
     SurfaceRequest request{window, d.instance, VK_NULL_HANDLE, false};
     const bool made =
         SDL_RunOnMainThread(&CreateSurfaceOnMainThread, &request, true) && request.made;
@@ -1100,8 +1079,8 @@ bool RemakeDevice(SDL_Window* window, Device& d) {
     if (MakeDevice(d)) {
         return true;
     }
-    // AMD's driver keeps a lost GPU's state in the instance's physical device and makes no device
-    // on it after; a new instance enumerates the GPU again.
+    // AMD's driver makes no device on a lost GPU's physical device; a new instance lists the GPU
+    // again.
     LOG_WARNING(Render_Vulkan, "GR2port: no device on the old instance; the renderer makes the "
                                "instance and the surface again");
     Catcher::InstanceGone(d);

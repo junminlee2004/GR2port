@@ -26,8 +26,7 @@ namespace {
 
 constexpr const char* BoxTitle = "Gravity Rush 2 Online";
 
-// The thread that registers the libraries. A sign-in on it is the login the emulator makes at
-// boot, before the game runs.
+// The thread that registers the libraries. A sign-in on it is the login at boot.
 std::thread::id boot_thread;
 std::atomic<bool> gate_asked{};
 std::atomic<bool> notice_shown{};
@@ -62,8 +61,7 @@ struct Gate {
     int ban_days{}; // 0 when the ban has no end
 };
 
-// Asks the server whether this build and this account may play. No answer counts as allowed: a
-// server that cannot be reached keeps nobody from playing offline.
+// Asks the server whether this build and this account may play. No answer counts as allowed.
 Gate AskGate() {
     Gate gate;
     ServerClient client;
@@ -158,15 +156,13 @@ void OnSignIn(s32 user_id, bool signed_in) {
     if (std::this_thread::get_id() == boot_thread) {
         Show(AskGate(), true);
     } else {
-        // A boot login that failed is tried again when the game reads the login event, on a
-        // thread of the game. That thread is not kept waiting.
+        // A failed boot login is tried again on a thread of the game, which must not wait here.
         std::thread([] { Show(AskGate(), false); }).detach();
     }
 }
 
-// The server keeps a picture for each player and cannot read the files of the client, so the
-// player's picture, userdata/gr2_avatar.png, is sent to it as it is. The server files it under
-// X-GR2-Player and scales it itself.
+// Sends the player's picture, userdata/gr2_avatar.png, to the server, which files it under
+// X-GR2-Player and scales it.
 void UploadAvatar(s32 user_id) {
     std::ifstream file{Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "gr2_avatar.png",
                        std::ios::binary};
@@ -189,11 +185,9 @@ void UploadAvatar(s32 user_id) {
              res ? res->status : -1);
 }
 
-// Dusty Tokens are handed out by the server alone, so its count is the true one, and a save that
-// holds more was edited. The game itself only ever raises the count, so a count that is too high
-// has to be corrected in the file, before the game loads it. A count below the server's is left
-// alone: the token mail of the server raises it, and the rewards on the way up are given only
-// while the save is behind. Writing the higher count here would skip them.
+// Only the server hands out Dusty Tokens, so a save that holds more was edited. The game never
+// lowers its count, so the file is corrected before the game loads it. A lower count stays: the
+// server's token mail raises it and gives the rewards on the way up.
 //
 // A save slot is data0000.bin or data0001.bin: "ggdL", the number of entries as u32 at 12, then
 // 16-byte entries with the value as a float at +8 and the hash of the key at +12.

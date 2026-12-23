@@ -40,8 +40,7 @@ constexpr u32 Subgroup(vk::SubgroupFeatureFlagBits bit) {
     return static_cast<u32>(bit);
 }
 
-// A SPIR-V capability the shaders may declare, with the device feature or the compute-stage
-// subgroup operation it needs.
+// A SPIR-V capability the shaders may declare, and what it needs of the device.
 struct CapabilityRule {
     spv::Capability capability;
     const char* name;
@@ -147,8 +146,7 @@ std::optional<std::string_view> LiteralString(std::span<const u32> instruction, 
     return chars.substr(0, length);
 }
 
-// The scan of a module, or nothing when it is not well-formed SPIR-V with exactly one GLCompute
-// entry point.
+// The scan of a module, or nothing when it is not SPIR-V with exactly one GLCompute entry point.
 std::optional<ModuleScan> ScanModule(std::span<const u32> words) {
     if (words.size() < 5 || words[0] != spv::MagicNumber) {
         return std::nullopt;
@@ -191,8 +189,7 @@ std::optional<ModuleScan> ScanModule(std::span<const u32> words) {
     return scan;
 }
 
-// The first capability or extension of a module that the device does not enable, or an empty
-// string.
+// The first capability or extension of a module that the device lacks, or an empty string.
 std::string UnsupportedItem(const ModuleScan& scan, const Fsr4DeviceLimits& device) {
     for (const u32 capability : scan.capabilities) {
         const CapabilityRule* rule = FindRule(capability);

@@ -19,11 +19,10 @@ namespace Gr2Port::PointLights {
 namespace {
 
 constexpr u32 Cells = Scene::LightGridColumns * Scene::LightGridRows * Scene::LightGridSlices;
-// The game's light indices to a cell. The most a cell needs lists every light of the view and an
-// end.
+// Light indices to a cell: the game's number, and room for every light of a view and an end.
 constexpr u32 FirstEntries = 48;
 constexpr u32 MostEntries = Scene::MaxPointLights + 1;
-// Render frames after the device had no memory for a larger grid before the next try.
+// Render frames to wait after the device had no memory for a larger grid.
 constexpr u64 GrowRetryFrames = 600;
 constexpr vk::BufferUsageFlags GridUsage = vk::BufferUsageFlagBits::eStorageBuffer |
                                            vk::BufferUsageFlagBits::eTransferDst |
@@ -46,8 +45,7 @@ Memory* g_memory = nullptr;
 Pipeline g_pipeline;
 Buffer g_grid;
 u32 g_entries = FirstEntries;
-// Whether the grid's header and lists are set: until the first frame clears them, the memory is
-// undefined.
+// Whether the grid's header and lists are set: its memory starts undefined.
 bool g_grid_cleared = false;
 // A word per frame in flight: the most lights a cell had no room for in the frame's grid.
 Buffer g_wanted;
@@ -120,8 +118,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, u64
         Grow(wanted, frame);
     }
     wanted = 0;
-    // Every cell's list is empty (~0) until the first build, for the passes that read the grid
-    // before it.
+    // Until the first build every cell's list is empty (~0), for the passes that read it before.
     if (!g_grid_cleared) {
         g_grid_cleared = true;
         const std::array<u32, Scene::LightGridHeader> grid_header{g_entries, 0, 0, 0};
@@ -147,8 +144,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, u64
         .lights = address + Scene::PointLightsOffset,
         .grid = g_grid.address,
     };
-    // The last frame's passes read the grid, and its copy read the count of lights without room,
-    // which starts again at 0.
+    // The last frame's passes read the grid, and its copy read the count this clears.
     const vk::MemoryBarrier2 before{
         .srcStageMask = vk::PipelineStageFlagBits2::eFragmentShader |
                         vk::PipelineStageFlagBits2::eComputeShader |

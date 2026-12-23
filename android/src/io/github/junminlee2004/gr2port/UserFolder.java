@@ -13,11 +13,9 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
-// GR2port's user folder (settings, saves, logs and caches) in a folder the player chose outside
-// the app's own, where the phone's file app reaches it and the app's uninstall leaves it. The app
-// remembers the folder, and libmain.so reads it from GR2PORT_USER_DIR as it loads
-// (path_util.cpp). A folder the player picks gets a userdata folder in it, unless it is a user
-// folder itself.
+// GR2port's user folder (settings, saves, logs and caches), in a folder the player chose outside
+// the app's own, so an uninstall leaves it. libmain.so reads it from GR2PORT_USER_DIR as it loads
+// (path_util.cpp). A picked folder gets a userdata folder in it, unless it is a user folder itself.
 final class UserFolder {
     static final String NAME = "userdata";
     // The file that tells a user folder.
@@ -82,9 +80,8 @@ final class UserFolder {
         }
     }
 
-    // Moves the files of from, which may be missing, to to, which is made. A copy where the
-    // folders are on different storage keeps the files' dates, by which the game tells the newest
-    // save.
+    // Moves the files of from, if there are any, to to. A copy to other storage keeps their dates,
+    // by which the game tells the newest save.
     static Moved move(File from, File to) {
         String[] there = to.list();
         if (there != null && there.length > 0) {

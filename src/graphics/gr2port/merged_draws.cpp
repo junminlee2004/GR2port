@@ -25,18 +25,17 @@ namespace Gr2Port::MergedDraws {
 
 namespace {
 
-// A list the character, Lambert, world or shadow caster vertex programs draw: a draw list, or a
-// cascade's caster list (the cascade times Scene::CasterLists plus the list); and the most indices
-// of a draw it merges: a larger draw goes on its own.
+// A list whose draws are merged: a draw list, or a cascade's caster list (the cascade times
+// Scene::CasterLists plus the list), and the most indices of a merged draw: larger ones go alone.
 struct List {
     Scene::DrawList list;
     u32 casters;
     u32 merged_limit;
 };
 
-// The character programs' draws wait out a long latency at any size. A world draw of more than
-// 6144 indices takes far longer than its latency, and leaving the 50 or so of them out of the
-// merged list leaves out about half of the world's indices; the casters are the world's draws.
+// The character programs' latency is long for draws of any size. A world draw of more than 6144
+// indices takes far longer than its latency, and without those the merged list is half as long. The
+// casters are the world's draws.
 constexpr u32 AnySize = ~0u;
 constexpr u32 WorldLimit = 6144;
 constexpr u32 NoCasters = ~0u;
@@ -85,8 +84,8 @@ u32 CountOf(const Scene::Header& header, const List& list) {
                                                              [list.casters % Scene::CasterLists];
 }
 
-// A draw as merged_draws.comp reads it: its indices in the meshes' index buffer, where they start
-// in the merged list, and its record's place in its window of WindowRecords.
+// As merged_draws.comp's MergedDraw: a draw's indices in the meshes' index buffer, their start in
+// the merged list, and its record's place in its window of WindowRecords.
 struct MergedDraw {
     u32 first_index;
     u32 index_count;
@@ -125,8 +124,7 @@ struct Piece {
 };
 constexpr u32 PieceTriangles = 2048;
 
-// Pieces in a row of a list whose records share a window, which become one draw: as
-// drawn_places.comp's Run. A list seldom has more than one.
+// As drawn_places.comp's Run: pieces in a row of a list whose records share a window, as one draw.
 struct Run {
     u32 first;
     u32 end;
@@ -162,10 +160,9 @@ struct IndexPush {
     u32 merged_place;
 };
 
-// A frame slot's draws, which grow with its frames, and each list's segments in order; the pieces
-// and runs of the lists whose triangles are tested, and each list's first run and the one past its
-// last; and the buffers its frame replaced, freed when the slot comes round again, as its frame and
-// the earlier ones are done then.
+// A frame slot's draws, each list's segments in order, the tested lists' pieces and runs with each
+// list's first run and the one past its last, and the buffers its frame replaced, destroyed when
+// the slot comes round again.
 struct Slot {
     Buffer draws;
     Buffer pieces;
@@ -184,8 +181,7 @@ const Device* g_device = nullptr;
 Memory* g_memory = nullptr;
 Pipeline g_pipeline;
 std::vector<Slot> g_slots;
-// The merged indices, which each frame writes anew once the earlier frames' draws have read them:
-// at Max they take 128 MB.
+// The merged indices, which each frame writes anew: at Max they take 128 MB.
 Buffer g_indices;
 // Whether the world's triangles are tested; the programs that do, and what they write: the
 // triangles kept, the pieces' places and the runs' draws.
@@ -201,8 +197,8 @@ std::array<u32, SceneRing::Slots> g_frame_slots{};
 // The frame slot Record merged last.
 u32 g_recorded_slot = 0;
 
-// Makes buffer anew, at least twice as large, when it holds less than bytes: the slot's last frame
-// is done with it.
+// Makes buffer anew, at least twice as large, when it holds less than bytes: the GPU is done with
+// the old one.
 bool Hold(Buffer& buffer, u64 bytes, vk::BufferUsageFlags usage, Placement placement) {
     if (buffer.size >= bytes) {
         return true;
@@ -221,8 +217,7 @@ bool Tested(u32 l) {
     return g_tests && l < WorldLists;
 }
 
-// Makes one of the buffers that all frames share anew when it holds less than bytes: the frames
-// before this one of slot can still read the old one.
+// Hold for a buffer all frames share: slot keeps the old one, which earlier frames can still read.
 bool HoldShared(Slot& slot, Buffer& buffer, u64 bytes, vk::BufferUsageFlags usage) {
     if (buffer.size < bytes && buffer.buffer) {
         slot.retired.push_back(std::exchange(buffer, {}));

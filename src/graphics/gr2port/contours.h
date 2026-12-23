@@ -10,30 +10,24 @@ namespace Gr2Port {
 class Memory;
 }
 
-// The characters' ink lines, the game's G2_CH_Contour pass: the silhouette edges of each mesh's
-// triangles with adjacency become ribbons, blended over the scene. A compute pass marks the edges
-// before the scene's rendering, as the game's geometry program tests them, and the vertex program
-// draws their ribbons. With the experimental speedups the compute pass lists the edges that give a
-// ribbon instead, and the vertex program draws the listed ribbons only.
+// The characters' ink lines, the game's G2_CH_Contour pass: each mesh's silhouette edges become
+// ribbons, blended over the scene. A compute pass marks the edges, or with the experimental
+// speedups lists them, and the vertex program draws their ribbons.
 namespace Gr2Port::Contours {
 
-/// Creates the pipelines and the edge masks, or with the experimental speedups the ribbon list and
-/// the outlines' draws.
+/// Creates the pipelines and the first buffers.
 bool Start(const Device& device, Memory& memory, vk::Format color_format, vk::Format depth_format);
 
-/// Render thread, after the device is lost and before Start runs again on a new one: drops the
-/// buffers of the lost device unmade, with their room, for Start and Hold to make new ones.
+/// Render thread, after the device is lost: forgets its buffers, for Start and Hold to make anew.
 void DeviceGone();
 
-/// Outside a rendering, after the deformers: marks the edges of the packet's outlines that give a
-/// ribbon. With the experimental speedups it lists the ribbons and counts them into the draws,
-/// from the packet's draws in buffer at offset.
+/// Outside a rendering, after the deformers: marks the outlines' edges that give a ribbon, or with
+/// the experimental speedups lists them. The packet is at address and at offset in buffer.
 void RecordEdges(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
                  u64 offset);
 
-/// Inside the scene's forward rendering, after RecordEdges: draws the packet's outlines. With
-/// carried, Motion Warp's image of what goes on with the Character list
-/// (FrameGeneration::CarriedView), the lines mark their pixels in it.
+/// Inside the scene's forward rendering, after RecordEdges: draws the packet's outlines. If carried
+/// (FrameGeneration::CarriedView) is set, the lines mark their pixels in it for Motion Warp.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
             u64 offset, vk::Extent2D extent, vk::ImageView carried);
 

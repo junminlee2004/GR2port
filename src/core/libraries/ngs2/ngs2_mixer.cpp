@@ -29,8 +29,8 @@ constexpr u32 MaxEnvelopePoints = 8;
 // Decoded frames a sampler voice holds: more than one grain at the highest pitch plus one codec
 // frame.
 constexpr u32 FifoFrames = 8192;
-// The pitch converter steps through the decoded frames in 2.14 fixed point and weighs four of them
-// for each sample it makes, with one of 512 sets of weights by the fraction of its position.
+// The pitch converter steps in 2.14 fixed point and weighs four frames for each sample, with one
+// of 512 sets of weights by the fraction of its position.
 constexpr u32 PitchOne = 1u << 14;
 constexpr u32 PitchTaps = 4;
 constexpr u32 PitchPhases = 512;
@@ -192,8 +192,7 @@ struct Port {
     u32 input{};
     float volume{1.0f};
     s32 matrix{};
-    // The volume of the last render: a grain runs from it to the volume of now. A port just
-    // patched has none.
+    // The volume of the last render, which a grain runs from. A port just patched has none.
     float last_volume{1.0f};
     bool fresh{true};
 };
@@ -258,8 +257,7 @@ struct Mastering {
     bool lfe_changed{};
     std::array<std::array<float, 5>, 2> lfe_coefs{};
     std::array<std::array<float, 4>, 2> lfe_history{};
-    // The gain of each channel, and that of the last render: a grain runs from the one to the
-    // other.
+    // The gain of each channel, and that of the last render, which a grain runs from.
     std::array<float, MaxChannels> gain{};
     std::array<float, MaxChannels> last_gain{};
     bool restart{};
@@ -343,9 +341,8 @@ struct Reverb {
     std::vector<float> work;
 };
 
-// The delay of a delay voice. Each channel but the low frequency effects has a line of its own:
-// up to eight taps of the line, low passed, mix with the input on the way out and feed the line
-// again.
+// The delay of a delay voice. Each channel but the low frequency effects has its own line: up to
+// eight taps, low passed, mix with the input on the way out and feed the line again.
 struct Delay {
     // What the rack option allows: the most taps, and the longest time in milliseconds.
     u32 max_taps{};
@@ -391,8 +388,7 @@ struct Envelope {
     std::array<EnvelopePoint, MaxEnvelopePoints> points{};
     u32 forward{};
     u32 release{};
-    // The game gave the voice an envelope: its points shape the voice, and a stop ends it by
-    // them.
+    // The game gave the voice an envelope, which shapes it and ends it after a stop.
     bool set{};
     // Playback: the point being run, the samples done of it, the height it started from.
     u32 point{};
@@ -697,10 +693,8 @@ void SetReverb(Reverb& reverb, const void* param) {
     reverb.changed = true;
 }
 
-// The delay values of the game: the gains of the input and of the taps on the way out, a gain
-// over both, the share fed back, the corner of the low pass, the taps as level and time in
-// milliseconds, a gain per channel into the lines, the channels to pass, flags. More taps than
-// the rack allows change nothing.
+// The delay values of the game, the tap times in milliseconds. More taps than the rack allows
+// change nothing.
 void SetDelay(Delay& delay, const void* param) {
     const u32 taps = Read<u32>(param, 0x1c);
     if (taps > delay.max_taps) {
@@ -859,8 +853,7 @@ void ControlOne(Voice& voice, const void* param, Resolver resolve) {
         break;
     case ParamMasteringSetup: {
         voice.channels = std::clamp<u32>(Read<u32>(param, 8), 1, MaxChannels);
-        // A mastering voice starts with its low pass at 120 Hz, a limiter at full scale and no
-        // gain.
+        // The start values: a low pass at 120 Hz, a limiter at full scale and gains of one.
         Mastering& mastering = voice.mastering;
         mastering.lfe_filter = true;
         mastering.lfe_frequency = 120;
@@ -956,8 +949,8 @@ void PushFrames(System& system, Voice& voice, u32 count) {
     sampler.fifo_count += keep;
 }
 
-// The block in front has given all it has: its next repeat, the next block, or the end of the
-// data. Returns false when no data is left.
+// Moves on from the finished block in front to its next repeat or the next block. Returns false
+// when no data is left.
 bool NextBlock(Sampler& sampler) {
     const WaveformBlock& block = sampler.blocks.front().block;
     if (block.repeats == 0xffffffff || sampler.repeats_done < block.repeats) {
@@ -1158,14 +1151,12 @@ void ShapeFilter(Filter& filter, u32 sample_rate) {
     filter.coefs = {b[0] * scale, b[1] * scale, b[2] * scale, -a[1] * scale, -a[2] * scale};
 }
 
-// Runs a filter over N channels of the grain in planes, side by side. An output is the input
-// part, c0 x + c1 x1 + c2 x2, which waits for nothing, and two steps that wait for the last two
-// outputs: the input part goes first over a stretch, by itself, and the steps then run for the
-// channels side by side, two samples at a time so the last outputs stay where they are. Each
-// output takes the same steps as before.
+// Runs a filter over N channels of the grain in planes, side by side. The input part of the
+// outputs waits for nothing and goes first over a stretch; the two steps that wait for the last
+// two outputs follow, two samples at a time.
 template <u32 N>
 void RunFilterChannels(Filter& filter, float* planes, const u32* channels, u32 grain) {
-    // A copy, which the stores to the samples cannot change, so it stays in registers.
+    // A copy the stores cannot change, so it stays in registers.
     const std::array<float, 5> c = filter.coefs;
     constexpr u32 Stretch = 64;
     std::array<std::array<float, Stretch>, N> fed;
@@ -1282,13 +1273,12 @@ void RunFilters(System& system, Voice& voice, u32 location, float* planes) {
     }
 }
 
-// Steps the gains of N channels of the compressor from first on towards their aims over count
-// samples of a stretch, side by side: a channel's next gain waits for its last. Each channel
-// takes the same steps as alone.
+// Steps the gains of N channels from first on towards their aims over count samples of a
+// stretch, side by side.
 template <u32 N>
 void StepGains(Compressor& compressor, float* stretch, u32 first, const float* aims,
                const float* lefts, u32 count, u32 grain) {
-    // A copy, which the stores to the samples cannot change, so it stays in a register.
+    // A copy the stores cannot change, so it stays in a register.
     const float after = compressor.level;
     std::array<float*, N> samples;
     std::array<float, N> gains;
@@ -1353,8 +1343,7 @@ void RunCompressor(System& system, Voice& voice, u32 channels) {
                 }
                 level = std::sqrt(level / static_cast<float>(count));
             } else {
-                // Four peaks side by side: the loudest sample is the same in any order, and a
-                // sample that is not a number passes every peak by.
+                // Four peaks side by side. A sample that is not a number passes every peak by.
                 std::array<float, 4> peaks{};
                 u32 i = 0;
                 for (; i + 4 <= count; i += 4) {
@@ -2024,11 +2013,10 @@ void RunComb(ReverbComb& comb, float* line, const float* in, float* out, u32 gra
     }
 }
 
-// Runs N loops side by side, each inside its own line: a loop's next sample waits for its last.
-// Each loop takes the same steps as alone. out holds a grain for each loop.
+// Runs N loops side by side, each inside its own line. out holds a grain for each loop.
 template <u32 N>
 void RunCombs(ReverbComb* combs, float* line, const float* in, float* out, u32 grain) {
-    // Copies, which the stores to the lines cannot change, so they stay in registers.
+    // Copies the stores cannot change, so they stay in registers.
     std::array<float*, N> lines;
     std::array<u32, N> pos;
     std::array<u32, N> length;
@@ -2104,14 +2092,13 @@ void ShapeStages(Reverb& reverb, u32 ch, float rate) {
 void RunStages(Reverb& reverb, u32 ch, float* samples, u32 grain) {
     for (ReverbStage& stage : reverb.stages[ch]) {
         float* line = &reverb.stage_lines[ch][stage.offset];
-        // Copies, which the stores to the line and the samples cannot change.
+        // Copies the stores cannot change, so they stay in registers.
         const float gain = stage.gain;
         const u32 length = stage.length;
         u32 pos = stage.pos;
         for (u32 i = 0; i < grain;) {
-            // A run up to the end of the grain or of the line meets each place of the line once,
-            // so its samples do not wait for each other. A place past the end of the line takes
-            // one sample, and the line starts over.
+            // A run up to the end of the grain or of the line has no sample that waits for
+            // another. A place past the end takes one sample, and the line starts over.
             const u32 run = pos < length ? std::min(grain - i, length - pos) : 1;
             float* at = line + pos;
             float* to = samples + i;
@@ -2212,9 +2199,8 @@ void RunReverb(System& system, Voice& voice) {
     } else {
         RunEarly(reverb, direct, feed, mono, grain, true);
     }
-    // The loops run four at a time when each is inside its own line. A change of density can
-    // leave a loop at the end of its line, and a restart leaves the loops without a length: their
-    // steps reach into another line, so the loops run one after another.
+    // The loops run four at a time when each is inside its own line. After a change of density or
+    // a restart a loop can step into another line, so they run one after another.
     bool inside = true;
     for (const ReverbComb& comb : reverb.combs) {
         inside = inside && comb.pos < comb.length;
@@ -2269,9 +2255,8 @@ void RunReverb(System& system, Voice& voice) {
     reverb.restart = false;
 }
 
-// The delay of a custom rack, or nullptr if the rack has none. The modules follow the rack
-// option: their count at 0x88, then 40 bytes each from 0x90 that start with the address of the
-// module option and the module id.
+// The delay of a custom rack, or nullptr. After the rack option come the module count at 0x88 and
+// 40 bytes a module from 0x90: the address of the module option, then the module id.
 std::unique_ptr<Delay> MakeDelay(const void* option) {
     const u32 modules = std::min<u32>(Read<u32>(option, 0x88), 24);
     for (u32 i = 0; i < modules; ++i) {
@@ -2279,9 +2264,8 @@ std::unique_ptr<Delay> MakeDelay(const void* option) {
         if (Read<u32>(option, at + 8) != ModuleDelay) {
             continue;
         }
-        // The delay option: size, kind, the most taps, the longest time in milliseconds. The
-        // game asks for the kind with a line per channel, the one the mixer makes. A delay
-        // without an option takes eight taps and ten seconds.
+        // The module option: size, kind, the most taps, the longest time in milliseconds. The
+        // game only asks for the kind with a line per channel, the one made here.
         const void* module = Read<const void*>(option, at);
         auto delay = std::make_unique<Delay>();
         delay->max_taps = module ? Read<u32>(module, 8) : DelayTaps;
@@ -2416,8 +2400,8 @@ float Clamp1(float value) {
     return std::clamp(value, -1.0f, 1.0f);
 }
 
-// The low pass of the low frequency effects channel: four poles with a tenth of a decibel of
-// ripple below the corner.
+// The low pass of the low frequency effects channel: a fourth-order Chebyshev filter with 0.1 dB
+// of ripple.
 void ShapeLfeFilter(Mastering& mastering, u32 sample_rate) {
     const double ripple = std::sqrt(std::pow(10.0, 0.01) - 1.0);
     const double spread = std::asinh(1.0 / ripple) / 4.0;
@@ -2563,8 +2547,7 @@ Rack* CreateRack(System* system, u32 rack_id, const void* option) {
     auto* rack = new Rack;
     rack->system = system;
     rack->id = rack_id;
-    // The option of the game: size, name, flags, grain, voices, input delay blocks, matrices,
-    // ports. The defaults are those of a rack made without one.
+    // Without an option a rack has one voice, one matrix and one port.
     const u32 max_voices = option ? Read<u32>(option, 0x20) : 1;
     const u32 max_matrices = option ? Read<u32>(option, 0x28) : 1;
     rack->max_ports = std::min(option ? Read<u32>(option, 0x2c) : 1, MaxPorts);

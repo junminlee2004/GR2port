@@ -1,12 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// What the game's GPU particle vertex programs share: Scene::ParticleDraw by gl_BaseInstance,
-// the particle by gl_InstanceIndex, the particle's emitter, description, effect and material
-// records, the game's hash of a particle's seed, the curves a random value spreads across, the
-// quaternion turn and the view and projection rows. Define PARTICLE_PUSH_LIGHTS and include
-// particle_gpu_push.glsl first; a compute program defines PARTICLE_COMPUTE, which makes draw_index
-// a variable.
+// What the game's GPU particle vertex programs share: their records and the game's hash, curves,
+// turns and matrix rows. Include particle_gpu_push.glsl with PARTICLE_PUSH_LIGHTS first; compute
+// programs define PARTICLE_COMPUTE.
 
 #extension GL_EXT_buffer_reference : require
 #include "address.glsl"

@@ -21,10 +21,9 @@ constexpr VAddr StepRoundingNext = 0x13e5708;
 // real frame's time once per game frame.
 constexpr VAddr FramePhase = 0x1f7c604;
 
-// FUN_01773340 starts a comic page's caption with a speed in seconds a 30 fps frame: 1/30, and
-// -1/6 to play it back when the page goes back before the caption's panel. The fps patch loads
-// the frame's time in place of 1/30, and calls its own code for -5 times the frame's time in place
-// of -1/6. An animation's step already takes the speed times the frame's share of a 30 fps frame.
+// FUN_01773340 starts a comic page's caption with a speed in seconds a 30 fps frame: 1/30, or -1/6
+// to play it back. The fps patch loads the frame's time instead, or calls its own code for -5 times
+// it, but an animation's step already takes the frame's share of a 30 fps frame.
 constexpr Hooks::Entry CaptionSpeed{0x1773471, 8, {0xc5, 0xfa, 0x10, 0x05, 0x9f, 0x91, 0x80, 0x00}};
 constexpr VAddr CaptionSpeedNext = 0x1773479;
 constexpr Hooks::Entry CaptionBackSpeed{

@@ -51,13 +51,11 @@ enum class Placement {
     Staging,
     // Host-cached memory the GPU writes and the CPU reads.
     Readback,
-    // As Device, in a block the allocator has outside the one it drains: none when there is no
-    // room there.
+    // As Device, but none when there is no room outside the block being drained.
     Moved,
-    // Coherent system memory of its own, outside the staging pool: the CPU writes it in order and
-    // the GPU reads it in place.
+    // Coherent system memory of its own: the CPU writes it in order and the GPU reads it in place.
     Host,
-    // As Upload, in memory of its own, which a large buffer that goes whole leaves with no hole.
+    // As Upload, in memory of its own, so that a large buffer leaves no hole in a block.
     OwnUpload,
 };
 
@@ -66,14 +64,12 @@ class Memory {
 public:
     explicit Memory(const Device& device) : d{device} {}
 
-    /// The Texture Streaming setting caps the budget at that many MB, as a smaller GPU's;
-    /// GR2PORT_VRAM_MB in the environment overrides it. Without either, an integrated GPU's budget
-    /// is its share of RAM (Settings::RamShare).
+    /// The Texture Streaming setting or GR2PORT_VRAM_MB caps the budget, in MB. Without either, an
+    /// integrated GPU's budget is its share of RAM (Settings::RamShare).
     bool Create();
 
-    /// The memory the GPU draws from: its device-local heaps, or every heap of an integrated GPU,
-    /// whose memory is all RAM. The process's use and budget, and the renderer's own use, as of the
-    /// last Refresh.
+    /// The process's use and budget of the device-local heaps, or of all heaps of an integrated
+    /// GPU, and the renderer's own use, as of the last Refresh.
     struct Budget {
         u64 usage;
         u64 budget;
@@ -81,8 +77,7 @@ public:
         /// Of own, the bytes the buffers and images take; the rest is free room in its blocks.
         u64 allocated;
     };
-    /// Render thread: caps the budget as the Texture Streaming setting of megabytes does, from
-    /// the next Refresh on.
+    /// Render thread: caps the budget as the Texture Streaming setting does, from the next Refresh.
     void CapBudget(u64 megabytes);
     /// Render thread, once per frame: reads the budget again.
     void Refresh(u64 frame);
@@ -100,18 +95,17 @@ public:
                         std::source_location where = std::source_location::current());
     void Destroy(Buffer& buffer);
 
-    /// A 2D image with layers layers of levels mip levels, and a view of all of it (an array view
-    /// when there are several layers). A mutable-format image names the formats of its views in
-    /// view_formats, which lets a driver keep it compressed. A lending image's memory can hold
-    /// other images too (CreateImageIn).
+    /// A 2D image and a view of all of it, an array view with several layers. view_formats names
+    /// the view formats of a mutable-format image, which lets a driver keep it compressed. If lends
+    /// is true, its memory can hold other images too (CreateImageIn).
     Image CreateImage(vk::Format format, vk::Extent2D extent, vk::ImageUsageFlags usage,
                       vk::ImageAspectFlags aspect, u32 layers = 1, u32 levels = 1,
                       vk::ImageCreateFlags flags = {},
                       std::span<const vk::Format> view_formats = {}, bool lends = false,
                       std::source_location where = std::source_location::current());
-    /// A 2D image as CreateImage makes it, in lender's memory beside its phase's images and over
-    /// other phases', or in memory of its own when lender has no room. The lender and each phase
-    /// are in use at times that never meet; none reads what another left.
+    /// As CreateImage, in lender's memory over the other phases' images, or in its own when lender
+    /// has no room. The lender and each phase are in use at times that never meet; none reads what
+    /// another left.
     Image CreateImageIn(const Image& lender, u32 phase, vk::Format format, vk::Extent2D extent,
                         vk::ImageUsageFlags usage, vk::ImageAspectFlags aspect, u32 levels = 1,
                         std::source_location where = std::source_location::current());
@@ -141,9 +135,8 @@ public:
     /// Whether an allocation lies in the block being drained.
     bool Drained(VmaAllocation allocation) const;
 
-    /// After the device is lost, with no buffer or image being made: destroys every buffer and
-    /// image made here and not destroyed, with its view, and then the allocator. The driver keeps
-    /// what each holds when its device is destroyed with it alive.
+    /// After the device is lost, with no buffer or image being made: destroys all that is left,
+    /// then the allocator. A driver keeps what they hold when its device is destroyed first.
     void DestroyAll();
 
 private:
@@ -158,8 +151,8 @@ private:
         VkDeviceMemory block = VK_NULL_HANDLE;
         u64 bytes = 0;
     };
-    /// A block's bytes in buffers and images, its size, how many of those are not movable, its
-    /// memory type, and whether it is the fixed images' pool's, which takes no moved ones.
+    /// A block's bytes in use, its size, how many of its allocations do not move, its memory type,
+    /// and whether it is in the fixed images' pool.
     struct BlockUse {
         u64 bytes = 0;
         u64 size = 0;
@@ -171,8 +164,8 @@ private:
     void Track(VmaAllocation allocation, Live made);
     /// Forgets a buffer or image Track noted, before it is destroyed.
     void Forget(VmaAllocation allocation);
-    /// The memory types an allocation of bytes may take, or 0 for any: an integrated GPU's
-    /// heaps beside its largest are left out while their budgets lack the room.
+    /// The memory types with room for bytes, or 0 for any: an integrated GPU's heaps beside its
+    /// largest are left out while full.
     u32 TypesWithRoom(u64 bytes);
     /// Creates image_info's image, in memory of its own if dedicated, as Placement::Moved if
     /// moved, or in the fixed images' pool while *fixed, which turns false when the pool does not
@@ -186,8 +179,7 @@ private:
 
     const Device& d;
     VmaAllocator allocator = nullptr;
-    /// The staging buffers' blocks of host memory, which stay: making one takes the driver up to
-    /// 60 ms. None when that memory is the device's.
+    /// The staging buffers' pool, none when host memory is the device's.
     VmaPool staging_pool = VK_NULL_HANDLE;
     /// The blocks of the textures that never move, apart from those that do.
     VmaPool fixed_pool = VK_NULL_HANDLE;

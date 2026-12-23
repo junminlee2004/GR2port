@@ -77,16 +77,13 @@ struct alignas(64) Mesh {
                       std::numeric_limits<float>::infinity(),
                       std::numeric_limits<float>::infinity()};
     /// The boxes of the mesh's chunks as a tree, and the chunks; none for a mesh without a box or
-    /// with one chunk. The node of chunks low to high comes first. Over more than one chunk, the
-    /// nodes of its first half, up to middle = (low + high) / 2, follow it, and those of its
-    /// second half start 2 * (middle - low) nodes after it.
+    /// with one chunk. After the node of chunks low to high come those of its first half, up to
+    /// middle = (low + high) / 2; its second half's start 2 * (middle - low) nodes after it.
     const ChunkBox* chunk_tree = nullptr;
     u32 chunks = 0;
-    /// The simpler copy of a static mesh's triangles that the far shadow cascades draw
-    /// (ShadowDistance::SimplerFrom): their vertices on a grid of ShadowCell, without the
-    /// triangles that the grid closes up. Its indices start at shadow_first_index in the shared
-    /// index buffer. shadow_chunks holds a record per ChunkIndices of the mesh's indices and one
-    /// past them; null when the mesh has no copy.
+    /// A static mesh's simpler copy for the far shadow cascades (ShadowDistance::SimplerFrom), its
+    /// vertices merged on a grid of ShadowCell: its place in the shared index buffer, and a record
+    /// per chunk of the mesh's indices and one past them; null without a copy.
     u32 shadow_first_index = 0;
     const ShadowChunk* shadow_chunks = nullptr;
     /// The device address of the skin stream (four RGBA16 FLOAT weights, then four RGBA16 SINT
@@ -110,16 +107,14 @@ struct alignas(64) Mesh {
     u32 handle = 0;
 };
 
-/// The grid that the far shadow cascade's simpler copies take their vertices to, in a mesh's own
-/// units, which are meters.
+/// The grid of the simpler shadow copies, in a mesh's own units, which are meters.
 inline constexpr float ShadowCell = 0.25f;
 
 /// Before Start: whether the meshes hold rounded positions (RoundedOffset).
 void HoldRounded(bool hold);
 
-/// Where a mesh's rounded positions start, in bytes from its vertices: a Rounded, then each
-/// vertex's position as three u16s. 0 when the mesh has none: a skinned mesh, or where the meshes
-/// hold none.
+/// Where a mesh's rounded positions start, in bytes from its vertices: a Rounded, then three u16s
+/// a vertex. 0 without them: for a skinned mesh, or where the meshes hold none.
 u32 RoundedOffset(const Mesh& mesh);
 
 /// The start of a mesh's rounded positions, as drawn_triangles.comp's. A coordinate is
@@ -134,8 +129,7 @@ struct Rounded {
 };
 static_assert(sizeof(Rounded) == 32);
 
-/// The index of a mesh's simpler copy (Mesh::shadow_chunks) where the copy's triangles from the
-/// mesh's index index start: index is a multiple of 3, up to the mesh's index count.
+/// Where the triangles from the mesh's index index, a multiple of 3, start in its simpler copy.
 u32 ShadowIndex(const Mesh& mesh, u32 index);
 
 /// Installs the hooks on the builder and on the model unload.
@@ -144,21 +138,18 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 /// The ready mesh of shape, or null. Any thread.
 const Mesh* Get(VAddr shape);
 
-/// Any thread: asks the cache for what Get(shape) and a draw read of the mesh. Reads the shape's
-/// handle.
+/// Any thread: prefetches what Get(shape) and a draw read of the mesh. Reads the shape's handle.
 void Prefetch(VAddr shape);
 
 /// Render thread: creates the shared index buffer.
 bool Start(const Device& device, Memory& memory);
 
-/// Render thread, after the device is lost and before Start runs again on a new one: drops the
-/// buffers of the lost device unmade and queues every shape of the game for a copy from its data
-/// again.
+/// Render thread, after the device is lost and before Start runs on a new one: drops the lost
+/// device's buffers and queues every shape of the game for a copy again.
 void DeviceGone();
 
-/// Render thread, before the frame's draws: records the copies of up to a frame's budget of new
-/// shapes into cmd, and frees the meshes of unloaded models once the frames that may draw them
-/// are done. Frames up to completed are done on the GPU.
+/// Render thread, before the frame's draws: records copies of new shapes into cmd, up to a budget,
+/// and frees the meshes of unloaded models. Frames up to completed are done on the GPU.
 void Update(vk::CommandBuffer cmd, u64 frame, u64 completed);
 
 /// The buffer holding every mesh's 16-bit indices, and its device address.

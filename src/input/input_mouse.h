@@ -16,7 +16,7 @@ enum MouseMode {
     Touchpad,
 };
 
-// Direction codes used by the button-triggered touchpad swipe.
+// TriggerButtonSwipe's directions.
 enum ButtonSwipeDirection {
     BUTTON_SWIPE_UP = 0,
     BUTTON_SWIPE_DOWN = 1,
@@ -34,8 +34,7 @@ void SetMouseGyroRollMode(bool mode);
 void SetMouseGyroHold(bool held);
 // Global and per-axis (horizontal, vertical) mouse-to-joystick sensitivity multipliers.
 void SetMouseSensitivity(float global, float horizontal, float vertical);
-// The mouse's DPI scale: multiplies every relative movement, for the camera, the stick and the
-// gyro the mouse drives.
+// The mouse's DPI scale, on every relative movement.
 void SetMouseDpi(float scale);
 // Touchscreen/mouse swipes played back as PS4 touchpad swipes; independent of the mouse mode.
 void SetTouchpadSwipeSpeed(float speed);
@@ -44,11 +43,10 @@ void EnableTouchpadSwipe(bool enable);
 bool IsTouchpadSwipeEnabled();
 void TouchpadSwipeOnFingerDown(GameController* controller, float abs_x, float abs_y);
 void TouchpadSwipeOnFingerUp(GameController* controller, float abs_x, float abs_y);
-// Delay between the centre press and the direction press of a button-triggered swipe, in
-// milliseconds (default 200). The hold at the endpoint before release is fixed at 100 ms.
+// Milliseconds from a button swipe's press at the centre to its move, 200 by default.
 void SetTouchpadSwipeButtonDelay(int delay_ms);
-// One-shot timed swipe: touch down at (0.5, 0.5) with the TouchPad button, move to the
-// direction's edge after the delay, release after the hold. Ignored while a swipe is in flight.
+// A timed swipe: the touch pad pressed at the centre, moved to the direction's endpoint after the
+// delay and released 100 ms later. Ignored while a swipe is in flight.
 void TriggerButtonSwipe(GameController* controller, int direction);
 
 void EmulateJoystick(GameController* controller, u32 interval);
@@ -56,8 +54,8 @@ void EmulateGyro(GameController* controller, u32 interval);
 
 void ApplyMouseInputBlockers();
 
-// GR2port, main thread: a mouse event's movement in counts, for the cameras the mouse turns. They
-// take it as it comes; MousePolling's interval is too long to turn a camera smoothly.
+// GR2port, main thread: a mouse event's movement in counts, for the cameras: MousePolling's
+// interval is too long to turn one smoothly.
 void OnMouseMotion(float dx, float dy);
 
 // Polls the mouse for changes

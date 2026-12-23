@@ -16,11 +16,9 @@ namespace {
 // follow the monitor. The game then runs that much slower or faster.
 constexpr double Tolerance = 0.01;
 
-// How much faster than the monitor the vblank runs where the monitor shows each frame for one
-// refresh and the game waits for its renderer, which it does above its own 30 fps. The monitor's
-// refreshes then pace the game: the renderer waits for them and the game for the renderer. At the
-// monitor's own rate the vblank drifts against it, as the two keep separate clocks, and each time
-// the game falls a frame behind, the monitor shows a frame twice.
+// How much faster than the monitor the vblank runs where the monitor shows each frame once and the
+// game waits for its renderer, so that the refreshes pace the game. At the monitor's own rate the
+// two clocks drift, and each time the game falls a frame behind, a frame shows twice.
 constexpr double Lead = 0.01;
 
 // The game's own frame rate. Above it the game waits for its renderer, but no longer than one
@@ -50,10 +48,9 @@ void SetTwoPresents(bool two) {
 }
 
 u32 FrameRate(u32 frame_rate) {
-    // Each of the two presents takes a refresh. A renderer that draws 30 frames a second cannot
-    // hold a faster game to them, as the game goes on once it has waited a frame at its own rate:
-    // the frames it makes beyond them are never drawn. At its own rate the game flips at every
-    // other vblank, which keeps its rate.
+    // Two presents a frame leave the renderer 30 frames a second, and a faster game, which waits
+    // for it one 30 fps frame at most, makes frames that are never drawn. At its own 30 fps the
+    // game flips at every other vblank, which keeps its rate.
     static const bool faster = Settings::Get().game.frame_rate > OwnRate;
     const double refresh = g_refresh_rate.load(std::memory_order_relaxed);
     if (faster && g_synced.load(std::memory_order_relaxed) &&

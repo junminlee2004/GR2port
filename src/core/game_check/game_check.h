@@ -11,10 +11,9 @@
 #include <vector>
 #include "common/types.h"
 
-// GR2port starts only Gravity Rush 2 v1.11, from the folder the player chose or, with nothing
-// there, from the executable's own: the game and its update, or one with the update copied
-// over it, each a folder or a .zar archive of any name. The param.sfo of each tells what it holds.
-// The checks run at every start.
+// GR2port starts only Gravity Rush 2 v1.11, from the folder the player chose or the executable's:
+// the game and its update, or one with the update copied over it, each a folder or a .zar archive
+// of any name, told by its param.sfo. The checks run at every start.
 namespace Gr2Port::GameCheck {
 
 class WholeRead;

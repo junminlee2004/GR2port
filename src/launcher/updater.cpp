@@ -46,14 +46,12 @@ constexpr std::string_view UserFolder = "userdata/";
 // GitHub answers no request without a User-Agent.
 const httplib::Headers Headers{{"User-Agent", "GR2port"}};
 
-// The zip arrives whole in memory, up to the 2 GiB GitHub allows a release's file. It comes
-// through a receiver of the updater's own: a response httplib keeps itself stops at 100 MB on the
-// server a redirect leads to.
+// GitHub's limit for a release's file. The zip comes through a receiver of our own: a response that
+// httplib keeps itself stops at 100 MB after a redirect.
 constexpr size_t LargestZip = size_t{2} << 30;
 
 #ifndef _WIN32
-// The files Linux systems keep their certificate authorities in. The TLS library looks in a
-// folder of its own, which no system has.
+// Linux systems' certificate authorities. The TLS library looks in a folder that no system has.
 constexpr std::array AuthorityFiles{
     "/etc/ssl/certs/ca-certificates.crt",                // Debian, Ubuntu, Arch
     "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", // Fedora
@@ -111,7 +109,7 @@ std::optional<Release> FindRelease() {
     std::error_code error;
     std::filesystem::remove(Beside(Common::FS::GetExecutableFile(), ".old"), error);
 #else
-    // A release's executable is an AppImage, which takes the place of another only.
+    // An update is an AppImage, which can replace only another.
     if (std::getenv("APPIMAGE") == nullptr) {
         return std::nullopt;
     }
@@ -156,8 +154,7 @@ size_t Write(void* file, mz_uint64, const void* bytes, size_t size) {
     return size;
 }
 
-// Puts the zip's files in place. The new executable takes this one's place last, once every
-// file is written.
+// Puts the zip's files in place, the new executable last.
 bool Extract(const std::string& zip) {
     mz_zip_archive archive{};
     if (!mz_zip_reader_init_mem(&archive, zip.data(), zip.size(), 0)) {

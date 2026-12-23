@@ -1,13 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// With an internal render size, a picture whose size is not the window's: one pass scales the
-// antialiased picture across, read back through sRGB, into a linear image of the window's width;
-// with DOWN, a second pass scales that down to the window's height and encodes the sRGB of the
-// picture the composite reads. Along its line each pass weighs the source's texels with Catmull-Rom
-// where it enlarges, and where it shrinks with Lanczos 3 widened by the shrink, so that every texel
-// under a pixel counts. It takes the antialias program's set: the source, its sampler and the
-// target.
+// Scales a picture whose size is not the window's: across into a linear image, then with DOWN to
+// the window's height, encoded to sRGB. Catmull-Rom where a pass enlarges, Lanczos 3 widened by the
+// shrink where it shrinks, so that every texel counts. It takes the antialias program's set.
 
 #version 460
 #extension GL_GOOGLE_include_directive : require

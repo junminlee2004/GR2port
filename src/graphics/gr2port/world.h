@@ -51,11 +51,9 @@ void ClearHistories();
 /// After Resize: the view of the albedo surface.
 vk::ImageView AlbedoView();
 
-/// Outside rendering, with depth ready as an attachment: clears the surfaces and depth and, when
-/// drawn, starts the frame's lines and occlusion images and draws the world's draws and decals of
-/// the packet at address, which is at offset in buffer, in scene ring slot slot. Leaves the
-/// surfaces readable and depth an attachment. This pass and the ones below draw the frame at
-/// extent, in the top left of the scene's images (DynamicResolution).
+/// Outside rendering, depth an attachment: clears the surfaces and depth and, when drawn, draws the
+/// world of the packet at address (at offset in buffer, scene ring slot slot) and starts the lines
+/// and occlusion. The surfaces end readable. Passes here draw at extent, in the images' top left.
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
                     bool drawn, u64 address, vk::Buffer buffer, u64 offset, u32 slot,
                     const Image& depth, vk::Extent2D extent);
@@ -71,11 +69,8 @@ vk::DescriptorSetLayout DepthLevelLayout();
 vk::DescriptorSet BeginDepthLevels(vk::CommandBuffer cmd);
 
 /// After RecordSurfaces when drawn, with the characters' depth readable: draws the world's ambient
-/// occlusion from the depths and normals, at the scene's size or below Original at half its size.
-/// If behind is true, the world behind a character takes its occlusion too, which the frame shows
-/// nowhere and Motion Warp's copy of the world behind the Character list holds
-/// (FrameGeneration::CopyBehind). If levels is true, Velocity::Record wrote the frame's depth
-/// levels.
+/// occlusion. If behind is true, the world behind a character takes it too, for Motion Warp's copy
+/// (FrameGeneration::CopyBehind). If levels is true, Velocity::Record wrote the depth levels.
 void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bool behind,
                      bool levels);
 

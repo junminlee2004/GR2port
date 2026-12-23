@@ -199,9 +199,8 @@ Result ObserveEntry(VAddr module_base, const Entry& entry, Xbyak::CodeGenerator&
         return result;
     }
     const u8* stub = c.getCurr();
-    // Saves the caller-saved general registers and xmm0 in the order of Registers, aligns the
-    // stack for the call and continues with every register as the caller left it. No hooked
-    // function takes a vector register argument other than xmm0.
+    // Saves the caller-saved general registers and xmm0 in the order of Registers. No hooked
+    // function takes another vector register argument.
     const std::array<Xbyak::Reg64, 9> saved{rdi, rsi, rdx, rcx, r8, r9, rax, r10, r11};
     for (const auto& reg : saved) {
         c.push(reg);

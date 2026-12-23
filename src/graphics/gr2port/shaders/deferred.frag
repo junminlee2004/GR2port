@@ -50,23 +50,20 @@ const float OcclusionStart = 100.0;
 const float OcclusionRange = 1.0 / 60.0;
 
 #ifdef SPEEDUPS
-// The values of the light block that branches read where pixels go apart, which main loads before
-// any test: a load in such a branch waits there for memory, while the driver makes one ahead of
-// them all once for the draw.
+// The light block's values that branches read. main loads them before any test, once for the draw:
+// a load in a branch that pixels take apart waits there for memory.
 mat4 g_shadow_projection[Cascades];
 mat4 g_inverse_shadow_projection[Cascades];
 uint g_irradiance[2];
 float g_ibl_blend;
 
 uint g_grid_entries;
-// The grid's first value again, as memory the program only reads: the driver makes such a load
-// once for the draw.
+// The grid's first word as read-only memory, which the driver loads once for the draw.
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer GridHeader {
     uint entries;
 };
 
-// A cascade's branch takes a place through its own matrix, which the draw holds in constants: a
-// matrix picked by the cascade is sixteen values that each go through two choices.
+// Branches, because a matrix picked by the cascade takes two choices for each of its 16 values.
 vec4 ByCascade(uint cascade, mat4 projections[Cascades], vec4 place) {
     if (cascade == 2u) {
         return projections[2] * place;
@@ -80,8 +77,7 @@ vec4 ByCascade(uint cascade, mat4 projections[Cascades], vec4 place) {
 #define IBL_BLEND g_ibl_blend
 #define BACKGROUND_LOD background_lod
 
-// Past the sky's test every pixel is in a branch, so main copies the block's other values the
-// pixels read before that test too.
+// The block's other values the pixels read, which main loads before the sky's test.
 struct LightValues {
     mat4 view_to_sky;
     vec4 inverse_projection;
@@ -137,8 +133,8 @@ vec4 g_occluders[HeldOccluders];
 #define BACKGROUND_LOD light.background_lod
 #endif
 
-// Whether the light has a cube map in this place. A usual frame's has the first of each pair, and
-// with no test ahead of them all reads of a pixel start together.
+// Whether the light has this cube map. A usual frame has the first of each pair, so its reads start
+// together, with no test ahead of them.
 #ifdef USUAL
 #define HAS_CUBE(map) true
 #else
@@ -159,11 +155,9 @@ float ShadowTap(uint cascade, vec3 coord, vec2 offset) {
     return textureLod(shadow_map, vec4(coord.xy + offset, float(cascade), coord.z), 0.0);
 }
 
-// How much of the key light reaches a point through a cascade's map: four taps in the first two
-// cascades. The last takes one, as the game does, or four with fine_shadows: one tap leaves the
-// far map's texels as steps that crawl as its warp follows the camera. Those four spread over as
-// many of its texels as the first two maps' do at 4096: at the first two maps' spread they blur
-// the far map's shadows into blobs, and at half of it its edges stay steps.
+// How much of the key light reaches a point through a cascade's map: four taps, but one in the last
+// cascade, as the game does. With fine_shadows the last takes four too, spread over as many texels
+// as the first maps' taps at 4096: less leaves steps that crawl, and more blurs the shadows.
 float Taps(uint cascade, vec3 coord) {
     if (cascade == 2u && LIGHT.fine_shadows == 0u) {
         return ShadowTap(cascade, coord, vec2(0.0));
@@ -175,8 +169,8 @@ float Taps(uint cascade, vec3 coord) {
                    ShadowTap(cascade, coord, spread * vec2(2.02e-4, -4.23e-4)));
 }
 
-// With fine_shadows the next cascade takes over across this share of a cascade's depths, at its
-// end: a sudden change of map shows as a line across the ground that moves with the camera.
+// With fine_shadows the next cascade blends in over this last share of a cascade's depths: a sudden
+// change of map shows as a line on the ground that moves with the camera.
 const float CascadeBlend = 0.25;
 // The taps reach this far in texture coordinates; nearer a map's edge, a point keeps its cascade.
 const float TapReach = 5e-4;
@@ -352,8 +346,8 @@ void main() {
     g_light.scene_size = light.scene_size;
     g_light.jitter = light.jitter;
 #ifdef USUAL
-    // What a usual frame asks nothing of is left out of its program, which then holds its values in
-    // few enough registers that a wave takes twice the pixels.
+    // Without what a usual frame does not use, the program needs few enough registers that a wave
+    // takes twice the pixels.
     g_light.radiance[1] = 0u;
     g_irradiance[1] = 0u;
     g_light.shadow_trace = 0u;
@@ -367,8 +361,7 @@ void main() {
     const float depth = texelFetch(scene_depth, pixel, 0).r;
     if (depth <= 0.0) {
 #ifdef SPEEDUPS
-        // The pass does not clear its target: where the driver draws straight to the target, a
-        // clear is a pass over all of it before the draw.
+        // The pass does not clear its target: a clear can cost a pass over all of it.
         color = background;
         return;
 #else
@@ -401,9 +394,8 @@ void main() {
     const vec4 surface = texelFetch(surface_material, pixel, 0);
     const float drawn_line = texelFetch(world_lines, pixel, 0).r;
     const float translucency = surface.b;
-    // What the ambient occlusion leaves of the key light, where thin surfaces lose less, and of
-    // the ambient light. At the scene's size its sampler is nearest, at half size linear. A frame
-    // smaller than the images holds its occlusion in their top left too.
+    // What the ambient occlusion takes. At the scene's size its sampler is nearest, at half size
+    // linear. A frame smaller than the images holds its occlusion in their top left too.
     const vec2 image = vec2(textureSize(scene_depth, 0));
     const vec2 occlusion_image = vec2(textureSize(occlusion, 0));
     const vec2 occlusion_frame =
@@ -451,10 +443,9 @@ void main() {
     const vec3 to_point = normalize(position);
     const float n_dot_v = min(max(-dot(to_point, normal), 0.0), 1.0);
 
-    // The sky's cube maps are asked for ahead of the shadow maps, so a pixel waits for both once.
-    // Each part of the light works out the reflectance and the diffuse colour, and a direction to
-    // the sky, in a branch of its own: held from one part to the next they take registers, which
-    // leave fewer pixels at work at a time.
+    // The sky's cube maps are read ahead of the shadow maps, so a pixel waits for both once. Each
+    // part of the light works out its own reflectance, diffuse colour and sky direction: held from
+    // one part to the next they take registers, and fewer pixels run at a time.
     const bool cube_maps = LIGHT.radiance[0] != 0u || IRRADIANCE[0] != 0u;
     const float rough = max(roughness, 0.001);
     vec3 irradiance = vec3(0.0);
@@ -469,8 +460,8 @@ void main() {
         n_dot_v_sky = min(max(-dot(sky_ray, sky_normal), 0.0), 1.0);
     }
 
-    // The shadow maps are read only where their result shows: every use of it is multiplied by
-    // n_dot_l, and past the fade it is 1 whatever the maps hold.
+    // The shadow maps are read only where they show: each use is times n_dot_l, and past the fade
+    // the result is 1.
     const vec3 travel = LIGHT.light_direction.xyz;
     const float light_on_normal = dot(travel, normal);
     const float n_dot_l = min(max(-light_on_normal, 0.0), 1.0);
@@ -526,10 +517,9 @@ void main() {
                max(0.3 + light_on_normal, 0.0);
     }
 
-    // Point lights from the pixel's cell of the grid: the key light's terms toward each light,
-    // faded over the end of its range, less where the key light is shadowed or faces away or
-    // ShadowTrace shadows the pixel, and through thin surfaces toward the eye. ~0 ends the cell's
-    // list; an index past the lights ends it too.
+    // The point lights of the pixel's grid cell, by the key light's terms: less at the end of their
+    // range, where the key light is shadowed or faces away and in ShadowTrace's shadow, and through
+    // thin surfaces toward the eye. ~0, or an index past the lights, ends the list.
     if (light_index < MaxPointLights) {
         const float key_reach = 1.0 + LIGHT.shadow_influence * (n_dot_l * visible - 1.0);
         const float view_term = n_dot_v + sqrt(a2 + (1.0 - a2) * n_dot_v * n_dot_v);

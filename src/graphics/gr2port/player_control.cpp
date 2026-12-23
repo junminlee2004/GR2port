@@ -29,13 +29,12 @@ constexpr VAddr ControlType = 0x1f2cab8;
 // write a change to + 0x5548 and move it here in the same frame, setting + 0x5548 to 3.
 constexpr u64 StyleOffset = 0x5540;
 
-// The player's transformation, a u32 that is 0 while the player has none. Holding the touch pad
-// with the gauge full starts the transformation's state (FUN_0087bb30 sets 1), which sets 2 as it
-// ends (FUN_0087c020). The transformation ends when FUN_008dcdf0 ("pc1_trans_cancel") sets 0.
+// The player's transformation, a u32: 0 for none, 1 as its state starts (FUN_0087bb30), 2 as that
+// state ends (FUN_0087c020), and 0 again when FUN_008dcdf0 ("pc1_trans_cancel") ends it.
 constexpr u64 TransformationOffset = 0x5e44;
 
-// The player's character, a u32: Kat is 0 ("kit") and Raven 2 ("cro"). As the game picks the
-// transformation's values, Raven's is Phoenix Mode and every other character's Panther Mode.
+// The player's character, a u32: 0 is Kat ("kit") and 2 Raven ("cro"). Raven transforms into
+// Phoenix Mode, every other character into Panther Mode.
 constexpr u64 CharacterOffset = 0x5550;
 constexpr u32 Raven = 2;
 
@@ -45,8 +44,8 @@ constexpr VAddr MostHealth = 0x1ec24dc;
 constexpr VAddr AlarmShare = 0x1ec24e0;
 constexpr VAddr Health = 0x1ec24e4;
 
-// The Controller Sensitivity sliders' values, floats from 0 to 2 with 1 by default: the sliders'
-// places, 0 to 100, times 0.02.
+// The Controller Sensitivity sliders' values, floats from 0 to 2 with 1 by default: a slider's
+// place, 0 to 100, times 0.02.
 constexpr VAddr CameraSensitivity = 0x1f2cac8;
 constexpr VAddr MotionSensitivity = 0x1f2cacc;
 
@@ -68,8 +67,8 @@ u32 Percent(float value) {
     return static_cast<u32>(std::lround(std::clamp(value, 0.0f, 2.0f) * 50.0f)) * 2;
 }
 
-// Whether the health is as low as the health bar's alarm takes it. The health is 0 from the
-// game's start until the player's first frame, so a health of 0 counts as unknown.
+// Whether the health is below the health bar's alarm. It is 0 until the player's first frame, so 0
+// counts as unknown.
 bool LowHealth() {
     const s32 most = *reinterpret_cast<const s32*>(g_base + MostHealth - Hooks::CodeBase);
     const s32 health = *reinterpret_cast<const s32*>(g_base + Health - Hooks::CodeBase);
@@ -88,8 +87,7 @@ Input::LightBar::Transformation PlayerTransformation(u64 player) {
 
 void PS4_SYSV_ABI OnControls(u32, const Hooks::Registers* registers, u64) {
     EpisodeMenu::OnPlayerControls();
-    // A save's options and the game's defaults replace the sensitivities as they load: the
-    // settings' come back each frame.
+    // A save's options and the game's defaults replace the sensitivities as they load.
     GameValue(CameraSensitivity) = static_cast<float>(g_camera.load()) / 100.0f;
     GameValue(MotionSensitivity) = static_cast<float>(g_motion.load()) / 100.0f;
     const u32 type = *reinterpret_cast<const u32*>(g_base + ControlType - Hooks::CodeBase);

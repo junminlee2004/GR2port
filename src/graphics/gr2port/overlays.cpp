@@ -21,12 +21,9 @@ namespace {
 
 #ifdef _WIN32
 
-// RTSS's hook opens every display adapter by its device name about once a second, inside the
-// present, to read the process's video memory use. In a PC with a second GPU that open can take
-// Windows up to 0.7 s, and the present waits for it. The open is the system call
-// NtGdiDdDDIOpenAdapterFromDeviceName in win32u.dll, which gdi32.dll's D3DKMT export forwards
-// to. The call's first bytes jump here; a copy of the call runs it for every caller but RTSS
-// opening an adapter the renderer does not draw on, which gets StatusNoSuchDevice.
+// RTSS's hook opens every display adapter about once a second inside the present, which with a
+// second GPU can take up to 0.7 s. The system call of the open in win32u.dll jumps here; a copy of
+// it runs for all but RTSS's opens of adapters the renderer does not draw on.
 constexpr wchar_t OverlayModule[] = L"RTSSHooks64.dll";
 constexpr LONG StatusNoSuchDevice = static_cast<LONG>(0xc000000e);
 // The system call's code on x64: mov r10, rcx; mov eax, number; test byte [0x7ffe0308], 1;

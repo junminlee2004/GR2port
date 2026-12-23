@@ -17,12 +17,9 @@ namespace Gr2Port::Settings {
 struct Values;
 }
 
-// A Graphics Settings row at the bottom of the pause menu's System Menu, and the page it opens:
-// GR2port's graphics settings, each a caption over its value, five on screen at a time, with Left
-// and Right to change a value. Each row is one more of the System Menu's own rows, made with the
-// game's recipe, and the page shows inside the System Menu page while that page reads no input.
-// Changes go to config.json when the page closes, and the renderer takes those it can while the
-// game runs; the game's own message box says when some take effect only at the next start.
+// A Graphics Settings row at the bottom of the pause menu's System Menu, and the page it opens,
+// made of the game's own rows. Changes go to config.json as the page closes, and a message tells
+// when some take effect only at the next start.
 namespace Gr2Port::GraphicsMenu {
 
 using FindTextFunction = u64 PS4_SYSV_ABI (*)(u64 texts, const char* key);
@@ -45,8 +42,8 @@ void AfterDrawClip(u64 handle, u64 context, DrawFunction draw);
 void SetGpuVendor(u32 vendor);
 
 #ifdef __ANDROID__
-/// Whether Turnip draws, as the renderer's device found it or, before the game starts, as the
-/// launcher did (TurnipLoads): only then do the page and the launcher list Max GPU Clock.
+/// Whether Turnip draws: the launcher tells before the game starts, then the renderer's device.
+/// Only then Max GPU Clock is listed.
 void SetTurnip(bool draws);
 #endif
 
@@ -62,8 +59,7 @@ std::vector<std::string> SettingNames(size_t setting, const Settings::Values& va
 /// The choice values hold.
 int SettingChoice(size_t setting, const Settings::Values& values);
 
-/// How many of the names, from the first, a player picks from: the preset's last, Custom, only
-/// shows.
+/// How many of the names a player can pick: all but the Preset's last, Custom.
 int SettingPicks(size_t setting, const Settings::Values& values);
 
 /// Whether a player can change the setting with values; otherwise it shows disabled.

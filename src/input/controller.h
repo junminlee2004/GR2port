@@ -99,8 +99,7 @@ public:
     void Button(Libraries::Pad::OrbisPadButtonDataOffset button, bool isPressed);
     void Axis(Input::Axis axis, int value, bool smooth = true);
     void UpdateGyro(const float gyro[3]);
-    /// A reading of the gamepad's gyro sensor, in radians per second: a rotation slower than the
-    /// gyro deadzone setting counts as none.
+    /// A gyro reading in radians per second; one below the gyro deadzone setting counts as none.
     void UpdateSensorGyro(const float gyro[3]);
     void UpdateAcceleration(const float acceleration[3]);
     void PollState();
@@ -165,8 +164,7 @@ public:
     }
     void TryOpenSDLControllers();
 #ifdef __ANDROID__
-    /// A reading of the device's own gyroscope or accelerometer, which player 1 takes while its
-    /// pad has no gyro.
+    /// A reading of the device's own gyroscope or accelerometer, for player 1.
     void OnDeviceSensor(const SDL_SensorEvent& event);
 #endif
     u8 GetGamepadIndexFromJoystickId(SDL_JoystickID id);
@@ -183,9 +181,8 @@ public:
     void ResetLightbarColors();
 };
 
-/// Whether a pad printed as Nintendo's, A on the right and B at the bottom, sends each face
-/// button's print, where SDL takes A for the bottom button: the built-in controls of a Retroid
-/// Pocket in their Nintendo layout. The game gives its face buttons their places again.
+/// Whether a pad sends its Nintendo prints, A on the right and B at the bottom, where SDL takes A
+/// for the bottom button: a Retroid Pocket's built-in controls in their Nintendo layout.
 bool SendsNintendoPrints(SDL_JoystickID id);
 
 } // namespace Input

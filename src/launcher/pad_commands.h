@@ -5,9 +5,8 @@
 
 #include <optional>
 
-// The gamepads' commands for the launcher's windows, as the game's menus take them: the D-pad or
-// the left stick moves, the south button (A, cross) accepts, the east button (B, circle) goes
-// back, and the shoulder buttons change tabs.
+// The gamepads' commands for the launcher's windows: the D-pad or left stick moves, south (A,
+// cross) accepts, east (B, circle) goes back, and the shoulder buttons change tabs.
 namespace Gr2Port::Launcher::PadCommands {
 
 enum class Command {
@@ -31,7 +30,7 @@ void Stop();
 std::optional<Command> Next();
 
 /// While a Pause lives, the pads give no commands, for a dialog that reads them itself. A button
-/// or direction still held when the Pause ends gives none until it is let go.
+/// or direction held as it ends gives none until let go.
 class Pause {
 public:
     Pause();

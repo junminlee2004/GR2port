@@ -72,10 +72,9 @@ bool AvPlayerSource::Init(const AvPlayerInitData& init_data, std::string_view pa
         context->flags |= AVFMT_FLAG_CUSTOM_IO;
     };
 
-    // The edit list of every game movie starts at media time 0, so a frame's time is its
-    // composition time, and a movie with B frames shows its first frame one or two frames in. The
-    // game's movie events count on that clock. FFmpeg's edit list handling moves the first frame
-    // to time 0, which stops the movie at an event one frame late.
+    // The game's movie events count on composition times, on which a movie with B frames starts
+    // one or two frames in. FFmpeg's edit list handling moves the first frame to time 0, which
+    // stops the movie at an event one frame late.
     const auto open_input = [&context](const char* url) {
         AVDictionary* options = nullptr;
         av_dict_set(&options, "ignore_editlist", "1", 0);
@@ -401,8 +400,7 @@ bool AvPlayerSource::GetVideoData(AvPlayerFrameInfo& video_info) {
     return true;
 }
 
-// How far behind the time played a looped source's frame can be and still count as on time: more
-// than a frame's wait for the game's next read at 30 fps.
+// How late a looped source's frame can be and still count as on time: over a 30 fps frame.
 constexpr u64 MaxLoopedVideoLagMs = 100;
 
 bool AvPlayerSource::GetVideoData(AvPlayerFrameInfoEx& video_info) {
@@ -439,8 +437,8 @@ bool AvPlayerSource::GetVideoData(AvPlayerFrameInfoEx& video_info) {
             return false;
         }
     }
-    // The game's buffers hold a frame or two ahead, too few to skip to the frame due: the decoder
-    // drops the frames this one is behind by that are not decoded yet, before any buffer goes back.
+    // The game's buffers hold too few frames to skip to the one due, so the decoder drops the late
+    // ones not decoded yet. This is set before any buffer goes back to it.
     if (m_skip_late_frames && m_video_frame_ms > 0.0 &&
         m_state.GetSyncMode() == AvPlayerAvSyncMode::Default) {
         const u64 behind =
@@ -456,8 +454,8 @@ bool AvPlayerSource::GetVideoData(AvPlayerFrameInfoEx& video_info) {
     }
 
     auto frame = m_video_frames.Pop();
-    // A 30 fps movie read 15 times a second would play at half speed: the frames due before the
-    // last one due in the same loop give back their buffers unseen.
+    // Skips to the last frame due in this loop, or a 30 fps movie read 15 times a second would play
+    // at half speed.
     if (m_skip_late_frames && m_state.GetSyncMode() == AvPlayerAvSyncMode::Default) {
         while (m_video_frames.Size() != 0 &&
                m_video_frames.Front().info.timestamp >= frame->info.timestamp &&
@@ -825,8 +823,7 @@ void AvPlayerSource::VideoDecoderThread(std::stop_token stop) {
                     return;
                 }
             } else {
-                // A frame to drop is decoded, as the frames after it refer to it, but takes no
-                // buffer.
+                // A dropped frame is still decoded, as later ones refer to it, but takes no buffer.
                 u32 drops = m_video_frames_to_drop;
                 while (drops != 0 &&
                        !m_video_frames_to_drop.compare_exchange_weak(drops, drops - 1)) {

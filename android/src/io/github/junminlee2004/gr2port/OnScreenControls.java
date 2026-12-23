@@ -36,21 +36,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.libsdl.app.SDLActivity;
 
-// The on screen controls over the game: the pad, which plays player 1's pad and leaves the touches
-// outside its controls to the game as its touchpad's, and at the top edge's middle a triangle that
-// opens a drawer with the way to the controls' settings. The controls and the triangle hide once
-// the screen has gone untouched for the setting's time, and a touch shows them again. The
-// settings' panel and the layout's editor are views of this layer: a window of their own would
-// take the focus, at which SDL pauses the game. They take no focus either, which stays the game's
-// for its pads.
-//
-// The game draws the pad and the closed triangle itself, in its own picture, from a sheet of
-// sprites that this layer makes with the views' own drawing. Drawn as views they were a picture
-// of their own over the game's, and each of their changes, a stick's nub that follows a thumb,
-// put that on the screen between two of the game's frames. A frame rate counter that counts the
-// screen's updates, as the Retroid Pocket's own does, showed those as frames: 70 for a game at 30.
-// So this layer draws nothing while the game is played; it draws the open drawer, the panel and
-// the editor.
+// The on screen pad over the game, with its drawer, settings and layout editor. These are views
+// without focus: SDL pauses the game when another window takes it. The game draws the pad from the
+// sprites made here, as a view's own drawing reaches the screen between two of the game's frames.
 final class OnScreenControls extends FrameLayout
     implements OnScreenPad.Listener, OnScreenPad.Painter {
     private static final String TAG = "GR2port";
@@ -105,8 +93,7 @@ final class OnScreenControls extends FrameLayout
     // Whether the touch that is down showed the controls again.
     private boolean woke;
 
-    // Adds the controls over the game's surface, in the game's layout, when the settings have
-    // them on. surface takes the touches of a mouse and a pen, as it did.
+    // Adds the controls over the game's surface, in its layout, when the settings have them on.
     static void attach(Activity activity, ViewGroup layout, View surface,
         View.OnTouchListener surfaceTouch) {
         JSONObject settings = null;
@@ -121,10 +108,8 @@ final class OnScreenControls extends FrameLayout
         if (settings == null || !settings.optBoolean("on")) {
             return;
         }
-        // Without this flag the window draws the navigation bar's background itself, black and
-        // over its every view, and it went on drawing it where the bar was after the game had
-        // hidden the bar. The game's surface alone hides that, as the window is then not drawn
-        // over it at all; under these controls it was a black band along the screen's bottom.
+        // Without this flag the window keeps a black band over its views where the navigation bar
+        // was before the game hid it.
         activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         layout.addView(new OnScreenControls(activity, settings, surface, surfaceTouch),
             new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -186,8 +171,7 @@ final class OnScreenControls extends FrameLayout
                 fps.setText(fpsText(next));
             }
         });
-        // Both as wide as the widest of their texts, so the drawer keeps its width while the
-        // counter's text changes.
+        // Both as wide as the widest text: the drawer keeps its width when the counter's changes.
         float widest = fps.getPaint().measureText(drawer.getText().toString());
         for (int size = -1; size < FPS_SIZES.length; size++) {
             widest = Math.max(widest, fps.getPaint().measureText(fpsText(size)));
@@ -224,9 +208,8 @@ final class OnScreenControls extends FrameLayout
 
     // ---- The pad ----
 
-    // The shortest press the game is given, in ms. The game reads its pad once a frame, every
-    // 33 ms at its 30 fps, so a quick tap that began and ended between two reads never happened
-    // for it: of presses 20 ms long it missed two in six, of those 40 ms long none.
+    // The shortest press the game is given, in ms: the game reads its pad once a frame, every 33 ms
+    // at 30 fps, and misses a tap between two reads.
     private static final long SHORTEST_PRESS = 40;
     private final long[] pressedAt = new long[Integer.SIZE];
     // The buttons under the touches, and the pad the game has.
@@ -252,8 +235,7 @@ final class OnScreenControls extends FrameLayout
         send();
     }
 
-    // Gives the game the pad: the buttons under the touches, and those let go of before their
-    // press was SHORTEST_PRESS long, which stay held until it is.
+    // Gives the game the buttons under the touches and those not yet held for SHORTEST_PRESS.
     private void send() {
         long now = SystemClock.uptimeMillis();
         int buttons = touching;
@@ -303,8 +285,7 @@ final class OnScreenControls extends FrameLayout
         return super.dispatchTouchEvent(event);
     }
 
-    // Starts the time after which the controls hide, while the screen is untouched and neither the
-    // panel nor the editor is open.
+    // Starts the time after which the controls hide, unless a touch, the panel or the editor is on.
     private void schedule() {
         handler.removeCallbacks(hide);
         if (hideAfter > 0 && !touched && panel == null && editor == null) {
@@ -459,9 +440,8 @@ final class OnScreenControls extends FrameLayout
         show();
     }
 
-    // Tells the game what to draw, as opaque as the hiding makes it: the pad's sprites that show,
-    // none while the editor shows a pad of its own, and the triangle while the drawer is closed.
-    // A sheet that is due tells it once it is made: its sprites are other ones.
+    // Tells the game which sprites to draw and how opaque: none while the editor shows its own pad,
+    // and the triangle while the drawer is closed. A sheet that is due calls this once made.
     private void show() {
         if (sheetDue || !sheetMade) {
             return;
@@ -494,8 +474,7 @@ final class OnScreenControls extends FrameLayout
 
     // ---- The settings' panel ----
 
-    // The launcher's look for the panel's and the editor's sliders and switch: the game's
-    // window has the bare one SDL gives it.
+    // The launcher's theme for the sliders and the switch: the game's window has a bare one.
     private Context themed() {
         Context context = getContext();
         return new ContextThemeWrapper(context, context.getResources().getIdentifier("Launcher",
@@ -508,8 +487,7 @@ final class OnScreenControls extends FrameLayout
         top.setVisibility(GONE);
         show();
         pad.release();
-        // Clear, so that the controls behind it show as they will over the game, and it ends the
-        // touches that miss the card.
+        // See-through, so the controls show behind it. It ends the touches that miss the card.
         FrameLayout shield = new FrameLayout(context);
         shield.setClickable(true);
         LinearLayout card = new LinearLayout(context);
@@ -683,8 +661,7 @@ final class OnScreenControls extends FrameLayout
             new int[] {checked, unchecked});
     }
 
-    // A slider of low to high under its name and its value, which shows zero's text at 0 when
-    // zero is not null. It sets each value it moves to.
+    // A slider of low to high under its name and value. If zero is not null, it is the text at 0.
     private void addSlider(LinearLayout card, String name, final int low, int high, int now,
         final String unit, final String zero, final Setter setter) {
         Context context = card.getContext();
@@ -724,9 +701,8 @@ final class OnScreenControls extends FrameLayout
             ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
-    // The triangle at the top edge: it points down at the drawer it opens, and up while the
-    // drawer is open above it. The view draws the open one; the closed one is the game's to draw,
-    // from the sprite paint makes.
+    // The triangle at the top edge: down while the drawer is closed, up while it is open. The view
+    // draws only the open one; the game draws the closed one from the sprite paint makes.
     private static final class Handle extends View {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);

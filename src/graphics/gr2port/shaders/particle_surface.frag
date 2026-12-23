@@ -1,10 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's particle pixel program 0x1bef6a0, a mesh particle's surfaces: dithered by its alpha,
-// punched through by its colour map's alpha, the colour map times ColorScale and the vertex colour
-// halfway to its overlay with the layer values, the normal packed for the G-buffer, and the
-// surface values times the mask.
+// The game's particle pixel program 0x1bef6a0, a mesh particle's surfaces: dithered by its alpha
+// and punched through by its colour map's alpha.
 #version 460
 #extension GL_EXT_demote_to_helper_invocation : require
 #extension GL_GOOGLE_include_directive : require

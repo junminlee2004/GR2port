@@ -52,9 +52,8 @@ constexpr Hooks::Entry DistanceLimit{0x77631c, 8, {0xc5, 0xe2, 0x5d, 0xc0, 0xc5,
 constexpr VAddr DistanceLimitNext = 0x776324;
 constexpr size_t DistanceStubBytes = 48;
 
-// What the stub keeps of the skipped items: their number, and the last one's effect with the
-// effect's first words at that moment. The upper half of the second word is the effect's state,
-// which the main thread sets to 2 when it ends the effect.
+// What the stub keeps of the skipped items: their number, and the last one's effect with its first
+// words. The upper half of the second word is the effect's state, 2 once the main thread ended it.
 struct Skips {
     u32 count;
     u32 reported;

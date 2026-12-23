@@ -8,9 +8,8 @@ if (ENABLE_GR2_FSR3)
     set(GR2_FFX_ROOT ${PROJECT_SOURCE_DIR}/third_party/fsr-vulkan)
     set(GR2_FFX_SDK ${GR2_FFX_ROOT}/upstream/ffx-1.1.4/sdk)
 
-    # The vendored FidelityFX SDK 1.1.4 with the FSR 3.1 upscaler and FSR 3.1's frame generation
-    # (frame interpolation and optical flow), its Vulkan backend and the portable C API. The
-    # effects' shaders are the SPIR-V compiled ahead of time in the generated folders.
+    # FidelityFX SDK 1.1.4: the FSR 3.1 upscaler and frame generation, the Vulkan backend and the
+    # portable C API. The shaders are ready-made SPIR-V in the generated folders.
     add_library(gr2_ffx_fsr3_host STATIC
         ${GR2_FFX_SDK}/src/shared/ffx_assert.cpp
         ${GR2_FFX_SDK}/src/shared/ffx_message.cpp
@@ -41,8 +40,7 @@ if (ENABLE_GR2_FSR3)
         FFX_FSR3UPSCALER=1 FFX_FI=1 FFX_OF=1 DISABLE_FFX_DEBUG_BREAK)
     target_link_libraries(gr2_ffx_fsr3_vk PUBLIC gr2_ffx_fsr3_host Vulkan::Headers)
 
-    # With the module's SPIR-V reflection, pipelines and descriptor sets, which its bridge to the
-    # SDK 2.3.0 effects uses.
+    # The 3_1_5 sources serve the module's bridge to the SDK 2.3.0 effects.
     add_library(gr2_ffx_portable STATIC
         ${GR2_FFX_ROOT}/src/ffx_vk_portable.c
         ${GR2_FFX_ROOT}/src/ffx_vk_fsr3_portable.cpp
@@ -60,11 +58,9 @@ if (ENABLE_GR2_FSR3)
         DISABLE_FFX_DEBUG_BREAK)
     target_link_libraries(gr2_ffx_portable PUBLIC Vulkan::Headers PRIVATE gr2_ffx_fsr3_vk)
 
-    # FSR 3.1.6's frame generation (frame interpolation 3.1.6 and optical flow) from the vendored
-    # FidelityFX SDK 2.3.0, with the module's Vulkan bridge; FSR 3.1.4's above runs where the GPU
-    # lacks what it needs. Its shaders are the SPIR-V compiled ahead of time in the generated
-    # folder. SDK 2.3.0 exports the C names SDK 1.1.4 does, so its sources take the private names
-    # of the module's own 3.1.6 target.
+    # FSR 3.1.6's frame generation from FidelityFX SDK 2.3.0; FSR 3.1.4's above runs where the GPU
+    # lacks what it needs. SDK 2.3.0 exports the C names SDK 1.1.4 does, so its sources take the
+    # names below.
     set(GR2_FFX_SDK_2_3_0 ${GR2_FFX_ROOT}/upstream/ffx-2.3.0/Kits/FidelityFX)
     add_library(gr2_ffx_framegen_3_1_6 STATIC
         ${GR2_FFX_SDK_2_3_0}/api/internal/ffx_assert.cpp
@@ -241,8 +237,6 @@ if (ENABLE_GR2_FSR3)
             ${GR2_FSR3_DIR}/shaders/fsr4_main_1080_pass7_fma.comp
             ${GR2_FSR3_DIR}/shaders/fsr4_main_1080_pass9_fma.comp)
 
-    # vk_trampolines.cpp defines the Vulkan commands that the FidelityFX libraries and the FSR 4
-    # provider call.
     target_sources(gr2port PRIVATE
         ${GR2_FSR3_DIR}/dlss_ngx.h
         ${GR2_FSR3_DIR}/fsr4_assets.cpp
@@ -252,10 +246,8 @@ if (ENABLE_GR2_FSR3)
         ${GR2_FSR3_DIR}/vk_trampolines.cpp
         ${GR2_FSR3_DIR}/vk_trampolines.h
         ${GR2_FSR3_DIR}/xess_vulkan.h)
-    # The NGX headers and NGX's static library of the DLSS SDK 310.9.16, which loads the driver's NGX
-    # core; the DLSS library loads at run time from the dlss folder of the user folder. NVIDIA
-    # ships NGX for Windows and Linux on x86-64: on macOS, Android and arm64 Linux dlss_ngx.h's
-    # empty functions stand in.
+    # NGX's headers and static library, of the DLSS SDK 310.9.16. NVIDIA ships NGX for Windows and
+    # Linux on x86-64; elsewhere dlss_ngx.h's empty functions stand in.
     if (ARCHITECTURE STREQUAL "x86_64" AND NOT APPLE AND NOT ANDROID)
         target_sources(gr2port PRIVATE ${GR2_FSR3_DIR}/dlss_ngx.cpp)
         set(GR2_DLSS_ROOT ${PROJECT_SOURCE_DIR}/third_party/dlss)

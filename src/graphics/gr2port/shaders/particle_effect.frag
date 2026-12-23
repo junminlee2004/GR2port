@@ -2,10 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // The game's particle pixel program 0x1bf0308, a GPU particle's effect mesh: the effect material
-// (effect_material.glsl) with the material's constants and maps at the particle's draw, then the
-// particle's material: the colour times the output's colour scale, the alpha faded by the angle
-// its normal makes with the view and held to the dissolve's threshold, premultiplied. The depth
-// is 1 less the material's depth.
+// (effect_material.glsl), then the particle's material, which fades the alpha by the normal's angle
+// to the view and holds it to the dissolve's threshold. The depth is 1 less the material's.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
@@ -17,10 +15,8 @@
 #include "particle_gpu_model.glsl"
 #include "particle_lit.glsl"
 
-// The colour; the tangent, and its w; the place on the material's curves in x; the normal, and
-// the world position's x; the world position's y and z, and the view position's x and y; the view
-// position's z, and the texture coordinates; the particle's curve, material set and material, as
-// bits.
+// Colour; tangent and its w; place on the material's curves in x; normal, world x; world y and z,
+// view x and y; view z, texture coordinates; curve, material set and material, as bits.
 layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;

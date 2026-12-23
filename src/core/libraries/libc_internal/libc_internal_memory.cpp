@@ -34,12 +34,11 @@ void* PS4_SYSV_ABI internal_memmove(void* dest, const void* src, size_t n) {
     return std::memmove(dest, src, n);
 }
 
-// The memcmp of the game's own libc module returns the difference of the first two bytes that
-// differ. A host's memcmp is only bound to return its sign.
+// As the game's own libc: the difference of the first two bytes that differ, not only its sign.
 s32 PS4_SYSV_ABI libc_memcmp(const void* s1, const void* s2, size_t n) {
     const u8* a = static_cast<const u8*>(s1);
     const u8* b = static_cast<const u8*>(s2);
-    // Equal words are passed over whole. The first that differs is left to the bytes.
+    // Whole words while they are equal, then bytes.
     for (; n >= sizeof(u64); a += sizeof(u64), b += sizeof(u64), n -= sizeof(u64)) {
         u64 x;
         u64 y;
@@ -82,10 +81,9 @@ void RegisterlibSceLibcInternalMemory(Core::Loader::SymbolsResolver* sym) {
     LIB_FUNCTION("8zTFvBIAIN8", "libSceLibcInternal", 1, "libSceLibcInternal", internal_memset);
     LIB_FUNCTION("DfivPArhucg", "libSceLibcInternal", 1, "libSceLibcInternal", internal_memcmp);
 
-    // The game imports these four from its own libc module, which writes them with string
-    // instructions: slow on the host for short operations. The imports take the host's instead,
-    // with the same results. The module's memcpy copies as its memmove does, backwards where the
-    // destination overlaps the source from above, so both are the host's memmove.
+    // The game imports these four from its own libc module, whose string instructions are slow on
+    // the host for short operations. That module's memcpy copies backwards where the destination
+    // overlaps the source from above, as memmove does, so memcpy is memmove here.
     LIB_FUNCTION("Q3VBxCXhUHs", "libc", 1, "libc", internal_memmove);
     LIB_FUNCTION("+P6FRGH4LfA", "libc", 1, "libc", internal_memmove);
     LIB_FUNCTION("8zTFvBIAIN8", "libc", 1, "libc", internal_memset);

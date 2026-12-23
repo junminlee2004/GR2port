@@ -21,8 +21,8 @@
 #include "core/tls.h"
 #include "graphics/gr2port/hooks.h"
 
-// The only platform code of this folder. Gives the host pages that hold [addr, addr + size) read
-// and write access, and execute access too when asked. False when the host refused.
+// Makes the host pages that hold [addr, addr + size) readable and writable, and executable if
+// execute is true. False when the host refused.
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -54,9 +54,8 @@ namespace Libraries::Gr2Online::Patches {
 
 namespace {
 
-// The addresses in this file are those of version 01.11 of the executable, in a listing that
-// starts at ListingBase. Before a site is written it is compared with the bytes that version
-// holds there, so any other version of the game is left as it is.
+// The addresses are those of version 01.11 of the executable, in a listing that starts at
+// ListingBase. A site is written only if it holds that version's bytes.
 constexpr u64 ListingBase = 0x107BF0;
 
 constexpr u8 Nop = 0x90;
@@ -66,11 +65,10 @@ constexpr u8 Rax = 0;
 constexpr u8 Rcx = 1;
 constexpr u8 Rsi = 6;
 
-// A site that gets fixed bytes. If answer is set, the bytes make the function return it at
-// once, and recompiled mode returns it from a hook at the function's entry instead, so the
-// function keeps its recompiled C. Recompiled mode writes the other sites before that C loads,
-// which has the functions holding them with those bytes too: the builder's patches-online.xml
-// lists them, and a site added here goes there.
+// A site that gets fixed bytes. If answer is set, the bytes make the function return it at once,
+// and recompiled mode hooks the function's entry instead. Recompiled mode writes the other sites
+// before its C loads: the builder's patches-online.xml lists them, and a site added here goes
+// there.
 struct Site {
     std::string_view what;
     u64 va;
@@ -93,25 +91,19 @@ constexpr u8 MovR15Rax[] = {0x49, 0x89, 0xc7};
 constexpr u8 Nop3[] = {Nop, Nop, Nop};
 
 constexpr Site Sites[] = {
-    // The game draws a category of served content only when this function says that the
-    // category is switched on, and the switches come from a table that stays empty here: mines
-    // and every category of the Announcements screen would stay hidden. It answers 1.
+    // The game draws a category of served content only when this function returns 1. The switches
+    // it reads stay empty here, which would hide mines and every category of Announcements.
     {"render gate", 0xe827a0, GateProlog, GateOpen, 1},
-    // A deferred teardown of the challenge screen frees the name of the challenger's ghost,
-    // which was freed before and whose chunk was handed out again in between, and the C library
-    // of the game aborts on that. The call goes; the instruction after it still clears the
-    // pointer, and the short string is leaked.
+    // A deferred teardown of the challenge screen frees the name of the challenger's ghost a second
+    // time, and the game's C library aborts. Without the call the short string leaks; the
+    // instruction after it still clears the pointer.
     {"challenger ghost name free", 0xfa2317, GhostNameFree, Nop5},
-    // The Announcements view keeps a pointer to a served answer it does not own. The network
-    // layer frees the answer first, and the teardown of the view frees it again, which aborts
-    // when Announcements is opened. The second free goes; the instruction after it still clears
-    // the pointer.
+    // The Announcements view frees a served answer that the network layer owns and has freed
+    // already, which aborts. The instruction after the call still clears the pointer.
     {"notice envelope free", 0xfebba5, NoticeFree, Nop5},
-    // A served challenge makes the game put a figure that replays the ghost at the marker of
-    // the challenge in the overworld. The script spawns it when the lookup of the ghost to show
-    // returns a handle. The instruction that takes the handle (mov r15, rax) goes, so r15 keeps
-    // its zero and there is no figure. The Challenges list and the ghost inside the race do not
-    // use this lookup.
+    // A served challenge spawns a figure of its ghost in the overworld when this lookup returns a
+    // handle. Without the mov r15, rax that takes it, r15 stays zero and there is no figure. The
+    // Challenges list and the ghost inside the race do not use this lookup.
     {"overworld challenge puppet", 0xe99759, MovR15Rax, Nop3},
 };
 
@@ -123,12 +115,10 @@ char treasure_name[20]{};
 alignas(16) u8 race_stub[32];
 alignas(16) u8 treasure_stub[64];
 
-// A site that is rerouted through a stub, so that a register holds the address of the player's
-// name when the game goes on. The site becomes "movabs via, stub; jmp via", filled up with nop.
-// The stub repeats the instructions that made room for the jump, loads the name register and
-// jumps to the target through rax, which is free at all three sites. In recompiled mode the site
-// is a hook like GR2port's others (HookNames): a jump over its first whole instructions to a
-// stub of the hook code that does the same, with a hook point in the builder's hooks.txt.
+// A site rerouted through a stub that loads a register with the address of the player's name. The
+// site becomes "movabs via, stub; jmp via" and nops. The stub repeats the displaced instructions
+// and jumps to the target through rax, which is free at all three sites. Recompiled mode hooks the
+// sites instead (HookNames), with hook points in the builder's hooks.txt.
 struct NameSite {
     std::string_view what;
     u64 va;
@@ -157,32 +147,25 @@ constexpr u8 TreasureLoad1[] = {0x48, 0x8d, 0x0d, 0x5a, 0x11, 0xb6, 0x00, // lea
 constexpr u8 TreasureReplay1[] = {0x31, 0xd2, 0x48, 0x89, 0xdf};
 
 constexpr NameSite NameSites[] = {
-    // The row of the player in the rank list of a challenge race takes its name from a buffer
-    // that the game fills only while it handles a login event. That is over long before the
-    // race makes the row, so the row shows whatever the buffer held. The function ends, for
-    // this row only, in a tail call of strncpy(row text, name, 16); the stub gives it the
-    // player's name in rsi. The rows of the rivals do not pass here. The jump takes the 9 bytes
-    // of the tail and 3 of the 5 padding bytes that follow it.
+    // The player's row in the rank list of a challenge race takes its name from a buffer the game
+    // fills only at a login event, long before the race. For this row only, the function ends in a
+    // tail call of strncpy(row text, name, 16), whose name is in rsi. The jump takes the 9 bytes of
+    // the tail and 3 of the 5 padding bytes after it.
     {"own name in the race list", 0xed2ca2, RaceTail, 12, 9, Rax, RacePops, Rsi, race_name,
      0x14fd320, race_stub},
-    // The dialog that confirms sending a treasure hint builds its name label from a global
-    // Online ID that holds the poster of the last hint received, not the player. These are the
-    // two places that build the label for this dialog and for no other screen; both load the
-    // address of that global into rcx, and the stub loads the player's name instead. The cmovne
-    // of the first site is repeated before anything changes the flags it reads.
+    // The dialog that confirms sending a treasure hint takes its name label from a global Online ID
+    // that holds the poster of the last hint received. These two places, which only this dialog
+    // uses, load its address into rcx. The stub repeats the cmovne of site 0 before anything
+    // changes the flags it reads.
     {"own name on the treasure send dialog, site 0", 0x109468c, TreasureLoad0, 13, 11, Rcx,
      TreasureReplay0, Rcx, treasure_name, 0x1094699, treasure_stub},
     {"own name on the treasure send dialog, site 1", 0x1095387, TreasureLoad1, 12, 9, Rcx,
      TreasureReplay1, Rcx, treasure_name, 0x1095393, treasure_stub + 32},
 };
 
-// The game frees through one import of its C library, sceLibcMspaceFree(heap, pointer). Served
-// content makes deferred teardowns free chunks that were freed before and handed out again in
-// between, at more places than can be patched one by one, and the C library aborts on such a
-// free. It fills a freed chunk, its header included, with 0xaf bytes. The guard takes the place
-// of the import: a chunk that holds eight of those bytes at its header or at its start is free
-// already and is skipped, which leaks it; every other free is passed on. If the header is not
-// where this assumes, the guard skips nothing.
+// The game frees through this import, sceLibcMspaceFree(heap, pointer). Served content makes it
+// free chunks twice, at more places than can be patched, and the C library aborts on that. It fills
+// a freed chunk, header included, with 0xaf bytes: the guard skips such a chunk, which leaks it.
 constexpr u64 FreeSlot = 0x180c8a0;
 constexpr u64 FreedFill = 0xafafafafafafafafULL;
 
@@ -248,8 +231,7 @@ void Write(std::string_view what, u64 addr, std::span<const u8> expect, std::spa
     }
 }
 
-// Recompiled mode: the hook at the entry of a site's function, which returns the site's answer
-// (data) as the site's bytes would.
+// Recompiled mode: the hook at the entry of a site's function, which returns the answer in data.
 void ReturnAnswer(Core::Recompiled::HookCpu* cpu, void* data,
                   void (*)(Core::Recompiled::HookCpu* cpu)) {
     using Core::Recompiled::HookCpu;
@@ -258,9 +240,8 @@ void ReturnAnswer(Core::Recompiled::HookCpu* cpu, void* data,
     cpu->r[HookCpu::Rsp] += 8;
 }
 
-// Recompiled mode: hooks the entry of the function of a site that has an answer. If the
-// function cannot be hooked, the site gets its bytes, as a write to the code after the
-// recompiled C loaded.
+// Recompiled mode: hooks the entry of the site's function. If it cannot be hooked, the site gets
+// its bytes.
 void Answer(const Site& site, u64 addr) {
     if (!Holds(addr, site.expect)) {
         LOG_ERROR(Lib_Http, "Gravity Rush 2: {} at {:#x}: MISMATCH, left alone", site.what, addr);
@@ -298,8 +279,7 @@ void Reroute(const NameSite& site, u64 base) {
         out = MovAbs(out, site.name_reg, reinterpret_cast<u64>(site.name));
         out = MovAbs(out, Rax, base + (site.target - ListingBase));
         out = Jmp(out, Rax);
-        // The stub is emulator data. A jump into a page that must not be executed faults, so
-        // without the permission the site stays as it is.
+        // The stub is emulator data: without execute permission a jump into it faults.
         if (!HostProtect(reinterpret_cast<u64>(stub), static_cast<u64>(out - stub), true)) {
             LOG_ERROR(Lib_Http, "Gravity Rush 2: {} at {:#x}: FAILED, its stub may not be executed",
                       site.what, addr);
@@ -353,8 +333,7 @@ void SetName(std::span<char> buffer, std::string_view name) {
     std::memset(buffer.data() + name.size(), 0, buffer.size() - name.size());
 }
 
-// The two longest sites hold addresses of this one build. Any other build is left as it is,
-// the import slot included.
+// The two longest sites hold addresses of this one build, so they tell the version.
 bool IsPatchedVersion(u64 base) {
     if (Holds(base + (NameSites[1].va - ListingBase), NameSites[1].expect) &&
         Holds(base + (NameSites[2].va - ListingBase), NameSites[2].expect)) {
@@ -382,8 +361,7 @@ void Apply() {
     }
     const u64 base = module->GetBaseAddress();
     if (!sites_done) {
-        // Recompiled mode: the other sites went in as the executable loaded (WriteSites and
-        // HookNames), which also looked at the version.
+        // Recompiled mode: WriteSites and HookNames did the other sites and checked the version.
         const bool recompiled = Core::Recompiled::Enabled();
         if (!recompiled && !IsPatchedVersion(base)) {
             return;

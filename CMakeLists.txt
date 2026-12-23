@@ -25,9 +25,8 @@ if(APPLE)
     enable_language(OBJC)
 endif()
 
-# A cross build (Android) runs the code generators of a build for the machine that builds:
-# GR2PORT_HOST_BUILD names that build's folder, whose glslang, spirv-opt, protoc and font embedder
-# come from the same sources as this build's.
+# A cross build (Android) runs the code generators of a build of GR2port for the machine that
+# builds, in the folder GR2PORT_HOST_BUILD names.
 if (CMAKE_CROSSCOMPILING)
     set(GR2PORT_HOST_BUILD "" CACHE PATH "A build of GR2port for the machine that builds")
     set(GR2PORT_HOST_GLSLANG "${GR2PORT_HOST_BUILD}/externals/glslang/StandAlone/glslang")
@@ -62,9 +61,8 @@ cmake_dependent_option(ENABLE_SYSTEM_VULKAN "Enable the system Vulkan driver" OF
 option(ENABLE_UPDATER "Enables the options to updater" ON)
 option(ENABLE_TESTS "Build unit tests (requires GTest)" OFF)
 option(ENABLE_SYSTEM_LIBRARIES "Enable building against system libraries" OFF)
-# Recompiled mode: the game runs from the C recompiled from its executable, and a CPU runtime
-# library executes every other guest instruction. CPU_RUNTIME_DIR is a checkout of that library,
-# by default GR2port's copy in third_party/cpu-runtime.
+# Recompiled mode runs the game from C made from its executable. The CPU runtime library in
+# CPU_RUNTIME_DIR executes every other guest instruction.
 option(ENABLE_RECOMPILED_MODE "Build recompiled mode (needs CPU_RUNTIME_DIR)" OFF)
 set(CPU_RUNTIME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/cpu-runtime" CACHE PATH
     "The CPU runtime library's checkout, for recompiled mode")
@@ -1186,9 +1184,8 @@ target_link_libraries(gr2port PRIVATE Opus::opus)
 target_include_directories(gr2port PRIVATE "${SHADNET_PROTO_OUT}")
 
 if (ANDROID)
-    # Turnip, Mesa's Adreno driver, draws in place of the system's: libadrenotools gives the renderer
-    # a copy of the system's Vulkan loader that loads it. Its hook libraries go in the APK beside
-    # libmain.so.
+    # libadrenotools loads Turnip, Mesa's Adreno driver, in place of the system's driver. Its hook
+    # libraries go in the APK beside libmain.so.
     set(GR2PORT_ANDROID_ADRENOTOOLS "" CACHE PATH "The source of libadrenotools, which loads Turnip")
     if (NOT EXISTS "${GR2PORT_ANDROID_ADRENOTOOLS}/include/adrenotools/driver.h")
         message(FATAL_ERROR "Android needs libadrenotools: set GR2PORT_ANDROID_ADRENOTOOLS to its "
@@ -1223,10 +1220,9 @@ if (ENABLE_RECOMPILED_MODE)
     # The libraries' build on the player's machine, which the app's generator makes.
     target_sources(gr2port PRIVATE src/core/recompiled/build.cpp src/core/recompiled/build.h)
     if (ANDROID)
-        # The generator's two programs, which a desktop compiles for itself on its first build
-        # (build-library.py). A device runs only the programs among its app's native libraries,
-        # so the APK carries them, under a library's name: built here as that script builds them,
-        # with the generator's own Zydis, and with a stand-in for Android's slow ftell.
+        # The generator's two programs. A device runs only the programs among its app's native
+        # libraries, so the APK carries them under library names. Built as build-library.py builds
+        # them on a desktop, but with a stand-in for Android's slow ftell.
         set(GENERATOR_TOOLS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/recompiler/tools/recomp")
         set(GENERATOR_ZYDIS "${CMAKE_CURRENT_SOURCE_DIR}/externals/zydis-4.1")
         set(GENERATOR_ZYCORE "${GENERATOR_ZYDIS}/dependencies/zycore")
@@ -1257,8 +1253,8 @@ if (ENABLE_RECOMPILED_MODE)
 endif()
 
 if (NOT ARCHITECTURE STREQUAL "x86_64")
-    # Xbyak writes the hooks' x86-64 guest code on every host. It takes 32-bit mode from a host
-    # that is not x86-64 unless told.
+    # The hooks' code is x86-64 on every host. Xbyak takes 32-bit mode on any other host CPU
+    # unless told.
     target_compile_definitions(gr2port PRIVATE XBYAK64)
 endif()
 

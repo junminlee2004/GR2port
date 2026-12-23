@@ -47,8 +47,7 @@ layout(push_constant) uniform Constants {
 shared uint block_sums[gl_WorkGroupSize.x];
 
 void main() {
-    // Each lane sums a block of the pieces' counts, and of the place after them, which counts none,
-    // four at a time.
+    // Each lane sums a block of the counts, four at a time. The last piece's next place counts 0.
     const uint lane = gl_LocalInvocationID.x;
     const uint block = ((piece_count + gl_WorkGroupSize.x) / gl_WorkGroupSize.x + 3u) & ~3u;
     const uint first = lane * block;

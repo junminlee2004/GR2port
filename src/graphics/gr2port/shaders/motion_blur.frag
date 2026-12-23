@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // The game's MotionBlur reconstruction (PS 0x1bbe894): where the tile's neighbour maximum moves a
-// pixel or more, four taps along it at -1, -0.5, 0.5 and 1 of its length (at most 5 pixels),
-// each weighted by its speed and depth against the centre's. Each float step follows the
-// program's own, and the result goes through half floats as the program's export does.
+// pixel or more, four taps along it at -1, -0.5, 0.5 and 1 of its length (at most 5 pixels), each
+// weighted by speed and depth. Each float step and the half-float result follow the program's.
 #version 460
 #extension GL_EXT_buffer_reference : require
 
@@ -22,8 +21,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Con
     vec2 inverse_z;
     float velocity_scale;
     layout(offset = 80) vec4 target_size;
-    // The frame's size: Dynamic Resolution draws a frame smaller than the images into their top
-    // left.
+    // The frame's size, which Dynamic Resolution makes smaller than the images.
     layout(offset = 100) float frame_width;
     float frame_height;
 };
@@ -31,8 +29,8 @@ layout(push_constant) uniform Push {
     Constants constants;
 };
 
-// Motion blur Low: one reconstruction instead of the game's two, its taps twice as far apart,
-// with no compressed image: binding 2 holds the motion, compressed at each tap.
+// Motion blur Low: one reconstruction, its taps twice as far apart. Binding 2 holds the motion,
+// compressed at each tap.
 layout(constant_id = 0) const bool Low = false;
 
 layout(location = 0) in vec4 attr0;
@@ -45,8 +43,7 @@ bool g_shrunk;
 vec2 g_scale;
 vec2 g_last;
 
-// A place across the frame in the images, at most the frame's last texel centre, as the images'
-// edge reads.
+// A place across the frame in the images, clamped to the frame's last texel centre.
 vec2 InImage(vec2 position) {
     return g_shrunk ? min(position * g_scale, g_last) : position;
 }

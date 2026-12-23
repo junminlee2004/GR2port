@@ -25,15 +25,12 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-// The launcher's updater, the desktop launcher's (src/launcher/updater.cpp) for Android. When the
-// launcher opens it asks GitHub for GR2port's latest stable release, and when the player agrees
-// it downloads the APK of that release's zip and opens it in Android's installer, which asks the
-// player once more, puts the APK in place of this build and offers to open it.
+// The desktop launcher's updater (src/launcher/updater.cpp) for Android: asks GitHub for the latest
+// stable release, downloads the APK in its zip and opens it in Android's installer.
 final class Updater {
     private static final String TAG = "GR2port";
     private static final String GITHUB = "https://api.github.com/repos/junminlee2004/GR2port";
-    // A release holds a zip for each system, which its name's ending tells; Android's holds the
-    // APK.
+    // The ending of the name of a release's zip for Android, which holds the APK.
     private static final String ZIP_ENDING = "Android.zip";
     private static final String APK_ENDING = ".apk";
     // The type of an APK, by which Android picks its installer for one.
@@ -139,12 +136,10 @@ final class Updater {
         return object.isNull(field) ? "" : object.optString(field);
     }
 
-    // Asks GitHub for the latest stable release; pre-releases do not count. The answer is the
-    // release when its build is ahead of this one, whose commit build is, and null otherwise or
-    // when GitHub does not answer. It waits for GitHub: not for the main thread.
+    // The latest stable release when it is ahead of build, this build's commit; otherwise null.
+    // Waits for GitHub: not for the main thread.
     static Release check(Context context, String build) {
-        // Android installs an APK over the app only when the same key signed both: a release's
-        // APK goes over a release build, not over a debug build, whose key is its machine's.
+        // Android installs an APK only over one signed with the same key; a debug build's differs.
         if (build.isEmpty()
             || (context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             return null;
@@ -185,8 +180,8 @@ final class Updater {
         return release;
     }
 
-    // Downloads release's zip and writes its APK, as it arrives, to the app's cache. Returns
-    // whether the APK is there whole. It waits for the download: not for the main thread.
+    // Downloads the release's zip and writes its APK to the app's cache. Returns whether the APK is
+    // there whole. Waits for the download: not for the main thread.
     static boolean download(Context context, Release release, Download download) {
         HttpURLConnection connection = null;
         try {

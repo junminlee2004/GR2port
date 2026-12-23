@@ -103,9 +103,7 @@ const Aspect& NearestAspect(Picture picture) {
 }
 
 // The resolution patch that a picture of the window's size starts from: of the aspect nearest the
-// picture's, the smallest one with as many pixels, else the largest. Its lines hold the code around
-// the size's fields, the screen drawing's fit of the aspect, the heap's size, and its note the
-// extra direct memory.
+// picture's, the smallest one with as many pixels, else the largest.
 pugi::xml_node DonorPatch(const pugi::xml_document& doc, Picture picture) {
     const Aspect& aspect = NearestAspect(picture);
     const u64 pixels = u64{picture.width} * picture.height;
@@ -172,20 +170,17 @@ int ResolutionDmem() {
     return dmem;
 }
 
-// The game's level of detail distances, in metres: its scene starts with these two rows of the
-// executable, Level0 to Level7 each. A model at or past Level i of its row draws its meshes of
-// level i + 1. The world's models take the first row; the characters' take the second, whose
-// Level3 to Level7 no distance reaches.
+// The game's level of detail distances in metres, Level0 to Level7 of each row: a model at or past
+// Level i draws its meshes of level i + 1. The world's models take the first row, the characters'
+// the second, whose Level3 to Level7 no distance reaches.
 constexpr u64 WorldDetailRow = 0x018af120;
 constexpr u64 CharacterDetailRow = 0x018af140;
 constexpr std::array WorldDetail{0.0f, 35.0f, 55.0f, 80.0f, 110.0f, 145.0f, 185.0f, 230.0f};
 constexpr std::array CharacterDetail{0.0f, 15.0f, 25.0f};
 
-// Some plants, the stocky palms of Lei Havina among them, grow their leaves from curves. Their one
-// drawing function (0x13f9530) draws their twigs up to LeafTwigs metres from the eye, takes the
-// bends out of a leaf from LeafBends[0] to LeafBends[1], where it is flat, and takes leaves off a
-// branch from LeafCount[0] to LeafCount[1], where two are left. The executable holds LeafTwigs
-// squared, and for each range its negated start and the inverse of its length, all read only there.
+// Plants whose leaves grow from curves (drawn by 0x13f9530): twigs show up to LeafTwigs metres from
+// the eye, bends leave a leaf over LeafBends, and leaves a branch over LeafCount. The executable
+// holds LeafTwigs squared, and each range's negated start and the inverse of its length.
 constexpr u64 LeafTwigsSquare = 0x018c4e7c;
 constexpr u64 LeafBendsStart = 0x018c4e8c;
 constexpr u64 LeafBendsInverse = 0x018c4e90;
@@ -195,12 +190,9 @@ constexpr float LeafTwigs = 30.0f;
 constexpr std::array LeafBends{10.0f, 40.0f};
 constexpr std::array LeafCount{50.0f, 150.0f};
 
-// An area of the world, an island of the city or a part of one, shows its detailed models while
-// the player is inside its box grown by a margin, and its low model outside. The margins are nine
-// floats of the executable, three for each kind of area that lua/area/areaAttrs.evd names enter,
-// dummyonly and root: the box's scale, the margin in metres and the margin in Hekseville. At its
-// start the game stores the file's values over them, each kind with three instructions of eight
-// bytes: AreaMarginStores. AreaMarginsOfFile are that file's values.
+// An area shows its detailed models while the player is in its box grown by a margin. Nine floats:
+// for enter, dummyonly and root each the box's scale, the margin in metres and Hekseville's. The
+// game stores lua/area/areaAttrs.evd's values over them, three 8-byte instructions for each kind.
 constexpr u64 AreaMargins = 0x01c80a70;
 constexpr std::array<u64, 3> AreaMarginStores{0x0098284e, 0x00982881, 0x009828a5};
 constexpr std::array AreaMarginsOfFile{1.0f,  80.0f, 50.0f,  1.0f,  100.0f,
@@ -209,59 +201,48 @@ constexpr std::string_view ThreeStoresSkipped = "0f1f8400000000000f1f84000000000
 // The megabytes of the game's heap for meshes and textures that each percent of margin above
 // 100 may fill.
 constexpr u32 AreaHeapMegabytesPerPercent = 5;
-// The areas also fill the game's heap "User FragmentationFactor Malloc", and a full one hands the
-// game's vectors (FUN_017deff0) a null pointer that they copy into. FUN_00866ff0 gives the heap
-// all but 168 MiB of the flexible memory free at the game's start, so each percent of margin
-// above 100 adds this many megabytes of flexible memory, which the heap takes.
+// Areas also fill the heap "User FragmentationFactor Malloc", and a full one hands the game's
+// vectors (FUN_017deff0) a null pointer. The heap takes all but 168 MiB of the flexible memory free
+// at the start (FUN_00866ff0), so each percent of margin above 100 adds these megabytes.
 constexpr u32 AreaFlexibleMegabytesPerPercent = 1;
 
-// A model with far culling on fades out of the frame once its centre is farther from the eye than
-// FarCullRadii times the radius of its box, small props first: a chair at about 70 m, a bench at
-// about 140 m. The game compares the squares, and this float of the executable is the square of
-// FarCullRadii.
+// A model with far culling on fades out once its centre is farther from the eye than FarCullRadii
+// times its box's radius. The executable holds the square of FarCullRadii.
 constexpr u64 FarCullSquare = 0x018c567c;
 constexpr float FarCullRadii = 120.0f;
 
-// A prop (a bench, table, chair, box, barrel or parasol) is in the game's frame only while the
-// player's probe, a box PropProbeHalf on each side of the player, meets the prop's own box grown
-// by PropPad on each side: about 40 m from the player on each axis, height included, whatever the
-// eye sees. The pad is one float for a prop's first box (FUN_015f79e0) and one for its box after
-// a move (FUN_015ff7a0); each has that one reader.
+// A prop (bench, table, chair, box, barrel or parasol) is in the frame only while the player's
+// probe, PropProbeHalf on each side, meets its box grown by PropPad: one float for its first box
+// (FUN_015f79e0) and one for its box after a move (FUN_015ff7a0).
 constexpr u64 PropPadAtStart = 0x018c74d4;
 constexpr u64 PropPadOnMove = 0x018c7538;
 constexpr float PropPad = 30.0f;
 constexpr float PropProbeHalf = 10.0f;
-// An area keeps its props in cells of 60 m, and hides a whole cell with its trees, benches and
-// boxes while the probe misses the cell's box grown by this pad: four floats, one for each lane
-// of the vector that FUN_0101c7a0, their one reader, adds. At the game's own settings it is
-// PropPad too.
+// An area hides a whole 60 m cell of props and trees while the probe misses the cell's box grown by
+// this pad, PropPad in the game: four floats, one for each lane of the vector FUN_0101c7a0 adds.
 constexpr u64 PropCellPad = 0x0188b920;
 // A prop the player can grab gets its collision PropGrabLead past the probe and half its size:
 // a shorter pad would leave it colliding but not drawn.
 constexpr float PropGrabLead = 10.0f;
-// The smallest margin of an area, Hekseville's enter margin: an area further than its margin is
-// taken down with its props at once, without their fade. The pad grows only as far as this
-// margin does, so that props leave by their own fade first, as at the game's own settings.
+// Hekseville's enter margin, the smallest. An area past its margin takes its props down at once, so
+// the pad grows only as far as this margin does and props leave by their own fade first.
 constexpr float SmallestAreaMargin = 50.0f;
-// An area makes its props (stalls, parasols, tables, benches) only once the player is within its
-// parent's box grown by the event margin of lua/area/areaAttrs.evd, 40 m in Hekseville and 50 m
-// elsewhere (FUN_0099b450); they then fade in all at once. FUN_00982340 stores the file's two
-// values over these two floats of the executable, with one eight-byte instruction each.
+// An area makes its props once the player is within its parent's box grown by the event margin
+// (FUN_0099b450), 40 m in Hekseville and 50 m elsewhere. FUN_00982340 stores the file's two values
+// over these floats, with one eight-byte instruction each.
 constexpr u64 EventMargins = 0x01c80a60;
 constexpr std::array<u64, 2> EventMarginStores{0x009828ee, 0x009828f6};
 constexpr std::array EventMarginsOfFile{40.0f, 50.0f};
 constexpr std::string_view StoreSkipped = "0f1f840000000000";
 
-// The game draws its crowd's people within CrowdClip metres of the eye (cameraClip in
-// mob_value.evd), past the props' reach at its own settings. They reach at most
-// CrowdScaleMost times as far: collectPawnIdsByVolume (FUN_010bf4f0) keeps the ids of the
-// people in a box in a stack array of 256 with no bound check, which more people overrun.
+// The game draws its crowd within CrowdClip metres of the eye (cameraClip in mob_value.evd). It
+// reaches at most CrowdScaleMost times as far: collectPawnIdsByVolume (FUN_010bf4f0) keeps the ids
+// of the people in a box in a stack array of 256 without a bound check.
 constexpr float CrowdClip = 80.0f;
 constexpr float CrowdScaleMost = 2.0f;
 
-// A larger crowd fills more of two per-frame buffers that the game takes from without a bound
-// check: the crowd's two frame arenas, whose size two instructions pass to the allocator, and each
-// view's pool of skinning palettes, whose size one instruction passes and one stores in the view.
+// A larger crowd fills more of two per-frame buffers without a bound check: the crowd's two frame
+// arenas, and each view's pool of skinning palettes, whose size is passed and stored apart.
 constexpr std::array<u64, 2> CrowdArenas{0x0085656f, 0x008565c3};
 constexpr u32 CrowdArenaBytes = 0x40000;
 constexpr u64 PalettesSizePassed = 0x0141d80c;
@@ -269,11 +250,9 @@ constexpr u64 PalettesSizeStored = 0x0141d827;
 constexpr u32 PalettesBytes = 0x100000;
 constexpr u32 CrowdBufferGrowth = 4;
 
-// The game makes a SoftBody (cloth) record a frame for at most 300 meshes, shadow casters among
-// them, and the Max shadows cast cloth from far enough to want more: past the limit, cloth that
-// casts only a shadow can take a visible mesh's record, which then freezes. One compare holds
-// the limit. The renderer's room for cloth jobs grows to hold the new one, and the records that
-// the game's parallel jobs make past the compare.
+// The game makes at most 300 cloth (SoftBody) records a frame. Past that, cloth that casts only a
+// shadow can take a visible mesh's record, which then freezes. One compare holds the limit. The
+// renderer's room for cloth jobs fits this limit and the records made past the compare.
 constexpr u64 ClothRecordsCompare = 0x014209d6;
 constexpr u32 ClothRecords = 992;
 
@@ -300,9 +279,8 @@ std::string FloatBytes(float value) {
     return WordBytes(std::bit_cast<u32>(value));
 }
 
-// Where the resolution patches' lines hold the picture's size: a line's address, the field's
-// offset in the line, its form and the part of the size it holds. The other bytes of the lines are
-// the same at every size.
+// A field of the resolution patches' lines that holds the picture's size: the line's address, the
+// field's offset in it, its form and the part of the size. The other bytes are always the same.
 enum class Form : u8 { U16, U32, F32 };
 enum class Part : u8 {
     Width,
@@ -495,8 +473,8 @@ void QueueDetail(u64 row, std::span<const float> distances, u32 percent) {
     QueueBytes(row, std::move(bytes));
 }
 
-// Above 100 percent, queues the patches that keep the plants' leaves whole to percent of the game's
-// distances. At 100 and below they stay the game's, which already thins the leaves close by.
+// Above 100 percent, keeps the plants' leaves whole to percent of the game's distances. Below, the
+// game's own already thin the leaves close by.
 void QueueLeafDetail(u32 percent) {
     if (percent <= 100) {
         return;
@@ -560,10 +538,8 @@ void QueueCrowdBuffers() {
     QueueBytes(PalettesSizeStored, "c7839c0b0000" + palettes);
 }
 
-// Above 100 percent, queues the patches that grow the areas' margins to percent of the file's, so
-// an area shows its detailed models from further away. The game's stores of the file's values are
-// skipped and the grown values written in their place. At 100 and below the margins stay the
-// file's: smaller ones leave the game less time to load an area before the player reaches it.
+// Above 100 percent, grows the areas' margins to percent of the file's: skips the game's stores of
+// the file's values and writes the grown ones in their place.
 void QueueAreaMargins(u32 percent) {
     if (percent <= 100) {
         return;
@@ -580,12 +556,9 @@ void QueueAreaMargins(u32 percent) {
     QueueBytes(AreaMargins, std::move(bytes));
 }
 
-// The game keeps its meshes and textures in one heap of a fixed size, which it names VideoShared.
-// Eight bytes of the executable hold the size, VideoHeapBytes as shipped; the patches for the
-// largest pictures write up to 10 GiB there. Each area that shows its detailed models takes room
-// in the heap, and when the heap is full the game copies a model into a null pointer. The heap
-// lies at 0x500000000, below the threads' stacks, which the kernel lays downward from
-// 0x7efff8000 (about 40 MiB of them in play): VideoHeapMost leaves them 768 MiB.
+// The size of VideoShared, the heap of the game's meshes and textures; when it is full the game
+// copies a model into a null pointer. It lies at 0x500000000, below the threads' stacks, which go
+// down from 0x7efff8000: VideoHeapMost leaves them 768 MiB.
 constexpr u64 VideoHeapSize = 0x0183e088;
 constexpr u64 VideoHeapBytes = 0xba8d0000;
 constexpr u64 VideoHeapMost = 0x2c0000000;
@@ -634,9 +607,8 @@ u64 VideoHeapOfResolution() {
     return VideoHeapBytes;
 }
 
-// The shipped heap holds the game at 1080p. Each million pixels of picture beyond 1080p's takes
-// 124 MB more of it for the game's render targets: on the title screen 449 MB are in use at
-// 1920x1080, 649 MB at 2560x1440 and 1200 MB at 3840x2160.
+// The shipped heap holds the game at 1080p. Each million pixels more takes 124 MB of it for the
+// game's render targets.
 constexpr s64 HeapBytesPerMillionPixels = 124LL << 20;
 constexpr s64 PixelsOf1080p = 1920 * 1080;
 
@@ -691,14 +663,9 @@ void QueueVideoHeap(u32 megabytes) {
     QueueBytes(VideoHeapSize, std::move(bytes));
 }
 
-// Each of the three views the game's frames take in turn holds a frame's draw items in one pool,
-// with their sort keys at its end, and the items' constants in another. The view's maker passes
-// each pool's size to the allocator and stores it in the view; a FramePool names both
-// instructions, which end with the size. A model joins a frame only while both pools have room
-// left, so in a frame with more models than they hold, which models show changes from one frame
-// to the next. A level of detail setting at its finest puts that many models in a frame. Each pool
-// grows to at least twice the most a frame took at the finest settings and a 150 field of view
-// over Vendecentre from the photo tripod: 8.9 MB of items and 24.5 MB of constants.
+// Each of the game's three views has a pool for a frame's draw items and their sort keys and one
+// for the items' constants. A model joins a frame only while both have room, so which models show
+// flickers when they are full. The instructions that allocate and store a pool's size end with it.
 struct FramePool {
     u64 size_stored;
     std::string_view store;
@@ -721,14 +688,9 @@ void QueueFramePools() {
     }
 }
 
-// Each frame the game cuts a view's lists of point lights, world decals, effector spheres and two
-// lists the renderer leaves (+0xc50 and +0xc70) out of the constants pool, each a fixed room
-// (FUN_01421f60). Where it adds to a list it checks the count against the room, and at the end it
-// clamps every count once more; the spheres' clamp shares its value with both other lists of 256.
-// The list of BG_Main items drawn instanced is two blocks the view's maker takes (FUN_0141d350),
-// bounded where an item joins it (FUN_01401730) and in the submit (FUN_0084b700). A LimitSite is
-// an instruction that ends with a list's room: the size of its entries, or its count, one less or
-// one more. Each list gets LimitGrowth times the game's room.
+// Each frame FUN_01421f60 cuts a view's lists, each a fixed room, out of the constants pool. The
+// instanced BG_Main items have two blocks (FUN_0141d350, bounded in FUN_01401730, FUN_0084b700).
+// A LimitSite is an instruction that ends with a list's size, or its count, one less or one more.
 struct LimitSite {
     u64 address;
     std::string_view opcode;
@@ -786,13 +748,9 @@ void QueueGameLimits() {
     }
 }
 
-// The game's physics world holds PhysicsBodies bodies and as many motions: one instruction of
-// its maker loads the count for both, and ends with it. Each area that shows its detailed models
-// or makes its props adds its bodies to the world, and with none left the game stops at Havok's
-// "Body buffer is full". The world takes its memory from a heap of PhysicsHeapBytes, a size in
-// eight bytes of the executable. The game gives that heap its share of one block of direct memory
-// and the rest of the block to the heap it names "User Other Malloc", so a larger physics heap
-// leaves that one less.
+// The physics world holds PhysicsBodies bodies and as many motions, a count one instruction loads;
+// with none left the game stops at Havok's "Body buffer is full". Its heap comes out of one block
+// of direct memory, and a larger one leaves the game's "User Other Malloc" heap less.
 constexpr u64 PhysicsBodyCount = 0x014e6705;
 constexpr std::string_view CountLoaded = "b9";
 constexpr u32 PhysicsBodies = 0x1c00;
@@ -811,13 +769,9 @@ void QueuePhysicsWorld(u32 percent) {
                WordBytes(static_cast<u32>(heap)) + WordBytes(static_cast<u32>(heap >> 32)));
 }
 
-// The menus' plates are meshes that bones stretch. Each frame's bone matrices come out of one
-// pool: three blocks of MenuBoneBytes, one for each frame in flight. A mesh gets its matrices only
-// while the most that any frame has taken fits a block, so after one frame that takes more the
-// game draws every such mesh without bones until it closes. The System Menu takes 256 of a
-// block's 288 matrices and the Graphics Settings page all 288; a message box over the page takes
-// more. The pool's maker loads the three blocks' size, stores one block's size, and adds two words
-// of the executable to the first block's address for the other two.
+// The menus' plates are meshes that bones stretch. Each of three frames in flight has a block of
+// MenuBoneBytes for their matrices, and once one frame needs more the game draws them without bones
+// until it closes. MenuBoneOffsets holds the offsets of the second and the third block.
 constexpr u64 MenuBoneBlocks = 0x0119f917;
 constexpr std::string_view BlocksLoaded = "b9";
 constexpr u64 MenuBoneBlock = 0x0119f928;
@@ -835,17 +789,14 @@ void QueueMenuBones() {
                WordBytes(block) + WordBytes(0) + WordBytes(block * 2) + WordBytes(0));
 }
 
-// A gravity slide kick that hits scales the slide's velocity once, by a factor of the gravity
-// style raised to the power of the game step times 30: at the PS4's 30 frames a second the power
-// is 1 and the factor itself results. Lunar's factor is -0.3, the kick's rebound, and at any other
-// frame rate its power is not a number: the game hangs in the sweeps that follow. With the call
-// to powf skipped the factor scales the velocity as it is.
+// A gravity slide kick that hits scales the slide's velocity by powf(factor, game step * 30).
+// Lunar's factor is -0.3, so away from 30 fps the power is not a number and the game hangs. With
+// the call skipped the factor applies as it is.
 constexpr u64 SlideKickPower = 0x008be47e;
 constexpr std::string_view CallSkipped = "0f1f440000";
 
 // A photo is the middle 1024 x 1024 of a 1920 x 1080 frame: its mesh samples the frame between
-// these columns and rows, and the game's test of a point in the photo takes the same ones. The
-// viewfinder's window is that square stretched with the picture.
+// these columns and rows, and the game's test of a point in the photo takes the same ones.
 constexpr std::array<u64, 2> PhotoLeft{0x018adc4c, 0x018adca4};
 constexpr std::array<u64, 2> PhotoRight{0x018adc78, 0x018adcd0};
 constexpr std::array<u64, 2> PhotoTop{0x018adca8, 0x018adcd4};
@@ -857,9 +808,8 @@ constexpr float TestHeight = 1080.0f;
 constexpr float PhotoHalfWidth = 512.0f / TestWidth;
 constexpr float PhotoHalfHeight = 512.0f / TestHeight;
 
-// The photo album shows the newest AlbumPhotos photos, 1000 in the game. Its list fetch takes the
-// newest rows of a longer album, its slot loops number at most that many photos, and its slot
-// loads stop at the last slot. Each instruction here ends with the word it compares or loads.
+// The photo album shows the newest AlbumPhotos photos, 1000 in the game. Each instruction here ends
+// with the word it compares or loads.
 constexpr s32 AlbumPhotos = 5000;
 struct AlbumWord {
     u64 address;

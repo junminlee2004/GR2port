@@ -29,8 +29,8 @@ QImage Decode(const char* name) {
     return image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
 }
 
-// Draws part of image over dest. The part is scaled to dest's device pixels first, which keeps
-// a picture that shrinks a lot smooth.
+// Draws part of image over dest, scaled to dest's device pixels first: a picture that shrinks a lot
+// stays smooth.
 void DrawPart(QPainter& painter, const QImage& image, const QRectF& dest, const QRectF& part) {
     const qreal ratio = painter.device()->devicePixelRatioF();
     const QSize size{qMax(1, qRound(dest.width() * ratio)), qMax(1, qRound(dest.height() * ratio))};

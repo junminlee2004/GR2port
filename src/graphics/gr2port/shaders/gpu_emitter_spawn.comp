@@ -1,12 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's compute program 0x1c7b7f0, the GPU particles' emitter spawn: each emitter object of
-// kind 1 whose description lets it spawns into its ring of particles. A fresh emitter first
-// clears its ring. An emitter with a parent spawns one block of its ring per particle of the
-// parent's ring, as that particle moves (or at its birth); others spawn by rate, distance or
-// burst from their own place. Each new particle takes a random place, velocity, size, life and
-// turn from the description's ranges and curves, the description's two shapes and its seed.
+// The game's compute program 0x1c7b7f0, the GPU particles' emitter spawn: each active emitter of
+// kind 1 adds particles to its ring, by rate, distance or burst from its own place, or a block of
+// the ring for each particle of its parent's ring. A fresh emitter first clears its ring.
 #version 460
 #extension GL_EXT_buffer_reference : require
 #extension GL_GOOGLE_include_directive : require
@@ -27,8 +24,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) buffer Row {
     uvec4 row;
 };
 
-// The effects, descriptions and active list are read-only to the program, so loads of values the
-// wave shares can be scalar loads.
+// Tables the program only reads, so loads of values a wave shares can be scalar loads.
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer TableWords {
     uint words[];
 };
@@ -158,16 +154,13 @@ uint GameUintOf(float value) {
     return isnan(value) ? 0u : uint(clamp(value, 0.0, 4294967040.0));
 }
 
-// The next state of the game's random sequence: a 20-bit shift register whose bits 0 and 3 feed
-// bit 19.
+// The next state of the game's random sequence, a 20-bit shift register fed by bits 0 and 3.
 uint NextState(uint state) {
     return bitfieldExtract(state, 1, 19) | ((bitCount(state & 9u) & 1u) << 19);
 }
 
-// The game's hash of a state, from 0 to 2.66514: fract(|0.00146566 n|) times 2.66514 of n, the
-// state's bits xor 0xc6395 as a float. Its sign is n / 256's, which a float of a uint never makes
-// negative. The sign flips on the bits, as in the game's program: through a float negate the
-// driver would fold the 2.66514 into the products that take the hash.
+// The game's hash of a state, from 0 to 2.66514 (n is never negative, so neither is the hash). The
+// flip on the bits keeps the driver from folding the 2.66514 into the products that take it.
 float StateHash(uint state) {
     const float n = float(0xc6395u ^ state);
     uint hash = floatBitsToUint(uintBitsToFloat(0x402a91b9u) *
@@ -183,8 +176,8 @@ float StateRandom(uint state) {
     return uintBitsToFloat(0x3ec01c14u) * StateHash(state);
 }
 
-// low plus range times the state's random share, rounded in the game's order (precise: the
-// driver would otherwise move the 0.375214 onto the range).
+// low plus range times the state's random share, in the game's order (precise: the driver would
+// move the 0.375214 onto the range).
 float RandomIn(float low, float range, uint state) {
     precise float spread = range * StateHash(state);
     return spread * uintBitsToFloat(0x3ec01c14u) + low;
@@ -199,9 +192,8 @@ float TurnCos(float turns) {
     return cos(6.283185307 * fract(abs(turns)));
 }
 
-// The point p turned by the quaternion q (x, y, z, w) in the steps of the game's program and in
-// their order, the driver left to fuse each product into its add as there (fma calls would pick
-// other products for some of them).
+// The point p turned by the quaternion q, in the game's order of steps. The driver fuses products
+// into adds as it does there: fma calls would pick others.
 vec3 SpawnTurned(vec4 q, vec3 p) {
     const float xz = p.x * q.z;
     const float xy = q.x * p.y;
@@ -263,9 +255,8 @@ vec4 Curve(float u, float v) {
     return textureLod(sampler2D(curve_texture, curve_sampler), vec2(u, v), 0.0);
 }
 
-// The point of a description shape at s (0 to 1 along it), before its size: 2 and 3 a circle in
-// x and z, 4 and 5 a sphere, 6 and 7 the edges of a square in x and z, 8 and 9 the faces of a
-// cube; else 0.
+// The point of a shape at s from 0 to 1, before its size: 2 and 3 a circle in x and z, 4 and 5 a
+// sphere, 6 and 7 the edges of a square in x and z, 8 and 9 the faces of a cube; else 0.
 vec3 ShapePoint(uint shape, float s) {
     vec3 p = vec3(0.0);
     if (shape == 2u || shape == 3u) {
@@ -306,9 +297,8 @@ float WrapAngle(float a) {
     return wrapped;
 }
 
-// A new particle's random draws from the state before it: its place offset in the box from low to
-// low + range (x, y and z from the third to fifth states on), its size (w, the sixth), its
-// velocity in its box (the tenth to twelfth); the state moves on 13 steps.
+// A new particle's random draws: its place's offset (states 3 to 5 after the one given), its size
+// (6) and its velocity (10 to 12); state is the 13th.
 struct Draw {
     vec3 offset;
     float size;
@@ -342,9 +332,9 @@ Draw DrawParticle(uint state, vec4 place_low, vec4 place_range, vec3 velocity_lo
     return draw;
 }
 
-// The turn of a new particle by the description's turn mode (word 49's low byte): 0 its velocity,
-// 1 the effect's move at its share along the step, 2 a random axis height and two angles, 3 its
-// random turn range, 4 its place before the offset, 5 all 0; else none.
+// A new particle's turn by the description's turn mode: 0 its velocity, 1 the effect's move, 2 a
+// random axis height and two angles, 3 its random turn range, 4 its place before the offset, 5 all
+// 0; else none.
 vec4 SpawnTurn(uint mode, vec3 velocity, vec3 move, vec3 place, vec4 range_turn, uint state) {
     vec4 turn = vec4(velocity, 1.0);
     if (mode != 0u) {
@@ -379,9 +369,8 @@ vec4 RangeTurn(uint state, vec4 low, vec4 range) {
                 range.w * share + low.w);
 }
 
-// The quaternion that turns a parent particle's new children by the parent description's turn
-// mode (word 49's low byte) with the turn words t (8 to 11): 5 euler degrees, 2 an axis (x, y
-// and the z that makes it unit length) and angle, 3 none, else from up to t's direction.
+// The turn a parent particle gives its children, by the parent's turn mode and turn words t (8 to
+// 11): 5 euler degrees, 2 a unit axis' x and y and an angle, 3 none, else from up to t's direction.
 vec4 ParentTurn(uint mode, vec4 t) {
     vec4 q = vec4(0.0, 0.0, 0.0, 1.0);
     if (mode != 5u) {
@@ -463,9 +452,8 @@ void main() {
         // The effect's time step (words 40 and 41) and intensity (42).
         const float step = EffectFloat(effect, 40u) * EffectFloat(effect, 41u);
         const float intensity = EffectFloat(effect, 42u);
-        // A spawn by distance gives at most rate particles in a 30 fps frame. The game's program
-        // allows that many in each step, so above 30 fps a fast emitter spawned too many. This is
-        // the step in 30 fps frames.
+        // The step in 30 fps frames, which limits a spawn by distance: the game's program allows
+        // rate particles in each step, too many above 30 fps.
         const float frames = 30.0 * EffectFloat(effect, 41u);
         if (0.0 < min(step, intensity)) {
             const uint parent_offset = DescriptionWord(description, 16u);
@@ -516,12 +504,11 @@ void main() {
             const float life_low = velocity_low.w;
             const float life_range = velocity_high.w - velocity_low.w;
             if (parent_offset != 0xffu) {
-                // Spawning by a parent emitter's particles: one block of per particles of the ring
-                // per particle of the parent's ring, its first the block's header (the carried
-                // share, the parent's time left as last seen, its age t; the head of the rest in
-                // word 13, the parent's place before in words 0 to 3). A parent particle's birth
-                // leaves a gap at the head (word 12 bits 24 to 27 set, word 7 cleared): it keeps
-                // the new particle's ribbon apart from that of the particle before it.
+                // From a parent's particles, each with a block of per particles of the ring. Its
+                // first is a header: words 0 to 3 the parent's place before, 8 the carried share,
+                // 9 the parent's time left as last seen, 11 its age, 13 the head of the rest. A
+                // birth leaves a gap at the head (word 12 bits 24 to 27 set, word 7 cleared): it
+                // keeps the new particle's ribbon apart from the one before it.
                 const float burst = mode == 2u ? floor(rate) : 0.0;
                 const float rate_intensity = rate * intensity;
                 const float rated = step * rate_intensity;
@@ -552,8 +539,7 @@ void main() {
                 const float gain_u = CurveU(columns.z);
                 gain = 0u;
                 last_along = 0u;
-                // All parents' spawns together stop at the pool's size: the counts come from data,
-                // and a parent's count times the parents' could reach the pool's size squared.
+                // All parents' spawns together stop at the pool's size: the counts come from data.
                 uint spawned = 0u;
                 CatcherCountIf(parent_ring > ParticleCount, CountSpawnParentRing)
                 for (uint k = 0u; k < min(parent_ring, ParticleCount); k++) {
@@ -735,8 +721,8 @@ void main() {
                 CatcherCountIf(spawned == ParticleCount, CountSpawnParents)
                 new_head = head;
             } else {
-                // Spawning from the emitter's own place: a running random state seeded by the
-                // description's seed (word 7), particles from the ring's head on.
+                // From the emitter's own place, on from the ring's head, with one running random
+                // state from the description's seed (word 7).
                 const float low_time = DescriptionFloat(description, 0u);
                 const float time = (EmitterFloat(object, 11u) - low_time) *
                                    (1.0 / (uintBitsToFloat(0x3727c5acu) +
@@ -827,8 +813,7 @@ void main() {
                     vec3 from = vec3(0.0);
                     vec4 range_turn = vec4(0.0);
                     if (frame != 1u) {
-                        // In the world: turned and scaled by the emitter, from its place along
-                        // the step.
+                        // In the world: turned, scaled and placed by the emitter.
                         const float scale = back.w * along + now.w;
                         from = vec3(back.x * along + now.x, back.y * along + now.y,
                                     back.z * along + now.z);

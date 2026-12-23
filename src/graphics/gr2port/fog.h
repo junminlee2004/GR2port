@@ -15,34 +15,30 @@ class Memory;
 // it over the scene.
 namespace Gr2Port::Fog {
 
-/// After Textures::Start and Shadows::Start: creates the volumes, sets and pipelines. Without
-/// storage images of 8-bit formats the fog stays off. Without the fog_shadows setting the sun's
-/// shadow pass does not run and the sun lights every cell.
+/// After Textures::Start and Shadows::Start: creates the volumes, sets and pipelines. The fog stays
+/// off without storage images of 8-bit formats.
 bool Start(const Device& device, Memory& memory, vk::Format scene_format);
 
-/// Render thread, after the device is lost and before Start runs again on a new one: has the first
-/// frame clear the volumes Start makes and copy the game's noise into them again.
+/// Render thread, after the device is lost and before Start runs again: has the first frame clear
+/// the new volumes and copy the game's noise again.
 void DeviceGone();
 
 /// Render thread, between frames: whether the sun's shadow pass runs.
 void Choose(bool sun_shadow);
 
-/// With the GPU idle: points the apply passes at the scene's depth and colour, and BehindSet at
-/// behind in the colour's place.
+/// With the GPU idle: the images the apply passes read, behind for BehindSet's scene colour.
 void Resize(vk::ImageView depth, vk::ImageView scene, vk::ImageView behind);
 
 /// The fog's scattered light for shaders to sample in the general layout, null when it is off.
 vk::ImageView ScatteredView();
 
-/// Outside rendering, after Shadows::Record: copies the game's noise once it exists, makes the
-/// cloud maps again when their inputs changed, then fills the fog's cells for the packet at
-/// address. Leaves the fog for fragment shaders to sample. If moving is true, the scattering also
-/// fills MovingView, for a compute shader to sample.
+/// Outside rendering, after Shadows::Record: fills the fog's cells for the packet at address and
+/// leaves them for fragment shaders to sample. If moving is true, it also fills MovingView for a
+/// compute shader to sample.
 void RecordVolumes(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, bool moving);
 
-/// The fog's shapes for Motion Warp, in the general layout: for each column, how much of the
-/// clouds and of the wisps its noise shapes lies along it, and how far from the eye
-/// (fog_scatter.comp's MOVING). Moves tells whether the last RecordVolumes filled it.
+/// The fog's shapes for Motion Warp, in the general layout (fog_scatter.comp's MOVING). Moves tells
+/// whether the last RecordVolumes filled it.
 vk::ImageView MovingView();
 bool Moves();
 
@@ -54,12 +50,11 @@ void RecordApply(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent);
 bool BehindReady();
 
 /// Inside a rendering into a copy's colour, with the scene's depth and colour readable: writes the
-/// scene under the fog, as a copy of the scene and RecordApply over it would. If swapped is true,
-/// the pass reads Resize's behind as the scene's colour.
+/// scene under the fog. If swapped is true, the scene's colour is Resize's behind.
 void RecordBehind(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bool swapped = false);
 
-/// The layout of RecordBehind's set, and the set that reads Resize's behind as the scene's colour:
-/// for a pipeline that runs fog_apply.frag's PANES program.
+/// RecordBehind's set layout, and the set that reads Resize's behind as the scene's colour, for
+/// fog_apply.frag's PANES program.
 vk::DescriptorSetLayout ApplyLayout();
 vk::DescriptorSet BehindSet();
 

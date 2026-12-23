@@ -151,9 +151,8 @@ std::optional<std::pair<u32, u32>> GamescopeOf(const Xcb& xcb, const std::string
     return std::pair{*pid, *server};
 }
 
-// Steam's display under the gamescope that runs the game's: the Xwayland server gamescope
-// numbers 0, which it starts Steam on. With several servers (STEAM_MULTIPLE_XWAYLANDS) Steam
-// starts its games on another one, so the game's display is Steam's only with one.
+// Steam's display: Xwayland server 0 of the gamescope that runs the game. With several servers
+// (STEAM_MULTIPLE_XWAYLANDS) Steam starts its games on another one.
 std::optional<std::string> SteamDisplay(const Xcb& xcb, const std::string& own,
                                         std::pair<u32, u32> game) {
     if (game.second == 0) {
@@ -187,8 +186,8 @@ void Select(const Watch& watch, xcb_window_t window, u32 mask) {
     watch.xcb.change_attributes(watch.display.connection, window, XCB_CW_EVENT_MASK, &mask);
 }
 
-// Whether a window of Steam's overlay asks for the input, which gamescope then gives it: the
-// overlay's STEAM_INPUT_FOCUS is not 0 (steamcompmgr.cpp's choice of the input focus).
+// Whether a window of Steam's overlay has a STEAM_INPUT_FOCUS other than 0: gamescope then gives it
+// the input (steamcompmgr.cpp).
 bool OverlayHasInput(const Watch& watch) {
     const Xcb& xcb = watch.xcb;
     xcb_connection_t* const connection = watch.display.connection;

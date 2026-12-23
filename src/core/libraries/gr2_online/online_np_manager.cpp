@@ -41,12 +41,9 @@ using UserService::OrbisUserServiceUserId;
 
 namespace {
 
-// The toolkit of the game registers one state callback and the game one reachability callback,
-// and both then wait to be told the state: they never ask for it. The emulator's own library
-// hands a sign-in change to the callbacks that are registered when the pump next runs, and
-// nothing while there is no change, so a callback that registers after that pump, or while the
-// user stays signed out, is never told. Here a callback is owed the current state from the
-// moment it registers, and again after every change.
+// The game's toolkit registers one state callback and the game one reachability callback, and both
+// wait to be told the state. The emulator's library tells only changes, and only the callbacks
+// registered by then. Here a callback is owed the state once it registers and after every change.
 std::mutex mutex;
 OrbisNpStateCallbackForNpToolkit state_cb{};
 void* state_userdata{};
@@ -144,18 +141,15 @@ s32 PS4_SYSV_ABI sceNpUnregisterNpReachabilityStateCallback() {
     return ORBIS_OK;
 }
 
-// Both pumps, sceNpCheckCallback and sceNpCheckCallbackForLib: the callbacks run here, on the
-// thread of the game that asks for them. The emulator's own pump is therefore never called for
-// this game, and nothing it delivers reaches the game: the state callbacks registered with the
-// emulator's library and whatever is attached with RegisterNpCallback.
+// Both pumps, sceNpCheckCallback and sceNpCheckCallbackForLib, run the callbacks on the calling
+// thread. The emulator's own pump never runs for this game, so nothing it delivers arrives.
 s32 PS4_SYSV_ABI sceNpCheckCallback() {
     Deliver();
     return ORBIS_OK;
 }
 
-// The game makes its user object when the user logs in, reads the name out of these two without
-// looking at the return value, and puts that name on ghosts, photos and score rows. So the name
-// is written even when the answer is "signed out".
+// The game reads the name from these two without looking at the result and puts it on ghosts,
+// photos and score rows, so the name is written even when the answer is "signed out".
 s32 PS4_SYSV_ABI sceNpGetNpId(OrbisUserServiceUserId user_id, OrbisNpId* np_id) {
     const s32 ret = Np::NpManager::sceNpGetNpId(user_id, np_id);
     if (ret != ORBIS_OK && np_id) {
@@ -176,11 +170,9 @@ s32 PS4_SYSV_ABI sceNpGetOnlineId(OrbisUserServiceUserId user_id, OrbisNpOnlineI
     return ret;
 }
 
-// The login request and the photo report of the game pass an Online ID field that holds no
-// name (in GR2fork's log the login query carries five bytes of a pointer there) to the four
-// functions below, and give up when one fails. The emulator's library looks the name up in the
-// shadNet session and finds nothing; GR2fork answered for the signed-in player. An Online ID the
-// session does not know is replaced by player 1's, and the emulator's library answers for it.
+// The login request and the photo report pass an Online ID field that holds no name to the four
+// functions below, and give up when one fails. An Online ID shadNet does not know is replaced by
+// player 1's, and the emulator's library answers for it.
 OrbisNpOnlineId* Known(OrbisNpOnlineId* online_id, OrbisNpOnlineId& own) {
     OrbisUserServiceUserId user_id{};
     if (!online_id || Np::NpManager::sceNpGetUserIdByOnlineId(online_id, &user_id) == ORBIS_OK ||
@@ -215,13 +207,11 @@ s32 PS4_SYSV_ABI sceNpGetAccountLanguage(s32 req_id, OrbisNpOnlineId* online_id,
     return Np::NpManager::sceNpGetAccountLanguage(req_id, Known(online_id, own), language);
 }
 
-// UserProfile::Interface::getAvatarUrl of the toolkit the game ships. That one never completes
-// here, which leaves every player icon a placeholder; this one answers at once with the address
-// the server of the game keeps the avatar under. The result is written the way the toolkit lays
-// out a Future<string>: the state at +0x18 (0 is done), the string at +0x230 with the pointer to
-// its text at +0x08, its length at +0x18 and its capacity at +0x20. The address is always longer
-// than the 15 bytes such a string holds in place, so the text comes from the toolkit's own
-// allocator, which also frees it.
+// UserProfile::Interface::getAvatarUrl of the game's toolkit, which never completes here. This one
+// answers at once with the avatar's address on the game's server, laid out as the toolkit's
+// Future<string>: the state at +0x18 (0 is done) and the string at +0x230, with its text pointer at
+// +0x08, length at +0x18 and capacity at +0x20. The address is longer than the 15 bytes a string
+// holds in place, so the text comes from the toolkit's own allocator, which also frees it.
 constexpr u64 FutureState = 0x18;
 constexpr u64 FutureString = 0x230;
 constexpr u64 ToolkitAllocator = 0xb0258;
@@ -262,8 +252,7 @@ s32 PS4_SYSV_ABI GetAvatarUrl(u8* future, const u8* request, bool async) {
     if (!future) {
         return ORBIS_NP_ERROR_INVALID_ARGUMENT;
     }
-    // The request names the player at +0x30. Where that is no Online ID, the avatar asked for is
-    // the player's own.
+    // The request names the player at +0x30. Without an Online ID there, it is the player's own.
     const char* target = request ? *reinterpret_cast<const char* const*>(request + 0x30) : nullptr;
     const std::string who = IsOnlineId(target)
                                 ? std::string{target}

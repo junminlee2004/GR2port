@@ -3,9 +3,8 @@
 
 #pragma once
 
-// C interface to the FSR 4.1.2 Lite Vulkan provider. Only fsr4_lite_bridge.c includes the
-// provider headers, whose type names collide with the FidelityFX SDK headers of the FSR 3.1
-// libraries. A C++ includer includes vk_common.h first.
+// C interface to the FSR 4.1.2 Lite Vulkan provider. Only fsr4_lite_bridge.c includes its headers,
+// whose type names collide with the FidelityFX SDK's. C++ includes vk_common.h first.
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -78,8 +77,7 @@ typedef struct Gr2Fsr4Image {
     VkImageView view;
     uint32_t width;
     uint32_t height;
-    /// VK_IMAGE_LAYOUT_GENERAL, or VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL for an input, which
-    /// may then be the depth aspect of a depth image.
+    /// GENERAL, or for an input SHADER_READ_ONLY_OPTIMAL, which may be a depth image's depth.
     VkImageLayout layout;
 } Gr2Fsr4Image;
 

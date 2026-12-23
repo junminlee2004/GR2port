@@ -11,11 +11,9 @@
 // The layout of a frame's scene packet in the scene ring; shaders/scene.glsl mirrors it.
 namespace Gr2Port::Scene {
 
-/// What a packet has room for: draws, shadow casters, world draws with a material, world draws of
-/// four mixed layers, bone palette rows (three a bone, of a 3x4 matrix), character draws with their
-/// decals, and the records, commands and bytes of the blocks below. blended_vertices and
-/// contour_triangles size the renderer's buffers that the packet's jobs and outlines write. A
-/// packet's room is its slot's, which grows when a frame wants more (SceneRing).
+/// What a packet has room for: the records, commands and bytes of its blocks. A bone takes three
+/// palette rows. blended_vertices and contour_triangles size the renderer's buffers that the
+/// packet's jobs and outlines write. A slot's room grows when a frame wants more (SceneRing).
 struct Room {
     u32 draws;
     u32 casters;
@@ -84,8 +82,7 @@ inline constexpr std::array RoomCounts{
     &Room::ui_data_bytes,
 };
 static_assert(RoomCounts.size() * sizeof(u32) == sizeof(Room));
-/// The room the slots start with, which holds a frame of Jirga Para Lhao at the game's own
-/// settings (about 3000 draws). A frame with more items grows it.
+/// The room the slots start with: a frame of Jirga Para Lhao at the game's own settings.
 inline constexpr Room StartRoom{
     .draws = 4096,
     .casters = 4096,
@@ -119,8 +116,7 @@ inline constexpr Room StartRoom{
     .ui_targets = 32,
     .ui_data_bytes = 512u << 10,
 };
-/// The commands of a cascade's caster commands: one per caster, and as many more for the casters
-/// drawn as several runs of their indices.
+/// The commands of a cascade's casters: one each, and as many again for casters in several runs.
 inline u32 CasterCommands(const Room& room) {
     return 2 * room.casters;
 }
@@ -133,8 +129,7 @@ inline constexpr u32 CasterTables = 3;
 inline constexpr u32 CasterLists = 4;
 /// The game's item categories.
 inline constexpr u32 ItemCategories = 37;
-/// The effector spheres the game's view holds, as many as it makes room for (FUN_01421f60): twice
-/// the game's own 256 (GamePatches' LimitSites).
+/// The effector spheres of the game's view (FUN_01421f60), twice its own 256 (LimitSites).
 inline constexpr u32 MaxSpheres = 512;
 /// The vertices whose clip positions each half of the renderer's clip history holds at first; it
 /// grows when a frame wants more (Velocity).
@@ -155,9 +150,8 @@ inline constexpr u64 ParticleBytes = 0x40;
 /// The game's tables of effects and of their emitters' owners: as many as its simulation makes.
 inline constexpr u64 MaxParticleEffectBytes = 0x600 * ParticleEffectBytes;
 inline constexpr u32 MaxParticleOwners = 0x18000;
-/// The records of the largest GPU particle pools the game makes, at full particle density.
-/// Particles makes its pools at the game's sizes up to these, and draws and dispatches stay within
-/// them.
+/// The records of the game's largest GPU particle pools, at full particle density. Draws and
+/// dispatches stay within them.
 inline constexpr u32 ParticlePoolParticles = 163840;
 inline constexpr u32 ParticlePoolObjects = 98304;
 /// Descriptions the game rewrites each frame, at most, and the bytes of one.
@@ -170,9 +164,8 @@ inline constexpr u32 ParticlePoolWord = 44;
 inline constexpr u32 ParticleDrawShift = 20;
 /// The game's sorted lists of G2_EF_Main draws.
 inline constexpr u32 EffectLists = 7;
-/// The pipelines of opaque/G2_EN draws: the body's, unskinned and skinned, the boss body's, the
-/// same, the core's, the same, then the core's in SelfTranslucent (category 35), the same, then the
-/// core's alpha pass after the sky (G_BG_ENCore, category 34), the same.
+/// The pipelines of opaque/G2_EN draws, each unskinned then skinned: the body, the boss's body, the
+/// core, the core in SelfTranslucent (category 35), its alpha pass after the sky (G_BG_ENCore, 34).
 inline constexpr u32 EnemyLists = 10;
 inline constexpr u32 EnemyCoreLists = 4;
 inline constexpr u32 EnemySelfTranslucentLists = 6;
@@ -189,23 +182,19 @@ inline constexpr u32 LightGridColumns = 60;
 inline constexpr u32 LightGridRows = 36;
 inline constexpr u32 LightGridSlices = 8;
 inline constexpr u32 LightGridHeader = 4;
-/// The effector grid: 6 x 6 x 10 cells of the view, each with room to list every sphere and an end
-/// marker.
+/// The effector grid: 6 x 6 x 10 cells of the view, each with room for all spheres and an end.
 inline constexpr u32 GridCells = 360;
 inline constexpr u32 GridEntries = MaxSpheres + 1;
 /// What names no target of the screen drawing.
 inline constexpr u32 NoUiTarget = ~0u;
 /// The inputs of the screen drawing's vertex programs, at most.
 inline constexpr u32 UiAttributes = 6;
-/// The texture handle of the copy of the picture that the photo filter's view reads: the last of
-/// the texture array.
+/// The handle of the picture's copy that the photo filter's view reads: the texture array's last.
 inline constexpr u32 UiCopyHandle = (1u << 15) - 1;
-/// The texture handle of frame generation's picture, which the window's present draws: the one
-/// below the picture's copy.
+/// The handle of frame generation's picture, which the window's present draws.
 inline constexpr u32 GeneratedHandle = UiCopyHandle - 1;
-/// The texture handles of the world's picture at the render size, and of that picture as a larger
-/// back buffer took it before the screen drawing, which the window's present reads: the two below
-/// frame generation's picture.
+/// The texture handles of the world's picture at the render size, and of that picture stretched to
+/// a larger back buffer, which the window's present reads.
 inline constexpr u32 UiWorldHandle = GeneratedHandle - 1;
 inline constexpr u32 UiStretchedHandle = UiWorldHandle - 1;
 /// The game's primitive types of the screen drawing: triangle lists and strips.
@@ -702,8 +691,7 @@ struct Caster {
     u64 palette;
     u32 bones;
     /// The game's screen door, the second pixel constant of an alpha-tested caster: a fragment
-    /// casts where its hash is no more than this, so a prop fading in casts as much shadow as it
-    /// shows. 1 casts every fragment and -1 none.
+    /// casts where its hash is no more than this. 1 casts every fragment and -1 none.
     float fade;
     u32 padding[2];
 };
@@ -727,10 +715,9 @@ struct SkinJob {
 };
 static_assert(sizeof(SkinJob) == 64);
 
-/// An outlined skinned instance whose bones the renderer blends once a frame, for all its outlines
-/// to read: each of the count vertices of its shape's vertex data, from first on in the renderer's
-/// blended vertices, as its position and normal skinned in the steps the outlines' programs skin
-/// them in, each four floats. The shape's values are as Draw's.
+/// An outlined skinned instance, whose bones the renderer blends once a frame for all its outlines:
+/// count vertices, from first on in the renderer's blended vertices, each a position and normal of
+/// four floats, skinned in the outline programs' own steps. The shape's values are as Draw's.
 struct BlendJob {
     u64 vertices;
     u64 skin;
@@ -763,11 +750,9 @@ struct Effectors {
 };
 static_assert(sizeof(Effectors) == 96 + MaxSpheres * 32);
 
-/// A deformed instance the renderer simulates as the game's SoftBody deformer does. Anchors come
-/// from skinned (the instance's copy after Skin, or its shape's vertex data); particles,
-/// constraints and map are the shape's, state is the renderer's (see Deformers::Copy), and the
-/// write pass puts positions into the copy at destination. constants holds the game's simulate
-/// constants, or its reset constants when reset is 1; write holds its write constants.
+/// A deformed instance the renderer simulates as the game's SoftBody deformer does. skinned is the
+/// instance's copy after Skin or its shape's vertex data, state the renderer's (Deformers::Copy)
+/// and destination the copy. constants holds the game's reset constants when reset is 1.
 struct SoftBodyJob {
     u64 skinned;
     u64 particles;
@@ -910,9 +895,8 @@ struct Contour {
 static_assert(sizeof(Contour) == 304);
 
 /// A tree's leaves, from the game's Branch draws: each patch of three vertices is a quadratic
-/// Bezier curve that grows isolines leaves, as the game's leaf hull, domain, geometry and pixel
-/// programs build them. Shadow casters use world, the shape values, texture, alpha_reference and
-/// the tessellation with their cascade's view-projection. Matrices are as in Draw.
+/// Bezier curve that grows isolines leaves. Shadow casters read the record with their cascade's
+/// view-projection. Matrices are as in Draw.
 struct Leaf {
     float world_view_projection[16];
     float world[16];
@@ -1010,12 +994,11 @@ struct ParticleSample {
 };
 static_assert(sizeof(ParticleSample) == 136);
 
-/// A particle draw: the game's PfxBufferCommon, then the handles of its four textures. A model's
-/// draw adds how many meshes its set has and which this is, the mesh, and at the end the box of
-/// the mesh's points, which the debris compaction tests against the view. A kind 4 mesh adds the
-/// constants of its material's programs and the handles of its maps: a surface's colour map,
-/// normal map, mask, layered colour map and layered normal map, a gem's colour and normal maps, an
-/// effect's four colour maps, with its displacement map in the mesh.
+/// A particle draw: the game's PfxBufferCommon and its four textures. A model's adds its set's mesh
+/// count and its number in the set, its mesh and the box of the mesh's points, which the debris
+/// compaction tests against the view. A kind 4 mesh adds its programs' constants and its maps: a
+/// surface's colour, normal, mask, layered colour and layered normal map, a gem's colour and normal
+/// maps, or an effect's four colour maps.
 struct ParticleDraw {
     float constants[88];
     u32 textures[4];
@@ -1072,11 +1055,9 @@ struct MetaballDraw {
 };
 static_assert(sizeof(MetaballDraw) == 512);
 
-/// What the game's enemy programs fetch and sample: a mesh, the element of each of the engine's
-/// semantics (byte offset in the low 8 bits, the game's vertex format above, 0 for none), the
-/// handle of the displacement map, and the handles of the pixel program's textures: the body's
-/// t1, t2, t4, t5, t6, t8 and t9, the core's t1 and t2. A skinned mesh's stride holds its palette's
-/// bones in the high 16 bits (SkinnedStride).
+/// A mesh of the game's enemy programs. elements holds each engine semantic's byte offset in the
+/// low 8 bits and the game's vertex format above, 0 for none. maps holds the body's t1, t2, t4, t5,
+/// t6, t8 and t9, or the core's t1 and t2. The stride is as EffectMesh's.
 struct EnemyMesh {
     u64 vertices;
     u64 skin;
@@ -1361,10 +1342,8 @@ struct ShadowTrace {
 };
 static_assert(sizeof(ShadowTrace) == 112);
 
-/// MotionBlur's constants, as its programs read them: the compression's (the game's target size,
-/// its inverse z and the velocity scale), the tile maxima's (the target size, the scale and a
-/// tile's size in pixels) and the reconstruction's (the inverse view constants, the target size
-/// and the scale).
+/// MotionBlur's constants, as its programs read them: the compression's, the tile maxima's (a
+/// tile's size in pixels) and the reconstruction's.
 struct MotionBlur {
     float target_size[4];
     float inverse_z[2];
@@ -1385,10 +1364,9 @@ struct MotionBlur {
 };
 static_assert(sizeof(MotionBlur) == 112);
 
-/// What the render thread measures a frame's motion with, against the frame it drew last: world
-/// space to the frame's clip space and the view's inverse, matrices as in Draw; the game's render
-/// clock in seconds and the frame's step of it; and MotionBlur's velocity scale for the motion of
-/// that step.
+/// What the render thread measures a frame's motion with. Matrices are as in Draw. time is the
+/// game's render clock in seconds, time_step the frame's step of it, and blur_scale MotionBlur's
+/// velocity scale for that step.
 struct Camera {
     float world_to_clip[16];
     float inverse_view[16];
@@ -1472,9 +1450,8 @@ struct Light {
     float shadow_influence;
     /// Whether the game traced the point lights' screen-space shadows (view+0xc1c).
     u32 shadow_trace;
-    /// 1 at the High and Max shadow qualities: the last cascade's shadows take the four taps of the
-    /// first two (the game takes one), and each cascade's end blends into the next. The render
-    /// thread writes it.
+    /// 1 at the High and Max shadow qualities: the last cascade takes four taps as the others do
+    /// (the game: one), and each cascade's end blends into the next. The render thread writes it.
     u32 fine_shadows;
     /// The distance from the eye past which no occluder shades a surface.
     float occluder_end;
@@ -1556,9 +1533,8 @@ struct UiRun {
     u32 kept;
     /// 1 when the run draws the HUD, which frame generation does not move.
     u32 hud;
-    /// The first and the count of the packet's indices that draw the run as one, for a run of
-    /// several draws that merge (MergesUiDraws). 0 for other runs, and where the packet has no
-    /// room for them.
+    /// The run's range of the packet's indices, for several draws that merge (MergesUiDraws). 0 for
+    /// other runs, and where the packet has no room for them.
     u32 first_index;
     u32 indices;
 };
@@ -1637,9 +1613,8 @@ inline constexpr u64 WorldDecalsOffset = GrassCommandOffset + 16;
 inline constexpr u64 ParticleSceneOffset = WorldDecalsOffset + MaxWorldDecals * sizeof(WorldDecal);
 /// The light's constants; the zeros after them stand for an empty list of point lights.
 inline constexpr u64 ParticleLightOffset = ParticleSceneOffset + ParticleSceneWords * 4 + 16 * 8;
-/// After them, the frame's size and the scene images' as two float pairs, which the renderer writes
-/// for the programs that read the light's constants (frame_size.glsl): Dynamic Resolution draws a
-/// frame into the top left of the images.
+/// The frame's size and the scene images', two float pairs the renderer writes (frame_size.glsl):
+/// Dynamic Resolution draws a frame into the top left of the images.
 inline constexpr u64 ParticleFrameSizeOffset = ParticleLightOffset + 240;
 /// The fog's constants, for the fog programs.
 inline constexpr u64 ParticleFogOffset = ParticleLightOffset + 256;
@@ -1662,10 +1637,7 @@ inline constexpr u64 ShadowTraceOffset =
     (PointLightsOffset + MaxPointLights * sizeof(PointLight) + 15) & ~u64{15};
 inline constexpr u64 MotionBlurOffset = ShadowTraceOffset + sizeof(ShadowTrace);
 inline constexpr u64 CameraOffset = MotionBlurOffset + sizeof(MotionBlur);
-/// The arrays that take the packet's room come last, each after the one before at a multiple of
-/// 64 bytes: the draws, their commands, the casters, CasterCommands() commands per cascade, the
-/// world materials, the layer materials, the palette rows of 16 bytes, the characters and their
-/// decals, then the blocks of the jobs, the vegetation, the effects and the screen drawing.
+/// The arrays that take the packet's room come last, each at a multiple of 64 bytes.
 inline constexpr u64 DrawsOffset = (CameraOffset + sizeof(Camera) + 63) & ~u64{63};
 inline u64 Aligned(u64 offset) {
     return (offset + 63) & ~u64{63};

@@ -21,10 +21,9 @@ namespace Gr2Port::Scene {
 struct Header;
 }
 
-// The log of a lost device: the call that reported it, the frames in flight, the memory, the
-// driver's checkpoints and fault, the buffer each fault address lies in, and every device address
-// of the frames in flight checked against the buffers. With the trace on, the GPU also writes
-// each pass it begins into memory the CPU reads, on every GPU.
+// The report of a lost device: the call, the frames in flight, the memory, the driver's checkpoints
+// and fault, and every device address of those frames checked against the buffers. With the trace
+// on, the GPU also writes each pass it begins into memory the CPU reads.
 namespace Gr2Port::DeviceLost {
 
 enum class Pass : u32 {
@@ -120,9 +119,8 @@ void Forget(const u8* packet);
 /// Render thread: the frame went to the GPU.
 void Submitted();
 
-/// Any thread, while the render thread waits for the GPU: logs the frames in flight as a lost
-/// device's report does, their records' addresses checked, and the records the game's own
-/// programs draw from as words.
+/// Any thread, while the render thread waits for the GPU: logs the frames in flight, with their
+/// addresses checked, and the records the game's own programs draw from, as words.
 void ReportStall();
 
 /// Given the result of call: when it says the device is lost, logs the report, once per device.
@@ -131,9 +129,8 @@ void Check(const Device& device, vk::Result result, std::string_view call);
 /// Any thread: a check found the device lost since the last DeviceGone.
 bool Lost();
 
-/// Render thread, after the device is lost and before Start runs again on a new one: forgets the
-/// lost device's buffers and the frames' packets, which vanish with it. A later loss is reported
-/// again.
+/// Render thread, between the loss and Start on a new device: forgets the lost device's buffers and
+/// packets. A later loss is reported again.
 void DeviceGone();
 
 } // namespace Gr2Port::DeviceLost

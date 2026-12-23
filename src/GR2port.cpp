@@ -527,9 +527,8 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
 
     // Initialize components
     memory = Core::Memory::Instance();
-    // The GPUs are listed once the guest's address space is reserved: a GPU driver reserves its
-    // own address space as it loads, and would take the game's. A throw from a Vulkan driver or
-    // layer here is named in the log and a dialog, as one in the renderer's start is.
+    // After the guest's address space is reserved: a GPU driver reserves its own as it loads, and
+    // would take the game's. StartError tells the player of a Vulkan driver's or layer's throw.
     static constexpr const char* ListingGpus = "listing the GPUs";
     Gr2Port::StartError::Run(
         [] {

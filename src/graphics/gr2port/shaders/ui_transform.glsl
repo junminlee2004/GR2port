@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// What the game's UI programs 0x1b11508 and 0x1b11ef0 share: the position through the matrix in
-// ui_matrix.glsl, and the texture coordinates turned and scaled around 0.5 by constants 20 and 21,
-// then moved by 22 and 23.
+// What the game's UI programs 0x1b11508 and 0x1b11ef0 share: the texture coordinates turned and
+// scaled around 0.5 by constants 20 and 21, then moved by 22 and 23.
 
 #include "ui_vertex.glsl"
 

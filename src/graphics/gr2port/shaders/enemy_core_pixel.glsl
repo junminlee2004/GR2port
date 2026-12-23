@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // What the nevi core's pixel programs share: Scene::EnemyDraw's pixel constants (Buffer1 in the
-// programs' metadata) and mesh, the surface's normal from the normal map turned by the tangent
-// frame, and the colour ramp of CoreColor0 to CoreColor2.
+// programs' metadata) and mesh, the surface's normal and the colour ramp.
 
 #extension GL_EXT_buffer_reference : require
 #include "address.glsl"
@@ -62,9 +61,8 @@ vec3 Normalized(vec3 v) {
     return v * (1.0 / sqrt(v.z * v.z + (v.y * v.y + v.x * v.x)));
 }
 
-// The surface's normal, not of unit length: the normal map from -1 to 1 over its length, x and y
-// times NormalScale, turned by the tangent, the normal crossed with the tangent times the
-// tangent's sign, and the normal.
+// The surface's normal, not of unit length: the unit normal map, its x and y times NormalScale,
+// turned by the tangent frame.
 vec3 CoreSurface(CoreConstants constants, vec4 tangent_in, vec3 normal_in, vec3 normal_map) {
     const vec3 tangent = Normalized(tangent_in.xyz);
     const vec3 normal = Normalized(normal_in);

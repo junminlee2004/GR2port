@@ -2,9 +2,8 @@
 # SPDX-FileCopyrightText: Copyright 2026 GR2port
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# The generator that makes recompiled mode's libraries from the player's game on the first start,
-# at the places it has in the tree, and digest.txt, a hash of all of it: libraries that another
-# generator made are made again. The macOS app and the arm64 Linux AppImage carry it.
+# Copies recompiled mode's generator, at the places it has in the tree, for the macOS app and the
+# arm64 Linux AppImage. digest.txt is its hash: libraries of another generator are made again.
 # Usage: recompiler-tree.sh DESTINATION
 
 set -e

@@ -284,8 +284,7 @@ public:
         s32 Wait(std::unique_lock<std::mutex>& lk, u32* timeout) {
             lk.unlock();
             if (!timeout) {
-                // Wait indefinitely until we are woken up. The signal takes this waiter off the
-                // list under the lock, so the waiter returns without it.
+                // The wake takes this waiter off the list, so it returns without taking the lock.
                 sem->acquire();
             } else {
                 // Wait until timeout runs out, recording how much remaining time there was.

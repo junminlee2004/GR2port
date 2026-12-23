@@ -21,9 +21,8 @@ namespace Gr2Port {
 /// which shows Max GPU Clock before a device is made: found once, on an instance of its own.
 bool TurnipLoads();
 
-/// A Vulkan driver the player installed from a driver package, a ZIP of meta.json and the driver's
-/// library as libadrenotools' drivers come (the launcher's Install Driver): its folder in the
-/// app's drivers folder, its name and its library's.
+/// A driver the player installed from a package as libadrenotools' come, a ZIP of meta.json and the
+/// library: its folder in the app's drivers folder, its name and its library's.
 struct InstalledDriver {
     std::string folder;
     std::string name;
@@ -67,8 +66,7 @@ struct Device {
     /// A second queue of the same family for the catcher's probe, or none.
     vk::Queue probe_queue;
     u32 queue_family = 0;
-    /// With frame generation chosen, a queue besides queue that presents to the surface, of
-    /// present_family, or none: frame generation's presents without VSync go through it.
+    /// With frame generation, a queue of present_family for its presents without VSync, or none.
     vk::Queue present_queue;
     u32 present_family = 0;
     vk::DriverId driver_id{};
@@ -128,29 +126,24 @@ void ImageBarrier(const Device& device, vk::CommandBuffer cmd, vk::Image image,
                   vk::AccessFlags2 dst_access,
                   vk::ImageAspectFlags aspect = vk::ImageAspectFlagBits::eColor);
 
-/// Creates the instance, a surface for window, and a device on the first discrete GPU (else the
-/// first GPU) that has the features the renderer needs and a queue family that draws and presents
-/// to the surface.
+/// Creates the instance, window's surface, and a device on the first discrete GPU, else the first
+/// GPU, with the features the renderer needs and a queue family that draws and presents to it.
 bool CreateDevice(SDL_Window* window, Device& device);
 
-/// After the device is lost, with no object being made and Memory's destroyed: destroys every
-/// other object made through the dispatch and not destroyed, then the device, and makes a new
-/// device on the same GPU, for the instance and surface it keeps; when the driver makes none
-/// there, makes the instance, the surface for window and the device again as CreateDevice does.
-/// The driver keeps what an object holds when its device is destroyed with it alive. False when
-/// none is made.
+/// After the device is lost, with no object being made and Memory's destroyed: destroys the objects
+/// left, whose memory the driver would keep, then the device, and makes a new one on the same GPU.
+/// If the driver makes none, makes the instance, the surface and the device again. False when none
+/// is made.
 bool RemakeDevice(SDL_Window* window, Device& device);
 
 #ifdef __ANDROID__
-/// Whether window has another native window than the one the surface was made for. Android takes
-/// the native window away while the app is in the background and makes another when it returns;
-/// frames presented to the old one never reach the screen.
+/// Whether window has another native window than the surface's: Android takes it away in the
+/// background and makes a new one on return, and presents to the old one never show.
 bool SurfaceReplaced(SDL_Window* window, const Device& device);
 
-/// Whether the surface's size or its turn is no longer extent and turn, the swapchain's. Android
-/// scales the images to the surface, and the surface tells its new size only after a present: a
-/// swapchain made as the window turns, such as back from a call answered in portrait, may take the
-/// size from before. The turn changes as the player turns the phone over.
+/// Whether the surface's size or turn differs from extent and turn, the swapchain's. The surface
+/// tells a new size only after a present, so a swapchain made while the window turns may have the
+/// old size, and Android scales its images to the surface.
 bool SurfaceResized(const Device& device, vk::Extent2D extent, Turn turn);
 
 /// With the GPU idle and no swapchain on the surface: makes the surface again, for window's

@@ -33,10 +33,8 @@ bool mouse_gyro_hold = false;
 bool mouse_gyro_hold_applied = false;
 Uint32 mouse_polling_id = 0;
 MouseMode mouse_mode = MouseMode::Off;
-// Mouse-to-joystick sensitivity: global multiplies both axes, the pair scales each axis; applied
-// to the raw deltas before the magnitude/angle split.
+// Mouse-to-joystick multipliers: both axes, then each axis.
 float mouse_sensitivity = 1.0f, mouse_sensitivity_x = 1.0f, mouse_sensitivity_y = 1.0f;
-// The mouse's DPI scale, on every relative movement before any other.
 float mouse_dpi = 1.0f;
 
 // Touchpad swipe emulation state, independent of mouse_mode.
@@ -52,8 +50,7 @@ SwipePlayback swipe_playback = SwipePlayback::Idle;
 float swipe_end_x = 0.5f, swipe_end_y = 0.5f;
 int swipe_frame_counter = 0;
 
-// Button-triggered swipe, driven by SDL_AddTimer so its timing does not depend on MousePolling:
-// touch down at the centre, touch down at the endpoint after the delay, then release all.
+// Button-triggered swipe: SDL timers keep its timing apart from MousePolling.
 namespace {
 
 constexpr int kButtonSwipeDefaultDelayMs = 200;
@@ -280,7 +277,7 @@ void EmulateTouchpad(GameController* controller, u32 interval) {
                        (mouse_buttons & SDL_BUTTON_RMASK) != 0);
 }
 
-// Finger down only records the start position and cancels any playback still in progress.
+// Records the start position and cancels a playback in progress.
 void TouchpadSwipeOnFingerDown(GameController* controller, float abs_x, float abs_y) {
     if (swipe_playback != SwipePlayback::Idle) {
         controller->SetTouchpadState(0, false, swipe_end_x, swipe_end_y);
@@ -292,7 +289,7 @@ void TouchpadSwipeOnFingerDown(GameController* controller, float abs_x, float ab
     swipe_start_y = abs_y;
 }
 
-// Finger up snaps the motion to one of eight directions (or a tap) and starts staged playback.
+// Snaps the motion to one of eight directions, or to a tap, and starts the playback.
 void TouchpadSwipeOnFingerUp(GameController* controller, float abs_x, float abs_y) {
     if (!swipe_active) {
         return;
@@ -404,7 +401,6 @@ Uint32 MousePolling(void* param, Uint32 id, Uint32 interval) {
     default:
         break;
     }
-    // Swipe playback runs independently of the mouse mode.
     if (touchpad_swipe_enabled) {
         AdvanceTouchpadSwipe(controller);
     }

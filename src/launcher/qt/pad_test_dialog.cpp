@@ -22,8 +22,7 @@ namespace Gr2Port::Launcher {
 
 namespace {
 
-// The dialog's client area and the places of its controls, in pixels at 96 DPI, as the Windows
-// launcher's dialog has them.
+// The dialog's layout in pixels at 96 DPI, as in the Windows launcher.
 constexpr int ClientWidth = 560;
 constexpr int ClientHeight = 464;
 constexpr QRect PadList{QPoint{10, 10}, QPoint{549, 31}};

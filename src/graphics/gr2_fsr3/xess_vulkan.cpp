@@ -79,14 +79,12 @@ std::string ResultText(xess_result_t result) {
     return name.empty() ? std::to_string(static_cast<int>(result)) : std::string{name};
 }
 
-// Turns XeSS off with notice.
 void Disable(std::string notice) {
     LOG_WARNING(Render_Vulkan, "GR2 XeSS: off: {}", notice);
     g_notice = std::move(notice);
     g_stage = Stage::Off;
 }
 
-// Logs XeSS's message at its level.
 void ForwardLog(const char* message, xess_logging_level_t level) {
     if (level == XESS_LOGGING_LEVEL_ERROR) {
         LOG_ERROR(Render_Vulkan, "GR2 XeSS: {}", message);

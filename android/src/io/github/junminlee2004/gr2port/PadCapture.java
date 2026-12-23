@@ -24,11 +24,9 @@ import java.util.ArrayList;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-// The launcher's popup that takes a pad button for a function of the game, as the desktop
-// launcher's Button Bindings dialog does, in the look of the on screen controls' cards: the next
-// button pressed, or two held together for a function that takes two. Clear leaves the function
-// without a button; nothing changes on Cancel, on Back or when the countdown ends. It also names
-// the pad buttons a binding row shows (src/launcher/android/settings_bridge.cpp).
+// The launcher's popup that takes a pad button, or two held together, for a function of the game.
+// Clear leaves the function without one; Cancel, Back and the countdown's end change nothing. It
+// also names the buttons a binding row shows (src/launcher/android/settings_bridge.cpp).
 final class PadCapture extends Dialog {
     interface Done {
         // The buttons by the input config's names, the first held while the second is pressed
@@ -40,9 +38,8 @@ final class PadCapture extends Dialog {
     // A trigger counts as pressed past half its travel, and a D-pad's direction past half of it.
     private static final float PRESSED = 0.5f;
 
-    // The input config's names of the buttons a layout names, then the back paddles: upper left,
-    // upper right, lower left, lower right; and each layout with its names of them, as the desktop
-    // launcher's. The face buttons go by position, the rest by their print on that pad.
+    // The input config's button names, the back paddles last, and each layout's names for them in
+    // the same order, as in the desktop launcher. The face buttons go by position, others by print.
     private static final String[] ORDER = {"cross", "circle", "square", "triangle", "l1", "r1",
         "l2", "r2", "l3", "r3", "options", "back", "lpaddle_high", "rpaddle_high", "lpaddle_low",
         "rpaddle_low"};
@@ -225,15 +222,13 @@ final class PadCapture extends Dialog {
         }
     }
 
-    // Whether a pad printed as Nintendo's, A on the right and B at the bottom, sends each face
-    // button's print: the built-in controls of a Retroid Pocket in their Nintendo layout. The game
-    // takes its face buttons by their places, and so does this window.
+    // Whether the pad sends its face buttons by Nintendo's print (A right, B bottom): a Retroid
+    // Pocket's built-in controls in their Nintendo layout. The game takes them by position.
     private static boolean sendsNintendoPrints(InputDevice device) {
         return device != null && device.getVendorId() == 0x2022 && device.getProductId() == 0x3001;
     }
 
-    // The input config's name of the pad button a key event is of, or null for another key. A is
-    // the bottom face button, B the right one, X the left one and Y the top one.
+    // The input config's name for the pad button of a key event, or null. A is the bottom button.
     private static String name(KeyEvent event) {
         boolean prints = sendsNintendoPrints(event.getDevice());
         switch (event.getKeyCode()) {
@@ -282,8 +277,7 @@ final class PadCapture extends Dialog {
         }
     }
 
-    // A binding row's pad buttons as its layout's prompts name them: the function's button and the
-    // back paddles that do it too, or a combination's two; a dash for none.
+    // A binding row's buttons in its layout's names, a combination's two with a +; a dash for none.
     static String text(JSONObject row) {
         JSONArray inputs = row.optJSONArray("inputs");
         if (inputs == null || inputs.length() == 0) {
@@ -320,10 +314,8 @@ final class PadCapture extends Dialog {
         }
     }
 
-    // The names of the layout the Button Prompts setting holds. Automatic is the layout of the
-    // first pad connected: Nintendo's for the built-in controls of a Retroid Pocket in their
-    // Nintendo layout, Xbox for a pad that names itself one, as they do in their Xbox layout.
-    // PlayStation's for any other.
+    // The names of the Button Prompts setting's layout. Automatic goes by the first pad: Nintendo's
+    // for one that sends Nintendo's prints, Xbox for one named so, PlayStation's for any other.
     private static String[] names(String setting) {
         String layout = setting;
         if ("auto".equals(setting)) {

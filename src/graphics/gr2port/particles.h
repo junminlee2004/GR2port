@@ -20,10 +20,8 @@ namespace Gr2Port::Particles {
 /// since the programs are large. The system stays off until they are ready.
 bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Format depth_format);
 
-/// Render thread, after the device is lost and before Start runs again on a new one: drops what
-/// Resize and the frames made unmade, as it vanishes with the device, keeps the system off until
-/// the new pipelines are built, and has the next frames make the pool and copy the library, the
-/// noise and the curves the atlas held.
+/// Render thread, after the device is lost and before Start runs again: forgets what Resize and the
+/// frames made. The next frames make the pool and copy the library, the noise and the curves again.
 void DeviceGone();
 
 /// Any thread: takes a copy of a curve for the atlas: columns columns of the game's 64 rows, at
@@ -43,23 +41,20 @@ void Choose(bool distortion);
 bool DepthReady();
 
 /// Outside rendering, with the last frame's depth readable: copies what changed in the effect
-/// library and the curves, and runs the simulation for the packet at address, which is at offset
-/// in buffer. The simulation advances by the time of the game frames since the last packet, whose
-/// number is game_frames.
+/// library and the curves, and simulates game_frames game frames of the packet at address, which is
+/// at offset in buffer.
 void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
                       u64 address, vk::Buffer buffer, u64 offset, u64 game_frames);
 
 /// Outside rendering, after the simulation and before the shadows and the surfaces: lists the
-/// instances the debris draws of the packet at address, whose commands packet_commands holds, show
-/// that may land in their view, which their programs take their instances from, and writes their
-/// commands to draw only those.
+/// instances of the debris draws that may land in their view, which their programs draw from, and
+/// writes the draws' commands for those. packet_commands holds the packet's commands.
 void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
                       const SceneRing::Commands& packet_commands, u64 address);
 
 /// Outside rendering, after the simulation and before SelfTranslucent: finds which sprites and
-/// models of the packet at address, whose commands packet_commands holds, may land in their view,
-/// and where, which the draws after it take their commands from and the half target's passes keep
-/// to.
+/// models may land in their view, and where. The draws after it take their commands from this, and
+/// the half target's passes keep to where they land.
 void RecordViews(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
                  const SceneRing::Commands& packet_commands, u64 address);
 
@@ -78,9 +73,8 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
                     u64 address, vk::Buffer buffer, u64 offset);
 
 /// Outside rendering, between the world's surfaces and the mesh particles, with depth, the image of
-/// the view Resize was given, an attachment: copies the frame's extent of it, in its top left
-/// (DynamicResolution), as the game's BackupCollisionBuffer does for the next frame's collisions,
-/// and leaves it an attachment.
+/// Resize's view, an attachment before and after: copies the frame's extent of it for the next
+/// frame's collisions, as the game's BackupCollisionBuffer does.
 void RecordCollision(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D extent);
 
 /// Outside rendering, after the simulation and with the albedo surface Resize named readable:
@@ -88,10 +82,9 @@ void RecordCollision(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D ext
 /// ExtractEmitterColor does.
 void RecordEmitterColors(vk::CommandBuffer cmd, const Scene::Header& header, u64 address);
 
-/// Outside rendering, after the simulation and before the frame's surfaces draw, with the albedo
-/// surface as the last frame left it: the quarter copy of it that the game's BackupColorBuffer
-/// makes. If drawn is true, RecordEmitterColors follows in the frame, and the copy is made only
-/// if an object will read it.
+/// Outside rendering, after the simulation and before the frame's surfaces draw: makes the game's
+/// BackupColorBuffer copy, a quarter of the last frame's albedo in size. If drawn is true,
+/// RecordEmitterColors follows, and the copy is made only if an object will read it.
 void RecordColorBackup(vk::CommandBuffer cmd, const Scene::Header& header, bool drawn);
 
 /// The groups of passes the scene draws: the fog's low path draws its opaque pass with the opaque
@@ -105,16 +98,14 @@ enum class Group {
 /// Whether the packet holds draws of group's passes.
 bool HasDraws(const Scene::Header& header, const u8* packet, Group group);
 
-/// Outside rendering, with Motion Warp, after the frame's particles: draws the packet's sprites
-/// that move with their emitter, with their motion and depth, into the image Motion Warp's
-/// nearest surfaces read (FrameGeneration::BeginSpriteMotion).
+/// Outside rendering, after the frame's particles: draws the motion and depth of the sprites that
+/// move with their emitter, for Motion Warp (FrameGeneration::BeginSpriteMotion).
 void RecordSpriteMotion(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
                         u64 address, vk::Buffer buffer, u64 offset);
 
-/// Outside rendering, with the scene's colour an attachment and depth readable: draws the items
-/// of the packet at offset in buffer of group's passes, pass by pass in the game's order, and
-/// leaves depth readable. With half_resolution_particles, AfterFog's draws that leave the depth
-/// alone draw at half the scene's size and blend into it.
+/// Outside rendering, with the scene's colour an attachment and depth readable, as it leaves them:
+/// draws the packet's items of group's passes in the game's order. With half_resolution_particles,
+/// AfterFog's draws draw at half the scene's size and blend into it.
 void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
                  vk::Buffer buffer, u64 offset, vk::ImageView scene, const Image& depth,
                  vk::Extent2D extent, Group group);

@@ -11,9 +11,8 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// The game's crowd spawns people in a cube round the player, 55 m on each side of it, keeps them
-// in one twice as large and draws them within 80 m of the eye: two values of mob_value.evd, which
-// the game loads once as it starts and reads each frame. GamePatches::CrowdScale grows both.
+// The game's crowd spawns within 55 m of the player on each side and is drawn within 80 m of the
+// eye: two values of mob_value.evd, loaded once at the start, that GamePatches::CrowdScale grows.
 namespace Gr2Port::CrowdReach {
 
 /// Hooks the load of the crowd's values when the crowd reaches farther than the game's own.

@@ -11,9 +11,8 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// The Game Data saves past the game's 19, in the slots the game patches give them
-// (GamePatches::FirstExtraSaveSlot on): the save list's search lists the slots the game holds for
-// itself, and a save's title numbers these saves from 20.
+// The Game Data saves past the game's 19, from GamePatches::FirstExtraSaveSlot on: the save list
+// lists the slots the game holds for itself, and these saves' titles count from 20.
 namespace Gr2Port::SaveSlots {
 
 /// Hooks the save list's search and the maker of a save's title.

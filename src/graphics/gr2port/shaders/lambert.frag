@@ -27,10 +27,9 @@ layout(location = 5) flat in uint draw_index;
 
 layout(location = 0) out vec4 color;
 
-// How much of the key light reaches the point: one comparison in the first of the two nearer
-// cascades whose map holds it, else in the last cascade, as the game's program takes it. The
-// comparisons read level 0 by name: pixels take the branches around them apart, where implicit
-// derivatives are undefined, and with them Intel's Windows driver loses the device.
+// How much of the key light reaches the point: one comparison in the first cascade whose map holds
+// it, else in the last, as the game does. Level 0 by name: implicit derivatives are undefined in
+// these branches, and Intel's Windows driver loses the device with them.
 float KeyShadow() {
     for (uint cascade = 0u; cascade < 2u; cascade++) {
         const vec3 coord = shadow_clip[cascade].xyz / shadow_clip[cascade].w;

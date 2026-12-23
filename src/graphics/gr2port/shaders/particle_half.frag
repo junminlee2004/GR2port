@@ -10,9 +10,8 @@ layout(set = 0, binding = 0) uniform sampler2D source;
 layout(set = 1, binding = 0) uniform sampler2D before;
 #endif
 
-// The pass: Downsample, Composite or MergeDepth (particles.cpp's HalfDownsample, HalfComposite and
-// HalfDepthMerge); particle_area.vert's areas; the last texel of the frame the source holds, which
-// Dynamic Resolution draws into the top left of the images.
+// The pass (particles.cpp's HalfDownsample, HalfComposite or HalfDepthMerge), particle_area.vert's
+// areas, and the frame's last texel in the source, whose top left Dynamic Resolution draws into.
 layout(push_constant) uniform Constants {
     uint pass;
     uint areas;
@@ -32,9 +31,8 @@ void Downsample() {
     gl_FragDepth = min(min(a, b), min(c, d));
 }
 
-// The half target's premultiplied colour, with the share of the scene that shows through in
-// alpha, filtered by hand from the four texels around the pixel. Where all four still hold the
-// clear value, the pixel keeps the scene's colour and alpha.
+// The half target's premultiplied colour, with the share of the scene that shows through in alpha,
+// filtered from the four texels around the pixel. All four clear leave the scene.
 void Composite() {
     const vec2 at = 0.5 * gl_FragCoord.xy - 0.5;
     const ivec2 base = ivec2(floor(at));
@@ -56,8 +54,7 @@ void MergeDepth() {
 #ifdef MERGE
     const ivec2 place = ivec2(gl_FragCoord.xy) / 2;
     const float depth = texelFetch(source, place, 0).r;
-    // Where no draw wrote the half depth, the test keeps it only over a scene depth of the same
-    // value, so the pixel has nothing to write.
+    // Where no draw wrote the half depth, the test passes only over an equal scene depth.
     if (floatBitsToUint(depth) == floatBitsToUint(texelFetch(before, place, 0).r)) {
         discard;
     }

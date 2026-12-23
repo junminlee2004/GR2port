@@ -256,9 +256,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/world.cpp
     ${CMAKE_CURRENT_LIST_DIR}/world.h)
 
-# The renderer's shaders: glslang compiles each to a SPIR-V module, spirv-opt optimises the module
-# for speed, and the module's words become a header. A driver's compiler can take minutes over
-# a module glslang leaves as it is.
+# The renderer's shaders: glslang makes SPIR-V, spirv-opt optimises it, as a driver's compiler can
+# take minutes over glslang's own output, and its words become a header.
 set(GR2PORT_SPIRV_OPT spirv-opt)
 if (CMAKE_CROSSCOMPILING)
     set(GR2PORT_GLSLANG ${GR2PORT_HOST_GLSLANG})
@@ -273,9 +272,8 @@ set(GR2PORT_HEADER_SCRIPT ${CMAKE_CURRENT_LIST_DIR}/shader_header.cmake)
 set(GR2PORT_SHADER_INCLUDE ${CMAKE_CURRENT_BINARY_DIR}/gr2port_shaders/include)
 set(GR2PORT_SHADER_DIR ${GR2PORT_SHADER_INCLUDE}/graphics/gr2port/shaders)
 set(GR2PORT_SHADER_HEADERS "")
-# Arguments after a shader's name go to glslang.
-# Android builds take shader workarounds for Qualcomm's own driver, which draws when Turnip does not
-# load: every shader is built with GR2PORT_ANDROID there.
+# Arguments after a shader's name go to glslang. GR2PORT_ANDROID turns on the workarounds for
+# Qualcomm's own driver, which draws when Turnip does not load.
 if (ANDROID)
     set(GR2PORT_SHADER_DEFINES -DGR2PORT_ANDROID)
 endif()
@@ -405,8 +403,7 @@ gr2port_add_shader(world_alpha.frag world_alpha_frag)
 # The speedups' world pixel programs: without the lane by lane pass.
 gr2port_add_shader(world.frag world_speedups_frag -DSPEEDUPS)
 gr2port_add_shader(world_alpha.frag world_alpha_speedups_frag -DSPEEDUPS)
-# The programs whose loops have limits once more, for the GPU Crash Catcher: they count the limits
-# they reach.
+# For the GPU Crash Catcher: the programs with loop limits, which count the limits they reach.
 gr2port_add_shader(character.frag character_catcher_frag -DCATCHER)
 gr2port_add_shader(character_depth.frag character_depth_catcher_frag -DCATCHER)
 gr2port_add_shader(character_depth.frag character_depth_motion_catcher_frag -DCHARACTER_MOTION

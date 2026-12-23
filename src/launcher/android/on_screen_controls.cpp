@@ -1,10 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's side of Android's on screen controls (android/src/.../OnScreenControls.java): the
-// layer over the game reads its settings here, writes what its panel and its layout's editor
-// change, sends the pad as the player's touches leave it, and has the game draw that pad from the
-// sprites it makes of it.
+// The game's side of Android's on screen controls (android/src/.../OnScreenControls.java): their
+// settings, the pad as the touches leave it, and the drawing of their sprites.
 
 #include <algorithm>
 #include <cmath>
@@ -39,8 +37,7 @@ struct Sprite {
     ImVec2 sheet_to;
 };
 
-// The controls in the game's own picture, over it and under ImGui's windows: the frame's last
-// rendering draws them with those, so they put nothing on the screen between two frames.
+// Draws the controls over the game's picture and under ImGui's windows, in the game's own frames.
 class Picture final : public ImGui::Layer {
 public:
     void Draw() override;
@@ -52,9 +49,8 @@ public:
 
 Picture g_picture;
 std::mutex g_mutex;
-// Under g_mutex. The sheet the sprites that show are of, and its size; the sheet the next ones
-// are of, once has_next says there is one (none ends the picture); the sheets replaced since the
-// layer's last frame and those replaced before it.
+// Under g_mutex: the sheet of the sprites shown; the next sprites' sheet, null to end the picture;
+// the sheets replaced since the layer's last frame; and those replaced before it.
 ImGui::Texture* g_sheet = nullptr;
 ImVec2 g_sheet_size;
 ImGui::Texture* g_next = nullptr;
@@ -70,8 +66,7 @@ bool g_added = false;
 
 void Picture::Draw() {
     std::scoped_lock lock{g_mutex};
-    // A replaced sheet ends once a frame without it is captured: the renderer draws the latest
-    // frame, so none with it from then on.
+    // A replaced sheet is deleted a frame late, once the renderer's latest frame is without it.
     for (ImGui::Texture* const sheet : g_ending) {
         Gr2Port::ImGuiRelay::Forget(sheet);
         delete sheet;
@@ -180,9 +175,8 @@ Java_io_github_junminlee2004_gr2port_OnScreenControls_nativeSetFps(JNIEnv*, jcla
     Overlay::SetSimpleFpsSize(size);
 }
 
-// The sheet the sprites shown next are of: width * height pixels, a row after another from the
-// top, each an int of Android's (alpha, red, green, blue from its top byte). No pixels end the
-// picture.
+// The next sprites' sheet: width * height pixels in rows from the top, each alpha, red, green and
+// blue from its top byte, as Android has them. No pixels end the picture.
 extern "C" JNIEXPORT void JNICALL Java_io_github_junminlee2004_gr2port_OnScreenControls_nativeSheet(
     JNIEnv* env, jclass, jintArray pixels, jint width, jint height) {
     ImGui::Texture* sheet = nullptr;
@@ -212,9 +206,8 @@ extern "C" JNIEXPORT void JNICALL Java_io_github_junminlee2004_gr2port_OnScreenC
     }
 }
 
-// What the game draws from now on, as opaque as alpha: count sprites of the latest sheet, six
-// numbers each, in pixels: where the sprite is in the sheet (left, top, width and height) and
-// where its left top corner goes in the layer over the game, which is width by height.
+// Shows count sprites of the latest sheet at alpha, in a layer of width by height. Each is six
+// numbers in pixels: left, top, width and height in the sheet, then left and top in the layer.
 extern "C" JNIEXPORT void JNICALL Java_io_github_junminlee2004_gr2port_OnScreenControls_nativeShow(
     JNIEnv* env, jclass, jintArray sprites, jint count, jfloat alpha, jint width, jint height) {
     std::vector<jint> values;

@@ -1,9 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's particle vertex program 0x1b3bc60, a GPU particle's model: the model's point with
-// the colour times the vertex colour, the mesh's normal and tangent turned as the point turns,
-// the moved view position and the texture coordinates of the material's four map windows.
+// The game's particle vertex program 0x1b3bc60, a GPU particle's model.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
@@ -14,10 +12,9 @@
 #include "particle_gpu_model_vertex.glsl"
 #include "particle_gpu_surface_vertex.glsl"
 
-// The colour; the distance (the view position's -z) in x and the particle's size in w; maps 0
-// to 3's texture coordinates; the normal, and the age t in w; the tangent, and its w; the view
-// position, and 1; the particle's effect, emitter, description and index, as bits; the material
-// set twice and the set plus 0x8000, as bits. All 0 for particles not shown.
+// Colour; distance (the view position's -z) in x and the particle's size in w; maps 0 to 3's
+// coordinates; normal, and age t in w; tangent; view position and 1; effect, emitter, description
+// and particle, as bits; material set, twice, and plus 0x8000, as bits. All 0 when not shown.
 layout(location = 0) out vec4 attr0;
 layout(location = 1) out vec4 attr1;
 layout(location = 2) out vec4 attr2;

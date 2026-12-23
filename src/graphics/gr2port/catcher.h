@@ -18,12 +18,9 @@ namespace Gr2Port::Scene {
 struct Header;
 }
 
-// GPU Crash Catcher, for the players whose GPU device is lost or whose game stops. At start it
-// logs the Vulkan loader's layers, every GPU, the picked GPU's features, limits, memory and
-// extensions, the process's modules, the displays and the environment. It takes the driver's own
-// messages into the log. While the game runs it keeps the last frames' CPU and GPU times and
-// watches the GPU: when a frame is not done in time it logs the pass the GPU is in, before the
-// driver gives the device up. A lost device's report ends with all of that.
+// GPU Crash Catcher, for players whose GPU device is lost or whose game stops: logs the loader, the
+// GPUs and the system at the start, watches the GPU, the render thread and the game while it runs,
+// and ends a lost device's report with what it saw.
 namespace Gr2Port::Catcher {
 
 /// What the render thread does.
@@ -37,13 +34,11 @@ enum class Call : u32 {
     Count,
 };
 
-/// Before the instance: adds the extension the driver's messages come through, when the loader
-/// has it.
+/// Before the instance: adds the extension of the driver's messages when the loader has it.
 void ExtendInstance(std::vector<const char*>& extensions,
                     const vk::detail::DispatchLoaderDynamic& dispatch);
 
-/// With the instance: logs the loader, the layers, the extensions and every GPU, and takes the
-/// driver's messages from here on.
+/// With the instance: logs the loader and every GPU, and takes the driver's messages.
 void LogInstance(const Device& device);
 
 /// Before the instance is destroyed: stops taking the driver's messages through it.
@@ -52,22 +47,19 @@ void InstanceGone(const Device& device);
 /// With the device: logs the picked GPU in full, and the system around the process.
 void LogDevice(const Device& device);
 
-/// Render thread, for each device: starts the thread that watches the GPU, the render thread and
-/// the game.
+/// Render thread, for each device: starts the watch of the GPU, this thread and the game.
 void Start(Memory& memory);
 
-/// Render thread, after the device is lost and before Start runs again on a new one: waits until
-/// the watch ends and drops the probe's objects of the lost device.
+/// Render thread, after the device is lost: waits for the watch to end and drops the probe.
 void DeviceGone();
 
-/// Render thread: a frame begins; the time since the last one ended was spent waiting for it.
+/// Render thread: a frame begins.
 void BeginFrame(const Scene::Header& header);
 
 /// Render thread: what it does from here on.
 void Enter(Call call);
 
-/// The longest the render thread's wait for an earlier frame stays in the driver before it asks
-/// again, in nanoseconds.
+/// The render thread waits for an earlier frame in steps of this many nanoseconds.
 inline constexpr u64 WaitNs = 250'000'000;
 
 /// Render thread: the driver answered that wait with "not yet".
@@ -79,8 +71,7 @@ void EndFrame(bool submitted, u32 slot);
 /// Render thread: the GPU times of the frame that drew game_frame, the total first.
 void FrameTimes(u64 game_frame, std::span<const double> ms);
 
-/// Render thread, in a lost device's report: the watch's last lines, the GPU's progress, the last
-/// frames and what changed in the process since the start.
+/// Render thread: the end of a lost device's report.
 void ReportLoss(const Device& device);
 
 } // namespace Gr2Port::Catcher

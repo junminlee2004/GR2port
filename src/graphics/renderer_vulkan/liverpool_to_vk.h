@@ -13,10 +13,7 @@ namespace Vulkan::LiverpoolToVK {
 
 [[noreturn]] void ComponentSwizzleInvalid(u32 raw);
 
-/// Table lookup with the crash path outlined: this was the single heaviest
-/// call edge in the binary (four calls per image view), and the UNREACHABLE
-/// machinery in the switch kept it out of line. CompSwizzle values 2 and 3
-/// are reserved and must keep crashing, not silently map.
+/// The reserved values 2 and 3 crash, with the crash out of line.
 inline vk::ComponentSwizzle ComponentSwizzle(AmdGpu::CompSwizzle comp_swizzle) {
     static constexpr std::array<vk::ComponentSwizzle, 8> table = {
         vk::ComponentSwizzle::eZero, // Zero = 0

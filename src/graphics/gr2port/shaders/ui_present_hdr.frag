@@ -28,10 +28,9 @@ layout(location = 0) in vec2 position;
 
 layout(location = 0) out vec4 color;
 
-// The frame's back buffer over the HDR window, through the clamping bilinear sampler. With the
-// world in it, the back buffer's alpha holds the share of the world the screen drawing left, and
-// only that part of the colour takes the world's gain. A draw that multiplies the world leaves the
-// alpha alone, so the colour it leaves also caps that part.
+// The back buffer over the HDR window, through the clamping bilinear sampler. With the world in it,
+// its alpha holds the share of the world the screen drawing left. Only that part, capped by the
+// colour left there, takes the world's gain.
 void main() {
     const vec2 texcoord = 0.5 * position + 0.5;
     const vec4 shown =

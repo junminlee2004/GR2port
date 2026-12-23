@@ -25,9 +25,8 @@ layout(push_constant) uniform Constants {
     // Whether a texel behind a character holds the world's occlusion too: Motion Warp shows the
     // world there (frame_generation_behind.comp).
     uint behind;
-    // The last frame's size over this frame's, and the texels of the history it wrote; the texels
-    // of this frame's first depth level. Dynamic Resolution draws a frame into the top left of the
-    // images.
+    // The last frame's size over this frame's, the texels of the history it wrote, and the texels
+    // of this frame's first depth level.
     vec2 history_scale;
     vec2 history_size;
     ivec2 level_size;
@@ -77,13 +76,11 @@ vec2 HistoryCoord(vec2 place) {
            texels;
 }
 
-// The game's SSAO (CS 0x1c31e4c above occlusion_select 0.9, else 0x1c32a8c): four samples on a
-// disk that turns per pixel and frame, read from depth levels that grow with the disk, averaged
-// over frames with the camera's reprojection. A texel holds its pixel's occlusion, distance over
-// the depth range and the samples averaged. The samples see the characters' depth too.
+// The game's SSAO (CS 0x1c31e4c above occlusion_select 0.9, else 0x1c32a8c): four samples on a disk
+// that turns per pixel and frame, averaged over frames by the camera's reprojection. A texel holds
+// its pixel's occlusion, distance over the depth range and the samples averaged.
 void main() {
-    // Read before any test: a load after a test that threads take apart waits there for memory,
-    // while the driver makes one ahead of every test once for the dispatch.
+    // Read before any test, so that the driver loads them once for the dispatch.
     const vec4 inverse_projection = light.inverse_projection;
     const mat4 view_to_previous = light.view_to_previous;
     const float depth_range = light.depth_range;
@@ -113,8 +110,7 @@ void main() {
                              1.0 - 2.0 * packed_squared);
 
     const bool world_samples = occlusion_select > 0.9;
-    // The turns repeat every 1920x1080 pixels. A larger seed loses the fraction that sets the
-    // turn, and the samples of many pixels fall on one vertical line.
+    // Repeats every 1920x1080 pixels: a larger seed loses the fraction that sets the turn.
     const ivec2 tile = pixel % ivec2(1920, 1080);
     const float seed = float(uint((tile.x * 3) ^ (frame + tile.y + tile.x * tile.y)) * 3u);
     const float disk = DiskPixels * (float(size.y) / GameLines) * Radius / distance_to_eye;

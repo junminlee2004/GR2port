@@ -15,9 +15,8 @@ namespace Gr2Port::CrowdReach {
 
 namespace {
 
-// FUN_00854a50, the game's start, loads mob_value.evd into a vector of records sorted by key, each
-// {u32 FNV-1a hash of the key, u32, float values[4]}, whose bounds it keeps at ValuesBegin and
-// ValuesEnd. Nothing writes the records later.
+// FUN_00854a50, the game's start, loads mob_value.evd into records sorted by key, each {u32 FNV-1a
+// hash of the key, u32, float values[4]}, from ValuesBegin to ValuesEnd. Nothing writes them later.
 constexpr Hooks::Entry LoadValues{0x854a50, 6, Hooks::FramePrologue};
 constexpr VAddr ValuesBegin = 0x1ee16b8;
 constexpr VAddr ValuesEnd = 0x1ee16c0;
@@ -29,10 +28,9 @@ constexpr u32 SpawnHalfWidth = 0xb5d8907d;
 constexpr u32 CameraClip = 0x64663658;
 constexpr u64 DrawDistance = FirstValue + 2 * sizeof(float);
 
-// Mob.getPhotablePawnSetArrayInCamera, FUN_010c3ff0, a Lua function: a table of {id, object} of
-// the main crowd partition's people in view that a photo counts. The game takes the first 64 in
-// view, in spawn order, and only then keeps those a photo counts, so a crowd drawn farther leaves
-// later targets out. In its place PhotablePeople keeps the first 64 that a photo counts.
+// Mob.getPhotablePawnSetArrayInCamera, FUN_010c3ff0, gives Lua a table of {id, object} of the main
+// crowd partition's people in view that a photo counts. The game tests only the first 64 in view,
+// which misses targets in a crowd drawn farther; PhotablePeople keeps the first 64 that count.
 constexpr Hooks::Entry PhotablePawns{0x10c3ff0, 6, Hooks::FramePrologue};
 constexpr VAddr CrowdManager = 0x1ee1728;
 constexpr u64 MainPartition = 0x181a;

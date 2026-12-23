@@ -11,13 +11,10 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// Each frame the camera manager adds the shakes the game started (landings, the shift's boost,
-// attacks, scripts) into an offset and a turn. The gameplay camera and the event cameras move their
-// eye by the offset and their target by 1.5 times it, and turn their up vector by the turn. While
-// the pad's vibration is linked to the camera (a script's setPadVibLink; gameplay keeps it linked)
-// the pad rumbles by the offset's size. Stubs scale the offset and the turn where the cameras take
-// them, so the pad rumbles as with the game's own shake. The gameplay cameras also shake by speed,
-// as in the shift's fall, and a stub scales how much of that shake the speed asks for.
+// The camera manager adds up the shakes the game started (landings, the shift's boost, attacks,
+// scripts) into an offset and a turn. Stubs scale both where the gameplay and event cameras take
+// them, so the pad still rumbles by the size of the game's own offset. One more scales the gameplay
+// cameras' shake by speed, as in the shift's fall.
 namespace Gr2Port::ScreenShake {
 
 /// Hooks the gameplay and event cameras' shake, with the screen shake of the settings.

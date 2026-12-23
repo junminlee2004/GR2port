@@ -1,9 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// What the game's mesh particle surface programs share beside particle_material.glsl: the surface
-// material's constants, the places of its maps, the colour's half overlay with the layer values,
-// and the G-buffer's packed normal.
+// What the game's mesh particle surface programs share beside particle_material.glsl.
 
 #ifndef PARTICLE_SURFACE_GLSL
 #define PARTICLE_SURFACE_GLSL

@@ -33,8 +33,7 @@ std::vector<std::vector<u8>> TrophyFiles(size_t index) {
     return copies;
 }
 
-// Extracts the first copy of a trophy file that extracts. TRP reads a file on disk, so each copy
-// goes through a temporary one.
+// Extracts the first copy of a trophy file that extracts, through a file on disk for TRP.
 bool ExtractList(size_t index, const std::string& id, const std::filesystem::path& folder) {
     std::error_code ec;
     const std::filesystem::path temporary =

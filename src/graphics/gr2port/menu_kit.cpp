@@ -60,10 +60,9 @@ using MeasureTextType = void PS4_SYSV_ABI (*)(float* width, float* height, TextS
 using DrawTextType = void PS4_SYSV_ABI (*)(const float* width, const float* height,
                                            const float* matrix, TextStyle* style, const char* text);
 
-// A text record of the game's bank: a 0x1c byte header (the count of characters, the count of
-// bytes, the count of attributes, then the style), the UTF-8 text and its terminator padded to 4
-// bytes, then the attributes, 8 bytes each: a first character, an end character and four bytes
-// of style.
+// A text record of the game's bank: a 0x1c byte header (the counts of characters, bytes and
+// attributes, then the style), the UTF-8 text with its terminator, padded to 4 bytes, then the
+// attributes, 8 bytes each: a first and an end character and four bytes of style.
 constexpr size_t RecordAttribute = 8;
 
 // The console language of each language the game has text in, but its two Englishes.

@@ -141,9 +141,8 @@ std::optional<Label> KeyLabel(std::string_view name) {
     return std::nullopt;
 }
 
-// Config outputs that slots name, and the slot button each one labels. The first output with a key
-// labels its button: Zoom In's key presses R2 in every control type, so it labels R2 before the
-// keys of Evade and the styles, which press R2 in some types.
+// Config outputs and the slot button each one labels. The first with a key wins: Zoom In presses
+// R2 in every control type, Evade and the styles only in some.
 constexpr std::array<std::pair<std::string_view, std::string_view>, 26> Outputs{{
     {"cross", "cross"},
     {"circle", "circle"},
@@ -183,9 +182,8 @@ const Label Unbound{{}, "minus"};
 constexpr std::array<std::string_view, 4> TypedFunctions{"gr2_evade", "gr2_lunar_style",
                                                          "gr2_jupiter_style", "gr2_normal_style"};
 
-// The config outputs a line's key labels: a game function's pad input or, for Zoom In, its own
-// entry of Outputs; the R2 and touch pad prompts of the control type the game used last for Evade
-// and the styles; prompts of their own for Hide UI, Collection, Picture Roll and Rotate Camera.
+// The config outputs a line's key labels. Evade and the styles label the R2 or touch pad prompts
+// of the control type the game used last.
 std::vector<std::string_view> LabelledOutputs(std::string_view output, u32 type) {
     const Input::GameFunctions::Function* const function = Input::GameFunctions::Find(output);
     if (function == nullptr || output == "gr2_zoom_in") {
@@ -248,8 +246,7 @@ std::map<std::string, Label> BoundLabels() {
     const u32 type = Gr2Port::Settings::Get().mouse.control_type;
     std::map<std::string, Label> labels;
     std::map<std::string, Label> outputs;
-    // Evade's and the styles' keys label a pad input that no other line has a key for: it may be
-    // another function's in every control type, as the touch pad is Panther Mode's.
+    // Evade's and the styles' keys label only the pad inputs that no other line has a key for.
     std::map<std::string, Label> typed;
     std::ifstream in{path};
     for (std::string line; std::getline(in, line);) {

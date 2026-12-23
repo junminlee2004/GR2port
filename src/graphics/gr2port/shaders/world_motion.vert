@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // The Moving list's draws (Scene::DrawList::Moving), copies of the world draws that moved on their
-// own since the last frame: the clip position through the draw's world-view-projection, and the
-// last frame's through the one its world_view holds.
+// own since the last frame, whose world_view holds the last frame's world-view-projection.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 

@@ -2,19 +2,16 @@
 # SPDX-FileCopyrightText: Copyright 2026 GR2port
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# PanVK for Mali GPUs on Arm's kernel driver (kbase), JimVulkan's port of Mesa's Vulkan driver for
-# Mali, which the app loads in place of the device's own (android-apk.sh's ANDROID_PANVK): the
-# driver alone, built with the NDK for arm64 as the project's own build.sh builds it, but for
-# Android 11 (API 30), the app's oldest, where the project builds for Android 12. Below Android 12
-# the project's build leaves out its libui gralloc backend, which a driver that libadrenotools
-# loads cannot reach anyway, and describes the window's buffers by reading Arm's and MediaTek's
-# buffer handles, as it does there.
+# Builds PanVK for Mali GPUs on Arm's kernel driver (kbase), JimVulkan's port of Mesa's driver, for
+# the app to load in place of the device's own (android-apk.sh's ANDROID_PANVK). It is built as the
+# project's build.sh does, but for Android 11 (API 30), the app's oldest, not Android 12. Such a
+# build lacks the libui gralloc backend, which a driver that libadrenotools loads cannot reach
+# anyway, and reads Arm's and MediaTek's buffer handles instead.
 #   android-panvk.sh SRC BUILD
-# SRC: the project's source at the commit below; BUILD: the build's folder, which receives
-# libvulkan_panfrost.so and the project's notices beside it.
-# ANDROID_NDK_HOME names the NDK. The build runs on Linux, as the project's: Meson, which fetches
-# libdrm, zlib and Expat, Ninja, glslangValidator, pkg-config and Python with the mako, packaging
-# and yaml modules, and for the host tools LLVM, clang, libclc and the SPIR-V LLVM translator of
+# SRC: the project's source at the commit below. BUILD: receives libvulkan_panfrost.so and the
+# project's notices. ANDROID_NDK_HOME names the NDK.
+# Needs Linux, Meson (which fetches libdrm, zlib and Expat), Ninja, glslangValidator, pkg-config,
+# Python with mako, packaging and yaml, and LLVM, clang, libclc and the SPIR-V LLVM translator of
 # one major version, whose llvm-config LLVM_CONFIG names (default llvm-config).
 #   mali-panvk: f43437501d8cd8c0733327adaf87d818d86ce64b (r11, Mesa 27.0.0-devel)
 #   https://github.com/JimVulkan/mali-panvk
@@ -28,8 +25,7 @@ mkdir -p "$BUILD"
 BUILD=$(cd "$BUILD" && pwd)
 BIN=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
 
-# The host tools compile the driver's OpenCL helper kernels while it builds, so they come from the
-# same source.
+# The host tools, from the same source: they compile the driver's OpenCL kernels as it builds.
 cat > "$BUILD/native.ini" <<EOF
 [binaries]
 llvm-config = '${LLVM_CONFIG:-llvm-config}'

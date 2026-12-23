@@ -1,10 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The bones of the frame's outlined skinned instances, blended once for all their outlines: each
-// thread blends a vertex's bones and writes its position and normal skinned in the steps the
-// outlines' programs skin them in, for them to read. A thread is a vertex of the frame's blended
-// vertices; it finds its job among the jobs' first vertices.
+// Blends the bones of the frame's outlined skinned instances once for all their outlines: a thread
+// writes a blended vertex's position and normal, skinned in the steps the outlines' programs take.
 
 #version 460
 

@@ -265,10 +265,8 @@ void GlyphConstants(const std::array<float, 4>& color, const std::array<float, 4
     draw.ps_constants = Keep(constants.data(), draw.ps_bytes);
 }
 
-// A draw of glyphs from the vertex buffer object vertices and the index buffer object indices
-// with the vertex shader object shader and the pixel shader object pixel, sampling the texture
-// object texture. Comic values and the screen rectangle pick programs that are not ported, and so
-// do other pixel objects (the masked text's).
+// A draw of glyphs with the engine's objects. Comic values, a screen rectangle and other pixel
+// objects (the masked text's) pick programs that are not ported.
 Draw GlyphDraw(VAddr shader, VAddr pixel, bool comic, VAddr vertices, VAddr indices,
                VAddr texture) {
     Draw draw{};
@@ -366,8 +364,7 @@ void ReadLayoutText(VAddr item) {
     Add(draw);
 }
 
-// The menu kit's constants and draw state of an item drawing with the font texture texture, its
-// outline width scaled by scale.
+// A menu kit item's blend and constants, its outline's width scaled by scale.
 void MenuConstants(VAddr item, VAddr texture, float scale, Draw& draw) {
     const float width = scale * Load<float>(item + MenuOutline);
     const std::array<float, 4> outline{
@@ -457,9 +454,7 @@ void ReadMenuCharacters(VAddr item) {
     Add(draw);
 }
 
-// FUN_0120e280: the glyph mesh of *(+ 0x18) in the font of *(+ 0x20), with the kind 0 vertex
-// object's matrix at + 0x30 and colour at + 0x70, the glyph program's colour at + 0x80 and outline
-// width at + 0x90, blending by the factors at + 0xb8.
+// FUN_0120e280: an event script's glyph mesh, drawn with the kind 0 vertex object.
 void ReadScriptText(VAddr item) {
     const VAddr mesh = Load<VAddr>(Load<VAddr>(item + ScriptMesh));
     const VAddr font = Load<VAddr>(Load<VAddr>(item + ScriptFont));

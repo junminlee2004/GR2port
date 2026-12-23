@@ -51,9 +51,8 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     Xbyak::Label splash_rate;
     Xbyak::Label one;
     Xbyak::Label half;
-    // Each fast frame adds the step's time in 30 fps frames to the point's share, which holds at
-    // most one splash. The point makes a splash when it holds half of one or more, and the splash
-    // takes one away. At 30 fps each frame adds a whole splash.
+    // A frame adds its length in 30 fps frames to the point's share, at most 1. A share of half or
+    // more makes a splash and loses 1, so at 30 fps every frame makes one.
     const auto stub = [&](const Xbyak::Address& share, VAddr splash, VAddr next) {
         const void* start = c.getCurr();
         Xbyak::Label hold;

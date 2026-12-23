@@ -24,15 +24,9 @@ uint DebrisInstance() {
 }
 
 #ifdef PARTICLE_PUSH_SETUPS
-// A G-buffer debris vertex takes what it needs from memory in three lots, each loaded side by
-// side: the draw's values (its mesh's layout, its list's first live word, the view and projection
-// rows and the constants), which wait for the draw's index; then the mesh vertex's words and the
-// instance's set-up as the compaction stored it, which wait for those; then the material's words
-// for map 0's window and the emitter's entry in the colour list, which wait for the set-up.
-// Loaded where each was used, between one test and the next, a vertex waited for memory at
-// nearly every use. The steps below are ParticleModelAt, ModelClip, MovedView, ParticleNormal
-// (particle_gpu_model_vertex.glsl), MapCoordinates and ListedColor
-// (particle_gpu_surface_vertex.glsl) on those values, to be kept in step with them.
+// A G-buffer debris vertex waits for memory three times: for the draw's values, for the mesh vertex
+// and the instance's set-up, then for the material's words and the listed colour. The steps below
+// repeat particle_gpu_model_vertex.glsl's and particle_gpu_surface_vertex.glsl's: keep in step.
 struct DebrisDraw {
     // The mesh (Scene::ParticleDraw at byte 384).
     Address vertices;
@@ -121,10 +115,9 @@ MeshWords DebrisElement(DebrisDraw draw, uint element) {
                                mesh_vertex * (draw.stride & 0xffffu)));
 }
 
-// Of a mesh whose vertices are not null. An element the mesh lacks or keeps in a form its loader
-// does not read is read at the position's place instead, which every vertex holds eight bytes
-// of, and of a second word that the form does not have the first is read again: every load is
-// of the vertex's own bytes whatever the layout, and none waits for a test.
+// Of a mesh with vertices. An element the mesh lacks reads the position's bytes, and a second word
+// the format lacks reads the first again: always the vertex's own bytes, and no load waits for a
+// test.
 DebrisVertex LoadDebrisVertex(DebrisDraw draw, uint instance) {
     const bool half_position = (draw.position >> 8) == MeshFormatRgba16Float;
     const bool has_texcoord = (draw.texcoord >> 8) == MeshFormatRg16Sint;

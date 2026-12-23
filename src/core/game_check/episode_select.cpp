@@ -23,11 +23,9 @@ constexpr std::string_view ArgsPath = "/app0/args.txt";
 constexpr std::string_view AllCompleteScript = "free_all_comp";
 constexpr std::string_view GranularScript = "story";
 
-// The game's command line: the dump's own words without -disable_sce_dbg, which the game reads and
-// ignores, with "-region Free" for the dump's region and, unless launch_script is empty,
-// "-enter_world LaunchScript <launch_script>" for the dump's "-enter_world LaunchScript root". The
-// game splits the line at spaces, returns and line feeds, and a separator after a separator starts
-// a word, so the words take one space each.
+// The game's command line: the dump's words without -disable_sce_dbg, which the game ignores, with
+// "-region Free" and, unless launch_script is empty, "-enter_world LaunchScript <launch_script>".
+// The game starts a word after every separator, so the words take one space each.
 constexpr std::string ArgsLine(std::string_view dump, std::string_view launch_script) {
     constexpr std::string_view Separators{" \r\n\0", 4};
     const std::string enter_world = "-enter_world LaunchScript " + std::string(launch_script);

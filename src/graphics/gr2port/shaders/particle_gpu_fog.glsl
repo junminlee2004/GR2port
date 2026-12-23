@@ -4,8 +4,7 @@
 // The fog of the game's GPU particle pixel programs for the fog passes, scaled by the particle's
 // material. Include particle_gpu_material.glsl and particle_fog.glsl first.
 
-// The colour through the fog as Fogged, with the material's scales of the fog at x
-// (CurvedFogScale): of the volumetric fog's texture, of the fog's colour and of its strength.
+// Fogged, with the material's scales of the fog at x (CurvedFogScale).
 vec3 MaterialFogged(uint material, uint curve_offset, float x, vec3 color, vec2 place,
                     vec3 position) {
 #ifdef PARTICLE_FLAT_MATERIAL

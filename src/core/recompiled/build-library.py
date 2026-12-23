@@ -76,17 +76,14 @@ MODULES = [('libc', 'sce_module/libc.prx', True),
            ('libSceNpToolkit', 'sce_module/libSceNpToolkit.prx', False),
            ('libSceSecure', 'sysdata/libSceSecure.prx', False)]
 CPU_SOURCES = ['cpu', 'decode', 'interp', 'interp_vec', 'interp_x87', 'jit_arm64', 'record', 'native', 'recomp']
-# Thin LTO: the objects hold LLVM's code and the link optimises across them, so a game function can
-# be inlined into its callers in the other files.
+# Thin LTO inlines a game function into its callers in the other files.
 LTO = ['-flto=thin']
 CFLAGS = ['-O2', *LTO, '-std=gnu11', '-ffp-contract=off', '-fno-strict-aliasing', '-fvisibility=hidden', '-w',
           '-DHAVE_GUEST_CPU=1']
-# Profile-guided optimisation: the counts of runs of the game, in the inputs (made with
-# --profile-generate), tell clang which code is hot, for its inlining and the order of its blocks.
+# The profile in the inputs, made with --profile-generate: it tells clang which code is hot.
 PROFILE = 'recomp.profdata'
-# What a macOS library may leave to the process, all in libSystem: the memory functions clang calls,
-# the 128-bit division helpers, the stack probe, _setjmp (RcResume in src/recomp/rc.h) and the maths
-# functions the generator (x87) and rc.h use, where the target has no instruction for them.
+# What a macOS library may take from libSystem: clang's memory functions, 128-bit division and stack
+# probe, _setjmp (RcResume in src/recomp/rc.h) and the maths the generator (x87) and rc.h use.
 LIBSYSTEM = ['memcpy', 'memmove', 'memset', 'bzero', 'memset_pattern4', 'memset_pattern8', 'memset_pattern16',
              '__divti3', '__udivti3', '__modti3', '__umodti3', '__chkstk_darwin', '_setjmp',
              'sin', 'cos', 'tan', 'atan2', 'log2', 'log10', 'exp2', 'ldexp', 'frexp', 'fmod', 'remainder', 'sqrt',
@@ -170,8 +167,7 @@ def ndk_llvm(ndk):
     return found[0].parents[1]
 
 
-# What the kernel names (the Features of /proc/cpuinfo) the instructions each level of the
-# architecture gives a compiler over the level before.
+# The Features of /proc/cpuinfo that each level of the architecture adds to the one before.
 ARM_LEVELS = (('armv8.1-a', {'atomics', 'asimdrdm'}), ('armv8.2-a', set()), ('armv8.3-a', {'jscvt', 'fcma', 'lrcpc'}),
               ('armv8.4-a', {'ilrcpc', 'flagm', 'asimddp'}), ('armv8.5-a', {'flagm2', 'frint'}))
 
@@ -209,9 +205,8 @@ def target_flags(target, toolchain, sysroot, headers):
         # Apple's linker links a library only with libSystem, which it finds in the SDK.
         return compile_flags, link, ['-lSystem'] if toolchain.apple_ld else []
     if target == 'aarch64-linux-android':
-        # The NDK's clang has its own sysroot and lld. Android 11 (API 30), as the app. armv8.5-a:
-        # what the cores of the Retroid Pocket 6 share (LSE atomics, RCpc loads), without the SVE
-        # its kernel does not offer.
+        # The NDK's clang has its own sysroot and lld. API 30 (Android 11), as the app. armv8.5-a:
+        # what the cores of the Retroid Pocket 6 share, without the SVE its kernel does not offer.
         triple = ['--target=aarch64-linux-android30']
         march = 'armv8.5-a'
         if sysroot:
@@ -226,9 +221,8 @@ def target_flags(target, toolchain, sysroot, headers):
              ([f'--sysroot={sysroot}'] if sysroot else [])
     link = triple + ['-shared'] + (['-fuse-ld=lld'] if cross else [])
     if target == 'aarch64-linux':
-        # A cross build, for the ARM64 test bench: apple-m1, Apple Silicon's baseline (LSE atomics,
-        # RCpc loads for the guest's memory order). An ARM machine builds for its own cores, as an
-        # Android device does: a Snapdragon 865 lacks what apple-m1 adds past armv8.2-a.
+        # A cross build, for the ARM64 test bench: apple-m1, Apple Silicon's baseline. An ARM
+        # machine builds for its own cores: a Snapdragon 865 lacks what apple-m1 adds.
         cpu = '-mcpu=apple-m1' if cross else f'-march={device_march(pathlib.Path("/proc/cpuinfo").read_text())}'
         return triple + [cpu, '-fPIC', '-D_GNU_SOURCE'] + include, link, ['-lm']
     return triple + ['-mcx16', '-fPIC', '-D_GNU_SOURCE'] + include, link, ['-lm']

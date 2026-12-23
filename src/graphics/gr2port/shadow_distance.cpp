@@ -31,10 +31,8 @@ constexpr u32 CastingAt = 0x1c81fd0 - EndTimesShare;
 constexpr u32 FirstSplitAt = 0x1c81fe0 - EndTimesShare;
 constexpr u32 SecondSplitAt = 0x1c81fe4 - EndTimesShare;
 
-// At High and Max the first cascade ends twice as far as the game's and the second three times.
-// At the game's 16 m the far map's texels are 2.5 pixels wide at 1080 lines, near four times the
-// second map's, so where the maps meet a line moves across the ground with the camera. At 48 m
-// they are 1.4 pixels, and the first cascade's 8 m holds Kat at the camera's usual distance.
+// At High and Max the first cascade ends twice as far as the game's and the second three times: the
+// game's far map starts so near that the line where the maps meet shows on the ground.
 constexpr float FirstSplitReach = 2.0f;
 constexpr float SecondSplitReach = 3.0f;
 // A cascade ends at most this share of the way to the next one's end, as the game's own test of
@@ -52,15 +50,13 @@ constexpr float FarthestSquared = 360000.0f;
 constexpr Hooks::Entry Radius{0x14de166, 8, {0xc5, 0xfa, 0x59, 0x05, 0x16, 0x75, 0x3e, 0x00}};
 constexpr VAddr RadiusNext = 0x14de16e;
 constexpr float RadiusSquared = 400.0f;
-// The shadows of small props appear only near the camera at 20 radii: Max casts them this many
-// times as far.
+// Max casts the shadows of small props, which end at 20 radii, this many times as far.
 constexpr float MaxRadiusReach = 4.0f;
 
 // The stubs and their values take about 260 bytes.
 constexpr size_t StubBytes = 384;
 
-// What the stubs read: the end's factor, the casting distances' factor, the two squared casting
-// limits, the factors of the two splits, and SplitShare.
+// What the stubs read: factors of the game's values, the two squared casting limits, SplitShare.
 struct Values {
     float end;
     float casting;
@@ -106,8 +102,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     for (size_t i = 0; i < sizeof(Values) / 4; i++) {
         c.dd(0);
     }
-    // A nearer end would spread the far map over less ground, so the same casters would fill
-    // more of its texels.
+    // A nearer end would only make the same casters fill more of the far map's texels.
     g_values->end = std::max(g_distance, 1.0f);
     g_values->split_share = SplitShare;
     SetQuality(graphics.shadows);

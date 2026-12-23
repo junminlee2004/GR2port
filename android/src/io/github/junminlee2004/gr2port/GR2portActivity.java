@@ -27,9 +27,9 @@ import org.libsdl.app.SDLActivity;
 
 // SDL's activity, which starts GR2port at libmain.so's SDL_main.
 public class GR2portActivity extends SDLActivity {
-    // Recompiled mode's generator in the APK: the tree packed, and a hash of all of it and of its
-    // programs, which are native libraries of the APK, the only files an app may run. Each has a
-    // link of the name the generator starts it by in the unpacked tree's toolchain/bin.
+    // Recompiled mode's generator in the APK, its hash, and its programs, which are native
+    // libraries: the only files an app may run. Each gets a link of this name in the tree's
+    // toolchain/bin.
     private static final String GENERATOR = "recompiler.zip";
     private static final String GENERATOR_DIGEST = "recompiler.txt";
     private static final String[][] PROGRAMS = {
@@ -49,8 +49,7 @@ public class GR2portActivity extends SDLActivity {
         return new String[] {"main"};
     }
 
-    // The on screen controls, over the game's surface. Without the libraries SDL shows what is
-    // wrong in place of the game.
+    // Adds the on screen controls. When the libraries failed to load, SDL shows an error instead.
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -59,11 +58,9 @@ public class GR2portActivity extends SDLActivity {
         }
     }
 
-    // Names GR2port's folders, which it reads as libmain.so loads: the user folder the player
-    // chose; the app's external files folder, which holds the game unless the player picked
-    // another; the internal one, the only one code loads from; the internal cache, which holds
-    // what a build of the recompiled libraries works on; and the native libraries' folder, which
-    // holds Turnip and libadrenotools' hooks.
+    // Names GR2port's folders, which libmain.so reads as it loads: the user folder, the app's
+    // external one (the game's unless the player picked another), the internal one (the only one
+    // code loads from), the cache and the native libraries' (Turnip and libadrenotools' hooks).
     static void nameFolders(Activity activity) {
         try {
             String user = UserFolder.chosen(activity);
@@ -80,9 +77,8 @@ public class GR2portActivity extends SDLActivity {
         }
     }
 
-    // The folders, the generator's hash when the APK holds one, by which GR2port tells whether
-    // the recompiled libraries are this generator's, and the joystick handler, before SDL starts.
-    // The launcher named the folders already when it loaded the library.
+    // Before SDL starts: the folders, the generator's hash, by which GR2port tells whether the
+    // recompiled libraries are this generator's, and the joystick handler.
     @Override
     public void loadLibraries() {
         nameFolders(this);
@@ -118,10 +114,9 @@ public class GR2portActivity extends SDLActivity {
         file.delete();
     }
 
-    // For libmain.so's build of the recompiled libraries, from its thread: the generator's tree
-    // in the app's storage, unpacked from the APK unless the tree there is this APK's, which its
-    // digest.txt, written last, tells. The links to the programs are made each time: an update of
-    // the app moves its native libraries. Returns whether the tree is there.
+    // Unpacks the generator, on libmain.so's thread, unless digest.txt, which is written last,
+    // shows that this APK's is there. The links are made each time, since an update of the app
+    // moves its native libraries. Returns whether the tree is there.
     boolean unpackGenerator() {
         File tree = new File(getFilesDir(), "recompiler");
         File stamp = new File(tree, "digest.txt");
@@ -172,9 +167,8 @@ public class GR2portActivity extends SDLActivity {
         }
     }
 
-    // The build's window, for libmain.so, which calls these from its thread: shown over the game's
-    // surface with what is built, then with each step and its bar's length, of 1000 or below 0
-    // for none yet; whether the player pressed its Cancel; and gone.
+    // The build's window, which libmain.so calls from its thread. value is the bar's length, of
+    // 1000, or below 0 for none yet.
     void recompileShow(final byte[] title) {
         runOnUiThread(new Runnable() {
             @Override

@@ -99,8 +99,8 @@ std::vector<u32> HelperBranchesEnded(const Device& device, std::span<const u32> 
 
 void DestroyPipeline(const Device& device, Pipeline& pipeline);
 
-/// Pipelines made together on all the CPU's threads: Add notes a pipeline with a copy of its
-/// states, and Build makes every pipeline noted. The shader code stays in use until Build returns.
+/// Makes pipelines on all the CPU's threads: Add copies a pipeline's states, and Build makes them
+/// all. The shader code must live until Build returns.
 class PipelineBatch {
 public:
     explicit PipelineBatch(const Device& device);
@@ -116,8 +116,8 @@ private:
     std::vector<Pipeline*> pipelines;
 };
 
-/// The stages of the pipeline the calling thread is building, each with the FNV-1a sum of its
-/// code and its length, for the report of a fault inside the driver; empty outside a build.
+/// The stages of the pipeline the calling thread is building, each with its code's FNV-1a sum and
+/// length, for the report of a fault; empty outside a build.
 std::string PipelineBeingBuilt();
 
 /// Names a pipeline of one stage that a thread makes by its own call, until the end of the scope,
@@ -138,13 +138,12 @@ void StartPipelineBuild(void (*build)());
 void PipelineBuildStarted();
 void PipelineBuildDone();
 
-/// Waits until every pipeline build started so far has returned, and tells the log during a long
-/// wait how far the builds are and which pipelines have been long in the making. True when it
-/// waited.
+/// Waits until every pipeline build started so far has returned, and logs their progress during a
+/// long wait. True when it waited.
 bool WaitForPipelineBuilds();
 
-/// The state of the builds the game's start waits for: the pipelines made by now, the number a
-/// start makes in all, and whether a build has not returned yet.
+/// The builds the game's start waits for: the pipelines made by now, the number a start makes in
+/// all, and whether a build is still running.
 struct BuildProgress {
     u32 made = 0;
     u32 expected = 0;
@@ -152,16 +151,14 @@ struct BuildProgress {
 };
 BuildProgress PipelineBuildProgress();
 
-/// Before the device is made from info: a number for its extensions and features, which the
-/// pipeline cache's file is named after.
+/// A number for the extensions and features in info, which names the pipeline cache's file.
 u64 DeviceSetup(const vk::DeviceCreateInfo& info);
 
-/// After the device is made: creates its pipeline cache from the file an earlier run saved for
-/// the device's setup.
+/// Creates the device's pipeline cache from the file an earlier run saved for its setup.
 void LoadPipelineCache(Device& device, u64 setup);
 
-/// Any thread: writes the pipeline cache to its file, with every pipeline made so far, when the
-/// cache holds pipelines the file does not. While the start's builds run, the last of them saves.
+/// Any thread: writes the pipeline cache to its file when it holds pipelines the file does not.
+/// While the start's builds run, the last of them saves.
 void SavePipelineCache(const Device& device);
 
 } // namespace Gr2Port

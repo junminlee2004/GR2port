@@ -3,11 +3,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: BSD-3-Clause
 
-// Snapdragon Game Super Resolution 2's upscale pass, of Qualcomm's 3-pass compute variant
-// (sgsr/v2/include/glsl_3_pass_cs/sgsr2_upscale.comp), as a fragment program over the picture, as
-// Qualcomm's faster 2-pass variant draws its upscale: the history goes to the first target and the
-// colour to the second. Built with SRGB, the second target is the picture's R8G8B8A8_UNORM image,
-// which takes the sRGB, encoded as the antialias program's output is.
+// SGSR 2's upscale pass (Qualcomm's sgsr/v2/include/glsl_3_pass_cs/sgsr2_upscale.comp) as a
+// fragment program over the picture: the history goes to the first target, the colour to the
+// second. With SRGB the second is the picture's R8G8B8A8_UNORM image, which takes encoded sRGB.
 
 #extension GL_GOOGLE_include_directive : require
 

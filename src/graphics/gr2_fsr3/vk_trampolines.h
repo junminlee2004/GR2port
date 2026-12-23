@@ -11,8 +11,7 @@ namespace Gr2Fsr3 {
 /// provider call: GR2port's device's. Call before the first FidelityFX call; it must outlive them.
 void SetDispatcher(const vk::detail::DispatchLoaderDynamic& dispatcher);
 
-/// Sets the pipeline cache of the pipelines the FidelityFX libraries and the FSR 4 provider make
-/// without one: GR2port's, which is saved with its own pipelines.
+/// Sets the pipeline cache for the pipelines they make without one.
 void SetPipelineCache(VkPipelineCache cache);
 
 /// The vkGetDeviceProcAddr for the FidelityFX SDK's backend, whose pipelines then take that cache.

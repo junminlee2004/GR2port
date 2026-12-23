@@ -106,7 +106,6 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* data, 
     states.resize(count);
     std::memcpy(states.data(), data + Scene::CharacterGlassStatesOffset(header.room),
                 count * sizeof(u32));
-    // A negative height keeps the game's y-up clip space.
     const vk::Viewport viewport = Upscaler::SceneViewport(extent);
     const DrawPush push{.draws = address + Scene::CharacterGlassDrawsOffset(header.room)};
     const std::array sets{Textures::Set(), Shadows::Set()};

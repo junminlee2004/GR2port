@@ -25,14 +25,13 @@ layout(location = 2) out vec4 texcoord;
 layout(location = 3) out vec4 vertex_color;
 layout(location = 4) out vec3 gradation;
 layout(location = 5) flat out uint draw_index;
-// The draw's material, its flags and its texture, and its colour scale: what the pixel program
-// would otherwise wait for its record to load before it reads the material.
+// The draw's material, its flags and its texture, then its colour scale, so that the pixel program
+// need not wait for the record.
 layout(location = 6) flat out uvec4 draw_words;
 layout(location = 7) flat out vec4 draw_color_scale;
 
-// The closest the eye counts as to a surface's plane in the parallax direction, in metres: the
-// least of 0.25, 0.5 and 1 that clears the slices on the Lei Colmosna marketplace dome by eye.
-// Closer, the game's 1 / dot grows without bound and the walk smears the texture into slices.
+// The least distance of the eye from a surface's plane in the parallax direction, in metres.
+// Closer, the game's 1 / dot grows without bound and smears the texture into slices.
 const float ParallaxEyeDistance = 0.25;
 
 #ifdef SPEEDUPS
@@ -49,9 +48,8 @@ void main() {
     Draws draws = scene_draws;
     draw_index = DRAW_RECORD;
 #ifdef SPEEDUPS
-    // The record and its material load before any test of them, so that a draw waits for memory
-    // twice, once for each: a load after a branch waits for the loads it tests. A draw without a
-    // material reads the first material's, which it does not use.
+    // The record and its material load before any test of them, so a draw waits for memory twice. A
+    // draw without a material loads the first one's, which it does not use.
 #endif
     const Address vertices = draws.draws[DRAW_RECORD].vertices;
 #ifdef SPEEDUPS
@@ -157,7 +155,7 @@ void main() {
         tangent = vec4(normalize(mat3(world_view) * turned), t.w);
         const vec3 eye = normalize(view_position);
         // The eye counts as at least ParallaxEyeDistance from the surface's plane, and in front of
-        // it on a draw that culls back faces: every triangle such a draw shows faces the eye.
+        // it where the draw culls back faces.
         const float least = ParallaxEyeDistance / length(view_position);
         const float cosine = dot(normal, eye);
         const float facing = 1.0 / ((flags & MaterialTwoSided) != 0u && cosine > 0.0
@@ -185,8 +183,7 @@ void main() {
         if ((flags & MaterialGem) != 0u) {
             gradation = view_position;
         }
-        // Nor do rooms: their pixels look into rooms laid out in the model's space, from the
-        // position and normal there.
+        // Nor do rooms: they take the position and normal in the model's space.
         if ((flags & MaterialRooms) != 0u) {
             gradation = model;
             vertex_color = vec4(model_normal, 0.0);

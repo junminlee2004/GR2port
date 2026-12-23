@@ -6,11 +6,9 @@ package org.libsdl.app;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 
-// SDL's joystick handler with only the device's lookup under the handler's lock, as upstream SDL
-// handles motion events now. SDL's own handleMotionEvent holds that lock while it hands the axes to
-// the native side, which takes SDL's joystick lock; SDL's thread holds the joystick lock when it
-// calls pollInputDevices, every 3 seconds, which waits for the handler's lock. A stick moved at
-// that moment froze the game.
+// SDL's joystick handler, with its lock held only for the device's lookup, as in upstream SDL.
+// SDL's own holds it while onNativeJoy takes the joystick lock, and SDL's thread takes the two the
+// other way round in pollInputDevices, every 3 seconds: a deadlock that froze the game.
 public class GR2portJoystickHandler extends SDLJoystickHandler {
     // Before SDL starts: SDL makes its own handler only when none is set.
     public static void install() {

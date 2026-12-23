@@ -92,8 +92,7 @@ HWND MakeControl(const Viewer& viewer, HWND parent, const wchar_t* type, const w
     return control;
 }
 
-// Adds a picture to the list's, drawn inner pixels across in the middle of a white square. A
-// picture that does not load leaves the square white.
+// Adds a picture, inner pixels across, in the middle of a white square; only white if it fails.
 void AddPicture(const Viewer& viewer, Gdiplus::Image* picture, int inner) {
     const int side = Scaled(viewer, IconSize);
     const float size = static_cast<float>(Scaled(viewer, inner));
@@ -180,8 +179,7 @@ bool FilterOn(HWND window, size_t filter) {
     return IsDlgButtonChecked(window, IdFilters + static_cast<int>(filter)) == BST_CHECKED;
 }
 
-// Lists the trophies that pass the filters: a hidden trophy the player has not earned needs the
-// hidden filter as well. A row keeps its trophy's index.
+// Lists the trophies that pass the filters. A hidden one not yet earned needs its filter too.
 void FillList(HWND window, const Viewer& viewer) {
     SendMessageW(viewer.list, WM_SETREDRAW, FALSE, 0);
     SendMessageW(viewer.list, LVM_DELETEALLITEMS, 0, 0);

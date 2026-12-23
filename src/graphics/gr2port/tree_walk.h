@@ -11,9 +11,8 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// The update step's object tree jobs walk each object's children one list link at a time, and
-// every link and child waits for memory. Here the same walk loads a child's next sibling while the
-// child's own subtree runs.
+// The update step's object tree jobs walk each object's children over a linked list, and every link
+// waits for memory. This walk loads a child's next sibling while the child's subtree runs.
 namespace Gr2Port::TreeWalk {
 
 /// Replaces the game's walk of an object's subtree.

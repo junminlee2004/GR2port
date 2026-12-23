@@ -2,12 +2,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: BSD-3-Clause
 
-// Snapdragon Game Super Resolution 2's constants, which Sgsr2::Record pushes: Qualcomm's uniform
-// block without the members GR2port's inputs leave unread. The jitter is in render pixels, +x right
-// and +y down; the horizontal field of view is tan(vertical field of view / 2) times width over
-// height. GR2port's: the render size's images may be larger than the frame, which Dynamic
-// Resolution draws into their top left; imageSizeRcp is one over their size, and renderScale and
-// lastRenderScale the share of them this frame and the last drew.
+// SGSR 2's constants, which Sgsr2::Record pushes. The jitter is in render pixels, +x right and +y
+// down; cameraFovAngleHor is tan(vertical field of view / 2) * width / height. This frame drew the
+// renderScale share of the images, from their top left, and the last frame lastRenderScale.
 layout(push_constant) uniform Params {
     uvec2 renderSize;
     uvec2 displaySize;
@@ -29,9 +26,8 @@ ivec2 NextTexel(ivec2 pos) {
                lessThan(params.renderScale, vec2(1.0)));
 }
 
-// A gather's place uv, from 0 to 1 across a frame that drew scale of the images, as their
-// coordinate: in images larger than the frame, at most the corner before its last texels, so the
-// gather takes none past it.
+// A gather's place uv, 0 to 1 across a frame that drew scale of the images, as their coordinate: in
+// images larger than the frame, held so that the gather takes no texel past the frame.
 vec2 GatherCoord(vec2 uv, vec2 scale) {
     highp vec2 frame = scale / params.imageSizeRcp;
     return mix(uv, min(uv * frame, frame - 1.0) * params.imageSizeRcp,

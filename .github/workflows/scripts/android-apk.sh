@@ -2,30 +2,21 @@
 # SPDX-FileCopyrightText: Copyright 2026 GR2port
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# The Android app from an Android build: SDL's Java glue (externals/sdl3) and GR2port's activities
-# (android/), compiled with javac and d8, the app's icon (android/res), the launcher's art
-# (src/resources/launcher) and the native libraries without their debug information:
-# the build's libmain.so and libadrenotools' hooks, Turnip when ANDROID_TURNIP names its
-# libvulkan_freedreno.so, Turnip Peanuts for the Adreno 8xx when ANDROID_TURNIP_A8XX names its
-# libvulkan_freedreno_a8xx.so, PanVK when ANDROID_PANVK names its libvulkan_panfrost.so and RADV
-# for Samsung Xclipse when ANDROID_RADV names its libvulkan_radeon.so. A debug
-# APK, signed with the debug key of ~/.android/debug.keystore,
-# which is made when missing.
+# Makes GR2port's Android APK from an Android build: the Java code, the icon, the launcher's art and
+# the native libraries without their debug information.
 #   android-apk.sh BUILD APK     BUILD: the Android build's folder, APK: the file to make
-# ANDROID_HOME names the SDK (platforms;android-35, build-tools;35.0.1), ANDROID_NDK_HOME the NDK
-# and JAVA_HOME a JDK.
-# A release APK instead, which is not debuggable, when ANDROID_KEYSTORE names the keystore that
-# signs it, with ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD: a device
-# installs an APK over the app only when the same key signed both, so every release takes the
-# one key. ANDROID_VERSION_CODE, a number that grows from one release to the next, with
-# ANDROID_VERSION_NAME, the version the device shows, replaces the manifest's two.
-# With recompiled mode's generator, which makes the game's libraries on the device from the
-# player's game as the Mac's app does, when ANDROID_LLVM names an Android build of clang and lld
-# (android-llvm.sh's BUILD) and ANDROID_PYTHON python.org's Python for Android (the prefix folder
-# of its package): a device has neither. Its programs go among the native libraries, the only
-# files an app may run, and its tree, with clang's headers, what Android gives a library to
-# compile and link with and Python's library, into the asset recompiler.zip, with a hash of all
-# of it in recompiler.txt.
+# Required: ANDROID_HOME, the SDK (platforms;android-35, build-tools;35.0.1), ANDROID_NDK_HOME, the
+# NDK, and JAVA_HOME, a JDK. The rest is optional:
+# ANDROID_TURNIP, ANDROID_TURNIP_A8XX, ANDROID_PANVK, ANDROID_RADV: the driver libraries to include.
+# ANDROID_LLVM (android-llvm.sh's BUILD) and ANDROID_PYTHON (the prefix folder of python.org's
+#   Python for Android): with both, the APK holds recompiled mode's generator. Its programs go among
+#   the native libraries, the only files an app may run, its tree into the asset recompiler.zip, and
+#   a hash of both into recompiler.txt.
+# ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD: the key of a
+#   release APK. A device updates the app only with an APK of the same key. Without them the APK is
+#   a debug one, signed with ~/.android/debug.keystore, which is made when missing.
+# ANDROID_VERSION_CODE, which must grow with each release, and ANDROID_VERSION_NAME: replace the
+#   manifest's two.
 set -e
 BUILD=$1
 APK=$2
@@ -58,8 +49,8 @@ if [ -n "$ANDROID_LLVM" ] && [ -n "$ANDROID_PYTHON" ]; then
     NDK_LLVM=$(dirname "$NDK_BIN")
     LIB=$WORK/lib/arm64-v8a
     GENERATOR=$WORK/recompiler
-    # The programs: clang and lld in one, the generator's two from the Android build, and Python,
-    # its library with the program of android/generator/python.c, which finds it beside itself.
+    # The programs: clang and lld in one, the generator's two, and Python, a library with a small
+    # program (android/generator/python.c) beside it.
     "$STRIP" -o "$LIB/libgr2port-llvm.so" "$ANDROID_LLVM/bin/llvm"
     "$STRIP" -o "$LIB/libgr2port-scan.so" "$BUILD/libgr2port-scan.so"
     "$STRIP" -o "$LIB/libgr2port-recompile.so" "$BUILD/libgr2port-recompile.so"
@@ -68,8 +59,7 @@ if [ -n "$ANDROID_LLVM" ] && [ -n "$ANDROID_PYTHON" ]; then
     "$NDK_BIN/clang" --target=aarch64-linux-android30 -O2 -s "$TREE/android/generator/python.c" \
         -L "$ANDROID_PYTHON/lib" "-l${PYTHON#lib}" '-Wl,-rpath,$ORIGIN' \
         -o "$LIB/libgr2port-python.so"
-    # The generator's tree, as the Mac's app holds it, with Zydis's headers alone: its sources are
-    # in the programs.
+    # The generator's tree. Of Zydis only the headers: its code is in the programs.
     ZYDIS=$TREE/externals/zydis-4.1
     mkdir -p "$GENERATOR/src/core/recompiled" "$GENERATOR/third_party" \
         "$GENERATOR/externals/zydis-4.1/dependencies/zycore"
@@ -79,14 +69,14 @@ if [ -n "$ANDROID_LLVM" ] && [ -n "$ANDROID_PYTHON" ]; then
     cp -R "$ZYDIS/LICENSE" "$ZYDIS/include" "$GENERATOR/externals/zydis-4.1/"
     cp -R "$ZYDIS/dependencies/zycore/LICENSE" "$ZYDIS/dependencies/zycore/include" \
         "$GENERATOR/externals/zydis-4.1/dependencies/zycore/"
-    # clang's own headers and, from the NDK, the runtime library and the unwinder its links name.
+    # clang's own headers, and the runtime library and unwinder from the NDK.
     CLANG=$(echo "$ANDROID_LLVM"/lib/clang/*)
     RESOURCE=$GENERATOR/toolchain/lib/clang/$(basename "$CLANG")
     mkdir -p "$RESOURCE/lib/linux/aarch64"
     cp -R "$CLANG/include" "$RESOURCE/"
     cp "$NDK_LLVM"/lib/clang/*/lib/linux/libclang_rt.builtins-aarch64-android.a "$RESOURCE/lib/linux/"
     cp "$NDK_LLVM"/lib/clang/*/lib/linux/aarch64/libunwind.a "$RESOURCE/lib/linux/aarch64/"
-    # Android's headers that the generated C includes, which the NDK's clang lists, and what a
+    # The Android headers the generated C includes, as the NDK's clang lists them, and what a
     # library links with.
     SYSROOT=$GENERATOR/toolchain/sysroot
     echo '#include "recomp/rc.h"' > "$WORK/probe.c"
@@ -104,8 +94,7 @@ if [ -n "$ANDROID_LLVM" ] && [ -n "$ANDROID_PYTHON" ]; then
         cp "$NDK_LLVM/sysroot/usr/lib/aarch64-linux-android/30/$file" \
             "$SYSROOT/usr/lib/aarch64-linux-android/30/"
     done
-    # Python's library, without its tests, the modules whose libraries the APK lacks and the
-    # parts no build uses.
+    # Python's library without its tests, unused parts and modules whose libraries the APK lacks.
     mkdir -p "$GENERATOR/toolchain/python/lib"
     cp -R "$ANDROID_PYTHON/lib/${PYTHON#lib}" "$GENERATOR/toolchain/python/lib/"
     STDLIB=$GENERATOR/toolchain/python/lib/${PYTHON#lib}
@@ -125,8 +114,7 @@ if [ -n "$ANDROID_LLVM" ] && [ -n "$ANDROID_PYTHON" ]; then
     } | shasum -a 256 | cut -d ' ' -f 1 > "$WORK/assets/recompiler.txt"
     (cd "$GENERATOR" && zip -q -r -0 -X "$WORK/assets/recompiler.zip" .)
 fi
-# The licenses of the drivers and the compiler, where their builds left them (Python's is in its
-# library).
+# The licenses of the drivers and the compiler. Python's is in its library.
 mkdir -p "$WORK/assets/licenses"
 for license in ${ANDROID_TURNIP:+"$(dirname "$ANDROID_TURNIP")/LICENSE-mesa.rst"} \
     ${ANDROID_TURNIP_A8XX:+"$(dirname "$ANDROID_TURNIP_A8XX")/NOTICE-turnip-peanuts.txt"} \

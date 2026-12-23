@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The emitters the update and spawn programs run on: each one an owner holds, and each that lost
-// its owner fewer than Settled steps ago. Without an owner, two steps of those programs leave an
-// emitter as it is, and after a third both copies of the pool hold it, so the programs skip it
-// from then on. A change in whether its description spawns starts the count again.
+// Lists the emitters the update and spawn programs run on: those with an owner, and those that lost
+// it fewer than Settled steps ago. After three steps without one, both copies of the pool hold the
+// emitter as it stays. A change in whether its description spawns starts the count again.
 
 #version 460
 

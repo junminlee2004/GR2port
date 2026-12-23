@@ -27,10 +27,9 @@ layout(push_constant) uniform Push {
 };
 #else
 layout(location = 9) in vec3 last_clip;
-// The pixel's place in the last frame's clip space less its place in this frame's, in z how much of
-// that motion Motion Warp carries on, and 1 in alpha, as character_depth.frag gives them: all of an
-// enemy's motion. A place behind the last frame's camera, or unknown, or a motion past MaxMotion,
-// is unmeasured: zeros.
+// The motion in clip space since the last frame, in z the share Motion Warp carries on (all of an
+// enemy's), and 1 in alpha. Zeros where unmeasured: a last place behind the camera or unknown, or a
+// motion past MaxMotion.
 layout(location = 0) out vec4 motion;
 #endif
 

@@ -1,17 +1,15 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's particle pixel program 0x1be6040, a model blur: ten taps of the scene's colour along
-// the blur's direction, red, green and blue each stepping its own length, then the blur end in
-// particle_blur.glsl.
+// The game's particle pixel program 0x1be6040, a model blur: ten taps of the scene along the blur's
+// direction, red, green and blue each with its own step.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
 #include "particle_blur.glsl"
 
-// The steps of red, green and blue and the particle's alpha; its distance in x; a vector whose
-// length can pick the place on its curve in z and w; a value in thousandths that can pick it in z;
-// the blur's direction in x and y; the particle's curve in x, as bits.
+// The steps of red, green and blue, and alpha; distance in x; the curve's vector in z and w; the
+// curve's value in z; the blur's direction in x and y; the curve, as bits.
 layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;

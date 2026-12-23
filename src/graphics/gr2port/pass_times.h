@@ -77,9 +77,9 @@ enum class Pass : u32 {
     Count,
 };
 
-/// The GPU's progress with the frame in a slot: whether its marks could be read, whether the
-/// frame is done, the marks its commands hold and those the GPU has passed, the pass whose mark it
-/// passed last and the pass it is in, each Pass::Count when there is none.
+/// The GPU's progress with the frame in a slot: whether its marks could be read, the marks its
+/// commands hold and those the GPU has passed, the last pass done and the one it is in, each
+/// Pass::Count when there is none.
 struct Progress {
     bool known = false;
     bool done = false;

@@ -50,8 +50,7 @@ const Device* g_device = nullptr;
 bool g_listed = false;
 Pipeline g_edges;
 Pipeline g_pipeline;
-// The outlines' pipeline whose lines mark their pixels in Motion Warp's image, pushed with each
-// frame, on a device whose pixel shaders may write one.
+// As g_pipeline, its lines also marking Motion Warp's image; only where pixel shaders may write.
 vk::DescriptorSetLayout g_carried_layout;
 Pipeline g_carried_pipeline;
 Memory* g_memory = nullptr;
@@ -244,7 +243,6 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk:
     const auto& dl = g_device->dispatch;
     const Pipeline& pipeline =
         carried && g_carried_pipeline.pipeline ? g_carried_pipeline : g_pipeline;
-    // A negative height keeps the game's y-up clip space.
     const vk::Viewport viewport = Upscaler::SceneViewport(extent);
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
     cmd.setViewport(0, viewport, dl);

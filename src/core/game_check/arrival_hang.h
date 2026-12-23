@@ -7,11 +7,10 @@
 
 struct SDL_Window;
 
-// A bad dump plays to the end of Episode 4 and then hangs on a black screen after the movie of the
-// Banga fleet's arrival at Jirga Para Lhao. When the story plays that movie and the game draws no
-// world in the minute after it closes, the player is told to dump the game again and the game
-// closes. The title screen plays movies the save has seen behind its menus, the arrival among
-// them: a play of the arrival while the title screen's own movie is open is the title screen's.
+// A bad dump hangs on a black screen after Episode 4, once the movie of the Banga fleet's arrival
+// at Jirga Para Lhao ends. If the game draws no world in the minute after that movie, the player is
+// told to dump the game again and the game closes. The title screen plays the movie behind its
+// menus too, with its own movie open; that play does not count.
 namespace Gr2Port::GameCheck::ArrivalHang {
 
 /// Game thread: a movie player opened the movie at path.

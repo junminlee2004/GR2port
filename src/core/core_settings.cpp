@@ -173,8 +173,7 @@ bool CoreSettingsImpl::Save(const std::string& serial) {
         j["Input"] = m_input;
         j["Audio"] = m_audio;
         j["GPU"] = m_gpu;
-        // The file holds these sections and GR2port's own, each with the keys this build reads.
-        // What else it held, from other builds, is left out.
+        // GR2port's own section stays in the file; keys this build does not know are left out.
         j.update(Gr2Port::Settings::StoredSections(ReadFile(path)));
 
         std::ofstream out(path);

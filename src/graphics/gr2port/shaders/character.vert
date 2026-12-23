@@ -4,9 +4,8 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
-// MergedDraws draws each list in merged runs whose records share a window of 65536. A run's
-// indices hold their draw's record less the window's first, its base instance, in the upper 16 bits
-// and the vertex in the lower.
+// MergedDraws' merged runs: the base instance is the run's first record, and an index holds the
+// draw's record from there in its upper 16 bits and the vertex in its lower 16.
 #define VERTEX_INDEX (uint(gl_VertexIndex) & 0xffffu)
 #define DRAW_RECORD (uint(gl_BaseInstance) + (uint(gl_VertexIndex) >> 16))
 #include "scene.glsl"
@@ -111,19 +110,16 @@ const uint LastClipHeld = 2u;
 uint last_motion = UnknownMotion;
 bool last_known = false;
 
-// The vertex's motion on the screen, from last, its clip position in the last frame, to now, its
-// clip position in this one; false where either is behind the camera or the motion is past
-// MaxMotion.
+// The vertex's motion on the screen from last to now, its clip positions in the last frame and in
+// this one; false where either is behind the camera or the motion is past MaxMotion.
 bool ScreenMotion(vec3 last, vec3 now, out vec2 motion) {
     motion = now.xy / now.z - last.xy / last.z;
     return last.z > 0.0 && now.z > 0.0 && all(lessThan(abs(motion), vec2(MaxMotion)));
 }
 
-// Finds the last frame's clip position, and keeps the vertex's in the frame's clip history with its
-// motion on the screen since then: the last frame's is in that frame's history, where the last
-// frame's matrix and palette of the shape the draw took over from put its unskinned position
-// (ClipSwap), or else where the view position was under the last frame's camera, or with
-// LastClipHeld where it is. The last two measure no motion.
+// Finds last_clip and keeps this frame's clip position with the motion since. The last one is in
+// that frame's history, or with ClipSwap follows from the last matrix and palette of the shape the
+// draw took over from. Else the camera alone moved it, or nothing (LastClipHeld): unmeasured.
 void KeepClip(vec4 clip, vec3 view, uint character, vec3 unskinned, Address skin,
               Address palette, uint bones) {
     const uint vertex = VERTEX_INDEX;
@@ -163,19 +159,9 @@ void KeepClip(vec4 clip, vec3 view, uint character, vec3 unskinned, Address skin
 // 1080-line screen, in normalized device coordinates (renderer.cpp's UnseenChange).
 const float UnseenChange = 0.0125;
 
-// How much of the vertex's motion since the last frame Motion Warp carries on, 0 to 1: as much as
-// it matches the vertex's motion on the screen over the step before. A kick's limbs start, stop and
-// turn from one frame to the next, and a jump throws the whole body up at once; such a motion
-// carried on put the body where it never is, so it stays where the frame shows it. The motion on
-// the screen counts, the camera's and the body's together: a camera that follows Kat cancels much
-// of her motion, and the two parts carried on by different shares parted her body from itself. A
-// change too small to see carried on counts as none. Without the step before, the motion goes on
-// whole. A draw that did not find itself in the last frame, as when the game changes a character's
-// model, has no motion measured at all: where the camera alone would have moved it is no guide
-// while the camera follows it, and carried on it threw the body across the screen, so it stays
-// where the frame shows it. The motion pass keeps this with the pixel's motion
-// (character_depth.frag), so that Motion Warp moves what is drawn over a character, as her outline
-// and her glass, as far as it moves her.
+// The share of the vertex's motion that Motion Warp carries on: less the more it differs from the
+// step before, as a kick's limbs turn at once; 0 for a draw not found in the last frame. The screen
+// motion counts, as separate shares for the camera's and the body's part parted Kat from herself.
 float Steadiness() {
     if (!last_known) {
         return 0.0;
@@ -195,12 +181,9 @@ float Steadiness() {
 // share of the w row's length, for the clip depth to follow from w alone.
 const float DepthFromW = 1e-4;
 
-// Motion Warp's vertex from the clip histories alone, without its bones: the frame's motion pass
-// kept the vertex's clip position there (KeepClip), and the last frame's kept its own. The clip
-// depth, which the histories do not hold, follows from w where the depth row of the draw's matrix
-// is a multiple of its w row but for the constant, as a perspective's is. False where a history
-// lacks the vertex or the matrix is of another kind: main then finds the vertex as the motion
-// pass did.
+// Motion Warp's vertex from the two clip histories, without its bones. Their missing clip depth
+// follows from w where the matrix's depth row is a multiple of its w row but for the constant, as
+// a perspective's is. False where a history lacks the vertex or the matrix is of another kind.
 bool WarpFromHistory() {
     Draws draws = scene_draws;
     const uint character = draws.draws[DRAW_RECORD].material - 1u;
@@ -234,8 +217,7 @@ bool WarpFromHistory() {
         const vec3 moved = ClipFromEdge(now, now + share * Steadiness() * (now - last_clip));
         gl_Position = vec4(moved.xy, depth / now.z * moved.z, moved.z);
     }
-    // The pixel program reads the texture only of a character with an alpha step
-    // (character_depth.frag's Shade): no other character's vertices load their coordinates.
+    // Only a character with an alpha step reads its texture (character_depth.frag's Shade).
     texcoord = vec2(0.0);
     if (scene_characters.characters[character].alpha_step != 0u) {
         const vec4 transform = draws.draws[DRAW_RECORD].texcoord_transform;
@@ -266,8 +248,6 @@ void main() {
         return;
     }
 #ifdef CHARACTER_WARP
-    // Motion Warp's frame draws what the pixel program reads, the place and the texture
-    // coordinates, from the histories where they hold the vertex.
     if (WarpFromHistory()) {
         return;
     }

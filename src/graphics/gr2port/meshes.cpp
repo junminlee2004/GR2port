@@ -115,15 +115,12 @@ constexpr u64 SmallBudget = 3_GB;
 constexpr u32 EvictSeconds = 60;
 constexpr u64 ScanFrames = 64;
 constexpr u32 EvictsPerScan = 256;
-// The meshes in the block the memory drains move to its other blocks, at most MovedBytes a frame,
-// found ScannedMeshes handles a frame; frames captured with a mesh's old addresses draw from its
-// old copy for MovedFrames, as long as a texture's old image lives.
+// Compact: the most bytes moved and the handles looked at a frame, and the frames that can still
+// draw a mesh from its old place, as long as a texture's old image lives.
 constexpr u64 MovedBytes = 1_MB;
 constexpr u32 ScannedMeshes = 1024;
 constexpr u64 MovedFrames = SceneRing::Slots + 2;
-// While textures are held below their best, the meshes whose indices lie above where the held
-// indices would end packed, plus IndexSlack, move them down, MovedBytes a frame; the shared index
-// buffer then shrinks to its highest held index plus IndexSlack when that frees IndexShrink.
+// CompactIndices: the free room left past the held indices, and the least a shrink must free.
 constexpr u32 IndexSlack = 2u << 20;
 constexpr u32 IndexShrink = 8u << 20;
 constexpr vk::BufferUsageFlags VertexUsage = vk::BufferUsageFlagBits::eStorageBuffer |
@@ -197,8 +194,7 @@ std::vector<Retiring> g_retiring;
 std::vector<Staging> g_staging;
 Stats g_stats{};
 std::vector<Eviction> g_evictions;
-// The drain the moving meshes are of, those not moved yet, and the next handle to look at for
-// more, up to the handles the drain began with.
+// Compact's drain, its meshes still to move, and the handles still to look at for more.
 u32 g_drains = 0;
 std::vector<u32> g_moving;
 u32 g_scanned = 0;
@@ -425,9 +421,8 @@ void ReadSoftBody(VAddr shape, Source& source) {
     source.particle_count = Load<u32>(soft_body + SoftBodyParticleCount);
 }
 
-// Whether the shaders can run the cloth data without reading past it: every anchor names a
-// vertex, every constraint range lies in the constraints, and every constraint and map entry names
-// a particle. The game's copy is read once, at upload.
+// Whether the shaders can run the cloth data without reading past it: each anchor names a vertex,
+// each constraint range lies in the constraints, and constraints and map entries name particles.
 bool ValidSoftBody(const Source& source, u32 vertex_count) {
     const u32 count = source.particle_count;
     const u32 constraint_count = source.constraint_bytes / 4;
@@ -644,8 +639,7 @@ void WriteRounded(const Source& source, u32 vertex_count, const Mesh& mesh, u8* 
     std::memcpy(out, &rounded, sizeof(rounded));
 }
 
-// Sets the greatest sum of a vertex's four weights over a skinned shape, when no weight is below
-// 0, for the box of a caster the shader skins.
+// Sets Mesh::weight_sum, for the box of a caster the shader skins.
 void SetWeightSum(const Source& source, Mesh& mesh) {
     mesh.weight_sum = std::numeric_limits<double>::infinity();
     const u32 vertices = source.skin != 0 ? source.skin_bytes / SkinStride : 0;
@@ -805,8 +799,7 @@ void Retire(u64 frame, u64 completed) {
         std::scoped_lock lock{g_mutex};
         unloaded.swap(g_unloaded);
     }
-    // The packet of this frame, or the one the capture was writing at the unload, which the next
-    // frame takes at the latest, can still draw the mesh.
+    // This frame's packet, or the next frame's, can still draw the mesh.
     for (const u32 handle : unloaded) {
         g_retiring.push_back({handle, frame + 1});
     }
@@ -828,8 +821,7 @@ void Retire(u64 frame, u64 completed) {
         g_free.push_back(r.handle);
         return true;
     });
-    // An evicted mesh gives its memory back once no frame can draw it, unless a draw wanted it
-    // again meanwhile.
+    // An evicted mesh goes once no frame can draw it, unless a draw wanted it again meanwhile.
     std::erase_if(g_evictions, [completed](const Eviction& e) {
         if (completed < e.frame) {
             return false;
@@ -938,8 +930,7 @@ bool Start(const Device& device, Memory& memory) {
     g_device = &device;
     g_memory = &memory;
     memory.Refresh(0);
-    // Areas that show their detailed models from further away hold more meshes at once: at four
-    // times the margin a flight through either city held 79M indices, at twice 49M.
+    // Areas that show their detailed models from further away hold more meshes at once.
     const u64 margin = std::max(Settings::Get().graphics.far_environment_detail, 100u);
     const u64 base =
         memory.DeviceBudget().budget <= SmallBudget ? SmallIndexCapacity : IndexCapacity;
@@ -981,10 +972,9 @@ void DeviceGone() {
     }
 }
 
-// A static mesh's simpler copy for the far shadow cascade (Mesh::shadow_chunks): each vertex
-// takes the place of the first vertex in its cell of a grid of ShadowCell, and the triangles with
-// two corners in one cell drop out. None for a mesh it would not shorten by an eighth, or with an
-// index past its vertices.
+// A static mesh's simpler copy (Mesh::shadow_chunks): each vertex becomes the first in its cell of
+// a grid of ShadowCell, and triangles with two corners in one cell drop out. None for a mesh it
+// would not shorten by an eighth, or with an index past its vertices.
 struct ShadowCopy {
     std::vector<u16> indices;
     std::unique_ptr<ShadowChunk[]> chunks;
@@ -1349,9 +1339,8 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
             // The shaders read the map as u32s.
             const u32 data_end =
                 valid_cloth ? map_offset + ((source.map_bytes + 3) & ~3u) : skin_end;
-            // An element's read at the last vertex reaches up to its offset (at most 255 bytes)
-            // plus 16 bytes past it, and world.vert's whole read of a vertex 32 bytes past its
-            // start (Scene::WholeVertexStride); the zeroed tail keeps such reads inside the buffer.
+            // Zeros for reads past the last vertex: 16 bytes at an element's offset (at most 255),
+            // or world.vert's whole read of 32 from its start (Scene::WholeVertexStride).
             constexpr u32 ElementTail = 272;
             const u32 vertex_region = data_end + ElementTail;
             const u64 bytes = u64{vertex_region} + source.index_bytes + shadow_bytes;

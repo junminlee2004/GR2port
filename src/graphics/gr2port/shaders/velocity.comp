@@ -46,9 +46,8 @@ layout(push_constant) uniform Constants {
     Light light;
 };
 
-// The light's values that CameraMotion takes, read in main before any branch: read in a pixel's
-// branch, they were read from memory by each pixel, which waited for them, where a read outside
-// every branch is made once, before the program (its preamble).
+// The light's values that CameraMotion takes, read once in main before any branch: in a branch,
+// each pixel would read them from memory and wait.
 vec4 g_inverse_projection;
 mat4 g_view_to_previous;
 
@@ -94,9 +93,8 @@ void Pixel(ivec2 pixel, ivec2 size) {
     }
 }
 
-// A thread takes ThreadPixels by ThreadPixels pixels, a group's width apart, the group's pixels of
-// each step side by side: with a pixel a thread, the pass's 32400 groups at 1080p took a third of
-// its time on the Adreno 740 just to start.
+// A thread takes ThreadPixels by ThreadPixels pixels, a group's width apart, so that a group's
+// pixels of each step lie side by side. Fewer groups then start, which is slow on the Adreno 740.
 void main() {
     // The frame's size, in the top left of the images (DynamicResolution).
     const ivec2 size = ivec2(light.scene_size);
@@ -113,8 +111,7 @@ void main() {
         }
     }
 #ifdef DEPTH_LEVELS
-    // The occlusion's depth levels, which on their own read the same depths again in a pass of
-    // theirs (occlusion_depth.comp).
+    // The occlusion's depth levels: their own pass (occlusion_depth.comp) reads the depths again.
     WriteLevels(size, max(size / 2, ivec2(32)));
 #endif
 }

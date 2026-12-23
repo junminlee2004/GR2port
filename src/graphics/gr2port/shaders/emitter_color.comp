@@ -1,13 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's ExtractEmitterColor compute program 0x1c341b0: for each effect object of the active
-// list at most a thirtieth of a second into its description whose description asks for a tint
-// (an object the list leaves out has the dead object's mark, which the game's program, run on
-// every object, leaves at once), the colour of nine taps of the albedo's copy around a random
-// point of the description's box, seen through the view and its projection, averaged and turned
-// by 1/2.2. With PROBE the program takes no colour: an object that would take one sets the
-// dispatch of color_backup.comp, which makes the copy.
+// The game's ExtractEmitterColor (CS 0x1c341b0): an object in its first 1/30 s whose description
+// asks for a tint takes nine taps of the albedo's copy around a random point of its box, to the
+// power 1/2.2. With PROBE it sets the dispatch of color_backup.comp, which makes the copy, instead.
 #version 460
 #extension GL_EXT_buffer_reference : require
 #extension GL_GOOGLE_include_directive : require
@@ -44,8 +40,7 @@ layout(push_constant) uniform Push {
 #define POOL_DESCRIPTIONS descriptions_address
 #include "particle_pools.glsl"
 
-// An effect object (128 bytes): its position, its description, a mark of a dead object, its time,
-// its random seed, and a word that holds the tint back.
+// An effect object (128 bytes). A nonzero ObjectHold keeps the tint back.
 const uint ObjectBytes = 128u;
 const uint ObjectPosition = 0u;
 const uint ObjectDescription = 32u;

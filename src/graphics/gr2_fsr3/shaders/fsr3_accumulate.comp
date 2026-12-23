@@ -6,11 +6,9 @@
 #extension GL_EXT_samplerless_texture_functions : require
 #extension GL_EXT_shader_image_load_formatted : require
 
-// FSR 3.1's accumulate pass, AMD's ffx_fsr3upscaler_accumulate_pass.glsl of FidelityFX SDK 1.1.4
-// with the options AMD builds its permutation for low-resolution motion vectors and inverted depth
-// with (FP32, reference Lanczos), the one the upscaler's contexts take in its place. Built with
-// SRGB, it writes the output colour as the picture's encode pass does on Turnip: AMD's output in
-// the 16-bit floats an Adreno stores, encoded to sRGB in an R8G8B8A8_UNORM image.
+// ffx_fsr3upscaler_accumulate_pass.glsl of FidelityFX SDK 1.1.4, with the options of AMD's
+// permutation for low-resolution motion vectors and inverted depth (FP32, reference Lanczos). It
+// writes the picture's sRGB, encoded from the 16-bit floats an Adreno would store.
 
 #define FFX_GPU 1
 #define FFX_GLSL 1
@@ -55,8 +53,7 @@ float Encode(float x) {
     return uintBitsToFloat(0x3b4d2e1cu) > x ? uintBitsToFloat(0x414eb852u) * x : curve;
 }
 
-// x rounded toward zero to a 16-bit float, as an Adreno stores floats in an R16G16B16A16_SFLOAT
-// image.
+// x rounded toward zero to a 16-bit float, as an Adreno stores it in an R16G16B16A16_SFLOAT image.
 float Half(float x) {
     const float a = abs(x);
     if (a < uintBitsToFloat(0x38800000u)) {

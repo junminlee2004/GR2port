@@ -7,9 +7,8 @@
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/scene.h"
 
-// Screenshots: the frame's back buffer, the game's picture with its screen drawing and without
-// GR2port's own windows over it, saved as a PNG in the user folder's screenshots folder. Taking one
-// plays the camera shutter of the game's photo mode, from the game's own sounds.
+// Screenshots: the frame's back buffer, without GR2port's own windows, saved as a PNG in the user
+// folder's screenshots folder, with the camera shutter of the game's photo mode.
 namespace Gr2Port::Screenshot {
 
 /// Once the game's code is the expected code: lets a screenshot play the shutter.
@@ -28,8 +27,7 @@ void Record(Memory& memory, vk::CommandBuffer cmd, const Scene::Header& header, 
 /// On the render thread, once the slot's commands have run: saves the screenshot they copied.
 void Collect(u32 slot);
 
-/// On the render thread, after the device is lost and before the renderer starts again on a new
-/// one: drops the lost device's buffer and the copy it was to receive.
+/// On the render thread, after the device is lost: drops its buffer and the copy in flight.
 void DeviceGone();
 
 } // namespace Gr2Port::Screenshot

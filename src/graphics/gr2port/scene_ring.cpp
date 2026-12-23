@@ -30,10 +30,8 @@ struct Slot {
     u32 generation = 0;
 };
 
-// Every slot's state, frame and memory change under g_mutex, so that counting and taking slots,
-// the render thread's takes and its growth of free slots see one another whole. The draw thread
-// reads the memory of the slot it writes, and the render thread that of a slot it holds, without
-// it: no thread changes the memory of a slot that is not free.
+// Guards the slots. The draw thread reads the memory of the slot it writes without it, and the
+// render thread that of a slot it holds: only a free slot's memory changes.
 std::mutex g_mutex;
 std::condition_variable g_renderer_moved;
 std::array<Slot, Slots> g_slots;
@@ -45,9 +43,8 @@ std::atomic<u64> g_published{0};
 std::atomic<u64> g_skipped{0};
 // The slot the draw thread is writing; only the draw thread touches it.
 u32 g_writing = Slots;
-// The room the frames want: in each count the most a frame wanted. Once a slot found no memory
-// for more, every frame takes the least room of the slots, so that all of them leave out the same
-// items.
+// The most a frame wanted of each count, and the least room of the slots once one found no memory
+// for more: every frame then leaves out the same items.
 std::mutex g_wanted_mutex;
 Scene::Room g_wanted{};
 std::optional<Scene::Room> g_cap;
@@ -113,9 +110,8 @@ u8* Begin(bool keep) {
         g_skipped.fetch_add(1, std::memory_order_relaxed);
         return nullptr;
     }
-    // A slot with the room the frames want comes first, then the slot with the most room, the last
-    // of equals: Outgrown gives the slot with the least room, the first of equals, more, and the
-    // other frees slots it may take meanwhile.
+    // The first slot with the room the frames want, else the last of those with the most room:
+    // Outgrown gives the first of those with the least room more meanwhile.
     u32 chosen = Slots;
     for (u32 i = 0; i < Slots; i++) {
         if (g_slots[i].state != State::Free) {

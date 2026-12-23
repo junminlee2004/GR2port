@@ -27,8 +27,7 @@ bool mounted = false;
 std::vector<std::string> ids; // sorted
 std::unordered_map<u64, std::string> handle_to_id;
 std::unordered_map<std::string, u64> id_to_handle;
-// The game keeps the handle of every listed photo, so a handle names one photo for the whole
-// run. A list position would renumber on each delete.
+// The game keeps the handles of listed photos, so a handle names one photo for the whole run.
 u64 next_handle = 0x4752324400000001ULL; // "GR2D" in the high half, counting from 1
 std::string pending;
 // Kept for the run only: the game posts a photo for review in the session that took it.
@@ -75,8 +74,7 @@ std::string NewId() {
 
 void Setup() {
     std::scoped_lock lk{mutex};
-    // The Gravity Rush 2 fork this port comes from keeps its album in this folder, so an album
-    // made there carries over.
+    // The folder the Gravity Rush 2 fork of shadPS4 uses, so an album made there carries over.
     host_dir = Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "Capture Gallery" /
                "Gravity Rush 2";
     std::error_code ec;

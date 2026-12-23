@@ -3,9 +3,8 @@
 
 // The game's Composite program, for a shader that declares grade.
 
-// A place from 0 to 1 across the frame as a coordinate of an image of image texels that holds the
-// frame, at grade's scene_size, in its top left (DynamicResolution): at most the frame's last texel
-// centre.
+// A place from 0 to 1 across the frame in an image that holds the frame, at grade's scene_size, in
+// its top left (DynamicResolution): at most the frame's last texel centre.
 vec2 FrameCoord(vec2 place, vec2 image) {
     const vec2 size = grade.scene_size;
     return min(place * size, size - 0.5) / image;
@@ -37,8 +36,7 @@ float Curve(uint channel, float value) {
     const int segment = min(int(scaled), 5);
     const float x = scaled - float(segment);
 #ifdef SPEEDUPS
-    // The value is from 0 to 1, so the segment's four knots are the repeated copy's segment to
-    // segment + 3. The pushed copy reads from registers, the grade's knots from memory.
+    // The pushed knots, with the ends repeated, read from registers, the grade's from memory.
     const float p0 = curve_knots[channel][segment];
     const float p1 = curve_knots[channel][segment + 1];
     const float p2 = curve_knots[channel][segment + 2];

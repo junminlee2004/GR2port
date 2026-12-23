@@ -65,9 +65,8 @@ struct Expected {
     std::string_view bytes;
 };
 
-// The v1.11 eboot.bin's bytes where some of the built-in patches, the detail settings, the menus'
-// bone pool, the photo's square, the photo album and the save slots' patches write, at their
-// addresses, read from a good dump. The patches fit only an eboot.bin that holds them.
+// The v1.11 eboot.bin's bytes at some of the places the patches write, read from a good dump. The
+// patches fit only an eboot.bin that holds them.
 constexpr std::array ExpectedBytes{
     Expected{0x0137a6d8, "75"},
     Expected{0x0137a738, "488b3d31529600"},
@@ -168,7 +167,7 @@ struct Segment {
 };
 
 // The address and file size of each segment the loader maps from the v1.11 eboot.bin, the same in
-// every region's dump. An eboot.bin with code or data added or cut has segments of other sizes.
+// every region's dump.
 constexpr std::array EbootSegments{
     Segment{0x0000000, 0x165c518},
     Segment{0x1660000, 0x00a6678},
@@ -452,8 +451,8 @@ std::vector<Dump> ListDumps(const std::filesystem::path& folder,
     return dumps;
 }
 
-// The game takes its trophy list's ID from npbind.dat, the update's over the game's. A missing or
-// unreadable one fails the game's trophy setup for the whole run, so the player is warned.
+// The game takes its trophy list's ID from npbind.dat, the update's over the game's. Without a good
+// one its trophy setup fails for the whole run, so the player is warned.
 void CheckTrophyIds(IBackend& game, IBackend* update, const std::string& game_name,
                     const std::string& update_name) {
     const auto holds = [](IBackend* files) {

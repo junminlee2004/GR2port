@@ -12,10 +12,9 @@ vec3 Cosine(vec3 angle) {
     return cos(6.2831855 * fract(abs(angle * 0.159154937)));
 }
 
-// The point u along the leaf at t, in world space, and the offset of the leaf's edge there, in
-// model space, on the curve of curve_point. The leaf leaves the curve's point at the refraction of
-// the curve's direction through a direction across it, which a direction of its own sets; its width
-// turns along it by the twist, and gravity bends its heading down in world space.
+// The point u along the leaf at t, in world space, and its edge's offset there, in model space. The
+// leaf leaves the curve along the curve's direction refracted through a random direction across it;
+// the twist turns its width along it, and gravity bends its heading down in world space.
 void GrowLeaf(Leaves leaves, uint i, vec3 curve_point[3], float t, float u, out vec4 position,
               out vec3 offset) {
     const vec3 p0 = curve_point[0];

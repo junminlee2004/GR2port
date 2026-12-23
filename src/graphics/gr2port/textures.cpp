@@ -57,15 +57,14 @@ namespace {
 // it keeps; DestroyTexture FUN_016182a0(texture) frees the blob.
 constexpr Hooks::Entry Init{0x1618ca0, 6, Hooks::FramePrologue};
 constexpr Hooks::Entry Destroy{0x16182a0, 6, Hooks::FramePrologue};
-// The text job FUN_017c8be0(job) runs on a worker thread: it draws a text's glyphs into the
-// memory of the text's image, a linear texture of a byte per texel. Job: the image's width and
-// height at +0x88 and +0x8c, and at +0xd0 its texture, whose first field is its memory.
+// The text job FUN_017c8be0(job), on a worker thread, draws a text's glyphs into its image's
+// memory, linear with a byte per texel. The job's texture starts with that memory's address.
 constexpr Hooks::Entry TextJob{0x17c8be0, 6, Hooks::FramePrologue};
 constexpr u64 TextJobWidth = 0x88;
 constexpr u64 TextJobHeight = 0x8c;
 constexpr u64 TextJobTexture = 0xd0;
 
-// Texture object: T# at +0x30, the renderer's handle at +0x6c, the GNF blob at +0x70.
+// Offsets in a texture object: its T#, the renderer's handle and the GNF blob.
 constexpr u64 TextureSharp = 0x30;
 constexpr u64 TextureHandle = 0x6c;
 constexpr u64 TextureBlob = 0x70;
@@ -133,14 +132,12 @@ constexpr std::array<Quality, 9> Qualities{{
 // the room a better quality must leave besides; the least budget the textures get.
 constexpr u64 SpareBytes = 128_MB;
 constexpr u64 RaiseMargin = 64_MB;
-// A better quality must also leave room for the free room in the allocator's blocks to come back
-// to its most of the last HoleTicks: the drains give back what the textures' changes leave free
-// there, and a quality raised into that room would drop again once the changes leave more.
+// A better quality must also leave the most free room the allocator's blocks had in the last
+// HoleTicks: the drains give it back, and the quality would drop again when changes leave more.
 constexpr u32 HoleTicks = 240;
 constexpr u64 LeastBudget = 64_MB;
-// Per frame at most: shrinks recorded, new textures looked at, grows started and bytes of copied
-// uploads recorded. The data the worker holds for uploads not yet recorded stays within
-// InFlightBytes.
+// Per frame at most: shrinks, new textures looked at, grows started, bytes of uploads recorded. The
+// data the worker holds for uploads not yet recorded stays within InFlightBytes.
 constexpr u32 ShrinksPerFrame = 64;
 constexpr u32 FreshPerFrame = 512;
 constexpr u32 GrowsPerFrame = 64;
@@ -156,9 +153,8 @@ constexpr u64 ChunkBytes = 256_KB;
 // Frames from a swap until no frame samples the replaced image: the packets the ring holds and the
 // one the capture is writing.
 constexpr u64 RetireFrames = SceneRing::Slots + 2;
-// While textures are held below their best, the memory drains a block every DrainFrames frames:
-// the textures in it move to other blocks, at most MovedBytes a frame, found ScannedTextures
-// handles a frame.
+// While the quality is below the best, the memory drains a block every DrainFrames frames: its
+// textures move to other blocks, MovedBytes a frame, found ScannedTextures handles a frame.
 constexpr u64 DrainFrames = 32;
 constexpr u64 MovedBytes = 1_MB;
 constexpr u32 ScannedTextures = 1024;
@@ -203,8 +199,7 @@ struct Texture {
 // slot, written under g_mutex and read without it.
 constexpr u32 AddressSlots = Capacity * 2;
 constexpr u32 AddressProbes = 16;
-// Handles are taken below the world's two pictures, frame generation's picture and the picture's
-// copy, which Start keeps out of use.
+// Handles are taken below the ones Scene reserves, which Start keeps out of use.
 constexpr u32 FirstReserved = Scene::UiStretchedHandle;
 static_assert(Scene::UiCopyHandle == Capacity - 1);
 
@@ -358,9 +353,8 @@ constexpr u32 LoggedKept = 16;
 u32 g_logged_kept = 0;
 // The handle of each movie surface a frame read, by its slot in Movies.
 std::array<u32, Movies::Surfaces> g_movie_handles{};
-// A memory the game drew a text into, with the size of the text's image and the refreshes the
-// rewrite waited for. The game gives a text the memory of one it stopped showing, so a
-// texture at that memory takes it again, whether a frame lists the texture or not.
+// A memory the game drew a text into, the text's size and the refreshes the rewrite waited for. The
+// game reuses a text's memory, so a texture there takes it again, listed by a frame or not.
 struct Rewrite {
     VAddr address;
     vk::Extent2D extent;
@@ -763,8 +757,7 @@ void Retire(u64 frame, u64 completed) {
         std::scoped_lock lock{g_mutex};
         destroyed.swap(g_destroyed);
     }
-    // The packet of this frame, or the one the capture was writing at the destroy, which the next
-    // frame takes at the latest, can still sample the texture.
+    // The next frame can still take the packet the capture was writing at the destroy.
     for (const u32 handle : destroyed) {
         g_retiring.push_back({handle, frame + 1});
     }
@@ -1119,9 +1112,8 @@ void ClearWhite(vk::CommandBuffer cmd) {
     cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, dl);
 }
 
-// Copies the image of the texture at source into the image of handle, as the game's DMA between
-// their memories does on the GPU; false when source has no image of the same shape, or when its
-// image does not hold movie, the last job into source.
+// Copies the image of the texture at source into handle's, as the game's DMA does. False when
+// source has no image of the same shape, or its image does not hold movie, source's last job.
 bool CopyKept(vk::CommandBuffer cmd, u32 handle, VAddr source, const Movies::Frame& movie) {
     const auto& dl = g_device->dispatch;
     const u32 from = FindAddress(source);
@@ -1183,9 +1175,8 @@ constexpr vk::PipelineStageFlags2 Samplers = vk::PipelineStageFlagBits2::eVertex
                                              vk::PipelineStageFlagBits2::eFragmentShader |
                                              vk::PipelineStageFlagBits2::eComputeShader;
 
-// Puts image, which holds the texture's data from level first on, in use: in the handle's own
-// descriptor for its first image, else in the twin no frame samples. The replaced image is
-// destroyed once no frame can sample it.
+// Puts image, the texture's data from level first on, in use: its first image in the handle's own
+// descriptor, a later one in the twin no frame samples. Retire destroys the replaced image.
 void PutInUse(u32 handle, const Image& image, u32 first, u64 frame) {
     Residency& r = g_residency[handle];
     Sampled& t = g_sampled[handle];
@@ -2061,8 +2052,7 @@ void Refresh(vk::CommandBuffer cmd, u64 frame, std::span<const u32> read) {
         }
         if (movie.found) {
             Movies::Write(movie, staging.buffer.mapped, info.pitch, image.extent.height);
-            // Two new frames of the surface during the copy reuse its buffer: the next refresh
-            // takes the newest.
+            // Two new frames during the copy reuse its buffer: the next refresh takes the newest.
             const u32 now = kept.source != 0 ? Movies::FindKept(sharp.Address()).generation
                                              : Movies::Find(sharp.Address()).generation;
             if (now != movie.generation) {
@@ -2145,8 +2135,7 @@ bool Start(const Device& device, Memory& memory) {
     if (!g_white.image) {
         return false;
     }
-    // Every slot holds white until a texture is installed, so a slot read before then, or one
-    // that a bad record names, reads a texture.
+    // Every slot holds white until a texture is installed, so a bad record still reads a texture.
     const std::vector<vk::DescriptorImageInfo> white(
         Slots(), vk::DescriptorImageInfo{.imageView = g_white.view,
                                          .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal});

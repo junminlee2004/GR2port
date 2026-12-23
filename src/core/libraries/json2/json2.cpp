@@ -50,8 +50,7 @@ struct Object {
     Members* members;
 };
 
-// The content of a value. guest is the sce::Json::Value the game receives for an element of an
-// array or a member of an object.
+// The content of a value. guest is the sce::Json::Value the game gets for a member of an object.
 struct Node {
     Type type = Type::Null;
     bool boolean = false;

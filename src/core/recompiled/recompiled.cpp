@@ -299,8 +299,7 @@ VAddr GuestReturn(u64 value) {
 }
 
 void LoadLibrary(VAddr image_base) {
-    // Native mode's CPU patches create the fault dispatcher, which installs the signal handlers,
-    // as the first module loads. Recompiled mode has no CPU patches, so it creates it here.
+    // Installs the signal handlers, which in native mode the CPU patches do.
     Signals::Instance();
     guest_image_base = image_base;
     guest_cpu_recomp_load(image_base);
@@ -351,9 +350,8 @@ void* RunThread(VAddr function, void* arg, void* stack, u64 stack_size) {
 
 void RunEntry(VAddr entry, const void* params, const void* exit_function, void* stack,
               u64 stack_size) {
-    // The stack as native mode's RunMainEntry gives it to the entry: the top aligned to 16 bytes,
-    // 8 bytes left free, then the second and the first word of params, where rsp points. Nothing
-    // goes on it for a return. rdi = params and rsi = exit_function.
+    // The stack as native mode's RunMainEntry leaves it: the top aligned to 16 bytes, 8 bytes free,
+    // then params' second and first words, where rsp points. No return address.
     const u64 top = reinterpret_cast<u64>(stack) + stack_size;
     u64* const rsp = reinterpret_cast<u64*>((top & ~u64{15}) - 24);
     std::memcpy(rsp, params, 2 * sizeof(u64));

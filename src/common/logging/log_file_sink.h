@@ -32,10 +32,9 @@ namespace Common::Log {
 /// The most a log file holds.
 constexpr u64 MaxLogSize = 8_MB;
 
-/// The log file. Before the game's log begins, lines are added to what the file holds until it
-/// reaches its limit. The game's log keeps a start of a quarter of the limit, and past the limit it
-/// is cut back to that start, so it holds its start and its latest lines. A line of an error
-/// flushes the file, and so does a thread once a second.
+/// The log file. Before the game's log begins, lines are added until the file is at its limit. Past
+/// the limit, the game's log is cut back to its first quarter, so it holds its start and its latest
+/// lines. An error line flushes the file, and so does a thread once a second.
 class LogFileSink final : public spdlog::sinks::base_sink<std::mutex> {
 public:
     LogFileSink(const std::filesystem::path& path, u64 size_limit) {

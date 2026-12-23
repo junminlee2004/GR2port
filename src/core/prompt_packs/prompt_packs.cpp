@@ -142,9 +142,8 @@ struct PackSet {
     // mods and with the members that keep their size; the start layout's place there.
     std::vector<PackSet> live;
     u32 live_start{};
-    // The words of the keyboard prompts' Control Layout page (MenuText) by the language of the UI
-    // text file that gets them, in lower case, when the keyboard prompts may show; whether they
-    // show at the start.
+    // The Control Layout page's words under the keyboard prompts (MenuText), by the UI text file's
+    // lower-case language. Empty when those prompts cannot show. Whether they show at the start.
     std::map<std::string, std::string> titles;
     bool keyboard_start{};
     // Whether the key guides of the menus get the Back prompt (MenuText::BackIds).
@@ -170,8 +169,7 @@ constexpr std::array Gr2ModPacks{
 constexpr std::array<std::string_view, 6> Layouts{
     "xbox", "switch", "steamdeck", "steamcontroller", "keyboard", "touchscreen"};
 
-// The layouts the Automatic setting follows the input device between, as StartLayout names them:
-// "off" is the game's own PlayStation prompts. Android's on screen controls have the touchscreen's.
+// The layouts the Automatic setting switches between; "off" is the game's PlayStation prompts.
 #ifdef __ANDROID__
 constexpr std::array<std::string_view, 7> LiveLayouts{
     "off", "xbox", "switch", "steamdeck", "steamcontroller", "keyboard", "touchscreen"};
@@ -186,9 +184,8 @@ constexpr u32 LiveKeyboard = 5;
 static_assert(LiveLayouts[LivePlayStation] == "off");
 static_assert(LiveLayouts[LiveKeyboard] == "keyboard");
 
-// An input of a pad moves a stick or trigger past AxisInput of 32767. A mouse move is an input
-// once the mouse moved MouseInput pixels with no pad input for PadQuiet nanoseconds: Steam Input
-// and gyro aiming move the mouse while a pad plays.
+// A stick or trigger is an input past AxisInput of 32767. The mouse is one after MouseInput pixels
+// with no pad input for PadQuiet ns: Steam Input and gyro aiming move it while a pad plays.
 constexpr Sint16 AxisInput = 16384;
 constexpr float MouseInput = 64.0f;
 constexpr Uint64 PadQuiet = 2'000'000'000;
@@ -197,8 +194,7 @@ constexpr Uint64 PadQuiet = 2'000'000'000;
 constexpr u64 GnfHeader = 0x100;
 constexpr u64 GnfSize = 0xc;
 
-// What the last bytes of the header of a blob of Live hold: MarkMagic, the index of its member and
-// its offset there.
+// At the end of a live blob's header: MarkMagic, the index of its member and its offset there.
 using Mark = std::array<u32, 3>;
 constexpr u32 MarkMagic = 0x50325247; // "GR2P"
 
@@ -225,10 +221,9 @@ constexpr std::array<std::string_view, 17> TextLanguages{"bp", "ca", "cs", "ct",
                                                          "es", "fr", "it", "jp", "kr", "mx",
                                                          "nl", "pl", "pt", "ru", "uk"};
 
-// Icons of their own for R2 and the touch pad in the game's texts, where each control type has
-// other functions on them than the other prompts of the two buttons show: the letter the texts have
-// for the icon, the texture the game then takes in place of its own for that letter, and the icon
-// it is a copy of, which the keyboard prompts label with the key of the texts' function.
+// Icons of their own for R2 and the touch pad in the game's texts, whose functions there are not
+// those of the buttons' other prompts. For letter the game shows texture (at path) in place of its
+// game_texture. It starts as a copy of from; the keyboard prompts draw the texts' key on it.
 struct TextIcon {
     char letter;
     const char* game_texture;
@@ -253,8 +248,7 @@ constexpr u64 IconNames = 0x1AE9EF0;
 // The GR2 packs built into the executable, written to the user folder before the game starts.
 constexpr std::string_view BundledPacks = "src/resources/prompt_mods/GR2";
 
-// Valve's pads. Under Steam Input SDL reports the vendor and product of the pad behind Steam's
-// virtual gamepad.
+// Valve's pads. Under Steam Input, SDL reports the ids of the pad behind Steam's virtual gamepad.
 constexpr Uint16 ValveVendor = 0x28DE;
 constexpr Uint16 SteamDeckProduct = 0x1205;
 constexpr Uint16 SteamVirtualGamepadProduct = 0x11FF;
@@ -262,8 +256,7 @@ constexpr std::array<Uint16, 11> SteamControllerProducts{
     0x1101, 0x1102, 0x1105, 0x1106, 0x1142, 0x1201, 0x1202, 0x1302, 0x1303, 0x1304, 0x1305,
 };
 
-// 8BitDo's pads. In the modes whose gyro SDL reads, SDL gives them no type of pad; their face
-// buttons carry the Xbox letters.
+// 8BitDo's pads have Xbox letters, but SDL knows no type for them in the modes whose gyro it reads.
 constexpr Uint16 EightBitDoVendor = 0x2DC8;
 
 std::string LayoutOfType(SDL_GamepadType type) {
@@ -311,8 +304,7 @@ std::string LayoutOfPad(SDL_JoystickID id) {
     if (layout.empty() && Input::SendsNintendoPrints(id)) {
         layout = "switch";
     }
-    // A pad of a vendor SDL does not know may name its layout itself: the built-in controls of a
-    // Retroid Pocket in their Xbox layout are an "Xbox Wireless Controller".
+    // A pad of an unknown vendor may name its layout: a Retroid Pocket's Xbox layout does.
     const char* const name = SDL_GetGamepadNameForID(id);
     if (layout.empty() && type == SDL_GAMEPAD_TYPE_STANDARD && name != nullptr &&
         std::string_view{name}.find("Xbox") != std::string_view::npos) {
@@ -335,9 +327,8 @@ bool PadHasGyro(SDL_JoystickID id) {
     return gyro;
 }
 
-// The layout of the pad that plays as player 1, else of the first pad with a layout; "off" for a
-// PlayStation pad, which keeps the game's own prompts, and "keyboard" when no pad is connected,
-// but "touchscreen" on Android with its on screen controls on.
+// The layout of player 1's pad, else of the first pad with a layout. "off" for a PlayStation pad;
+// without a pad "keyboard", or "touchscreen" when Android's on screen controls are on.
 // If gyro is not null, it receives whether that pad has a gyro sensor.
 std::string ConnectedPadLayout(bool* gyro = nullptr) {
     if (gyro != nullptr) {
@@ -441,9 +432,8 @@ bool WriteTree(const cmrc::embedded_filesystem& files, const std::string& from,
 
 struct Live;
 
-// An archive as the game sees it with the pack applied: the patched table of contents, the
-// original bytes after it, then the loose files of the -mods overlay, then the replaced members,
-// then the members of Live.
+// An archive as the game reads it: the patched table of contents, the original bytes after it, the
+// loose files of the -mods overlay, the replaced members, then the members of Live.
 struct Overlay {
     // A member of Live at offset in the archive: its index there.
     struct Span {
@@ -469,8 +459,7 @@ struct Overlay {
         return base_size + loose_size + data.size() + live_size;
     }
 
-    // Copies bytes of the members of Live from at on, as the layout shown has them, up to the end
-    // of the member at at. Returns the bytes copied.
+    // Copies bytes of the Live member at at, up to its end. Returns the bytes copied.
     u64 ReadLive(u64 at, std::span<u8> dst) const;
 };
 
@@ -746,9 +735,8 @@ std::optional<Pack> LoadPack(const std::string& game, const std::string& folder,
     return pack;
 }
 
-// The Xbox pack's text says the motion controls are not supported. The Switch pack's text is the
-// same but for those records, which it leaves as the game has them: the pack takes it for a pad
-// with a gyro, each text member from the Switch member of the same original.
+// The Xbox pack's texts say the motion controls are not supported. The Switch pack's are the same
+// but keep the game's words there, so the Xbox pack takes them for a pad with a gyro.
 void TakeMotionText(const std::string& game, Pack& pack) {
     const auto worded = LoadPack(game, "switch", "layout");
     if (!worded) {
@@ -774,8 +762,8 @@ void TakeMotionText(const std::string& game, Pack& pack) {
              taken, pack.name);
 }
 
-// The words of the keyboard prompts' Control Layout page for each language's UI text file, from
-// the keyboard pack's titles.json: by the language as the file's name has it, in lower case.
+// The Control Layout page's words under the keyboard prompts, from the keyboard pack's titles.json,
+// by the UI text file's language in lower case.
 std::map<std::string, std::string> ReadTitles(const std::string& game) {
     std::map<std::string, std::string> titles;
     std::ifstream file{Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "prompt_mods" /
@@ -899,8 +887,8 @@ PackSet LoadPacks() {
             set.packs.push_back(std::move(*pack));
         }
     }
-    // The Automatic setting follows the input device: every layout's members that keep their size
-    // change with it. A member any layout resizes, such as the text, stays the start layout's.
+    // Every layout's members that keep their size follow the input device. A member any layout
+    // resizes, such as the text, stays the start layout's.
     if (IsAutomatic()) {
         std::set<std::pair<std::string, std::string>> resized;
         for (const std::string_view name : LiveLayouts) {
@@ -927,8 +915,7 @@ PackSet LoadPacks() {
     return set;
 }
 
-// The code state of a pack changes only in ApplyCodePatches, which runs while the executable loads,
-// before any game thread reads the packs.
+// Only ApplyCodePatches changes a pack (its code_state), before any game thread reads the packs.
 PackSet& LoadedPacks() {
     static PackSet none;
     static std::mutex mutex;
@@ -965,8 +952,8 @@ void RevertCodePatches(const Pack& pack) {
     for (const CodePatch& patch : pack.code) {
         u8* code = CodeAddress(patch);
         if (code != nullptr && std::memcmp(code, patch.patched.data(), patch.patched.size()) == 0) {
-            // Recompiled mode: recompiled C that does not read these bytes as it runs leaves
-            // their functions to the runtime, so the bytes put back take effect.
+            // In recompiled mode, functions whose C does not read these bytes go to the runtime,
+            // so the bytes put back take effect.
             const VAddr address = reinterpret_cast<VAddr>(code);
             Core::Recompiled::CheckWrite(address, patch.orig.size());
             std::memcpy(code, patch.orig.data(), patch.orig.size());
@@ -1064,8 +1051,7 @@ u8* BlockSlot(std::vector<u8>& toc_bytes, const Toc& toc, u64 block) {
     return toc_bytes.data() + toc.table_offset + block * toc.width;
 }
 
-// A stored size of 0 is a raw block of block_size bytes, a stored size equal to the block's
-// length is a raw block, and any other size is a zlib stream.
+// A block is raw when its stored size is 0 (block_size bytes) or its own length, else zlib.
 std::optional<std::vector<u8>> ReadMember(IFile& file, const Toc& toc, std::vector<u8>& toc_bytes,
                                           const Entry& entry) {
     const u64 blocks = BlockCount(entry.length, toc.block_size);
@@ -1241,8 +1227,7 @@ bool IndexArchive(Archive& archive) {
         LOG_ERROR(Loader, "Prompt packs: the file list of {} is unreadable", archive.name);
         return false;
     }
-    // The new blocks follow the archive's own convention, so a reader that only ever sees raw
-    // blocks in it gets raw blocks.
+    // An archive that stores every block raw gets raw blocks only.
     archive.compress = HasZlibBlocks(archive.toc_bytes, *toc);
 
     // Line i of the file list names entry i + 1.
@@ -1285,9 +1270,9 @@ std::optional<std::vector<u8>> ReadOriginal(std::map<std::string, Archive>& arch
     return member;
 }
 
-// Applies one pack on top of the members the packs before it replaced, or changes nothing when
-// any member fails to verify. A pack may list a path once per version of it the pack accepts;
-// the member whose original is the path's current content applies.
+// Applies a pack on top of the members replaced before it, or changes nothing when one fails to
+// verify. A pack may list a path once for each version of it that it accepts; the one that matches
+// the current content applies.
 bool ApplyPack(const Pack& pack, std::map<std::string, Archive>& archives,
                std::map<MemberKey, std::vector<u8>>& members, std::vector<MemberKey>& order) {
     std::map<MemberKey, std::vector<u8>> updates;
@@ -1525,7 +1510,7 @@ Toc LayoutOf(const Archive& archive) {
 }
 
 // Adds the entries of an archive's new members to its overlay's table of contents, each named by
-// the MD5 of its path as the archive's own entries are. The block-size slots move up behind them.
+// the MD5 of its path. The block-size slots move up behind them.
 void AddEntries(const Archive& archive, Overlay& overlay) {
     if (archive.added.empty()) {
         return;
@@ -1550,8 +1535,8 @@ struct Composed {
     bool titles{};
 };
 
-// Gives each language's UI text, as the packs left it, the keyboard prompts' texts of the Control
-// Layout page. False when a text file does not take them, and then none has them.
+// Adds the keyboard prompts' Control Layout texts to each language's UI text, as the packs left it.
+// False when a text file does not take them, and then none has them.
 bool AddTitles(const PackSet& set, std::map<std::string, Archive>& archives,
                std::map<MemberKey, std::vector<u8>>& members, std::vector<MemberKey>& order) {
     std::map<MemberKey, std::vector<u8>> texts;
@@ -1589,8 +1574,8 @@ bool AddTitles(const PackSet& set, std::map<std::string, Archive>& archives,
     return !texts.empty();
 }
 
-// Puts the Back prompt in the key guides of each language's UI text, as the packs and the keyboard
-// prompts' texts left it. A text file that does not take it keeps its key guides.
+// Puts the Back prompt in the key guides of each language's UI text. A file that does not take it
+// stays as the packs and AddTitles left it.
 void AddBackPrompts(std::map<std::string, Archive>& archives,
                     std::map<MemberKey, std::vector<u8>>& members, std::vector<MemberKey>& order) {
     for (const auto& [name, shown] : TextArchives) {
@@ -1618,8 +1603,7 @@ void AddBackPrompts(std::map<std::string, Archive>& archives,
     }
 }
 
-// Gives the touch pad's functions icons of their own in each language's texts, as the packs left
-// them.
+// Gives the touch pad's functions icons of their own in each language's texts.
 void AddTouchPadIcons(std::map<std::string, Archive>& archives,
                       std::map<MemberKey, std::vector<u8>>& members,
                       std::vector<MemberKey>& order) {
@@ -1648,8 +1632,7 @@ void AddTouchPadIcons(std::map<std::string, Archive>& archives,
     }
 }
 
-// Gives members the icons of TextIcons that it does not have yet, as copies of the icons they stand
-// for.
+// Adds the icons of TextIcons that members lacks, as copies of the icons they stand for.
 void CopyTextIcons(std::map<std::string, Archive>& archives,
                    std::map<MemberKey, std::vector<u8>>& members, std::vector<MemberKey>& order) {
     for (const TextIcon& icon : TextIcons) {
@@ -1668,9 +1651,8 @@ void CopyTextIcons(std::map<std::string, Archive>& archives,
     }
 }
 
-// Applies the packs of set, each on top of the members the ones before it replaced, and draws the
-// bindings of the keyboard, the pad and the photo functions into the members, on up to threads
-// threads.
+// Applies the packs of set in order, then draws the bindings of the keyboard, the pad and the photo
+// functions into the members, on up to threads threads.
 Composed ComposeMembers(const PackSet& set, std::map<std::string, Archive>& archives, u32 threads) {
     Composed composed;
     std::map<MemberKey, std::vector<u8>>& members = composed.members;
@@ -1721,8 +1703,7 @@ Composed ComposeMembers(const PackSet& set, std::map<std::string, Archive>& arch
         std::vector<MemberKey> blank_order;
         font = ReadOriginal(archives, std::string(KeyFontArchive), std::string(KeyFontPath));
         if (font && ApplyPack(*set.pad_blank, archives, blank, blank_order)) {
-            // The prompts are drawn into the members as the layout left them, the game's own
-            // where it left them alone.
+            // Drawn into the members as the layout left them, else into the game's own.
             for (const MemberKey& key : blank_order) {
                 if (!members.contains(key)) {
                     if (auto original = ReadOriginal(archives, key.first, key.second)) {
@@ -1781,10 +1762,9 @@ Composed ComposeMembers(const PackSet& set, std::map<std::string, Archive>& arch
     return composed;
 }
 
-// The members that change while the game runs: with the bindings, those that labels are drawn into
-// (LabelMembers), and on the Automatic setting, with the layout shown, those the layouts change and
-// keep the size of. Each has a version for every layout of the Automatic setting, or the one of the
-// fixed layout, in pieces of LiveChunk bytes that the versions share.
+// The members that change while the game runs: those with labels and, on the Automatic setting,
+// those the layouts change without resizing. Each has a version for every layout, or one when the
+// layout is fixed, in pieces of LiveChunk bytes that the versions share.
 constexpr u64 LiveChunk = 4096;
 
 // The threads that draw a layout's prompts while the game waits for them at the start.
@@ -1798,12 +1778,10 @@ struct Live {
         // Whether labels are drawn into it.
         bool labels{};
         std::vector<std::shared_ptr<const Version>> versions;
-        // The version the member is read in: the one shown when a read reached the member's start,
-        // so the reads of one member agree.
+        // The version a read at the member's start chose, so the reads of one member agree.
         std::shared_ptr<const Version> read;
     };
-    // A GNF blob of size bytes at offset in a member, and the CRC of its texture data in each
-    // layout.
+    // A GNF blob of size bytes at offset in a member, and its texture data's CRC in each layout.
     struct Slice {
         u32 member{};
         u64 offset{};
@@ -1852,14 +1830,13 @@ std::shared_ptr<const Live::Version> StoreVersion(std::span<const u8> bytes, Liv
     return std::make_shared<const Live::Version>(std::move(version));
 }
 
-// The members once the overlays are built, and the layout shown, an index of their versions, which
-// the reads of the members and the textures the game builds follow. g_live_mutex guards the
-// versions, the slices' CRCs and g_live_textures.
+// Set once the overlays are built, and the index of the layout shown, whose version reads and new
+// textures get. g_live_mutex guards the versions, the slices' CRCs and g_live_textures.
 std::atomic<Live*> g_live{nullptr};
 std::atomic<u32> g_live_layout{0};
 
-// The game's textures of slices of g_live, by texture object: the GNF blob, the slice and the CRC
-// of the texture data written into the blob last. Kept until the game destroys the texture.
+// The game's textures of slices of g_live, by texture object, until the game destroys them: the GNF
+// blob, the slice and the CRC of the texture data written into the blob last.
 struct LiveTexture {
     VAddr blob;
     u32 slice;
@@ -1868,9 +1845,8 @@ struct LiveTexture {
 std::mutex g_live_mutex;
 std::unordered_map<VAddr, LiveTexture> g_live_textures;
 
-// In the loaded executable, the character of each id of MenuText that tells the game's text from
-// the keyboard prompts'; none before the executable is loaded or when it does not hold each id
-// once. g_titles: the UI's texts hold the keyboard prompts'.
+// The character of each MenuText id in the loaded executable that switches between the game's text
+// and the keyboard prompts', null when not found. g_titles: the UI's texts hold the prompts'.
 std::array<u8*, MenuText::Ids.size()> g_title_bytes{};
 std::atomic<bool> g_titles{};
 
@@ -1931,9 +1907,9 @@ u64 Overlay::ReadLive(u64 at, std::span<u8> dst) const {
     return count;
 }
 
-// Marks each GNF blob of a member with the member's index and the blob's offset, in the end of the
-// blob's header, which the game leaves unused: two blobs of the same texture data stay apart in the
-// game's memory. Calls found with the offset and the size of each blob marked.
+// Marks each GNF blob of a member in the end of its header, which the game leaves unused, so that
+// blobs of the same texture data stay apart in the game's memory. Calls found with the offset and
+// the size of each blob marked.
 template <typename Found>
 void MarkBlobs(std::span<u8> bytes, u32 member, const Found& found) {
     for (u64 at = 0; at + GnfHeader <= bytes.size(); at += 4) {
@@ -1953,9 +1929,8 @@ void MarkBlobs(std::span<u8> bytes, u32 member, const Found& found) {
     }
 }
 
-// Of the members each layout composed, keeps those of labels, and on the Automatic setting those
-// the layouts change and keep the size of, but those of the mods, which stay as the mods leave
-// them.
+// Keeps the members with labels and, on the Automatic setting, those the layouts change without
+// resizing. A mod's members stay as the mod leaves them.
 std::shared_ptr<Live> BuildLive(const PackSet& set, std::span<const Composed> composed,
                                 const std::set<MemberKey>& labels,
                                 const std::map<MemberKey, const LooseMods::File*>& loose,
@@ -2061,8 +2036,8 @@ void WriteSlice(const Live& live, const Live::Slice& slice, u32 layout, VAddr bl
                {reinterpret_cast<u8*>(blob + GnfHeader), slice.size - GnfHeader});
 }
 
-// Writes the version of the layout shown into the GNF blobs of the game's textures of slices of
-// live that hold another, and returns those textures, which are uploaded again. Under g_live_mutex.
+// Writes the shown layout's version into the GNF blobs of live's textures that hold another, and
+// returns those textures, to upload again. Under g_live_mutex.
 std::vector<VAddr> RewriteTextures(const Live& live) {
     const u32 layout = g_live_layout.load(std::memory_order_acquire);
     std::vector<VAddr> changed;
@@ -2070,8 +2045,8 @@ std::vector<VAddr> RewriteTextures(const Live& live) {
         LiveTexture& texture = it->second;
         const Live::Slice& slice = live.slices[texture.slice];
         const u32 crc = BlobCrc(texture.blob, slice.size);
-        // A blob with neither the data written last nor layout's holds other data of the game
-        // now; another texture of the same blob may have written layout's version already.
+        // A blob with neither the data written last nor layout's is the game's again. Another
+        // texture of the same blob may have written layout's version already.
         if (crc != texture.crc && crc != slice.crcs[layout]) {
             it = g_live_textures.erase(it);
             continue;
@@ -2088,8 +2063,7 @@ std::vector<VAddr> RewriteTextures(const Live& live) {
     return changed;
 }
 
-// Shows layout: the members the game reads from now on are its, and so are the game's textures of
-// the slices of live, written into their GNF blobs and uploaded again.
+// Shows layout in the members the game reads from here on and in the textures it already holds.
 void ShowLayout(const Live& live, u32 layout) {
     std::vector<VAddr> changed;
     {
@@ -2105,8 +2079,7 @@ void ShowLayout(const Live& live, u32 layout) {
              LiveLayouts[layout] == "off" ? "playstation" : LiveLayouts[layout], changed.size());
 }
 
-// The names of the textures of the game's text icons, when they are as in the game: the name of
-// each of TextIcons' letters, else null.
+// The game's names of its text icons' textures by letter, null when TextIcons' are not as expected.
 const char** FindIconNames() {
     const VAddr base = MemoryPatcher::g_eboot_address;
     const u64 size = MemoryPatcher::g_eboot_image_size;
@@ -2151,8 +2124,7 @@ void OpenArchives(const std::string& folder, std::map<std::string, Archive>& arc
     }
 }
 
-// Draws the labels of the player's bindings again into the members of live that have them, and
-// gives the game's textures of them the new ones.
+// Draws the player's bindings again into live's members with labels and the textures of them.
 void DrawLabels(Live& live) {
     std::set<MemberKey> labels;
     for (const Live::Member& member : live.members) {
@@ -2234,8 +2206,8 @@ void DrawLabels(Live& live) {
     LOG_INFO(Loader, "Prompt packs: the bindings changed, {} textures drawn again", changed.size());
 }
 
-// Applies every pack at the first open of an archive one of them replaces members of. The
-// archives sit in one folder. A pack that fails to verify is left out and the others still apply.
+// Applies every pack at the first open of an archive the packs change. The archives sit in one
+// folder. A pack that fails to verify is left out.
 std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
     std::string_view guest_path, const std::string& opened, IFile& opened_file,
     const PackSet& set) {
@@ -2387,8 +2359,8 @@ std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
         AppendBlocks(member->second, LayoutOf(archive), overlay.toc, first_block, archive.compress,
                      overlay.data);
     }
-    // The members of Live take raw blocks: a read at any offset gets the bytes there as the layout
-    // shown has them. Their offsets follow once the other members have theirs.
+    // Live members take raw blocks, so a read at any offset gets the bytes there in any version.
+    // Their offsets follow once the other members have theirs.
     for (u32 i = 0; live && i < live->members.size(); ++i) {
         const Live::Member& member = live->members[i];
         const Archive& archive = archives.at(member.key.first);

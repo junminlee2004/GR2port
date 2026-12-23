@@ -30,8 +30,8 @@ export EXTRA_PLATFORM_PLUGINS="libqwayland-egl.so;libqwayland-generic.so"
 ./linuxdeploy-$arch.AppImage --appdir AppDir
 ./linuxdeploy-plugin-checkrt-x86_64.sh --appdir AppDir
 if [ "$arch" = aarch64 ]; then
-	# The plugin's exec.so is x86-64 code, and it copies x86-64 libraries only: the AppRun's
-	# fallback libstdc++ and libgcc_s are this machine's instead.
+	# The plugin's exec.so and libraries are x86-64: the AppRun's fallback libstdc++ and libgcc_s
+	# are this machine's instead.
 	rm AppDir/usr/optional/exec.so
 	for path in /usr/lib/aarch64-linux-gnu/libstdc++.so.6 /lib/aarch64-linux-gnu/libgcc_s.so.1; do
 		mkdir -p "AppDir/usr/optional/$(basename "$path")"

@@ -117,8 +117,7 @@ void main() {
     if (count == 0u) {
         return;
     }
-    // A tuft past the blades' room clamps the vertex count, so the draw never runs more vertices
-    // than the blades the buffer holds, whatever the game's counts.
+    // A tuft past the blades' room clamps the vertex count, so the draw stays inside the buffer.
     const uint first = atomicAdd(count_out.vertices, 3u * min(count, MaxBlades)) / 3u;
     if (first >= MaxBlades || min(count, MaxBlades) > MaxBlades - first) {
         atomicMin(count_out.vertices, 3u * MaxBlades);

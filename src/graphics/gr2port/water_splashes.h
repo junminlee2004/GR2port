@@ -11,12 +11,9 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// Kat's water pass FUN_01527a30 makes a splash where her feet move in the water, and in one
-// other path where a single point of hers does. A point whose speed is 2 or less adds to a sum
-// and makes a splash when the sum is full, at most once in 0.2 s of game time. A faster point
-// makes a splash on every frame, a rate made for 30 fps: at 240 fps it makes eight times as
-// many, and they pile up into a white cloud. The stubs here let a fast point make a splash once
-// in each 30 fps frame of game time, which at 30 fps is every frame.
+// Kat's water pass FUN_01527a30 makes a splash on every frame for each point of hers faster than 2,
+// which suits 30 fps: at 240 fps eight times as many pile up into a white cloud. The stubs here
+// let a fast point make one in each 30 fps frame of game time. Slower points have a limit already.
 namespace Gr2Port::WaterSplashes {
 
 /// Limits the splashes of Kat's fast points in the water to the rate of a 30 fps game.

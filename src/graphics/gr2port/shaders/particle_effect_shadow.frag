@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's particle pixel program 0x1bf3ac4, a GPU particle's effect mesh in the shadow pass:
-// the effect material (effect_material.glsl) as particle_effect.frag takes it, without red for
-// green and blue, with a white background and no lights; the colour held to 0 to 1 times the
-// vertex colour and the output's colour scale, premultiplied, with c_materialAttr2.w times the
-// alpha. The depth is 1 less the material's depth.
+// The game's particle pixel program 0x1bf3ac4, a GPU particle's effect mesh in the shadow pass: as
+// particle_effect.frag, without red for green and blue, with a white background and no lights, and
+// with c_materialAttr2.w in the alpha.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
@@ -15,8 +13,7 @@
 #include "particle_material.glsl"
 #include "particle_lit.glsl"
 
-// The colour; the tangent, and its w; the normal, and the world position's x; the world
-// position's y and z, and the view position's x and y; the view position's z, and the texture
+// Colour; tangent and its w; normal, world x; world y and z, view x and y; view z, texture
 // coordinates.
 layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;

@@ -116,8 +116,7 @@ constexpr size_t SelectedAnimation = 3;
 constexpr u32 DownSound = 0x33f3f50e;
 constexpr u32 UpSound = 0xda16c583;
 
-// A slider a page takes: its caption, the setting that holds it, and how much of the setting one
-// step of the slider is.
+// An added slider: its caption, its setting, and how much of the setting one step is.
 struct Added {
     const char* caption;
     u32& (*setting)(Settings::Values& values);
@@ -130,8 +129,7 @@ constexpr size_t MostRows = 7;
 // The settings of a page's added sliders.
 using Amounts = std::array<u32, MostAdded>;
 
-// A page that takes sliders. It lists them with its own sliders, above or below them, and shows
-// as many of the listed sliders as it has sliders of its own, in their places.
+// A page that takes sliders: it lists them above or below its own, in the places of its own.
 struct Page {
     // void (page): the page's frame.
     Hooks::Entry frame;
@@ -153,10 +151,9 @@ struct Page {
     const char* name;
 };
 
-// FUN_01307eb0, the Camera Configuration page. Its rows: the two pairs of buttons of the vertical
-// and horizontal controls, Reset to Defaults, then the sliders Motion Sensitivity and Camera
-// Sensitivity, which stand between the second pair and Reset to Defaults. The added sliders hold
-// the camera sensitivities in percent of the game's own.
+// FUN_01307eb0, the Camera Configuration page. Its rows: two pairs of buttons, Reset to Defaults,
+// then the sliders Motion Sensitivity and Camera Sensitivity, which stand above Reset to Defaults.
+// The added sliders hold the camera sensitivities in percent of the game's own.
 constexpr std::array<size_t, 2> CameraSliders{5, 6};
 constexpr std::array<size_t, 2> CameraAbove{2, 3};
 constexpr std::array<size_t, 1> CameraBelow{4};
@@ -181,9 +178,8 @@ constexpr Page CameraPage{
 };
 
 // FUN_01313d60, the Sound page. Its rows: the sliders Music Volume and SFX Volume, Reset to
-// Defaults, the ON and OFF buttons of the low volume setting, then the slider Controller Speaker
-// Volume. The sliders stand above the buttons. Reset to Defaults is the lowest row, and the row the
-// cursor goes to by Up from the highest.
+// Defaults, two buttons, then the slider Controller Speaker Volume. The sliders stand above the
+// buttons, and Reset to Defaults is lowest, where Up from the highest row goes.
 constexpr std::array<size_t, 3> SoundSliders{0, 1, 5};
 constexpr std::array<size_t, 1> SoundAbove{2};
 constexpr std::array<size_t, 2> SoundBelow{3, 4};
@@ -206,10 +202,8 @@ constexpr Page SoundPage{
 };
 
 // A layout unit is 100 canvas pixels, from the canvas's middle, with y upwards. The scroll bar
-// stands beside the sliders on screen: its middle BarRight canvas pixels right of theirs, from
-// BarAbove above the first place, over its caption, to BarBelow below the last, under its knob.
-// Its thumb is as long as the share of the listed sliders on screen, and follows the list in
-// ThumbTime.
+// stands BarRight canvas pixels right of the sliders' middle, from BarAbove above the first place
+// to BarBelow below the last. Its thumb follows the list in ThumbTime.
 constexpr float UnitPixels = 100.0f;
 constexpr float BarRight = 330.0f;
 constexpr float BarWidth = 10.0f;
@@ -288,8 +282,7 @@ std::array<Listing, 2> g_listings{{{&CameraPage}, {&SoundPage}}};
 // The System object the sliders belong to, and whether they hang on its pages.
 u64 g_system = 0;
 bool g_hung = false;
-// A slider that never loaded keeps its memory until the game exits, and the pages stay as the
-// game made them.
+// A slider never loaded: it keeps its memory, and the pages stay as the game made them.
 bool g_broken = false;
 
 VAddr Object(const Slider& slider) {
@@ -335,8 +328,7 @@ void Apply(const Listing& listing) {
     listing.page->apply(AmountsOf(listing));
 }
 
-// Writes a page's settings to config.json on a thread of its own; a later save of the page writes
-// them all.
+// Writes a page's settings to config.json on a thread of its own. Only the latest save writes.
 void Save(Listing& listing, const Amounts& amounts) {
     const u64 number = listing.saves.fetch_add(1) + 1;
     std::thread([&listing, amounts, number] {
@@ -455,9 +447,8 @@ void Step(const Listing& listing, u64 slider, s32 sign, u32 held) {
     Sound(sign > 0 ? UpSound : DownSound);
 }
 
-// The cursor comes onto the list's top or bottom, the listed slider to, from one of the rows from,
-// and the list shows that end. The page moves the cursor onto a slider of its own; true when the
-// cursor went onto an added one here.
+// The cursor comes onto an end of the list, the listed slider to, from one of the rows from. The
+// page moves it onto a slider of its own; true when it went onto an added one here.
 bool Enter(Listing& listing, int to, std::span<const size_t> from, u32 sound) {
     const int top = to == 0 ? 0 : listing.Listed() - listing.OnScreen();
     if (top != listing.top) {
@@ -484,9 +475,8 @@ void Leave(const Listing& listing, int at, size_t row, u32 sound) {
     Sound(sound);
 }
 
-// Moves the cursor through the listed sliders and steps the added ones ahead of the page's own
-// input code, in the page's order of Down, Left, Up and Right. True when the page must not see
-// this frame's input.
+// Moves the cursor through the list and steps the added sliders ahead of the page's own input
+// code, in its order of Down, Left, Up and Right. True when the page must not see this input.
 bool Steer(Listing& listing, u64 input) {
     if (Read<u8>(input + InputEnabled) == 0) {
         return false;
@@ -565,9 +555,8 @@ void Open(Listing& listing) {
     listing.opened = AmountsOf(listing);
 }
 
-// Shows where the sliders on screen lie among the listed ones, on a bar beside them that comes and
-// goes with them. The System Menu's list hangs from the same places, and fades them in again as the
-// page goes.
+// Shows the scroll bar beside the sliders. It hides on other categories: the System Menu's list
+// hangs from the same places and fades them in again as the page goes.
 void ShowBar(Listing& listing) {
     const Node& first = *reinterpret_cast<const Node*>(listing.places.front());
     const Node& last = *reinterpret_cast<const Node*>(listing.places[listing.OnScreen() - 1]);

@@ -24,8 +24,7 @@ class CodeGenerator;
 // 30 fps.
 namespace Gr2Port::CrowCircle {
 
-/// Scales the turn of the point the crow flies toward, the crow's pull toward it, and the distance
-/// the player has to move for the crow to fly up, by the game step's time.
+/// Hooks the turn, the pull and the test of the player's move.
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::CrowCircle

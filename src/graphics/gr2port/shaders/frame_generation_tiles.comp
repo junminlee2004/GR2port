@@ -3,13 +3,9 @@
 
 #version 460
 
-// Where Motion Warp's surfaces of the Character list are around each tile of 8 by 8 texels of the
-// nearest surfaces, from what each tile holds of the list (frame_generation_near.comp): whether
-// any surface of the 3 by 3 tiles around it is the list's, in red, which of those tiles hold one,
-// a bit each from the first row's first, in green, and whether any surface of the 5 by 5 tiles
-// around it is the list's, in blue. And for each cell of 2 by 2 tiles, the mean motion of its
-// surfaces of the list, with how many they are in z, which frame_generation_fronts.comp spreads
-// around the list for its bloom.
+// Where the Character list's surfaces are around each tile of 8 by 8 nearest surfaces: red whether
+// the 3 by 3 tiles hold one, green which of them do, a bit each in row order, blue whether the 5 by
+// 5 do. And for each cell of 2 by 2 tiles the list's mean motion, with its count of surfaces in z.
 layout(local_size_x = 8, local_size_y = 8) in;
 
 // The sum of the motions of each tile's surfaces of the list, how many they are, and in alpha

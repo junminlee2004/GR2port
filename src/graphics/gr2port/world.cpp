@@ -75,9 +75,8 @@ struct FramePush {
     /// The lines: 1 for the comic look's outlines, 0 for the game's lines. The occlusion: 1 where
     /// the texels behind a character hold the world's occlusion too, 0 where they hold none.
     u32 mode;
-    /// The last frame's size over this frame's, which takes a place in this frame's pixels to the
-    /// last frame's, and the texels of the history the last frame wrote; with Dynamic Resolution
-    /// the images hold more.
+    /// The last frame's size over this frame's, and the texels of the history it wrote: Dynamic
+    /// Resolution uses only the images' top left.
     std::array<float, 2> history_scale;
     std::array<float, 2> history_size;
     /// The occlusion: the texels of the first depth level this frame writes.
@@ -130,8 +129,7 @@ std::array<Image, LineImages> g_occlusion;
 bool g_lines_cleared = false;
 u32 g_lines_image = 0;
 s32 g_lines_frame = 0;
-// The size of the frame each lines and occlusion image holds, in the scene's pixels: Dynamic
-// Resolution draws it into their top left. The scene's whole size after the clear.
+// The size, in the scene's pixels, of the frame each image holds in its top left.
 std::array<vk::Extent2D, LineImages> g_lines_drawn;
 std::array<vk::Extent2D, LineImages> g_occlusion_drawn;
 Image g_depth_levels;
@@ -353,9 +351,8 @@ void RecordDecals(vk::CommandBuffer cmd, u32 decals, std::span<const u8> fronts,
                          dl);
 }
 
-// The first frame after Resize clears the lines and occlusion, for the passes that write them and
-// the light pass that reads them. Each frame then turns to its output image and to the next frame
-// of the game's cycle.
+// Clears the lines and occlusion on the first frame after Resize or ClearHistories, then turns to
+// the frame's output image and to the next frame of the game's cycle.
 void StartHistories(vk::CommandBuffer cmd) {
     const auto& dl = g_device->dispatch;
     if (!g_lines_cleared) {
@@ -913,9 +910,8 @@ void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bo
     WrittenBarrier(cmd);
 }
 
-// Whether the light is one for the usual frame's program (deferred.frag's USUAL): it has the first
-// pair of cube maps, and nothing that program leaves out: the High shadows' taps, the traced
-// shadows and a second pair.
+// Whether deferred.frag's USUAL program can draw the light: it has the first pair of cube maps, no
+// second pair, no High shadows' taps and no traced shadows.
 static bool UsualLight(const Scene::Light& light) {
     return light.fine_shadows == 0 && light.shadow_trace == 0 && light.radiance[0] != 0 &&
            light.irradiance[0] != 0 && light.radiance[1] == 0 && light.irradiance[1] == 0;

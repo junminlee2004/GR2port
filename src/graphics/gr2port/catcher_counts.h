@@ -11,17 +11,15 @@ namespace Gr2Port {
 class Memory;
 }
 
-// The GPU Crash Catcher's counts; with the catcher off nothing here runs. The catcher's builds of
-// the programs whose loops have limits count each time a loop stops at its limit, and the log says
-// when the counts move.
+// The catcher's builds of the programs with loop limits count each time a loop stops at its limit,
+// and the log says when the counts move. With the catcher off nothing here runs.
 namespace Gr2Port::Catcher::Counts {
 
-/// A catcher build's push constants end with the address of the counts at this offset, which
-/// shaders/catcher.glsl names too.
+/// The offset of the counts' address, a catcher build's last push constant; also in
+/// shaders/catcher.glsl.
 inline constexpr u32 Offset = 120;
 
-/// The push constant bytes of a pipeline made from a program's catcher build when the catcher is
-/// on, bytes otherwise.
+/// The push constant bytes of a catcher build, or bytes with the catcher off.
 u32 PushBytes(u32 bytes);
 
 /// With the device made, catcher on: the device's pipeline binds go through the counts.
@@ -30,8 +28,7 @@ void Install(Device& device);
 /// Render thread, catcher on, on each new device: makes the counts' buffer.
 void Start(Memory& memory);
 
-/// Render thread, catcher on, after the device is lost and before Start runs again on a new one:
-/// forgets the lost device's pipelines, which are dropped unmade, and the counts its buffer held.
+/// Render thread, after the device is lost: forgets its pipelines and the counts its buffer held.
 void DeviceGone();
 
 /// A pipeline made from a catcher build: each bind of it sets its counts' address.

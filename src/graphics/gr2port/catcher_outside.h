@@ -7,11 +7,9 @@
 
 #include "common/types.h"
 
-// The catcher's watcher outside the game: a second process of the same executable that the game
-// starts, and that still stands when the game cannot speak for itself. It records how the game's
-// process ended and whether it left a last word, and when the game's window or both of its own
-// watchers stop answering it reads every thread's calls from outside. It writes to
-// catcher_outside.txt beside the log.
+// The catcher's watcher outside the game: a second process of the same executable. It writes to
+// catcher_outside.txt beside the log how the game's process ended, and every thread's calls when
+// the game's window or both of its own watchers stop answering.
 namespace Gr2Port::Catcher::Outside {
 
 /// The start option that makes a process the outside watcher of the process whose number follows.

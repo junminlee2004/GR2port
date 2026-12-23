@@ -49,13 +49,9 @@ vk::ImageView View();
 vk::Image MotionImage();
 vk::ImageView MotionView();
 bool MotionFilled();
-/// With MotionMarked, which Motion Warp has on a GPU whose pixel shaders may write storage images
-/// or without CharacterMotion: the marks of where a drawn frame's motion is not the camera's at
-/// the scene's depth, a texel for each MotionMarkPixels by MotionMarkPixels of the scene's pixels
-/// with a bit a pixel (scene.glsl's MotionMarkBit), where a character stood in front of the
-/// scene's depth at Record, whose motion CharacterMotionImage or the camera at the characters'
-/// depth gives, and 16 bits higher where RecordMovingDraws drew, whose motion MotionImage holds.
-/// R32Uint, in the general layout after Record for the compute shader to sample.
+/// With MotionMarked, where a drawn frame's motion is not the camera's at the scene's depth: a bit
+/// a pixel (scene.glsl's MotionMarkBit) where a character was in front at Record, 16 bits higher
+/// where RecordMovingDraws drew. R32Uint, a texel for 4 by 4 pixels, in the general layout.
 inline constexpr u32 MotionMarkPixels = 4;
 bool MotionMarked();
 vk::ImageView MotionMarksView();
@@ -69,11 +65,9 @@ bool CharacterMotion();
 inline constexpr vk::Format CharacterMotionFormat = vk::Format::eR16G16B16A16Sfloat;
 vk::Image CharacterMotionImage();
 vk::ImageView CharacterMotionView();
-/// With CharacterMotion and Motion Warp, the blocks of CharacterBlockPixels by CharacterBlockPixels
-/// of the scene's pixels where the Character list or an enemy may show, which Motion Warp copies
-/// the world behind around: nonzero where a pixel's measured motion and its characters' depth of
-/// at least 0.999 of the scene's are, as the scene's depth only grows nearer after Record.
-/// R32Uint, in the general layout after Record of a drawn frame for the compute shader to read.
+/// With CharacterMotion and Motion Warp, a R32Uint texel for each block of CharacterBlockPixels by
+/// CharacterBlockPixels pixels, nonzero where the Character list or an enemy may show: Motion Warp
+/// copies the world behind around it. In the general layout after Record of a drawn frame.
 inline constexpr u32 CharacterBlockPixels = 32;
 vk::ImageView CharacterBlocksView();
 /// The device address of the clip history's half for the packet frame, which keeps the

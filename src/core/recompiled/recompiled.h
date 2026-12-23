@@ -9,15 +9,14 @@
 #include <type_traits>
 #include "common/types.h"
 
-// Recompiled mode: the game runs from the C recompiled from its executable, and a CPU runtime
-// executes every other guest instruction (an interpreter on x86-64, a translator on arm64). No
-// guest instruction runs natively then, so each call from host code into guest code goes through
-// Call or one of the entries below. In native mode they call the guest code directly.
+// Recompiled mode: the game runs from C recompiled from its executable, and a CPU runtime executes
+// every other guest instruction (an interpreter on x86-64, a translator on arm64). Host code calls
+// guest code through Call, a direct call in native mode, or one of the entries below.
 namespace Core::Recompiled {
 
 /// Reads the settings, before any thread runs. Recompiled mode is on when the build has it and
-/// recompiled_library names the recompiled C's library, or, on a host other than x86-64, when the
-/// setting is empty: then the libraries are the ones made on this machine (build.h).
+/// recompiled_library names the executable's library. Off x86-64 an empty setting means the
+/// libraries made on this machine (build.h).
 void Configure();
 
 /// Whether the game runs in recompiled mode.
@@ -40,19 +39,18 @@ void Exclude(VAddr address, u64 size);
 /// Recompiled mode: makes a write to guest code at [address, address + size) take effect.
 void Invalidate(VAddr address, u64 size);
 
-/// Recompiled mode, after LoadLibrary and before a write to the executable's code at
-/// [address, address + size): the recompiled C holding that code without a hook point there,
-/// which reads it as it runs, leaves it to the runtime, so that the write takes effect.
+/// Recompiled mode, after LoadLibrary, before a write to the executable's code: the recompiled
+/// functions that hold those bytes and do not read them as they run go to the runtime, so that the
+/// write takes effect.
 void CheckWrite(VAddr address, u64 size);
 
 /// Recompiled mode: [start, start + size) holds hook code of the host (stubs that hooked code
 /// jumps to), which the recompiled C's hook points run where the code was hooked.
 void AddHookCode(VAddr start, u64 size);
 
-/// Recompiled mode, after the hook code is written and before guest code runs it: loads the hook
-/// code's recompiled C, from hooks.so next to the executable's library and each library in the
-/// folder hooks there, when those files exist. Hook code they do not hold runs in the runtime's
-/// interpreter, unless this start can build its library, which it then starts again for.
+/// Recompiled mode, after the hook code is written and before guest code runs it: loads its
+/// recompiled C, hooks.so beside the executable's library and the libraries in the folder hooks
+/// there. Other hook code is interpreted, unless this start can build its library and start again.
 void LoadHookLibrary();
 
 /// The guest registers a hook of a recompiled function sees.
@@ -64,15 +62,13 @@ struct HookCpu {
     u8 v[16][32];
 };
 
-/// A hook at a recompiled function's entry. It runs at each call of the function, with the
-/// registers as the caller left them, and returns with rip at the call's return address.
-/// function(cpu) runs the function and returns once the function has returned.
+/// A hook at a recompiled function's entry, run at each call with the registers as the caller left
+/// them. It returns with rip at the call's return address. function(cpu) runs the function.
 using EntryHook = void (*)(HookCpu* cpu, void* data, void (*function)(HookCpu* cpu));
 
-/// Recompiled mode, after LoadLibrary: makes each call of the recompiled function at address run
-/// hook(cpu, data, ...) in its place. If unhooked is not 0, it is guest code the game does not
-/// run, and a call of it runs the function as the function ran before. False when no recompiled
-/// function starts at address.
+/// Recompiled mode, after LoadLibrary: each call of the recompiled function at address runs
+/// hook(cpu, data, ...) instead. If unhooked is not 0, it is guest code the game does not run, and
+/// a call of it runs the function itself. False when no recompiled function starts at address.
 bool HookEntry(VAddr address, EntryHook hook, void* data, VAddr unhooked);
 
 /// In an entry hook: runs the host function as the call of the hook, with the guest registers
@@ -136,9 +132,8 @@ u8* AllocateGuestCode(u64 size);
 /// (past the guest's call instruction), or 0 when the thread is in no such call.
 VAddr ImportReturn();
 
-/// In a host function guest code called, given its own return address: the guest return address
-/// of the call. Natively that is the return address; in recompiled mode the runtime makes the call
-/// and keeps the guest's on the guest stack.
+/// In a host function guest code called, given its own return address: the guest return address of
+/// the call, which recompiled mode keeps on the guest stack.
 VAddr GuestCaller(const void* return_address);
 
 /// Recompiled mode: runs a fiber's entry with its two arguments on its guest stack. Returns

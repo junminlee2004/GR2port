@@ -9,12 +9,9 @@ namespace Gr2Port {
 class Memory;
 }
 
-// Intel's Windows driver queues a command buffer's indirect draws and indirect dispatches, 48 bytes
-// each, and writes the queue into a 64 KiB block before a command that would take it to 1364. It
-// rounds the queue up to 16 entries for that, so 1361 to 1364 queued entries write 512 bytes past
-// the block: an access violation in igvk64.dll, or another block overwritten. The guard records the
-// device's indirect draws and dispatches so that the queue holds at most 1360 when the driver
-// writes it.
+// Intel's Windows driver queues a command buffer's indirect draws and dispatches, 48 bytes each. It
+// writes the queue, rounded up to 16 entries, into a 64 KiB block before a command that would take
+// it to 1364, so more than 1360 entries overrun the block. The guard keeps the queue within 1360.
 namespace Gr2Port::IntelIndirect {
 
 /// With the device made: on Intel's Windows driver, the device's renderings, indirect draws and

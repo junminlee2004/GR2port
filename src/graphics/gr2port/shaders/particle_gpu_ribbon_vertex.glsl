@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The GPU particle ribbon vertex program (0x1b69300, in both passes): each particle draws the
-// strip from itself to the next particle of its emitter's ring (10 vertices, five steps along it,
-// two sides), bent along the circles through the particles before and after, with the width and
-// colour of a Catmull-Rom spline through the four particles' sizes and colours. Include
-// particle_gpu_sprite_vertex.glsl first.
+// The GPU particle ribbon vertex program (0x1b69300, in both passes): a strip of 10 vertices from
+// each particle to the next of its ring, bent along the circles through its neighbours, its width
+// and colour splined through four particles. Include particle_gpu_sprite_vertex.glsl first.
 
 // The game's unsigned division as its program computes it: a divisor of 0 gives 0xffffffff.
 uint RibbonDivide(uint n, uint d) {
@@ -44,9 +42,8 @@ struct RibbonChain {
     uint next_next;
     uint previous;
     uint head;
-    // The seed of the ribbon's flipbook (emitter word 28, or the base particle + 1 under a
-    // parent), its generation (word 28 mod 15 + 1, or bits 28-30 of the parent's particle) and
-    // its position along the emitter's range (or the base particle's turn w).
+    // The seed of the ribbon's flipbook, its generation and its position along the emitter's range,
+    // or under a parent those of the base particle.
     uint ribbon_seed;
     uint generation;
     float position;
@@ -57,8 +54,7 @@ struct RibbonChain {
     float held_t;
 };
 
-// A point turned by a quaternion in the ribbon program's order: its first stage rounds the other
-// product of each pair than particle_gpu_vertex.glsl's Turned does.
+// particle_gpu_vertex.glsl's Turned in the ribbon program's order of rounding.
 vec3 RibbonTurned(vec4 q, vec3 p) {
     const float t1 = q.w * p.y + (p.z * -q.x + p.x * q.z);
     const float t2 = q.w * p.z + (q.y * -p.x + q.x * p.y);
@@ -188,16 +184,14 @@ RibbonChain RibbonStart() {
     chain.emitter_place = emitter_place;
     chain.first = first;
     chain.anchor = anchor;
-    // The time elapsed held to 0 to the life, and over the life.
     chain.held_elapsed = max(0.0, min(life, elapsed));
     chain.held_t = clamp(to_life * chain.held_elapsed, 0.0, 1.0);
     return chain;
 }
 
 struct RibbonPoints {
-    // The places (w the size) and turns of this particle, the next, the one after and the
-    // previous; a missing particle takes the one before it in the chain (this one for the
-    // previous).
+    // The places (w the size) and turns of this particle, the next, the one after and the previous;
+    // a missing one takes the one before it in the chain, this one for the previous.
     vec4 this_place;
     vec4 next_place;
     vec4 nn_place;
@@ -223,8 +217,7 @@ struct RibbonPoints {
     vec3 nn_up;
 };
 
-// A particle's up by the rotation mode: 1 the turn, 2 an axis and angle, 5 angles in degrees, else
-// y.
+// A particle's up by the rotation mode: 1 the turn, 2 an axis and angle, 5 degrees, else y.
 vec3 RibbonUp(uint mode, vec4 turn) {
     if (mode == 1u) {
         return turn.xyz;
@@ -424,8 +417,7 @@ vec4 RibbonWindow(RibbonChain chain, uint map, float position, float this_t, flo
     const float to_across = 1.0 / float(across);
     const float to_down = 1.0 / float(down);
     if (mode == 2u) {
-        // The rows run along the ribbon: this particle's age at the top, the next one's at the
-        // bottom.
+        // The rows run along the ribbon, from this particle's age to the next one's.
         return vec4(column * to_across, to_down * (row + this_t),
                     to_across * column + to_across, to_down * (row + next_t));
     }
@@ -567,15 +559,13 @@ float RibbonBlend(float d, float d_turn, float c, float b, float a, float a_turn
     return (cubic * u3 + (u2 * quad + ((-d * d_turn + b) * u + 2.0 * c))) * 0.5;
 }
 
-// a * b rounded, then plus c: the game's program leaves this pair unfused where the driver
-// would otherwise fuse it. (A precise inside a function stays there.)
+// a * b rounded, then plus c, which the driver would fuse and the game's program does not.
 float RibbonUnfused(float a, float b, float c) {
     precise const float product = a * b;
     return product + c;
 }
 
-// GameAtan2 with its last step fused, as the game's program computes it for the strip's minus
-// side between the ends.
+// GameAtan2 with its last step fused, as the game's program has it for the strip's minus side.
 float RibbonAtan2(float x, float y) {
     const float ratio = (1.0 / max(abs(x), abs(y))) * min(abs(x), abs(y));
     const float square = ratio * ratio;
@@ -801,7 +791,7 @@ vec4 ParticleRibbonVertex() {
                                                 (width.y * width.y + width.x * width.x)))) *
                             RibbonSize(size_d, size_c, size_b, size_a, along, u2, u3);
             if (far_u) {
-                // The game's program rounds the z lane's product before the add.
+                // The game's program rounds the z product before the add.
                 const vec3 half_sum = (plus + minus) * 0.5;
                 position = vec3(width.xy * -k + half_sum.xy,
                                 RibbonUnfused(width.z, -k, half_sum.z));
@@ -809,8 +799,7 @@ vec4 ParticleRibbonVertex() {
             } else {
                 position = 0.5 * (plus + minus) + k * width;
             }
-            // The game's program blends the colour on the plus side only; the minus side keeps
-            // this particle's.
+            // The game's program blends the colour on the plus side only.
             const vec4 blended =
                 vec4(RibbonBlend(color_d.r, this_factor.r, color_c.r, color_b.r, color_a.r,
                                  next_factor.r, along, u2, u3),

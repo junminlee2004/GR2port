@@ -20,9 +20,8 @@ layout(location = 0) out vec4 g_albedo;
 layout(location = 1) out vec2 g_normal;
 layout(location = 2) out vec4 g_surface;
 
-// The game's leaf pixel program: the leaf texture over the colour from the tip to the base, cut
-// out by its alpha and a screen door, with a normal that faces the eye and leans as the geometry
-// program says. Its albedo alpha, which holds the world's hatching, is 1.
+// The game's leaf pixel program. The normal faces the eye and leans as leaf.vert says; the albedo's
+// alpha, which holds the world's hatching, is 1.
 void main() {
     Leaves leaves = scene_leaves;
     const vec4 color = Sample(leaves.leaves[leaf].texture, surface.zw);

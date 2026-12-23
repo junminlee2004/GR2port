@@ -9,10 +9,9 @@
 layout(set = 0, binding = 0) uniform sampler2D scene;
 layout(set = 0, binding = 1) uniform sampler2D scene_depth;
 #ifdef LIST
-// For Motion Warp, which moves the bloom of the Character list and the enemies with them
-// (Look::ListBloomView): the characters' depth and their measured motion, which tell the pixels
-// the scene shows them at, the blocks they may show in (Velocity::CharacterBlocksView), and the
-// world behind them with its distance from the eye in alpha (FrameGeneration::CopyBehind).
+// For Motion Warp (Look::ListBloomView): the characters' depth and measured motion, the blocks they
+// may show in (Velocity::CharacterBlocksView), and the world behind them, its distance from the eye
+// in alpha (FrameGeneration::CopyBehind).
 layout(set = 0, binding = 2) uniform sampler2D character_depth;
 layout(set = 0, binding = 3) uniform sampler2D character_motion;
 layout(set = 0, binding = 4, r32ui) uniform readonly uimage2D blocks;
@@ -66,9 +65,8 @@ float SoftStep(float start, float end, float value) {
     return t * t * (3.0 - 2.0 * t);
 }
 
-// The game's bright pass of c, the brightest of a texel's samples, at depth, the game's depth of
-// the texel: kept by its own level and by its luma, raised to a power and scaled by a weight of
-// depth. Alpha keeps the depth term for the blur's width.
+// The game's bright pass of c, the brightest of a texel's samples, at the game's depth: kept by its
+// level and luma, raised to a power and scaled by depth. Alpha keeps depth for the blur's width.
 vec4 Bright(vec3 c, float depth) {
     const float luma = dot(c, vec3(0.298912, 0.586611, 0.114478));
     const float gate = SoftStep(grade.bloom_low.w, grade.bloom_high.w, luma);
@@ -88,8 +86,8 @@ vec4 Bright(vec3 c, float depth) {
 // samples one scene pixel away.
 void main() {
     vec2 uv = 0.5 * position + 0.5;
-    // A frame smaller than the scene's images (DynamicResolution) lies in their top left: the
-    // bloom keeps its own size and reads the frame's place, at most its last texel centre.
+    // A frame smaller than the scene's images (DynamicResolution) lies in their top left; the bloom
+    // keeps its own size and reads at most the frame's last texel centre.
     const vec2 image = vec2(textureSize(scene, 0));
     g_shrunk = any(lessThan(grade.scene_size, image));
     g_last = (grade.scene_size - 0.5) / image;

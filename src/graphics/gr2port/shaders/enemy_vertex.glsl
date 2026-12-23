@@ -40,9 +40,8 @@ const uint UnknownMotion = 0xffffffffu;
 layout(push_constant) uniform Push {
     Address draws_address;
 #ifdef ENEMY_MOTION
-    // enemy_motion.vert's: the frame's clip history and the last frame's, where the last frame's
-    // positions are found (character.vert's LastClipKept and LastClipHeld), the list's program,
-    // and with ENEMY_WARP the share of their motion the vertices go on by.
+    // enemy_motion.vert's: this frame's clip history and the last frame's, how to find the last
+    // positions (LastClipKept, LastClipHeld), the list's program and Motion Warp's share.
     ClipHistory clip_history;
     ClipHistory last_clip_history;
     uint last_clip_mode;

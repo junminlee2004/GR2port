@@ -22,9 +22,8 @@ struct Size {
     u32 height;
 };
 
-/// The HDR of the window's display. Where the system tells it, on Windows and Wayland, reported is
-/// true, on tells whether the display shows HDR, and while it does white_nits and peak_nits are its
-/// SDR white and its peak.
+/// The HDR of the window's display. reported is true where the system tells it, on Windows and
+/// Wayland. While on, white_nits and peak_nits are the display's SDR white and its peak.
 struct Hdr {
     bool reported = false;
     bool on = false;
@@ -37,45 +36,39 @@ struct Hdr {
 /// Main thread, at the emulator's start: creates the window, hidden. Returns null on failure.
 SDL_Window* Open();
 
-/// Any thread but the main one: shows the window as the settings choose it, with the HDR setting
-/// on Windows turning the display's HDR on first, waits until the main thread has done so, and
-/// returns it. Returns null without a window.
+/// Any thread but the main one: has the main thread show the window as the settings choose it, on
+/// Windows with the display's HDR on if they ask for it, and waits. Returns null without a window.
 SDL_Window* Show();
 
 /// The window's size in pixels as of its last resize. Any thread.
 Size PixelSize();
 
-/// The size in pixels of the desktop mode of the monitor the display settings choose, starting
-/// SDL's video if it has not started; 0 x 0 when there is none. Any thread before Open, else the
-/// main thread.
+/// The pixels of the desktop mode of the monitor the settings choose, 0 x 0 without one. Starts
+/// SDL's video if needed. Any thread before Open, else the main thread.
 Size DesktopSize(const Settings::Display& display);
 
 /// The window's size the display settings ask for, in SDL's screen units: the monitor's desktop
 /// mode with automatic_size, else width x height. As DesktopSize.
 Size WantedSize(const Settings::Display& display);
 
-/// The size in pixels of the desktop mode of the window's monitor, as of the window's show or its
-/// last change of monitor or mode. Any thread.
+/// The pixels of the desktop mode of the window's monitor, known once Show has run. Any thread.
 Size MonitorDesktopSize();
 
 /// The window's SDL id, or 0 before Open. Any thread.
 u32 Id();
 
-/// The HDR of the window's display as of the window's show or its last change of display or of
-/// HDR. Any thread.
+/// The HDR of the window's display, known once Show has run. Any thread.
 Hdr DisplayHdr();
 
 /// Main thread, as the emulator ends: turns the display's HDR off again where the game turned it
 /// on.
 void RestoreHdr();
 
-/// The sizes of the display modes of the window's monitor, from the smallest, as the launcher
-/// lists them, as of the window's show or its last change of monitor or mode. Any thread.
+/// The mode sizes of the window's monitor, smallest first, as the launcher lists them. Any thread.
 std::vector<Size> MonitorSizes();
 
-/// Any thread: shows the window as the settings choose it now, on the monitor it is on, when
-/// their fullscreen or size differ from the ones it last took, and on Windows turns the display's
-/// HDR on or back off when the HDR setting changed.
+/// Any thread: has the window take the settings that changed since it last took them: fullscreen
+/// and size, on the monitor it is on, and on Windows the display's HDR.
 void Apply();
 
 /// Main thread: switches the window between windowed and fullscreen as the settings choose it, on

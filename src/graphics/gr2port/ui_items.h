@@ -14,13 +14,10 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// The game's screen drawing, read from the game's 2D items. Each frame the game's draw thread
-// (FUN_0084b700) runs a list of draw items in 512 layers: layout elements and their text, the
-// menus' text, the HUD glow's passes, the screen's fade, movies, the captured background and the
-// photo. As each item comes up, before its own function runs, UiItems reads it, and the engine
-// objects it points to (materials, vertex buffers, index buffers, textures, matrices, colours),
-// into Draws in the order the game draws them. ScreenDraw's own copies, blurs and colour control
-// come from the engine functions it calls for them.
+// The game's screen drawing, read from its 2D items. Each frame the game's draw thread
+// (FUN_0084b700) runs a list of draw items in 512 layers. As each item comes up, UiItems reads it,
+// and the engine objects it points to, into Draws in the order the game draws them. ScreenDraw's
+// own copies, blurs and colour control come from the engine functions it calls for them.
 namespace Gr2Port::UiItems {
 
 /// A vertex input: the address of the first vertex, the stride, the buffer's format word (the

@@ -9,7 +9,6 @@
 
 namespace Gr2Port::Launcher {
 
-// The picker is a COM object.
 std::optional<std::filesystem::path> PickFolder(HWND owner, const std::wstring& title) {
     std::optional<std::filesystem::path> folder;
     const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED));

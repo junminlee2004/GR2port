@@ -1,12 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's water pixel program 0x1ba508c: the surface's normal bent by the bubbles (spheres)
-// the pixel's ray from the camera ends in, then by a normal map read through a flow map; the cube
-// map's reflection with its Fresnel weight; the scene behind refracted through the surface; up to
-// three colour maps blended in, lit by the sun (through the shadow cascades) and the point lights
-// with stepped toning; over the scene by the alpha, under the reflection, into the distance fog.
-// The depth is 1 less the bubbles' depth.
+// The game's water pixel program 0x1ba508c: the normal bent by the bubbles and a flowing normal
+// map; the reflection; the scene behind, refracted; up to three colour maps, lit with stepped
+// toning; and the fog. The depth is 1 less the bubbles' depth.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_buffer_reference : require
@@ -130,8 +127,7 @@ vec3 CubeDirection(float s, float t, float face) {
     }
 }
 
-// A colour map's colour and alpha (scaled by its words 12 + map and 16 + map) at the coordinates
-// pushed by the flow (word 20 + map) through its offset and repeat (24 + 4 map).
+// A colour map's scaled colour and alpha at the coordinates pushed by the flow.
 vec4 WaterMapColor(uint map, vec2 uv, vec2 flow) {
     const float push = WaterConstant(20u + map);
     const float u = push * flow.x + uv.x;
@@ -467,9 +463,8 @@ void main() {
         layers = WaterNextLayer(layers, WaterMapColor(2u, uv, flow), method2);
     }
 
-    // The sun through the shadow cascade the depth falls in (words 1 and 2 their far ends). The
-    // taps read level 0 by name: pixels take these branches apart, where implicit derivatives are
-    // undefined, and with them Intel's Windows driver loses the device.
+    // The sun through the shadow cascade the depth falls in. Taps read level 0 by name: in these
+    // branches implicit derivatives are undefined, and Intel's Windows driver loses the device.
     float shadow;
     if (WaterConstant(1u) > clip_w) {
         const float to_w = 1.0 / attr2.w;
@@ -531,9 +526,8 @@ void main() {
         fresnel = fresnel * soft;
     }
 
-    // The colour times the vertex colour, its luma stepped by 256 at the light's sum and turned
-    // back with its chroma, times the lights' colours (word 44); over the scene behind by the
-    // alpha, under the reflection, then into the fog from word 124 to 125.
+    // The colour's luma, stepped by 256 at the light's sum, with its own chroma, times the lights'
+    // colours; over the scene behind by the alpha, under the reflection, then into the fog.
     const vec4 background =
         textureLod(sampler2D(background_texture, background_sampler),
                    FrameCoord(lights_address, behind,

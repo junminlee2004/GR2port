@@ -42,8 +42,7 @@ vk::DescriptorSetLayout g_set_layout;
 vk::DescriptorPool g_pool;
 vk::DescriptorSet g_set;
 
-// Builds the pipeline, whose programs run to thousands of instructions. The game's state: depth
-// tested and written, back faces culled, no blend.
+// The game's state: depth tested and written, back faces culled, no blend.
 void Build() {
     const auto start = std::chrono::steady_clock::now();
     const std::array sets{Textures::SetLayout(), Shadows::SetLayout(), g_set_layout};
@@ -261,7 +260,6 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk:
                         .pColorAttachments = &color,
                         .pDepthAttachment = &depth_attachment},
                        dl);
-    // A negative height keeps the game's y-up clip space.
     const vk::Viewport viewport = Upscaler::SceneViewport(extent);
     cmd.setViewport(0, viewport, dl);
     cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);

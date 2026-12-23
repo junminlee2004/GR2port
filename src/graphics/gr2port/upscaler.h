@@ -12,9 +12,8 @@ class Memory;
 }
 
 // The temporal upscaler that the Graphics settings choose in place of the game's antialiasing, on
-// the render thread. With one running, the scene draws at the render size, each frame's scene
-// draws move by a sub-pixel jitter, and the upscaler turns the toned colour, the depth and the
-// velocity into the picture at the output size.
+// the render thread. The scene draws at the render size with a sub-pixel jitter, and the upscaler
+// makes the picture at the output size from the toned colour, the depth and the velocity.
 namespace Gr2Port::Upscaler {
 
 /// Sub-pixel offset of the frame's scene draws, in render pixels: +x right, +y down.
@@ -23,9 +22,8 @@ struct Offset {
     float y = 0.0f;
 };
 
-/// While the instance's extensions are chosen: with DLSS chosen, appends the instance extensions
-/// NGX needs for DLSS; with XeSS chosen, loads XeSS and appends the instance extensions it needs on
-/// Vulkan api_version.
+/// While the instance's extensions are chosen: appends those that the chosen DLSS (for NGX) or XeSS
+/// needs on Vulkan api_version, and loads XeSS when it is chosen.
 void ExtendInstance(std::vector<const char*>& extensions, u32 api_version,
                     const vk::detail::DispatchLoaderDynamic& dispatch);
 
@@ -44,9 +42,9 @@ bool ComputeDerivatives();
 /// Right after the device and its dispatch are made: with DLSS chosen, starts NGX on the device.
 void OnDeviceCreated(Device& device);
 
-/// After the device is made, before the textures start: checks that the device runs the chosen
-/// upscaler, else the game's antialiasing runs, and makes its context for picture, the size the
-/// game will name, so every pipeline and DLSS's feature are made before the game starts.
+/// After the device is made, before the textures start: makes the chosen upscaler's context for
+/// picture, the size the game will name, so that its pipelines are made before the game starts.
+/// The game's antialiasing runs when the device does not run the upscaler.
 bool Start(const Device& device, Memory& memory, vk::Extent2D picture);
 
 /// With the GPU idle: frees the context and the images.
@@ -66,9 +64,8 @@ bool Spatial();
 /// Any thread: the scene's size for a picture of output.
 vk::Extent2D RenderExtent(vk::Extent2D output);
 
-/// The size of the picture that the upscaler or the game's antialiasing makes from a scene of
-/// render: output when an upscaler scales the scene up to it, else the scene's own size, which
-/// differs from output with an internal render size, and Look resamples to output.
+/// The size of the antialiased picture of a scene of render: output when an upscaler scales the
+/// scene up to it, else render, which Look resamples to output.
 vk::Extent2D AntialiasedExtent(vk::Extent2D render, vk::Extent2D output);
 
 /// The mip level bias of the scene's material samplers: log2 of the render width over the output
@@ -92,9 +89,8 @@ void SetColor(vk::Image toned, vk::ImageView view, vk::Format format);
 /// nothing: the renderer's frames up to frame - frames_in_flight have finished on the GPU.
 void SetFrame(u64 frame, u32 frames_in_flight);
 
-/// At the start of each frame of the world's passes, before BeginFrame: the size the frame draws
-/// the scene at in the top left of the render size's images, which only Dynamic Resolution makes
-/// smaller than the render size.
+/// At the start of each frame of the world's passes, before BeginFrame: the size the scene draws at
+/// in the images' top left, which only Dynamic Resolution makes smaller than the render size.
 void SetFrameExtent(vk::Extent2D render);
 
 /// With Dynamic Resolution, after Start: the smallest scale of the render size the upscaler takes,

@@ -9,13 +9,11 @@
 #include "common/logging/log.h"
 #include "graphics/gr2port/ui_items_internal.h"
 
-// The layout elements: FUN_013eadb0 makes, per submesh of a UI model, a bind item that binds the
-// vertex and index buffers and holds the element's matrix and bone palette, then an element item
-// per material and range of indices, whose function FUN_013ecd20 draws them through
-// FUN_013e7300. The readers here build the same draws from the items, the bind item and the
-// material: programs from the material's shader objects, inputs from the vertex buffer objects,
-// constants as the shader objects' binders build them (FUN_017b59b0, FUN_017b6a40), textures as
-// the texture binder FUN_017b8040 binds them, and the blend of FUN_01509d90.
+// The layout elements. FUN_013eadb0 makes, per submesh of a UI model, a bind item that holds the
+// vertex and index buffers, the matrix and the bone palette, then an element item per material and
+// range of indices, which FUN_013ecd20 draws through FUN_013e7300. The readers here build the same
+// draws: constants as FUN_017b59b0 and FUN_017b6a40 build them, textures as FUN_017b8040 binds them
+// and the blend of FUN_01509d90.
 namespace Gr2Port::UiItems {
 
 namespace {
@@ -23,10 +21,8 @@ namespace {
 constexpr VAddr BindItem = 0x1aeb430;
 constexpr VAddr ElementItem = 0x1aeb458;
 
-// The element item: its material, first index and index count, the bind item's matrix, the comic
-// mode byte and value, the bind item's bone count, and the material's constants it holds from
-// + 0x50: the colour from + 0x50, the pixel colour from + 0x5c, the UV transform at + 0x90, the
-// colour matrix's weight at + 0xa0, the comic range at + 0xa4 and the mask range at + 0xac.
+// The element item. The matrix and the bones, their count first, are the bind item's. From + 0x50
+// on it holds the material's constants.
 constexpr u64 ElementMaterial = 0x18;
 constexpr u64 ElementFirst = 0x20;
 constexpr u64 ElementCount = 0x24;
@@ -63,8 +59,7 @@ constexpr u64 BonePalette = 0x8;
 constexpr u32 BoneBytes = 64;
 
 // A material: its definition (+ 0x10 its type, + 0x28 for type 3 whether it has a texture), its
-// vertex and pixel shader objects, its blend mode, its colour matrix and its two texture
-// bindings, of the texture and of the mask.
+// shader objects, its blend mode, its colour matrix and the bindings of its texture and its mask.
 constexpr u64 DefType = 0x10;
 constexpr u64 DefTextured = 0x28;
 constexpr u64 MaterialVertex = 0x18;
@@ -623,16 +618,14 @@ void ReadElement(VAddr item) {
     std::memcpy(vs.data() + MatrixBytes + 16, uv.data(), 16);
     draw.vs_constants = Keep(vs.data(), static_cast<u32>(vs.size()));
     draw.vs_bytes = static_cast<u32>(vs.size());
-    // The palette, copied as FUN_017b59b0 copies it when the element draws. Without one (the
-    // palettes' arena ran out) it copies none and leaves the last one bound; this draw then has
-    // none, and Write leaves it out.
+    // The palette, as FUN_017b59b0 copies it. Without one (the palettes' arena ran out) the game
+    // leaves the last one bound; this draw then has none, and Write leaves it out.
     const VAddr palette = bone_count != 0 ? Load<VAddr>(bones + BonePalette) : 0;
     if (palette != 0) {
         draw.palette_bytes = bone_count * BoneBytes;
         draw.vs_palette = Keep(reinterpret_cast<const void*>(palette), draw.palette_bytes);
     }
     const float weight = Load<float>(item + ElementMatrixWeight);
-    // The Color family's builder, FUN_017b6e00, has no colour; FUN_017b6a40 begins with it.
     const bool colored =
         Load<VAddr>(Load<VAddr>(pixel_object) + ObjectConstants) != Game(ColorlessConstants);
     draw.ps_constants =
@@ -640,9 +633,8 @@ void ReadElement(VAddr item) {
                        color_matrix != 0 ? reinterpret_cast<const float*>(color_matrix) : nullptr,
                        weight, draw.ps_bytes);
 
-    // Textures: the texture in slot 0, the comic numbers' target in slot 1 and the mask in slot 2,
-    // the default texture where one is missing, each where the binder binds it; the programs read
-    // the texture and one of the others.
+    // The texture in slot 0, and the comic numbers' target or the mask in slot 1, which are the
+    // game's slots 1 and 2; the default texture where one is missing.
     const VAddr first = texture != 0 ? texture : Game(DefaultTexture);
     if (Bindable(first)) {
         draw.textures[0] = TextureWords(first);

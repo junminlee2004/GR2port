@@ -144,15 +144,13 @@ GameFunction<Function> Call(VAddr address) {
 /// The record of text in the style of the game's record model.
 std::vector<u8> MakeRecord(u64 model, std::string_view text);
 
-/// English text in the language the game shows, which is not always the console's: a game that
-/// lacks the console's language shows English or another regional form.
+/// English text in the language the game shows, which can differ from the console's.
 std::string Shown(std::string_view english);
 
 /// The console language whose table holds the text the game shows, or -1 for English.
 int ShownLanguage();
 
-/// Whether the game decides with Circle, as its Japanese and Asian regions do unless a patch swaps
-/// the buttons. Before the game is hooked it decides with Cross.
+/// Whether the game decides with Circle, as in its Japanese and Asian regions; false until hooked.
 bool CircleDecides();
 
 /// The pad bit of a button whose bit number the game keeps at number.

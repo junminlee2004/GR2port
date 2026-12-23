@@ -24,28 +24,25 @@ inline constexpr vk::Format GainFormat = vk::Format::eR16G16B16A16Sfloat;
 /// After Textures::Start: creates the samplers.
 bool Start(const Device& device, Memory& memory);
 
-/// Render thread, after the device is lost and before Start runs again on a new one: drops the
-/// targets, the gain images, the picture's copy and the pipelines of the lost device unmade.
-/// Prepare and the frames' draws make them again and give their texture handles the new views.
+/// Render thread, after the device is lost and before Start runs again on a new one: forgets the
+/// lost device's images and pipelines, which Prepare and the frames' draws make again.
 void DeviceGone();
 
-/// After Start: whether the screen drawing keeps its 16:9 shape in the middle of the screen, as the
-/// chosen aspect asks and the device allows. Otherwise a screen that is not 16:9 stretches it.
+/// After Start: whether the screen drawing keeps its 16:9 shape in the middle of the screen.
+/// Otherwise a screen that is not 16:9 stretches it.
 bool FitsScreen();
 
-/// With the GPU idle: creates the pipeline that draws the back buffer on the window. hdr_white is
-/// 0 for an SDR window, else the HDR window's paper white in units of 10000 nits. turn is the
-/// window's images'.
+/// With the GPU idle: creates the pipelines that draw the back buffer on the window. hdr_white is 0
+/// for an SDR window, else the paper white in units of 10000 nits. turn is the window's images'.
 bool Resize(vk::Format window_format, float hdr_white, Turn turn);
 
 /// Outside rendering, before the frame's other calls here: creates the images of new targets and
 /// copies the textures that change each frame again.
 void Prepare(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 frame);
 
-/// Outside rendering: begins a rendering into the target the world's picture goes to, and returns
-/// its size; nothing and a size of 0 when it has no image. If hdr is true and that target is the
-/// back buffer, the target's gain image is the rendering's second attachment. If hudless is not
-/// null, which needs an SDR window and WorldAlone, it is.
+/// Outside rendering: begins a rendering into the world's target and returns its size, 0 by 0 when
+/// it has no image. The second attachment is the gain image if hdr is true and the target is the
+/// back buffer, else hudless if it is not null, which needs an SDR window and WorldAlone.
 vk::Extent2D BeginWorld(vk::CommandBuffer cmd, const Scene::Header& header, bool hdr,
                         vk::ImageView hudless);
 
@@ -80,10 +77,9 @@ void CopyTarget(vk::CommandBuffer cmd, u32 target, vk::Buffer buffer);
 /// when it draws none there.
 u32 HudRun(const Scene::Header& header, const u8* packet);
 
-/// Outside rendering: draws the runs from first up to end of the screen drawing of the packet at
-/// offset in buffer, mapped at address. If hudless is not null, the runs on the back buffer that
-/// are not the HUD's draw into it too: an image of the back buffer's size and format, in
-/// ShaderReadOnlyOptimal, which Record leaves there for fragment and compute shaders.
+/// Outside rendering: draws the runs from first up to end of the packet at offset in buffer, whose
+/// device address is address. If hudless is not null, the back buffer's runs that are not the HUD's
+/// draw into it too: it has the back buffer's size and format, and rests in ShaderReadOnlyOptimal.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
             vk::Buffer buffer, u64 offset, u32 first = 0, u32 end = ~0u,
             const Image* hudless = nullptr);
@@ -105,9 +101,8 @@ ContrastSaturation WindowContrastSaturation();
 /// Empty without a back buffer.
 vk::Rect2D PresentArea(const Scene::Header& header, vk::Extent2D extent);
 
-/// Inside the window's rendering: draws the frame's back buffer at its own shape, centred in
-/// a window of extent. If generated is true, it draws frame generation's picture of the back
-/// buffer's size in its place.
+/// Inside the window's rendering: draws the back buffer into PresentArea of a window of extent. If
+/// generated is true, it draws frame generation's picture instead.
 void RecordPresent(vk::CommandBuffer cmd, const Scene::Header& header, vk::Extent2D extent,
                    bool generated = false);
 

@@ -14,17 +14,13 @@
 
 union SDL_Event;
 
-// Button prompt packs and mod packs for Gravity Rush 2. A pack replaces
-// members of the game's PSARC archives: a button prompt pack with Xbox or Switch Pro button art and
-// text, a mod pack with its own content, applied after the button prompt pack. The game files stay
-// as they are: the archive the game opens is served with a patched table of contents and the new
-// member data appended after the original bytes. A pack may also replace bytes of the game's
-// executable that its members depend on.
+// Button prompt packs and mod packs for Gravity Rush 2, which replace members of the game's PSARC
+// archives and maybe bytes of its executable. The game files stay as they are: an archive is read
+// with a patched table of contents and the new members after its own bytes.
 namespace PromptPacks {
 
-/// Applies the code patches of the active packs to the loaded executable. A pack whose code does
-/// not match is not applied at all. Runs once the executable is loaded, before its code is decoded
-/// for the CPU patches.
+/// Applies the code patches of the packs, or none of a pack whose code does not match. Runs once
+/// the executable is loaded, before its code is decoded for the CPU patches.
 void ApplyCodePatches();
 
 /// Returns the handle the game reads an archive through: the original one, or one that serves
@@ -42,31 +38,28 @@ std::filesystem::path InputOverrideFile();
 /// Whether motion sensors may be enabled while the button prompt pack is in use.
 bool MotionAllowed();
 
-/// The button prompts GR2 starts with on the launcher's Automatic setting: the layout of the pad
-/// that plays as player 1, "keyboard" when no pad is connected, "off" for the game's own
-/// PlayStation prompts.
+/// The prompts of the launcher's Automatic setting: the layout of player 1's pad, "keyboard"
+/// without a pad, "off" for the game's own PlayStation prompts.
 std::string AutomaticLayout();
 
 /// The button prompts GR2 shows on the launcher's Automatic setting while a connected pad plays:
 /// "off" for the game's own PlayStation prompts.
 std::string PadLayout(SDL_JoystickID id);
 
-/// Before the game starts: writes the GR2 packs built into the executable to the prompt_mods
-/// folder of the user folder, each one whose manifest is missing there or different. Gravity
-/// Rush 2 shows the button prompts of the pad that plays it, and that pack's input presets.
+/// Before the game starts: writes the GR2 packs built into the executable to the user folder's
+/// prompt_mods, each one whose manifest is missing there or different.
 void InstallBundled();
 
-/// Main thread, each event: on GR2's Automatic setting the prompts follow the device of the last
-/// input, a key, a mouse button, the wheel or a mouse move, or a pad's button, stick or touch pad.
-/// The textures the game holds change at once; the members it reads later are those of the device.
+/// Main thread, each event: on the Automatic setting the prompts follow the device of the last
+/// input. The textures the game holds change at once, and the members it reads later too.
 void OnInput(const SDL_Event& event);
 
-/// The input config was read again or the game's control type changed: the prompts that show the
-/// player's bindings are drawn again, on a thread of their own.
+/// The input config or the game's control type changed: draws the prompts of the player's bindings
+/// again, on a thread of their own.
 void OnBindings();
 
-/// Texture init: gives a texture the game builds from a prompt of another device or of earlier
-/// bindings the current one, written into its GNF blob, and keeps it to change.
+/// Texture init: keeps a texture built from a prompt, to change it later, and writes the current
+/// prompt into its GNF blob if the blob holds another.
 void OnTexture(VAddr texture, VAddr blob);
 
 /// Texture destroy: the texture is no longer the game's.

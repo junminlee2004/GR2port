@@ -7,10 +7,9 @@
 // The levels from 1 to 5.
 layout(set = LEVELS_SET, binding = 1, r32f) uniform writeonly image2D level_images[5];
 
-// The game's depth mips for its SSAO (CS 0x1c24124): a texel of a level reads the full depth, the
-// nearer of the world and the characters, at its place scaled by the level, one pixel along each
-// axis by the other axis's parity. The frame's size and the texels of its first level lie in the
-// top left of the images: Dynamic Resolution draws a frame there.
+// The game's depth mips for its SSAO (CS 0x1c24124): a texel reads the nearer of the world's and
+// the characters' full depths at its place scaled by the level, one pixel along each axis by the
+// other axis's parity. A frame lies in the images' top left (Dynamic Resolution).
 void WriteLevel(int level, ivec2 texel, ivec2 frame_size, ivec2 level_size) {
     if (any(greaterThanEqual(texel, max(level_size >> (level - 1), ivec2(1))))) {
         return;
@@ -21,11 +20,9 @@ void WriteLevel(int level, ivec2 texel, ivec2 frame_size, ivec2 level_size) {
     imageStore(level_images[level - 1], texel, vec4(depth));
 }
 
-// Every level, by a program of groups of 16x16 threads over the first one: a group's threads write
-// its 16x16 texels of the first level, and its first 64, next 16, next 4 and next one also write
-// the 8x8, 4x4, 2x2 and one texels of the levels above that lie over them. Their reads then fall
-// among the pixels the group reads for the first level, where a level on its own reads one pixel in
-// many.
+// Every level, by a program of groups of 16x16 threads over the first one. A group's first 64
+// threads also write its 8x8 texels of level 2, and the next 16, 4 and 1 those of levels 3 to 5, so
+// that all reads fall among the pixels the group reads for the first level.
 void WriteLevels(ivec2 frame_size, ivec2 level_size) {
     WriteLevel(1, ivec2(gl_GlobalInvocationID.xy), frame_size, level_size);
     const ivec2 group = ivec2(gl_WorkGroupID.xy);

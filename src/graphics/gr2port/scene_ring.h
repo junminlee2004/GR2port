@@ -10,12 +10,10 @@
 #include "common/types.h"
 #include "graphics/gr2port/scene.h"
 
-// The slots the game's draw thread writes each frame's scene into and the render thread draws
-// from. The GPU reads a slot in place. The draw thread never waits: when no slot is free, its
-// frame is skipped. A kept frame draws what later frames read, as a world drawn into a target of
-// its own: it may take the last free slot, which other frames leave, and it is always drawn.
-// Each slot has memory of its own with room for its packets. A frame that wants more room than its
-// slot had asks for it, and the render thread gives the free slots larger memory.
+// The slots the game's draw thread writes each frame's scene into and the render thread draws from;
+// the GPU reads a slot in place. Without a free slot a frame is skipped. A kept frame draws what
+// later frames read: it may take the last free slot, which other frames leave, and is always drawn.
+// A frame that wants more room asks for it, and the render thread grows free slots.
 namespace Gr2Port::SceneRing {
 
 inline constexpr u32 Slots = 5;
@@ -24,8 +22,7 @@ inline u64 SlotBytes(const Scene::Room& room) {
     return (Scene::PacketBytes(room) + 1_MB - 1) / 1_MB * 1_MB;
 }
 
-/// The bytes of a slot's spill: system memory that takes the UI data a frame copies past its
-/// slot's room, until the slots grow to hold it.
+/// The bytes of a slot's spill: system memory for the UI data past the slot's room.
 inline constexpr u64 SpillBytes = 4_MB;
 
 /// A slot's memory: mapped at cpu and at address on the GPU, with room for its packets, and its
@@ -41,12 +38,10 @@ struct Memory {
 /// Hands each slot its first memory, before the draw thread writes a packet.
 void Attach(u32 slot, const Memory& memory);
 
-/// Draw thread: a free slot to write this frame's scene into, or null. A slot with the room the
-/// frames want comes first, then the slot with the most room.
+/// Draw thread: a free slot to write this frame's scene into, or null.
 u8* Begin(bool keep = false);
 
-/// Draw thread: the room of the packet in the slot Begin returned: the slot's, or after Cap the
-/// least of all slots'.
+/// Draw thread: the room of the slot Begin returned, or after Cap the least of all slots'.
 Scene::Room WritingRoom();
 
 /// Draw thread: the generation of the slot Begin returned, which changes with its memory.
@@ -77,8 +72,7 @@ struct Commands {
     std::vector<u8> decal_fronts;
 };
 
-/// The commands of slot slot's frame: the draw thread writes those of WritingSlot, and the render
-/// thread reads those of the packet it took.
+/// The commands of slot slot's frame, written by the draw thread and read by the render thread.
 Commands& SlotCommands(u32 slot);
 
 /// Draw thread: the slot Begin returned holds frame's scene; a kept frame is always drawn.
@@ -88,8 +82,7 @@ void Publish(u64 frame, bool keep);
 void Want(const Scene::Room& room);
 
 /// Draw thread: a packet with room took the counts of used, and found no room for those of past.
-/// Asks for room for both with a quarter spare where room is short of it, and returns the items
-/// past the room.
+/// Asks for room for both with a quarter spare, and returns the items past the room.
 u32 Want(const Scene::Room& room, const Scene::Room& used, const Scene::Room& past);
 
 struct Packet {
@@ -107,9 +100,8 @@ bool Take(u64 seen, Packet& packet);
 /// Render thread: the GPU no longer reads slot.
 void Release(u32 slot);
 
-/// Render thread, after the device is lost: holds every slot, once the draw thread has published
-/// the packet it writes, and drops their packets. Until Resume the draw thread writes no packet
-/// and its frames are skipped.
+/// Render thread, after the device is lost: waits for the packet the draw thread writes, then holds
+/// every slot and drops the packets. Frames are skipped until the slots have memory again.
 void Hold();
 
 /// Render thread, after Hold: gives the slots memory, free for the draw thread's next frames.
@@ -119,8 +111,7 @@ void Resume(const std::array<Memory, Slots>& memories);
 /// Slots. room is the room it wants: in each count the more of its own and the frames'.
 u32 Outgrown(Scene::Room& room);
 
-/// Render thread: gives slot memory while the slot is free, at once for the draw thread's next
-/// frames. False when the draw thread took the slot first: its memory stays.
+/// Render thread: gives slot memory while it is free. False when the draw thread took it first.
 bool Replace(u32 slot, const Memory& memory);
 
 /// Render thread, when a slot found no memory for more room: from here on every packet takes the

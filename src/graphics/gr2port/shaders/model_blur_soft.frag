@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // The game's particle pixel program 0x1be6898, a GPU particle's blur model: the mean of the
-// scene's red, green and blue over the material's count of taps, each tap a step further along
-// the distortion map's direction in the model's frame, or along its normal, dissolved, faded and
-// coloured as model_distortion_soft.frag.
+// material's count of taps of the scene, each a step further along the distortion map's direction
+// or the normal, then the end of model_distortion_soft.frag.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
@@ -13,11 +12,9 @@
 #include "particle_gpu_material.glsl"
 #include "particle_gpu_model.glsl"
 
-// The steps of red, green and blue a tap and the particle's alpha; its distance in x and the scale
-// of its dissolve's place in w; the map's texture coordinates in x and y, and a vector whose
-// length can pick the place on its curve in z and w; a value in thousandths that can pick it in z;
-// the frame's normal, and the place on the material's curves in w; the frame's tangent; the
-// particle's curve, material set and material, as bits.
+// The steps of red, green and blue, and alpha; distance in x, the dissolve's scale in w; the map's
+// coordinates in x and y, the curve's vector in z and w; the curve's value in z; normal, and the
+// place on the material's curves in w; tangent; curve, material set and material, as bits.
 layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;
@@ -43,8 +40,7 @@ void main() {
     const vec3 direction = blur.y >= 1.0 ? map_direction : vec3(0.0, 0.0, 1.0);
     const vec3 normal = attr4.xyz;
     const vec3 tangent = attr5.xyz;
-    // The normal crossed with the tangent, x and y, each one fused step as the game's program
-    // rounds them.
+    // The normal crossed with the tangent, x and y, fused as the game's program rounds them.
     const vec2 bitangent = vec2(fma(tangent.y, -normal.z, normal.y * tangent.z),
                                 fma(normal.z, tangent.x, tangent.z * -normal.x));
     const vec2 inverse_size =

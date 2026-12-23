@@ -2,14 +2,12 @@
 # SPDX-FileCopyrightText: Copyright 2026 GR2port
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# FFmpeg for an Android build, which ffmpeg-core has none of (GR2PORT_ANDROID_FFMPEG): static,
-# position-independent arm64 libraries for API 30, built with the NDK's clang, with the components
-# of ffmpeg-core's prebuilts (its ffmpeg.patch) less dshow, a Windows capture device. Hidden
-# visibility: FFmpeg's arm64 assembly reaches C tables PC-relative, which a shared library
-# (libmain.so) allows only for symbols it does not export.
+# Builds static arm64 FFmpeg libraries for the Android build (GR2PORT_ANDROID_FFMPEG), with the
+# components of ffmpeg-core's prebuilts less dshow. Hidden visibility: FFmpeg's arm64 assembly
+# reaches C tables PC-relative, which a shared library (libmain.so) allows only for hidden symbols.
 #   android-ffmpeg.sh SRC PREFIX
-# SRC: an extracted ffmpeg-7.1.1, the version of ffmpeg-core's prebuilts; PREFIX: where it
-# installs, with the build in PREFIX.build. ANDROID_NDK_HOME names the NDK.
+# SRC: an extracted ffmpeg-7.1.1, the version of ffmpeg-core's prebuilts. PREFIX: where it installs;
+# the build goes to PREFIX.build. ANDROID_NDK_HOME names the NDK.
 set -e
 SRC=$1
 PREFIX=$2

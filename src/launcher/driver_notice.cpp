@@ -36,8 +36,8 @@ u32 NvidiaVersion(LARGE_INTEGER version) {
 
 constexpr UINT IntelVendor = 0x8086;
 
-// Intel's driver 32.0.101.6881, the last one that shows Gravity Rush 2 on an Iris Xe GPU without a
-// black screen, as Windows numbers a driver: four 16-bit numbers, the first highest.
+// 32.0.101.6881, the last Intel driver that shows the game on an Iris Xe GPU without a black
+// screen: four 16-bit numbers, the first highest, as Windows numbers a driver.
 constexpr u64 IntelStableDriver = (u64{32} << 48) | (u64{101} << 16) | 6881;
 
 // The driver version of the first GPU of vendor whose name holds name; none for a PC without one,

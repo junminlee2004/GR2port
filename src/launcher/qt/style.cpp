@@ -27,8 +27,7 @@ const QColor OffInk{204, 204, 204};
 const QColor PressedFill{204, 228, 247};
 const QColor GroupEdge{220, 220, 220};
 
-// A white box with a dark edge, which shows on the dialogs' white, and its tick, or a square
-// inside it when partly on.
+// A white box with a dark edge and its tick, or a square inside it when partly on.
 void DrawCheck(const QStyleOption& option, QPainter& painter) {
     const bool enabled = option.state.testFlag(QStyle::State_Enabled);
     const bool hot = enabled && option.state.testFlag(QStyle::State_MouseOver);

@@ -25,8 +25,7 @@ struct Chunks {
 thread_local Chunks t_chunks{};
 
 // The first spare word of a thread's block of the game's thread data holds the address of the
-// thread's chunks once it has built render entries. The game and its libraries leave the word
-// alone.
+// thread's chunks. The game and its libraries leave the word alone.
 constexpr size_t ChunksWord = offsetof(Core::Tcb, tcb_spare);
 
 // The game's code keeps data in the 128 bytes below its stack pointer.

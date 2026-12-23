@@ -12,9 +12,8 @@ layout(push_constant) uniform Constants {
 
 layout(location = 0) flat out uint decal;
 #ifdef SPEEDUPS
-// The decal's record for its pixels, which would each wait for it to load: the view's matrix to the
-// decal's space with the normal's scale in w, the world's to the view's with the roughness, the
-// metallic and the translucency in w, and the rest as they are.
+// The decal's record, so that its pixels need not wait for it: view_to_decal with the normal's
+// scale in w, world_view with the roughness, metallic and translucency in w, and the rest.
 layout(location = 1) flat out vec4 view_to_decal_scale[4];
 layout(location = 5) flat out vec4 world_view_material[3];
 layout(location = 8) flat out vec4 color_scale;

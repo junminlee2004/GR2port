@@ -18,8 +18,8 @@ namespace Gr2Port::LowEnergyAlert {
 /// Hooks the alert's sound, with the volume of the settings.
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
-/// Any thread: the alert's volume as the slider holds it, from 0, silent, over 50, the game's own,
-/// to 100, twice the game's own, from the next time the alert sounds.
+/// Any thread: the slider's position, from 0, silent, to 100, twice the game's own volume at 50.
+/// The next alert takes it.
 void Set(u32 position);
 
 } // namespace Gr2Port::LowEnergyAlert

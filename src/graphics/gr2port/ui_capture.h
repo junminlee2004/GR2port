@@ -6,9 +6,8 @@
 #include "common/types.h"
 #include "graphics/gr2port/scene.h"
 
-// The game's screen drawing: after the frame graph, its draw thread draws the menus, the HUD, text
-// and movies from a list of draw items. UiItems reads the draws from the items; this writes them
-// for the renderer, with the targets they draw into and the scroll bar.
+// Writes the frame's screen drawing for the renderer: the draws UiItems read from the game's draw
+// items (menus, HUD, text and movies), the targets they draw into and the scroll bar.
 namespace Gr2Port::UiCapture {
 
 /// When the executable loads, with its base address: the engine's writers of the screen drawing's

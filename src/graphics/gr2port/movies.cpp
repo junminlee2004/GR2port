@@ -24,10 +24,9 @@ namespace {
 
 using Capture::Load;
 
-// FUN_01519400(player): returns 1 when it copied a new frame. The player holds its AvPlayer at
-// +0x8, the frame's record at +0x90 when done, and the record it holds before the first frame at
-// +0xa0; a record holds the destination's pitch at +0x1a (u16) and its memory at +0x28, whose first
-// word is the surface.
+// FUN_01519400(player): returns 1 when it copied a new frame. The player holds the frame's record,
+// or the placeholder before the first frame. A record holds the destination's pitch (u16) and its
+// memory, whose first word is the surface.
 constexpr Hooks::Entry Update{0x1519400, 6, Hooks::FramePrologue};
 constexpr u64 PlayerAvPlayer = 0x8;
 constexpr u64 PlayerRecord = 0x90;

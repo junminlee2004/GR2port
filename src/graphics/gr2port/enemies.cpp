@@ -204,8 +204,7 @@ void Build() {
     g_ready.store(true, std::memory_order_release);
 }
 
-// Draws the commands of the lists from first_list to before end_list, each with its pipeline in
-// pipelines, with the sets bound.
+// Draws the lists from first_list to before end_list, each with its pipeline in pipelines.
 void Draw(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
           u64 offset, vk::Extent2D extent, std::span<const Pipeline> pipelines, u32 first_list,
           u32 end_list, std::span<const vk::DescriptorSet> sets) {
@@ -217,7 +216,6 @@ void Draw(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::B
         return;
     }
     const auto& dl = g_device->dispatch;
-    // A negative height keeps the game's y-up clip space.
     const vk::Viewport viewport = Upscaler::SceneViewport(extent);
     const DrawPush push{
         .draws = address + Scene::EnemyDrawsOffset(header.room),
@@ -244,13 +242,11 @@ void Draw(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::B
     }
 }
 
-// Draws the commands of the lists the characters' depth takes with pipeline, which reads the
-// enemy_motion.vert push constants, each list as its program, with set 0 bound to the textures.
+// Draws the lists the characters' depth takes, each as its program of enemy_motion.vert.
 void DrawMotion(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
                 u64 offset, vk::Extent2D extent, bool jittered, const Pipeline& pipeline,
                 const Clips& clips) {
     const auto& dl = g_device->dispatch;
-    // A negative height keeps the game's y-up clip space.
     cmd.setViewport(0, Upscaler::SceneViewport(extent, jittered), dl);
     cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
     cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
@@ -280,8 +276,7 @@ void DrawMotion(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
     }
 }
 
-// Whether the packet holds draws of the lists the characters' depth takes, with the pipelines
-// ready.
+// Whether the packet holds draws for the characters' depth and the pipelines are ready.
 bool HasDepthDraws(const Scene::Header& header) {
     u32 commands = 0;
     for (u32 list = 0; list < Scene::EnemySelfTranslucentLists; list++) {

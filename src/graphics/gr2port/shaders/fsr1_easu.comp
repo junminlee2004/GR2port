@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The Upscaler setting's FSR 1: the EASU filter of AMD FidelityFX FSR 1 (MIT license, fsr1/)
-// scales the antialias program's output at the render size, read as its sRGB encoding, to the
-// picture's size. It writes the encoding into the antialias program's output, or with LINEAR the
-// linear colour into the upscaler's output image, which the sharpening encode reads. It takes the
-// antialias program's set.
+// The Upscaler setting's FSR 1: the EASU filter of AMD FidelityFX FSR 1 (MIT license, fsr1/) from
+// the antialias program's output, read as its sRGB encoding, to the picture's size. It writes the
+// encoding, or with LINEAR linear colour for the sharpening encode. It takes the antialias set.
 
 #version 460
 #extension GL_GOOGLE_include_directive : require

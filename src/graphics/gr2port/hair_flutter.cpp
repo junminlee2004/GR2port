@@ -46,18 +46,16 @@ constexpr Hooks::Entry FloatPush{0x15931d8, 8, {0xc5, 0xfa, 0x10, 0x05, 0x24, 0x
 constexpr VAddr FloatPushNext = 0x15931e0;
 constexpr VAddr FloatPushAmount = 0x18c6904;
 
-// FUN_008f6430, while Kat + 0x5464 is set and Kat + 0x5400 is 0, with Kat's hair's root in rax:
-// vaddps xmm0, xmm0, [rax + 0x70]; vmovaps [rax + 0x70], xmm0 adds to the root's pushes the air
-// in xmm0, (0.01 cos, -0.02 - 0.03 sin, 0.01 sin) of a phase that the fps patch turns by the
-// frame's time.
+// FUN_008f6430, while Kat + 0x5464 is set and Kat + 0x5400 is 0: vaddps xmm0, xmm0, [rax + 0x70];
+// vmovaps [rax + 0x70], xmm0 adds a swirl of air in xmm0, whose phase the fps patch turns by the
+// frame's time, to the pushes of Kat's hair's root in rax.
 constexpr Hooks::Entry Swirl{
     0x8fadba, 10, {0xc5, 0xf8, 0x58, 0x40, 0x70, 0xc5, 0xf8, 0x29, 0x40, 0x70}};
 constexpr VAddr SwirlNext = 0x8fadc4;
 
-// FUN_008f6430 next, with the root's pushes in xmm0: in Jupiter style vaddps xmm0, xmm0,
-// [0x1845cc0] adds (0, -0.03, 0, 0) and in Lunar style vaddps xmm0, xmm0, [0x1845cd0] adds
-// (0, 0.015, 0, 0) in each frame. Both go on to vmovaps [rax + 0x70], xmm0, and xmm1 is written
-// before it is read.
+// FUN_008f6430 next, with the root's pushes in xmm0: vaddps xmm0, xmm0, [0x1845cc0] adds
+// (0, -0.03, 0, 0) in Jupiter style and vaddps xmm0, xmm0, [0x1845cd0] adds (0, 0.015, 0, 0) in
+// Lunar style, in each frame. xmm1 is written before it is read.
 constexpr Hooks::Entry JupiterPush{0x8faeef, 8, {0xc5, 0xf8, 0x58, 0x05, 0xc9, 0xad, 0xf4, 0x00}};
 constexpr VAddr JupiterPushNext = 0x8faef7;
 constexpr VAddr JupiterPushAmount = 0x1845cc0;
@@ -186,11 +184,9 @@ float Response(float drag, float omega) {
     return std::sqrt((1.0f - 2.0f * keep * cosine + keep * keep) * (1.0f - cosine));
 }
 
-// The size of the wave's push on chain's middle node for an excess of excess. Above 30 fps the
-// air, the limit and so the excess are the step's share of a 30 fps frame's, and the steps keep
-// the stock drag, so the wave that a 30 fps step barely follows moves the hair far more. The
-// push takes the ratio of the swing at 30 fps to the swing at this step's time, for the wave's
-// turn in a 30 fps frame and the middle node's drag, and never grows past the plain size.
+// The size of the wave's push on chain's middle node for an excess. Steps shorter than a 30 fps
+// frame follow the wave more closely, so the push takes the ratio of a 30 fps step's swing to this
+// step's, at most 1, for the wave's turn in a 30 fps frame and the middle node's drag.
 float PS4_SYSV_ABI FlutterSize(float excess, const u8* chain) {
     const float size = excess * SizeFactor;
     float step;
@@ -280,9 +276,8 @@ struct StrandRates {
 };
 
 // A node's distance x from its animated place follows x' = x + carried * speed - spring * x + push
-// in a 30 fps frame. The two roots of that recurrence, raised to the step's share of a frame, give
-// the carried and spring of a step whose motion passes through the same places at each 30 fps
-// frame. late_pulls is the number of pulls after the drag, or 0 for one pull before it.
+// in a 30 fps frame. The recurrence's two roots, raised to frames, give the step's carried and
+// spring. late_pulls is the number of pulls after the drag, or 0 for one pull before it.
 StrandRates RatesForStep(float gravity, float drag, float pull, s32 late_pulls, float frames) {
     const float keep = 1.0f - drag;
     const float unpulled =

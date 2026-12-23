@@ -28,9 +28,8 @@ constexpr VAddr FlightTurnScale = 0x18c6188;
 constexpr Hooks::Entry SlideTurn{0x8c95c5, 8, {0xc5, 0xfa, 0x59, 0x05, 0xbf, 0xe6, 0xfe, 0x00}};
 constexpr VAddr SlideTurnScale = 0x18b7c8c;
 
-// The same camera then moves the turned camera back toward where it was before the turn: 0.35 of
-// the way at 30 fps, and at more than 30 fps the fps patches' SlideBlend of the way. A 30 fps frame
-// keeps SlideKeep of its turn.
+// The same camera then moves back toward its place before the turn: 0.35 of the way at 30 fps,
+// above it the fps patches' SlideBlend of the way. A 30 fps frame keeps SlideKeep of its turn.
 constexpr VAddr SlideBlend = 0x1f7c7b0;
 constexpr float SlideKeep = 0.65f;
 

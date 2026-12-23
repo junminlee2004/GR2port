@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The skin of the effect meshes' vertices from the addresses of the mesh's skin stream and palette:
-// the vertex's four weights and bones, and the palette's bones, each three rows of a 3x4 matrix,
-// blended by the weights. enemy_skin.glsl has the same for the enemies' meshes.
+// A vertex's skin, from the addresses of the mesh's skin stream and palette: four weights and
+// bones, and the palette's bones, each three rows of a 3x4 matrix, blended by the weights.
 
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer SkinWords {
     uint words[];

@@ -21,10 +21,9 @@ namespace Gr2Port::StickTilt {
 
 namespace {
 
-// void FUN_01397200(input, bool reset): a menu input's tilt. The reference quaternion R at
-// input + 0x120, which a reset sets to the inverse of the pad's orientation Q, gives the tilt
-// R * Q. Its X and -Z components, each held within the sine of half the angle at input + 0x184
-// (in degrees), are what the menu turns by.
+// void FUN_01397200(input, bool reset): a menu input's tilt R * Q. Q is the pad's orientation, and
+// R, at input + 0x120, a reference that a reset sets to Q's inverse. The menu turns by the tilt's X
+// and -Z, each held within the sine of half the angle at input + 0x184 (in degrees).
 constexpr Hooks::Entry Tilt{0x1397200, 6, Hooks::FramePrologueR14};
 constexpr u64 Reference = 0x120;
 constexpr u64 MaxDegrees = 0x184;
@@ -32,9 +31,8 @@ constexpr u64 MaxDegrees = 0x184;
 // FUN_01396ec0 copies the right stick into the input: x right, y up, each -1 to 1.
 constexpr u64 RightStick = 0x100;
 
-// bool FUN_017772a0(page): a comic page's update, with a tilt of its own. A reset sets the
-// reference quaternion R at page + 0xb0 to the inverse of the pad's orientation Q, and the page
-// turns by the X and -Z components of R * Q, each times 0.1 and held within sin(0.0872664675).
+// bool FUN_017772a0(page): a comic page's update, with a tilt R * Q of its own. R is at
+// page + 0xb0, and the page turns by X and -Z, each times 0.1 and held within sin(0.0872664675).
 constexpr Hooks::Entry ComicPage{0x17772a0, 6, Hooks::FramePrologue};
 constexpr u64 ComicReference = 0xb0;
 constexpr float ComicScale = 0.1f;

@@ -28,10 +28,9 @@ uint CellEntries() {
 // and each point light's where y is not 0, both by y held to -1 to 1.
 const vec2 NoLightShift = vec2(0.0);
 
-// The colour with each channel held to 0 to 1 and its luma (Rec. 709's weights) moved by the
-// amount (-1 to 1): by amount / (1 - luma) above 0 and amount / luma below, each only where its
-// divisor is above 2^-23. Red, green and blue come back through the game's weights, which take red
-// from the blue difference and blue from the red.
+// The colour held to 0 to 1 with its Rec. 709 luma moved by the amount (-1 to 1): by amount /
+// (1 - luma) above 0, by amount / luma below. The way back is the game's: red comes from the blue
+// difference and blue from the red.
 vec3 LumaShifted(vec3 color, float amount) {
     const vec3 held = clamp(max(vec3(0.0), color), 0.0, 1.0);
     float luma = clamp(0.0722 * held.b + (held.g * 0.7152 + 0.2126 * held.r), 0.0, 1.0);
@@ -59,8 +58,7 @@ vec3 DirectionalDiffuse(LightConstants light, float cosine, vec2 shift) {
     return color * (uintBitsToFloat(0x3e747645u) * (wrapped * wrapped));
 }
 
-// The game's conversion to an unsigned integer: NaN gives 0, other values are clamped to the
-// uint range.
+// The game's conversion to an unsigned integer: NaN gives 0, other values are clamped.
 uint LightUint(float value) {
     return isnan(value) ? 0u : uint(clamp(value, 0.0, 4294967040.0));
 }
@@ -135,7 +133,6 @@ vec3 SpritePointLights(LightConstants light, uint first, vec3 view_position, vec
                        vec3 row1, vec3 row2, vec3 diffuse, vec2 shift) {
     const uint count = floatBitsToUint(light.words[12]);
     const uint entries = CellEntries();
-    // The last of a cell's entries after its lights is ~0.
     for (uint k = 0u; k < min(count, entries); k++) {
         const uint index = CellLight(first, k, entries);
         if (index == 0xffffffffu) {
@@ -163,7 +160,6 @@ vec3 ModelPointLights(LightConstants light, uint first, vec3 view_position, vec3
                       vec2 shift) {
     const uint count = floatBitsToUint(light.words[12]);
     const uint entries = CellEntries();
-    // The last of a cell's entries after its lights is ~0.
     for (uint k = 0u; k < min(count, entries); k++) {
         const uint index = CellLight(first, k, entries);
         if (index == 0xffffffffu) {

@@ -83,8 +83,7 @@ constexpr std::chrono::milliseconds FirstBlocked{1000};
 constexpr std::chrono::milliseconds FirstSilence{3000};
 constexpr u32 FrameSlots = 2;
 // The watch looks closer at a frame the GPU has had for CloserLook, and again at CloserLookAgain;
-// at a render thread that long in one call; and at a game without frames once it has drawn
-// BootFrames. A run takes MaxCloserLooks of them, of MaxCloserLines lines in all.
+// at a blocked render thread; and at a silent game once it has drawn BootFrames.
 constexpr std::chrono::milliseconds CloserLook{1000};
 constexpr std::chrono::milliseconds CloserLookAgain{8000};
 constexpr u64 BootFrames = 600;
@@ -284,8 +283,7 @@ void LogList(std::string_view title, const std::vector<std::string>& items) {
     }
 }
 
-// The files the process has loaded: the game's own, the drivers', and what overlays, recorders
-// and other tools put into it.
+// The files the process has loaded, those of overlays and recorders among them.
 std::vector<std::string> Modules() {
     std::vector<std::string> modules;
 #ifdef _WIN32
@@ -517,9 +515,8 @@ void LogLines(std::string_view title, const std::vector<std::string>& lines) {
     Common::Log::Flush();
 }
 
-// Asks the GPU for a small job on the second queue and waits two seconds for it: a GPU that still
-// runs it is alive and has one job it does not finish; one that does not is doing nothing for
-// this process, unless its driver runs a family's queues one after another.
+// Gives the GPU a small job on the second queue and waits two seconds for it. A GPU that runs it is
+// alive; one that does not is stuck, or its driver runs a family's queues one after another.
 std::string Probe() {
     const Device* const d = g_device;
     if (d == nullptr || !d->probe_queue || g_memory == nullptr) {
@@ -581,8 +578,7 @@ std::string Probe() {
     return fmt::format("the wait for a small job on a second queue gave {}", vk::to_string(waited));
 }
 
-// A closer look at a process that has stopped moving: each GPU's load, what every thread is in,
-// and what Windows and the drivers recorded.
+// Logs each GPU's load, every thread's calls and what Windows and the drivers recorded.
 void LookCloser(std::string_view why, bool gpu) {
     const u32 look = g_closer_looks.fetch_add(1);
     if (look >= MaxCloserLooks) {
@@ -604,16 +600,14 @@ void LookCloser(std::string_view why, bool gpu) {
     Beat();
 }
 
-// Watches the watch: a watch that has stopped is a finding too, and a thread that its read of
-// the stacks left stopped runs again. It also reads the system's records at the start, which
-// takes a while.
+// Watches the watch, and frees a thread that its read of the stacks left stopped. First logs the
+// system's records, which takes a while.
 void Guard() {
     LogLines("system at the start", System::AtStart());
     LOG_INFO(Render_Vulkan, "GR2port catcher: the executable {} its functions' names",
              Stacks::Named() ? "carries" : "does not carry");
     std::chrono::milliseconds next = GuardFirst;
-    // The guard runs on after a lost device, whose report ends the watch: the watcher outside
-    // still hears from the process.
+    // It runs on after a lost device, so the watcher outside still hears from the process.
     for (;;) {
         std::this_thread::sleep_for(GuardTick);
         Crash::Keep();

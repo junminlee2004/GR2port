@@ -17,9 +17,8 @@ namespace Gr2Port {
 /// A flip's place in the video out's queue. It holds nothing: only the renderer presents.
 struct Frame {};
 
-/// The emulator's side of the game's flips: runs ImGui's frame at each one, whose windows the
-/// renderer draws over its picture. A flip waits for one of a few frames, so the game cannot
-/// queue flips faster than the present thread takes them.
+/// The game's flips. Each runs ImGui's frame, which the renderer draws over its picture, and waits
+/// for one of a few frames, so the game cannot queue flips faster than they are presented.
 class Presenter {
 public:
     explicit Presenter(Frontend::WindowSDL& window);

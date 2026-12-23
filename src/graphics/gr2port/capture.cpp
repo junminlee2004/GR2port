@@ -54,22 +54,21 @@ constexpr u64 ViewKeys = 0xb70;
 constexpr u64 ViewCategoryCount = 0xecc;
 constexpr u64 ViewCategoryFirst = 0xe34;
 constexpr u64 ViewBatchList = 0xb80;
-// View: the bytes of its pool of items, 64 bytes each, with their sort keys of 4 bytes at its end
-// (GamePatches' FramePools). No list of the view holds more items than the pool.
+// View: the bytes of its pool, which holds the items, 64 bytes each, and at its end their 4-byte
+// sort keys (GamePatches' FramePools).
 constexpr u64 ViewItemPoolBytes = 0xb5c;
 constexpr u32 PooledItemBytes = 64 + 4;
 // The game's limit on the list of BG_Main items drawn instanced (FUN_0084b700), twice its own
 // (GamePatches' LimitSites).
 constexpr s32 BatchListBound = 0x20000;
-// View: the deformer records, in 0x40-byte slots from *(view + 0xbb8), the list of their slot
-// indices at *(view + 0xbd0), and the list's range of each deformer kind as u16s from +0xfb0.
+// View: pointers to the deformer records, in 0x40-byte slots, and to the list of their slot
+// indices, and that list's range of each deformer kind, as u16s.
 constexpr u64 ViewDeformers = 0xbb8;
 constexpr u64 ViewDeformerList = 0xbd0;
 constexpr u64 ViewDeformerRanges = 0xfb0;
 constexpr u32 KindSkin = 0;
-// Skin record: the instance's vertex buffer object +0x10, the skin vertex buffer object +0x18,
-// the shape's vertex buffer object +0x20, palette +0x28, bone count +0x30, shape +0x38 and
-// constants +0x40 {vertices, stride, normal offset, tangent offset}.
+// Skin record: the vertex buffer objects of the instance, the skin and the shape, then the palette,
+// bone count, shape and constants {vertices, stride, normal offset, tangent offset}.
 constexpr u64 SkinOutput = 0x10;
 constexpr u64 SkinStream = 0x18;
 constexpr u64 SkinSource = 0x20;
@@ -81,11 +80,9 @@ constexpr u64 SkinConstants = 0x40;
 constexpr u32 SkinPosition = 3u << 8;
 constexpr u32 SkinGroupSize = 64;
 constexpr u32 KindSoftBody = 1;
-// SoftBody record: the instance's vertex buffer object +0x10, the shape's +0x20, a palette +0x28
-// when Skin deforms the instance first (the anchors then come from the instance), the shape
-// +0x38, the buffer objects of the particles +0x40, constraints +0x48 and vertex to particle map
-// +0x50 (in the shape's SoftBody object at +0x1b0), and the constants of the reset program +0x60
-// or of the simulate program +0x68, then of the write program +0x70.
+// SoftBody record. Its palette is set when Skin deforms the instance first: the anchors then come
+// from the instance. Particles, constraints and map (vertex to particle) are buffer objects of the
+// shape's SoftBody object. The constants are of the reset or else the simulate program, then write.
 constexpr u64 SoftBodyOutput = 0x10;
 constexpr u64 SoftBodySource = 0x20;
 constexpr u64 SoftBodyPalette = 0x28;
@@ -100,9 +97,7 @@ constexpr u64 ShapeSoftBody = 0x1b0;
 constexpr u64 ObjectParticles = 0x88;
 constexpr u64 ObjectConstraints = 0xa0;
 constexpr u64 ObjectMap = 0xb8;
-// Constant words. Simulate: the grid matrix 0x10, stride 0x2d, particles 0x2e, iterations 0x2f,
-// sphere count 0x31, depth fade 0x32 and 0x33, drag 0x34, step 0x3b. Reset: stride 0x11, particles
-// 0x12. Write: vertices 0x10, stride 0x11.
+// Constant words. The depth fade is two words, SimulateFade and the next.
 constexpr u32 SimulateWords = 60;
 constexpr u32 ResetWords = 20;
 constexpr u32 WriteWords = 20;
@@ -126,9 +121,8 @@ constexpr float SoftBodyStep = 1.0f / 30.0f;
 constexpr u32 MinSoftBodyStride = 16;
 constexpr u32 MaxIterations = 16;
 constexpr u32 SoftBodyGroupSize = 64;
-// View: the near value n of the effector grid +0x120, the grid's clip matrix +0x130, the
-// projection's x and y scales +0xa0 and +0xb4, and the effector spheres +0xc30, 32 bytes each,
-// with their count +0xc38. The grid's depth runs from n to GridFar.
+// View: the effector grid, whose depth runs from ViewGridNear to GridFar, with its clip matrix, the
+// projection's x and y scales, and the effector spheres.
 constexpr u64 ViewGridNear = 0x120;
 constexpr u64 ViewGridMatrix = 0x130;
 constexpr u64 ViewProjectionX = 0xa0;
@@ -138,12 +132,12 @@ constexpr u64 ViewSphereCount = 0xc38;
 constexpr u64 SphereBytes = 32;
 constexpr float GridFar = 40.0f;
 constexpr float GridFadeStart = 32.0f;
-// View: the point lights +0xc10, 48 bytes each, with their count +0xc18, and how much the point
-// lights fade where the key light is shadowed +0x890.
+// View: the point lights, 48 bytes each, their count, and how much they fade where the key light is
+// shadowed.
 constexpr u64 ViewPointLights = 0xc10;
 constexpr u64 ViewPointLightCount = 0xc18;
-// ShadowTrace runs when this count is above 0, with the projection +0xa0 and the inverse view
-// constants +0x820; the frame graph's targets +0x1f98 hold the game's target size +0x92d0.
+// ShadowTrace runs when this count is above 0. The frame graph's targets hold the game's target
+// size.
 constexpr u64 ViewShadowTrace = 0xc1c;
 constexpr u64 ViewInverseConstants = 0x820;
 constexpr u64 FrameGraphTargets = 0x1f98;
@@ -162,9 +156,8 @@ constexpr u64 TargetsCompressedHeight = 0x8bee;
 constexpr u32 MotionBlurTileColumns = 64;
 constexpr u32 MotionBlurTileRows = 60;
 constexpr u64 ViewShadowInfluence = 0x890;
-// View: V +0x20, inverse(V) +0x60, the cascade records from +0x400 every 0x110 ({valid, split,
-// depth bias constant, depth bias slope} and the cascade VP at +0x90), and the casters'
-// view-projection tables from +0x748 (a pointer per table and cascade).
+// View: V, inverse(V) and P, the cascade records, which start {valid, split, depth bias constant,
+// depth bias slope}, and the casters' view-projection tables, a pointer per table and cascade.
 constexpr u64 ViewMatrix = 0x20;
 constexpr u64 ViewInverse = 0x60;
 constexpr u64 ViewProjection = 0xa0;
@@ -177,18 +170,17 @@ constexpr u64 ViewCasterTables = 0x748;
 // View: the key light's colour times intensity +0x7b0 and the view-space direction its light
 // travels in +0x7c0.
 constexpr u64 ViewKeyLight = 0x7b0;
-// View: the colour behind everything when there is no sky +0x8, inverse(P) +0xe0, the world-space
-// direction the key light's light travels in +0x7d0, the list of skies +0xc80 with its count
-// +0xc88, and the rotation from world space to the sky's space +0xcd0.
+// View: the colour behind everything when there is no sky, inverse(P), the world-space direction of
+// the key light's light, the skies, and the rotation from world space to the sky's.
 constexpr u64 ViewBackground = 0x8;
 constexpr u64 ViewInverseProjection = 0xe0;
 constexpr u64 ViewSunTravel = 0x7d0;
 constexpr u64 ViewSkies = 0xc80;
 constexpr u64 ViewSkyCount = 0xc88;
 constexpr u64 ViewSkyRotation = 0xcd0;
-// View: the sun's angle and soft edge in degrees +0xad0 and +0xad4, its colour +0xad8; the clouds'
-// scale +0xae4, the second layer's added scale +0xae8, the size their scroll wraps at +0xaec, their
-// texture scale over that size +0xaf0 and their opacity +0xaf8.
+// View: the sun's angle and soft edge in degrees and its colour. The clouds' scale, what the second
+// layer adds to it, the size their scroll wraps at, their texture scale over that size, and their
+// opacity.
 constexpr u64 ViewSunSize = 0xad0;
 constexpr u64 ViewSunOuter = 0xad4;
 constexpr u64 ViewSunColor = 0xad8;
@@ -198,9 +190,8 @@ constexpr u64 ViewCloudSize = 0xaec;
 constexpr u64 ViewCloudTexcoord = 0xaf0;
 constexpr u64 ViewCloudOpacity = 0xaf8;
 constexpr float DegreesToRadians = 0.017453292f;
-// A sky: the transform of its cube map +0, the texture objects of its cube map +0x40 and clouds
-// +0x50, its weight +0x58. The frame graph keeps the clouds' scroll at +0x2fb8, which the frame
-// draws after the capture moves on by one frame's wind.
+// A sky starts with the transform of its cube map. The frame graph moves the clouds' scroll on by
+// one frame's wind after the capture.
 constexpr u64 SkyBytes = 0x70;
 constexpr u64 SkyCube = 0x40;
 constexpr u64 SkyCloud = 0x50;
@@ -215,9 +206,8 @@ constexpr u64 ViewLens = 0x20c;
 constexpr u64 ViewTime = 0x1078;
 constexpr u64 ViewCurves = 0xa00;
 constexpr u64 ViewSaturation = 0xa70;
-// View: the bloom's bright pass levels +0xa74 and +0xa84 (4 floats each), the power of its colour
-// +0xa94, the power of depth and the near and far scales +0xa98, the depth fades +0xaa4, the blur's
-// width range +0xab4, the share of the last frame +0xabc, the colour +0xac0 and strength +0xacc.
+// View, for the bloom: Low and High are the levels of its bright pass, 4 floats each. Correction is
+// the power of depth, then the near and far scales. Feedback is the share of the last frame.
 constexpr u64 ViewBloomLow = 0xa74;
 constexpr u64 ViewBloomHigh = 0xa84;
 constexpr u64 ViewBloomPower = 0xa94;
@@ -227,15 +217,9 @@ constexpr u64 ViewBloomWidth = 0xab4;
 constexpr u64 ViewBloomFeedback = 0xabc;
 constexpr u64 ViewBloomColor = 0xac0;
 constexpr u64 ViewBloomStrength = 0xacc;
-// View, for the fog: the eye in the sky's rotated space +0x1b0; the last frame's time step +0x1084;
-// the sun's direction in view space +0x7c0 and in world space +0x7d0; the projection's scales +0xa0
-// and +0xb4; the near plane +0x120 and the fog's distance +0x8cc; the sun's strength +0x8b4, the
-// clouds' brightness +0x8b8, the phase asymmetries +0x8bc and +0x8c0, the least extinction +0x8c4
-// and its density +0x8c8, the noise's frequency, scale and attenuation +0x8d0..; the cumulus
-// layers' bases +0x8e8, heights +0x8f4, densities +0x900 and scales +0x918 (3 floats each); the
-// darkness scale +0x924; the shadow and cloud shadow +0x928, +0x92c; the stratus map +0x930.. and
-// its bake +0x940..; the region map +0x968.. and its bake +0x978..; the height fog +0x9a0; the
-// colours +0x9a8 and +0x9b8; the sky's rotation +0xcd0 and the fog's space +0xd10.
+// View, for the fog: the eye in the sky's rotated space, the last frame's time step, the sun's
+// strength (FogLight), the clouds' brightness (FogCloud), the noise's frequency, scale and
+// attenuation, the cumulus layers (3 floats a field) and the height fog (Puddle).
 constexpr u64 ViewRotatedEye = 0x1b0;
 constexpr u64 ViewTimeStep = 0x1084;
 constexpr u64 ViewSunView = 0x7c0;
@@ -276,16 +260,9 @@ constexpr u64 FrameGraphLayerOffsets = 0x42f0;
 constexpr u64 FrameGraphFogTextures = 0x3018;
 constexpr u64 FogCumulusTextures = 0x91e0;
 constexpr u32 FogCumulusCount = 4;
-// View: the last frame's view-projection +0x320, the distance the world's lines measure depth
-// against +0x124, the projection terms of a depth +0x820, the cascades' split depths +0x730, where
-// w is the distance shadows end at; the highlights' fade +0x830; the occluder direction +0x7f0; the
-// contour's colour +0x800, its blend near and past its fade +0x838 and +0x83c, and the fade's
-// distances +0x840 and +0x844; the hatching's strength +0x84c; the toning +0x888, the ambient
-// strength +0x88c; the ambient occlusion's strength +0x894 and the value that picks its program
-// +0x89c; the gradation's distances +0x9c4 and +0x9c8 and colours +0x9cc (three of 3
-// floats); the background's distances +0x9f0 and +0x9f4, strength +0x9f8 and level +0x9fc; the
-// occluders +0xc40 with their count +0xc48 and a mode +0xc4c; the ambient light's list +0xc60 with
-// its count +0xc68.
+// View, for the light: the world's lines measure depth against ViewDepthRange. ViewShadowEnd is the
+// split depths' w. The contour's two blends are near and past its fade. ViewOcclusionSelect picks
+// the ambient occlusion's program. ViewGradation is three colours of 3 floats.
 constexpr u64 ViewProjectionTerms = 0x820;
 constexpr u64 ViewPreviousViewProjection = 0x320;
 constexpr u64 ViewDepthRange = 0x124;
@@ -315,8 +292,7 @@ constexpr u64 ViewOccluderCount = 0xc48;
 constexpr u64 ViewOccluderMode = 0xc4c;
 constexpr u64 ViewAmbientLights = 0xc60;
 constexpr u64 ViewAmbientLightCount = 0xc68;
-// An ambient light: the texture objects of its radiance +0xb0 and irradiance +0xb8 cube maps, its
-// weight +0xc4.
+// An ambient light: the texture objects of its two cube maps, and its weight.
 constexpr u64 AmbientLightBytes = 0xd0;
 constexpr u64 AmbientLightRadiance = 0xb0;
 constexpr u64 AmbientLightIrradiance = 0xb8;
@@ -328,13 +304,12 @@ constexpr float ShadowEndFade = 10.0f;
 // The occluders' strength, penumbra and range, and the same in the view's other mode.
 constexpr std::array<float, 3> OccluderConstants{0.65f, 5.0f, 1.25f};
 constexpr std::array<float, 3> OccluderModeConstants{0.3f, 14.0f, 2.2222223f};
-// The frame graph holds the hatching texture object at +0x91b8, and at +0x1f20 the ambient light's
-// spherical harmonics, which the frame draws after the capture sets from the view's ambient lights.
+// The frame graph: the hatching's texture object, and the ambient light's spherical harmonics,
+// which the game sets from the view's ambient lights after the capture.
 constexpr u64 FrameGraphHatching = 0x91b8;
 constexpr u64 FrameGraphSh = 0x1f20;
-// A G2_BG_Main item: material flags +0x30, the texture objects of its layered colour +0x40, normal
-// map +0x48, layered normal map +0x50 and mask +0x58. Its vertex constants hold the gradation at
-// +0xc0; its pixel constants, the head of a Scene::Material, take 0xa0 bytes.
+// A G2_BG_Main item: its flags and texture objects. MainGradation is in its vertex constants. Its
+// pixel constants are the head of a Scene::Material.
 constexpr u64 MainFlags = 0x30;
 constexpr u64 MainLayeredColor = 0x40;
 constexpr u64 MainNormalMap = 0x48;
@@ -348,14 +323,12 @@ constexpr u32 MainFlagCull = 0x4;
 constexpr u32 MainFlagNoHatching = 0x10;
 constexpr u32 MainFlagGradation = 0x40;
 // A G2_BG_Layer item: flags and gradation as G2_BG_Main's, the texture objects of its four colour
-// maps from +0x48 and of its four normal maps from +0x68, pixel constants as
-// Scene::LayerMaterial's.
+// maps and four normal maps, and pixel constants as Scene::LayerMaterial's.
 constexpr u64 LayerColorMaps = 0x48;
 constexpr u64 LayerNormalMaps = 0x68;
 constexpr u64 LayerPunchThrough = 0x134;
-// A G2_CH_Main item: the texture objects of its normal map +0x38, reflection +0x40 and detail
-// +0x48. Its vertex constants hold the normal bend's point at +0x140 and its range and bias at
-// +0x1c8.
+// A G2_CH_Main item: its texture objects, and in its vertex constants the normal bend's point, and
+// its range then its bias.
 constexpr u64 CharacterNormalMap = 0x38;
 constexpr u64 CharacterReflection = 0x40;
 constexpr u64 CharacterDetail = 0x48;
@@ -376,10 +349,9 @@ constexpr float OcclusionScale = 0.0863267f;
 // The fog's jitter clocks run on the time step and start again past this.
 constexpr float FogClockWrap = 10.0f;
 constexpr u64 CasterTableBytes = 0x18;
-// Shadow caster items: flags +4 (0x08 culls back faces, 0x10 and 0x20 pick a view-projection
-// table), cascade mask +5, world matrix +0x30. Alpha-tested casters hold pixel constants {alpha
-// reference or -1, fade or -1} and a colour texture object. Each category keeps an index range
-// that overrides the submesh's.
+// Shadow caster items. Flags: 0x08 culls back faces, 0x10 and 0x20 pick a view-projection table.
+// Alpha-tested casters hold pixel constants {alpha reference or -1, fade or -1} and a texture
+// object. A category's range overrides the submesh's.
 constexpr u64 CasterFlags = 0x4;
 constexpr u64 CasterMask = 0x5;
 constexpr u64 CasterWorld = 0x30;
@@ -395,9 +367,9 @@ constexpr std::array<CasterCategory, 2> CasterCategories{{
     {0, 0x38, None, None}, // FUN_0141c510
     {2, 0x48, 0x38, 0x40}, // FUN_0141c9b0: alpha-tested
 }};
-// Item: bone count +0x06, submesh +0x08, vertex buffer object +0x10 (the shape's, or a deformed
-// copy the game's compute writes each frame), skin vertex buffer object +0x18 (in the shape's
-// skin object), index buffer object +0x20 (at shape + 0x188), bone palette +0x28 (3x4 matrices).
+// Item: its vertex buffer object is the shape's, or a deformed copy the game's compute writes each
+// frame. The skin's is in the shape's skin object, the index buffer object in the shape, and the
+// palette holds 3x4 matrices.
 constexpr u64 ItemBones = 0x06;
 constexpr u64 ItemSubmesh = 0x08;
 constexpr u64 ItemVertexBuffer = 0x10;
@@ -468,8 +440,7 @@ constexpr Category CharacterGlowCategory{.index = 9,
                                          .character = true,
                                          .glow = true};
 constexpr u64 CharacterGlow = 0x78;
-// G2_CH_Interior: its vertex constants are World and WorldViewProj; its pixel constants take 0xb0
-// bytes; the texture objects of its two cube maps are at +0x30 and +0x38.
+// G2_CH_Interior: its vertex constants are World and WorldViewProj. It has two cube maps.
 constexpr Category InteriorCategory{13, 0x40, None, 0x48, None, None, None, false, false, true};
 constexpr u64 InteriorCube0 = 0x30;
 constexpr u64 InteriorCube1 = 0x38;
@@ -492,9 +463,9 @@ constexpr Category LambertSkinnedCategory{.index = 5,
                                           .texcoord_transform = None,
                                           .lambert = true};
 constexpr u64 LambertPixelBytes = 0x20;
-// opaque/G2_BG_Vision, a television's screen: its vertex constants are WorldView and
-// WorldViewProj; its pixel constants take 0x30 bytes. The item holds the texture object its movie
-// last gave the screen, and the damage map and overlay with the ones that replace them.
+// opaque/G2_BG_Vision, a television's screen: its vertex constants are WorldView and WorldViewProj.
+// The item holds the texture object its movie last gave the screen, and the damage map and overlay
+// with the ones that replace them.
 constexpr Category VisionCategory{.index = 24,
                                   .constants = 0x70,
                                   .texture = None,
@@ -551,9 +522,9 @@ constexpr u64 GemColorMap = 0x48;
 constexpr u64 GemNormalMap = 0x50;
 constexpr u64 GemPixelBytes = 0x60;
 constexpr u64 GemPunchThrough = 0x50;
-// G2_BG_Interior, the rooms behind a building's windows: the texture objects of its normal map,
-// room cube map and plane map after its colour texture; its pixel constants, whose last word is
-// the screen door's threshold; and the eye in the model's space in its vertex constants.
+// G2_BG_Interior, the rooms behind a building's windows: the texture objects after its colour
+// texture, the screen door's threshold, its pixel constants' last word, and the eye in the model's
+// space in its vertex constants.
 constexpr u64 RoomsNormalMap = 0x50;
 constexpr u64 RoomsCubeMap = 0x58;
 constexpr u64 RoomsPlaneMap = 0x60;
@@ -566,14 +537,13 @@ constexpr u64 RoomsEye = 0xc0;
 constexpr Category GlassCategory{18,   0x38,  0x48,  0x40,  None,  None,
                                  None, false, false, false, false, true};
 // SelfTranslucent: its vertex constants are WorldViewProj and the distance to move the skin along
-// its normal; its pixel constants are one colour; the item holds its stencil value.
+// its normal; its pixel constants are one colour.
 constexpr Category SelfTranslucentCategory{10,    0x38,  None,  0x40,  0x00,  None, None,
                                            false, false, false, false, false, true};
 constexpr u64 SelfTranslucentStencil = 0x30;
 // G2_EF_Main: the game draws these items from sorted lists of the view, whose entries hold the
-// item's key, a group at +4, an id at +6 and a depth at +8. An item holds the texture objects of
-// its displacement map and its colour maps, the constants of its programs, its blend mode and, in
-// the top bits of a byte, its depth mode.
+// item's key, a group at +4, an id at +6 and a depth at +8. An item's depth mode is the top bits of
+// a byte.
 constexpr u64 ViewEffectLists = 0xd58;
 constexpr u64 ViewEffectListBytes = 0x20;
 constexpr u64 EffectEntryBytes = 12;
@@ -595,18 +565,16 @@ constexpr u32 EffectPointLightsWord = 0x110 / 4;
 constexpr u32 EffectBlendMethodWord = 4;
 constexpr u32 EffectLayers = 4;
 constexpr u32 EffectBackgroundMethod = 16;
-// The pixel constants' flags, with those of a lit material and of one with the fresnel, and what
-// else a plain material keeps to (PlainEffect): its layers, and its methods, the colours' up to the
-// last and the shift of the texture coordinates.
+// The pixel constants' flags, and what a plain material keeps to (PlainEffect): neither flag, its
+// layers, and colour methods up to the last or the shift of the texture coordinates.
 constexpr u32 EffectFlagsWord = 67;
 constexpr u32 EffectLitFlag = 0x20;
 constexpr u32 EffectFresnelFlag = 0x200;
 constexpr u32 PlainEffectLayers = 2;
 constexpr u32 EffectLastColorMethod = 12;
 constexpr u32 EffectShiftMethod = 18;
-// G2_BG_Water: an item holds the texture objects of its displacement map and its other maps, in
-// the order of the program's slots, and the constants of its programs. Its draw callback writes the
-// count of point lights and the view's water barriers into the pixel constants.
+// G2_BG_Water. WaterMaps are in the order of the program's slots. An item's draw callback writes
+// the count of point lights and the view's water barriers into its pixel constants.
 constexpr u32 WaterCategory = 32;
 constexpr u64 WaterDisplacement = 0x30;
 constexpr std::array<u64, 5> WaterMaps{0x48, 0x50, 0x58, 0x38, 0x40};
@@ -625,11 +593,9 @@ constexpr u64 ViewReflectionCount = 0xc88;
 constexpr u64 ReflectionBytes = 0x70;
 constexpr u64 ReflectionCube = 0x40;
 constexpr u64 ReflectionWeight = 0x58;
-// G2_BG_Metaball: an item holds its sphere +0x40 (centre, radius), its vertex constants +0x50 and
-// pixel constants +0x58 and the texture object of its displacement map +0x60. Its draw writes into
-// the vertex constants up to six neighbours from +0x110, the spheres of the category's other items
-// closer than the two radii plus 4, each as its centre and 1 / (radius + 4), and their count at
-// +0x170.
+// G2_BG_Metaball. A sphere is centre and radius. An item's draw writes into its vertex constants up
+// to six spheres of the category's other items closer than the two radii plus 4, each as its centre
+// and 1 / (radius + 4), and their count.
 constexpr u32 MetaballCategory = 20;
 constexpr u64 MetaballSphere = 0x40;
 constexpr u64 MetaballVertexConstants = 0x50;
@@ -639,12 +605,9 @@ constexpr u32 MetaballNeighbourWord = 0x110 / 4;
 constexpr u32 MetaballNeighbourCountWord = 0x170 / 4;
 constexpr u32 MetaballNeighbours = 6;
 constexpr float MetaballReach = 4.0f;
-// opaque/G2_EN, the enemies. A body (category 27) holds the texture objects of its pixel program's
-// t1, t2, t4, t5 and t6, its displacement map +0x50, vertex constants +0x70, pixel constants +0x78
-// and boss variant +0x80; only the boss variant holds t8 and t9, at +0x60 and +0x68. Its draw sets
-// the pixel constants' ambient light +0x30 from the frame graph and the count of point lights +0xac
-// from the view. A core (category 33) holds t1 and t2 +0x30 and +0x38, vertex constants +0x40,
-// pixel constants +0x48 and whether its programs are the skinned ones +0x50.
+// opaque/G2_EN, the enemies. A body holds its pixel program's t1, t2, t4, t5 and t6, and a boss
+// variant also t8 and t9. Its draw sets the pixel constants' ambient light from the frame graph and
+// their count of point lights from the view. A core holds t1 and t2.
 constexpr u32 EnemyCategory = 27;
 constexpr std::array<u64, 7> EnemyMaps{0x30, 0x38, 0x40, 0x48, 0x58, 0x60, 0x68};
 constexpr size_t EnemyBodyMaps = 5;
@@ -666,8 +629,8 @@ constexpr u64 EnemyCoreVertexBytes = 0x90;
 constexpr u64 EnemyCorePixelBytes = 0x70;
 // SelfTranslucent draws the cores again, with the core's callback.
 constexpr u32 EnemySelfTranslucentCoreCategory = 35;
-// G_BG_ENCore (category 34) draws the cores again after the sky, with their fields and the
-// constants of u_f4Alpha +0x58, which follow the core's pixel constants in the draw.
+// G_BG_ENCore draws the cores again after the sky, with their fields and u_f4Alpha's constants,
+// which follow the core's pixel constants in the draw.
 constexpr u32 EnemyCoreAlphaCategory = 34;
 constexpr u64 EnemyCoreAlpha = 0x58;
 constexpr u64 EnemyCoreAlphaBytes = 0x10;
@@ -677,8 +640,7 @@ constexpr u64 VertexElementCount = 0x1c;
 constexpr u64 VertexSemanticElement = 0x24;
 constexpr u64 VertexElementInfo = 0x34;
 constexpr u32 LoggedEnemyItems = 2;
-// G_CH_Glass (category 12): the texture objects of its pixel program's t0, t1 and t2 +0x48, +0x50
-// and +0x58, its blend mode +0x34, vertex constants +0x38 and pixel constants +0x40.
+// G_CH_Glass: the maps are its pixel program's t0, t1 and t2.
 constexpr u32 CharacterGlassCategory = 12;
 constexpr std::array<u64, 3> CharacterGlassMaps{0x48, 0x50, 0x58};
 constexpr u64 CharacterGlassBlend = 0x34;
@@ -693,13 +655,10 @@ constexpr u64 ContourGeometryConstants = 0x38;
 constexpr u64 ContourPixelConstants = 0x40;
 constexpr u64 SubmeshAdjacencyRange = 0x50;
 constexpr u32 ContourMinRanges = 3;
-// Branch leaves: the texture object +0x30, the constants of the hull program +0x38 {segments,
-// leaves}, of the domain program +0x40 {WVP, the last frame's WVP, World, VP, then direction,
-// twist, width, gravity, length} and of the pixel program +0x48 {tip colour, base colour, alpha
-// reference, translucency, roughness, metallic, screen door}, and the vertex count +0x50, drawn
-// as patches of three. Leaf shadow items, with the casters' mask, keep World and the shape values
-// at +0x40 and +0xc0 of their domain constants, and {alpha reference, screen door} as pixel
-// constants.
+// Branch leaves, drawn as patches of three. Hull constants: {segments, leaves}. Domain: {WVP, the
+// last frame's WVP, World, VP, direction, twist, width, gravity, length}. Pixel: {tip colour, base
+// colour, alpha reference, translucency, roughness, metallic, screen door}. Leaf shadow items hold
+// the casters' mask, and {alpha reference, screen door} as pixel constants.
 constexpr u32 LeafCategory = 29;
 constexpr u32 LeafShadowCategory = 30;
 constexpr u64 LeafTexture = 0x30;
@@ -714,9 +673,8 @@ constexpr u64 LeafShadowWorld = 0x40;
 constexpr u64 LeafShadowShape = 0xc0;
 constexpr u32 LeafShapeValues = 5;
 constexpr u32 LeafPixelCount = 5;
-// Grass, deformer kind 5: a record holds its shape +0x38, the indirect arguments object it shares
-// with its item +0x50 and its kernel's constants +0x58: World and its inverse, the extra force
-// +0x100, the vertex count +0x110, the clip range +0x118 and the blade shape from +0x124.
+// Grass, deformer kind 5: a record holds its shape, the indirect arguments object it shares with
+// its item, and its kernel's constants, which start with World and its inverse.
 constexpr u32 KindGrass = 5;
 constexpr u64 GrassRecordShape = 0x38;
 constexpr u64 GrassRecordArguments = 0x50;
@@ -731,10 +689,8 @@ constexpr u32 GrassGroupSize = 64;
 // The game advances an instance's wind while it moves faster than this.
 constexpr float GrassMovingForce = 1.5f;
 constexpr float FullTurn = 6.2831855f;
-// A grass item: the indirect arguments object +0x30, the texture objects of its colour +0x38 and
-// normal map +0x40, the constants of its geometry program +0x48 {WVP, the last frame's WVP, eye
-// +0x80, width +0x90} and of its pixel program +0x50 {tip colour, root colour, alpha reference,
-// translucency, roughness, metallic, screen door, normal scale}.
+// A grass item. Geometry constants: {WVP, the last frame's WVP, eye, width}. Pixel: {tip colour,
+// root colour, alpha reference, translucency, roughness, metallic, screen door, normal scale}.
 constexpr u32 GrassCategory = 31;
 constexpr u64 GrassArguments = 0x30;
 constexpr u64 GrassColor = 0x38;
@@ -747,9 +703,8 @@ constexpr u64 GrassPixelValues = 0x20;
 constexpr u32 GrassPixelCount = 6;
 constexpr u32 PatchVertices = 3;
 constexpr u32 QuadVertices = 6;
-// Branch, deformer kind 4: a record holds its instance's vertex buffer object +0x10, its shape
-// +0x38 and its kernel's constants +0x48: World, its inverse and WVP, the sway's cycle +0xc0, the
-// clip depth's scale to the effector grid +0xc4 and the vertex count +0xcc.
+// Branch, deformer kind 4: its kernel's constants hold World, its inverse and WVP, the sway's
+// cycle, the clip depth's scale to the effector grid and the vertex count.
 constexpr u32 KindBranch = 4;
 constexpr u64 BranchOutput = 0x10;
 constexpr u64 BranchShape = 0x38;
@@ -766,18 +721,17 @@ constexpr u64 BranchShakenPhase = 0x1c1b15c - Hooks::CodeBase;
 constexpr u64 BranchStartPhase = 0x1c1b1a0 - Hooks::CodeBase;
 constexpr u64 BranchShakeFrames = 0x1c1b1a8 - Hooks::CodeBase;
 constexpr u32 PositionHalfFloat = 7;
-// A branch ribbon item: the texture, hull and domain constants as a leaf item's. Its hull constants
-// start with its segments, its domain constants hold the eye +0x80, then the texture's range, the
-// tip and root colours, and the tip and root widths +0xc0. Its pixel constants +0x50 hold {alpha
-// reference, translucency, roughness, metallic, screen door}, and its vertex count is +0x58.
+// A branch ribbon item: texture, hull and domain constants as a leaf item's. Hull: segments first.
+// Domain, from BranchEye: eye, texture range, tip and root colours, tip and root widths. Pixel:
+// {alpha reference, translucency, roughness, metallic, screen door}.
 constexpr u32 BranchCategory = 28;
 constexpr u64 BranchPixelConstants = 0x50;
 constexpr u64 BranchItemVertexCount = 0x58;
 constexpr u64 BranchEye = 0x80;
 constexpr u64 BranchWidths = 0xc0;
 constexpr u32 BranchPixelCount = 5;
-// The view's decals of the world. A record holds its box to world, its colour and normal maps, the
-// scales and texture transforms of both, its material and its parallax depth.
+// The view's decals of the world. A record starts with its box to world. WorldDecalScales is the
+// scales and then the texture transforms of its colour and normal maps.
 constexpr u64 ViewWorldDecals = 0xc20;
 constexpr u64 ViewWorldDecalCount = 0xc28;
 constexpr u64 WorldDecalBytes = 0xb0;
@@ -807,8 +761,7 @@ std::atomic<u64> g_frames{0};
 double g_game_time = 0.0;
 // Whether frames are captured.
 std::atomic<bool> g_capturing{true};
-// The game's frame rate since the last report, in whichever state the switches are: the frames, the
-// time the count began, the last frame's time, the longest gap and the gaps over 50 ms.
+// The game's frames since the last frame rate report, and the gaps between them.
 constexpr auto FrameRatePeriod = std::chrono::seconds{2};
 constexpr auto LongGap = std::chrono::milliseconds{50};
 u32 g_rate_frames = 0;
@@ -818,16 +771,14 @@ std::chrono::steady_clock::time_point g_rate_last;
 std::chrono::steady_clock::duration g_rate_longest{};
 // When the last frame's capture began.
 std::chrono::steady_clock::time_point g_last_frame_start;
-// Above the game's own 30 fps a frame waits for the renderer to take the one before it and to
-// free room for the next, so the game makes no more frames than the renderer draws and none is
-// skipped. The wait ends one 30 fps frame after the last frame went out: the game's step is never
-// longer, so a longer wait would slow the game.
+// Above 30 fps a frame waits for the renderer to take the last one and to free a slot, so none is
+// skipped. The wait ends one 30 fps frame after the last publish: the game's step is never longer,
+// so a longer wait would slow the game.
 constexpr auto LongestFrame = std::chrono::nanoseconds{1'000'000'000 / 30};
 // When the last frame went to the renderer.
 std::chrono::steady_clock::time_point g_last_publish;
 
-// The low word of the frame being captured, which tells what the capture copied this frame from
-// what it copied in an earlier one.
+// The low word of the frame being captured, which marks the copies made in it.
 u32 g_known_frame = 0;
 // The scale the frame being captured draws its scene at (DynamicResolution), which its render
 // size constants take.
@@ -855,11 +806,9 @@ struct KnownBlend {
 constexpr u32 KnownBlendBits = 10;
 alignas(64) std::array<KnownBlend, 1u << KnownBlendBits> g_known_blends{};
 
-// A Character list draw in the renderer's clip history: its mesh (a deformed instance's vertex
-// buffer, or else the shape) and part (the first index), where its origin is in the world, and the
-// first of its vertices in the history. If unmatched is true, no unit of the last frame had its
-// mesh and part. For TakeSwappedClips, it also keeps its draw's Character, its skin's bones, the
-// game's palette and the packet's copy of it, and its world-view-projection matrix.
+// A draw in the renderer's clip history. mesh is a deformed instance's vertex buffer, or else the
+// shape; part is its first index; position is its origin in the world; history is its first vertex
+// there. If unmatched is true, no unit of the last frame had its mesh and part.
 struct ClipUnit {
     VAddr mesh;
     u32 part;
@@ -873,9 +822,8 @@ struct ClipUnit {
     u64 palette_address;
     Matrix world_view_projection;
 };
-// The units of the frame g_clip_frame at g_clip_side, and of the frame before it, sorted by mesh
-// and part, at the other side; each side has room for a packet's characters and enemy draws. An
-// enemy draw's unit has NoClipCharacter.
+// The units of the frame g_clip_frame at g_clip_side, and at the other side those of the frame
+// before it, sorted by mesh and part. An enemy draw's unit has NoClipCharacter.
 std::array<std::vector<ClipUnit>, 2> g_clip_units;
 std::array<u32, 2> g_clip_unit_count{};
 u32 g_clip_side = 0;
@@ -887,12 +835,10 @@ u32 g_past_clip_vertices = 0;
 inline constexpr u32 NoClipCharacter = ~0u;
 // An enemy's palette: three rows of a bone's 3x4 matrix, 16 bytes each.
 inline constexpr u64 EnemyBoneRowBytes = 16;
-// How far a draw of many alike, an enemy's or a crowd's, finds itself in the last frame at most, in
-// metres, and how far a draw takes over from another shape (ClipPlace, MatchCharacterClips,
-// TakeSwappedClips).
+// In metres: the farthest that one of many alike draws finds itself in the last frame, and the
+// farthest that a draw takes over from another shape.
 inline constexpr float AlikeFarthest = 2.0f;
-// A pair of a Character list draw's unit and a last frame's unit with its mesh and part, the square
-// of the distance between them, for MatchCharacterClips.
+// A draw's unit, a last frame's unit with its mesh and part, and the square of their distance.
 struct ClipPair {
     float distance;
     u32 unit;
@@ -904,10 +850,9 @@ bool ByMesh(const ClipUnit& a, const ClipUnit& b) {
     return std::pair{a.mesh, a.part} < std::pair{b.mesh, b.part};
 }
 
-// A world draw, for finding those that moved on their own since the last frame (AddMovingDraws):
-// its mesh key and part, what a copy of its record takes, and the game's vertex constants,
-// WorldView then WorldViewProj; once found, its origin and the directions of its x and y axes in
-// the world, and its world-view-projection with reversed depth.
+// A world draw, for AddMovingDraws to find those that moved on their own. constants are the game's
+// WorldView then WorldViewProj. AddMovingDraws fills place, its origin and the directions of its x
+// and y axes in the world, and world_view_projection, with reversed depth.
 struct WorldUnit {
     VAddr mesh;
     u32 part;
@@ -933,8 +878,7 @@ struct WorldKey {
     float x;
 };
 // The units of the frame g_world_frame and their keys, sorted by mesh, part and x, at the side
-// other than g_world_side, whose units the frame being captured, g_world_adding, adds; each side
-// has room for a packet's draws.
+// other than g_world_side, which takes the units of the frame being captured.
 std::array<std::vector<WorldUnit>, 2> g_world_units;
 std::array<std::vector<WorldKey>, 2> g_world_keys;
 std::array<u32, 2> g_world_unit_count{};
@@ -946,14 +890,12 @@ bool ByWorldKey(const WorldKey& a, const WorldKey& b) {
     return std::tuple{a.mesh, a.part, a.x} < std::tuple{b.mesh, b.part, b.x};
 }
 
-// The frame's commands, which reach the packet in one go. Written item by item, they would leave
-// half-full write-combined lines in several places for the reads between items to evict.
+// The frame's commands, which reach the packet in one go: written item by item, they would leave
+// half-full write-combined lines.
 std::array<std::vector<Scene::Command>, static_cast<u32>(Scene::DrawList::Count)> g_commands;
-// The world draws' lists, which CopyCommands writes nearest first: a pixel of what is drawn later
-// fails the depth test before it is shaded. A draw's distance is that of its box's farthest corner:
-// by the nearest, the ground and other wide meshes drew first and what stands on them drew over
-// them. A view distance has a step, 32 to each doubling from 1/8, so that a list sorts by step in
-// one pass. A list's steps are kept beside its commands.
+// The world draws' lists, which CopyCommands writes nearest first, so what is drawn later fails the
+// depth test. A draw's distance is its box's farthest corner's: by the nearest, the ground and
+// other wide meshes drew first. It has 32 steps to each doubling from 1/8.
 constexpr u32 WorldLists = static_cast<u32>(Scene::DrawList::Alpha) + 1;
 constexpr u32 DepthSteps = 640;
 std::array<std::vector<u16>, WorldLists> g_command_steps;
@@ -995,10 +937,9 @@ bool PlainEffect(VAddr pixel_constants) {
     return true;
 }
 
-// Whether world.vert can read a mesh's vertices whole (Scene::WholeVertexStride): an RGB32 FLOAT
-// position at 0, the packed normal at 12, then from 16 the RG16 SINT texture coordinates, after an
-// RGBA8 UNORM vertex colour when there is one, and right after them the RGBA16 FLOAT tangent when
-// there is one, all within the first Scene::WholeVertexBytes.
+// Whether world.vert can read a mesh's vertices whole (Scene::WholeVertexStride): RGB32 FLOAT
+// position, packed normal, RGBA8 UNORM colour if any, RG16 SINT texture coordinates and RGBA16
+// FLOAT tangent if any, one right after the other.
 bool WholeLayout(const Meshes::Mesh& mesh) {
     constexpr auto element = [](u32 format, u32 offset) { return format << 8 | offset; };
     const bool colored = (mesh.vertex_color >> 8) != 0;
@@ -1022,9 +963,8 @@ float BoxDistance(const float* m, const float* low, const float* high) {
     return std::isfinite(distance) ? distance : m[15];
 }
 
-// The vertices leaf.vert draws for a leaf item of `control_points` vertices: two triangles for each
-// segment of each leaf of each patch of three, the leaves and the segments counted from the hull
-// constants' factors, segments then leaves, as isolines.glsl counts them.
+// The vertices leaf.vert draws for a leaf item: two triangles for each segment of each leaf of each
+// patch of three. hull holds the segments, then the leaves, counted as isolines.glsl counts them.
 u32 LeafVertices(VAddr hull, u32 control_points) {
     const auto count = [](float factor) {
         return factor > 0.0f ? static_cast<u32>(std::ceil(std::clamp(factor, 1.0f, 64.0f))) : 0u;
@@ -1061,9 +1001,8 @@ std::vector<u32> g_dynamic_textures;
 // The frame's Grass deformer records.
 std::vector<VAddr> g_grass_records;
 
-// Sizes the arrays above for packets with room: a list of draw commands holds at most two per
-// draw, a cascade's lists of caster commands at most two per caster, and the others as many as
-// the room's count.
+// Sizes the arrays above for packets with room: a list of draw commands holds at most two per draw,
+// and a cascade's list of caster commands at most two per caster.
 void HoldCommands(const Scene::Room& room) {
     const size_t draws = size_t{2} * room.draws;
     if (g_command_order.size() < draws) {
@@ -1124,9 +1063,8 @@ struct MetaballSphereOf {
 // instances that move fast.
 float g_grass_phase = 0.0f;
 
-// The simulate constants the game's SoftBody pass sets on its draw thread after the capture: the
-// grid matrix (the view's clip matrix with z over GridFar + n), the sphere count and the depth
-// fade.
+// The simulate constants the game's SoftBody pass sets after the capture: the view's clip matrix
+// with z over GridFar + ViewGridNear, the sphere count and the depth fade.
 struct GridConstants {
     std::array<float, 16> matrix;
     u32 spheres;
@@ -1291,11 +1229,9 @@ public:
         part_start = now;
     }
 
-    // Finds the frame's Character list draws in the last frame: of the pairs of a draw's unit and a
-    // last frame's unit with its mesh and part, the nearest go first, so a draw that just appeared
-    // among many alike takes no place of one still drawn, which would then take another's. A draw
-    // of a mesh the last frame drew more than once pairs only within AlikeFarthest. Runs once the
-    // frame's Character list is written.
+    // Finds the frame's Character list draws among the last frame's units of their mesh and part.
+    // The nearest pairs go first, so a draw that just appeared takes no place of one still drawn.
+    // Runs once the frame's Character list is written.
     void MatchCharacterClips() {
         if (g_clip_frame != frame) {
             return;
@@ -1338,13 +1274,10 @@ public:
         }
     }
 
-    // A skinned Character list draw that found no unit of its mesh and part in the last frame, as
-    // when the game swaps a face for another of the character's shapes, takes over from the last
-    // frame's unit with its part and bones that no draw took, nearest to where it is: the shapes a
-    // character swaps between share their palettes' bones. The packet's palette rows take that
-    // unit's world-view-projection matrix and then its palette, which the game's ring of palettes
-    // still holds, and the draw's Character points at them from the draw's own palette with
-    // ClipSwap. Runs once the frame's Character list is written.
+    // An unmatched skinned draw, as when the game swaps a face for another shape, takes over from
+    // the nearest free unit of the last frame with its part and bones. The packet's palette rows
+    // take that unit's world-view-projection and its palette, which the game's ring still holds,
+    // and the Character points at them with ClipSwap. Runs once the Character list is written.
     void TakeSwappedClips() {
         if (g_clip_frame != frame) {
             return;
@@ -1772,12 +1705,9 @@ public:
         };
     }
 
-    // Writes the commands of a world draw whose mesh has chunks: its runs of chunks that are not
-    // wholly past one of the view's six clip planes, under the world-view-projection at
-    // world_view_projection. A chunk past a plane holds only triangles the clipping removes, which
-    // draw nothing: no pipeline clamps depth. The shader's float clip position is within 2^-20 of
-    // the sum of its terms' magnitudes; a box counts as past a plane only by more than 16 times
-    // that. False, with nothing written, when the mesh's box has no bounds.
+    // Writes a world draw's commands: the runs of its mesh's chunks that are not wholly past one
+    // of the view's six clip planes, by CascadesHolding's margin; no pipeline clamps depth. False,
+    // with nothing written, when the mesh's box has no bounds.
     bool AddViewChunks(Scene::DrawList list, const float* world_view_projection,
                        const Meshes::Mesh& mesh, u32 first, u32 count, u32 draw) {
         constexpr double Rounding = 0x1p-16;
@@ -1788,8 +1718,7 @@ public:
             magnitude[k] =
                 std::max(std::abs(double{mesh.box_low[k]}), std::abs(double{mesh.box_high[k]}));
         }
-        // The planes w + x, w - x, w + y, w - y, w + z and w - z over the mesh's own positions, of
-        // the column-major matrix the shader multiplies by.
+        // w + x, w - x, w + y, w - y, w + z and w - z of the column-major matrix m.
         struct Plane {
             std::array<double, 3> normal;
             std::array<double, 3> size;
@@ -1813,8 +1742,7 @@ public:
                 return false;
             }
         }
-        // The chunks the draw's indices touch, and the tree's nodes left to look at: the first
-        // half of a node is looked at before its second, so the runs come in order.
+        // The first half of a node is looked at before its second, so the runs come in order.
         const u32 first_chunk = first / Meshes::ChunkIndices;
         const u32 end_chunk = std::min(
             (first + count + Meshes::ChunkIndices - 1) / Meshes::ChunkIndices, mesh.chunks);
@@ -1975,9 +1903,8 @@ public:
         contour.first_triangle = first_triangle;
         contour.blended = Blended(skin, *mesh, vertices);
         header.contour_triangles += triangles;
-        // contour.vert draws the two triangles of each of a triangle's three ribbons. With the
-        // experimental speedups contour_edges.comp adds the six vertices of each ribbon it lists,
-        // and the record's ribbons start at three slots per triangle before it.
+        // contour.vert draws six vertices for each of a triangle's three ribbons. With the
+        // speedups contour_edges.comp adds them for the ribbons it lists, from the record's first.
         const bool listed = Settings::Speedups();
         g_contour_commands[i] = {
             .vertex_count = listed ? 0 : triangles * 18,
@@ -2341,9 +2268,8 @@ public:
         }
         out.mesh = enemy_mesh;
         const u32 list = (core ? core_lists : (boss ? 2 : 0)) + (skinned ? 1 : 0);
-        // The lists the characters' depth takes keep their clip positions for their motion. The
-        // draw's origin is its first bone's under its World, which starts the vertex constants;
-        // an unskinned draw's is its World's.
+        // The characters' depth draws these lists, with their motion. A draw's origin is its first
+        // bone's, or else its own, under the World that starts the vertex constants.
         std::pair clip{Scene::NoClipHistory, Scene::NoClipHistory};
         if (list < Scene::EnemySelfTranslucentLists) {
             const auto world = Load<Matrix>(vertex_constants);
@@ -2603,9 +2529,8 @@ public:
         out.translucency = Load<float>(record + WorldDecalTranslucency);
         out.color_map = color_map;
         out.normal_map = Textures::Get(normal);
-        // The box's corners in clip space, x and y from -1 to 1 and z from 0 to 1: whole inside
-        // the view's depth or not, by more than the vertex program's sums can differ from these.
-        // The far margin is small: depth nears w with distance.
+        // Whether the whole box is within the view's depth, by more than the vertex program's sums
+        // can differ from these. The far margin is small: depth nears w with distance.
         const float* m = world_view_projection.data();
         bool front = true;
         for (u32 corner = 0; corner < 8; corner++) {
@@ -2621,8 +2546,7 @@ public:
         fronts.back() = front ? 1 : 0;
     }
 
-    // A Branch deformer record: the renderer's kernel sways the instance's copy of the shape's
-    // vertices with the record's constants.
+    // A Branch deformer record: a job that sways the renderer's copy of the instance.
     void AddBranchJob(VAddr record) {
         const VAddr vertex_buffer = Load<VAddr>(record + BranchOutput);
         const VAddr shape = Load<VAddr>(record + BranchShape);
@@ -2804,9 +2728,8 @@ public:
         g_grass_records.push_back(record);
     }
 
-    // A grass item and its deformer record: the constants of the kernel, with those the game's
-    // grass pass sets after the capture, then those of the draw. The kernel reads the shape's copy
-    // of the tufts.
+    // A grass item and its deformer record: the kernel's constants, with those the game's grass
+    // pass sets after the capture, then the draw's.
     void AddGrass(VAddr item, const GrassView& view) {
         const VAddr arguments = Load<VAddr>(item + GrassArguments);
         const VAddr geometry = Load<VAddr>(item + GrassGeometryConstants);
@@ -2877,8 +2800,7 @@ public:
         g_grass_phase = std::fmod(g_grass_phase + grass_advance, FullTurn);
     }
 
-    // The game draws a caster in each cascade its mask names, with the index range of the
-    // category's override when there is one.
+    // A shadow caster, for each cascade its mask names, with its category's index range if set.
     void AddCaster(VAddr item, const CasterCategory& category) {
         const u32 mask = Load<u8>(item + CasterMask) & header.cascades;
         if (mask == 0) {
@@ -3002,8 +2924,7 @@ public:
         }
     }
 
-    // A caster's command for its mesh's indices first to first + count, or with simpler for the
-    // same triangles of the mesh's simpler copy (first and count are multiples of 3).
+    // With simpler, the mesh's simpler copy draws them: first and count are multiples of 3.
     void AddCasterRange(u32 c, u32 list, const Meshes::Mesh& mesh, u32 first, u32 count, u32 caster,
                         bool simpler) {
         if (simpler) {
@@ -3030,10 +2951,9 @@ public:
         };
     }
 
-    // Writes the commands of a cascade for a caster whose mesh has chunks: its runs of chunks
-    // that are not wholly past one of the cascade's side planes, by CascadesHolding's test over
-    // the mesh's own positions. A chunk past a plane holds only triangles past it, which draw
-    // nothing. False, with nothing written, when the world matrix is not affine.
+    // Writes a caster's commands for a cascade: the runs of its mesh's chunks that are not wholly
+    // past one of the cascade's side planes, by CascadesHolding's margin. False, with nothing
+    // written, when the world matrix is not affine.
     bool AddCasterChunks(u32 c, u32 list, u32 table, const float* world, const Meshes::Mesh& mesh,
                          u32 first, u32 count, u32 caster, bool simpler) {
         constexpr double Rounding = 0x1p-16;
@@ -3051,8 +2971,7 @@ public:
                 magnitude[i] += std::abs(double{world[4 * k + i]}) * (std::abs(middle) + reach);
             }
         }
-        // Each side plane over the mesh's own positions, its normal's magnitudes, and the
-        // rounding its value at a vertex can carry.
+        // Each side plane over the mesh's own positions, and its value's rounding at a vertex.
         struct Plane {
             std::array<double, 3> normal;
             std::array<double, 3> size;
@@ -3074,8 +2993,7 @@ public:
             planes[p].rounding = Rounding * (sizes[0] * magnitude[0] + sizes[1] * magnitude[1] +
                                              sizes[2] * magnitude[2] + sizes[3]);
         }
-        // The chunks the caster's indices touch, and the tree's nodes left to look at: the
-        // first half of a node is looked at before its second, so the runs come in order.
+        // The first half of a node is looked at before its second, so the runs come in order.
         const u32 first_chunk = first / Meshes::ChunkIndices;
         const u32 end_chunk = std::min(
             (first + count + Meshes::ChunkIndices - 1) / Meshes::ChunkIndices, mesh.chunks);
@@ -3153,8 +3071,7 @@ public:
         return true;
     }
 
-    // A Skin deformer record: the renderer skins the instance's copy as the game's Skin program
-    // skins the instance.
+    // A Skin deformer record: a job that skins the renderer's copy of the instance.
     void AddSkin(VAddr record) {
         const VAddr vertex_buffer = Load<VAddr>(record + SkinOutput);
         const VAddr shape = Load<VAddr>(record + SkinShape);
@@ -3284,13 +3201,9 @@ public:
         }
     }
 
-    // After the world's draws, with the characters' motion measured: copies the world draws that
-    // moved on their own since the last frame into the Moving list, with their world-view-
-    // projection there (Scene::DrawList::Moving). A draw finds itself in the last frame by its
-    // mesh and part, nearest to where it is, and moved when its origin's move and its box's turn
-    // about it add up to more than Moved of its box's distance from the eye: about a pixel of a
-    // 720-line picture. Nearest at more than Farthest, it is another draw. The frame's view's
-    // inverse puts the draws' WorldView in the world.
+    // Copies the world draws that moved on their own since the last frame into the Moving list,
+    // with their last world-view-projection. One moved when its origin's move and its box's turn
+    // add up to more than Moved of its box's distance: about a pixel of a 720-line picture.
     void AddMovingDraws(VAddr view) {
         constexpr float Moved = 1e-3f;
         constexpr float Farthest = 2.0f;
@@ -3411,8 +3324,7 @@ public:
 
 private:
     // Puts the reversed depth, 1 near to 0 far, in the third column of a world-view-projection
-    // matrix of the view: from w alone where it can, as 0.5 (w - z) in float loses about a
-    // centimetre of depth 400 m away.
+    // matrix: from w alone where it can, as 0.5 (w - z) in float loses a centimetre at 400 m.
     void ReverseDepth(Matrix& m) const {
         for (u32 row = 0; row < 4; row++) {
             const double w = m[row * 4 + 3];
@@ -3430,8 +3342,7 @@ private:
         VAddr source = 0;
     };
 
-    // A mesh's stride with its palette's bones in the high 16 bits, which bound the skinned
-    // programs' bone reads (0 for an unskinned mesh).
+    // A mesh's stride, with its palette's bones in the high 16 bits to bound the bone reads.
     static u32 SkinnedStride(u32 stride, const Skin& skin) {
         return (stride & 0xffff) | std::min<u32>(skin.bones, 0xffff) << 16;
     }
@@ -3454,11 +3365,9 @@ private:
         return box;
     }
 
-    // The box of a caster the shader skins. A skinned position is the sum over its four bones
-    // of a weight times the bone's image of the position, and a bone past the palette is all
-    // zeros. With no weight below 0, each coordinate lies between the mesh's greatest sum of
-    // weights times the least and times the greatest value that zero or a bone of the palette
-    // gives it over the mesh's box.
+    // The box of a caster the shader skins: for each coordinate, the least and the greatest value
+    // that a bone of the palette, or 0 for one past it, gives over the mesh's box, times the mesh's
+    // greatest sum of weights. No weight is below 0 (Mesh::weight_sum).
     static CasterBox SkinnedBox(const Meshes::Mesh& mesh, VAddr palette, u32 bones) {
         constexpr double Unbounded = std::numeric_limits<double>::infinity();
         const CasterBox unskinned = MeshBox(mesh);
@@ -3503,20 +3412,16 @@ private:
         return box;
     }
 
-    // A cascade's side planes for a caster table, over a world position (x, y, z, 1): x - w,
-    // -x - w, y - w and -y - w of its clip position, each above 0 outside the cascade. Then, for
-    // the x planes and for the y planes, the magnitudes of the matrix entries a plane takes.
+    // A cascade's side planes for a caster table, over a world position: x - w, -x - w, y - w and
+    // -y - w, each above 0 outside. sizes holds the magnitudes of their terms, for x and for y.
     struct CasterClip {
         std::array<std::array<double, 4>, 4> planes;
         std::array<std::array<double, 4>, 2> sizes;
     };
 
-    // The cascades of mask a caster can draw into, when its world matrix is affine and its
-    // positions before that matrix lie in box: not those with the whole box past one side plane.
-    // Float arithmetic leaves the shader's clip position within 2^-20 of the sum of its terms'
-    // magnitudes, the skinning's among them; a box counts as past a plane only by more than 16
-    // times that. The depth planes are not tested: the shader clamps the depth. within gets the
-    // cascades whose side planes hold the whole box.
+    // The cascades of mask, without those where box is past a side plane by more than 16 times the
+    // shader's float rounding, 2^-20 of its terms' magnitudes. The shader clamps depth: no test.
+    // within gets the cascades that hold the whole box.
     u32 CascadesHolding(u32 mask, u32 table, const float* world, const CasterBox& box,
                         u32& within) const {
         constexpr double Rounding = 0x1p-16;
@@ -3524,8 +3429,7 @@ private:
         if (world[3] != 0.0f || world[7] != 0.0f || world[11] != 0.0f || world[15] != 1.0f) {
             return mask;
         }
-        // The box in world space: its centre, its half sizes along the world's axes, and the
-        // largest magnitudes the terms of a world position take.
+        // The box in world space, and the largest magnitudes of a world position's terms.
         std::array<double, 3> centre{};
         std::array<double, 3> half{};
         std::array<double, 3> magnitude{};
@@ -3592,7 +3496,6 @@ private:
             header.dropped_decals++;
             return 0;
         }
-        // The fields are written in order: the packet is write-combined.
         Scene::Decal& decal = decals[header.decals];
         std::memcpy(&decal, reinterpret_cast<const void*>(constants + DecalPositions),
                     DecalConstantBytes);
@@ -3615,7 +3518,6 @@ private:
         }
         const auto handle = [item](u64 field) { return Textures::Get(Load<VAddr>(item + field)); };
         const bool layered = mesh.vertex_color != 0;
-        // The fields are written in order: the packet is write-combined.
         Scene::Material& out = materials[header.materials];
         std::memcpy(&out, reinterpret_cast<const void*>(pixel_constants), MainPixelConstantBytes);
         std::memcpy(out.gradation_low,
@@ -3646,7 +3548,6 @@ private:
                 out[layer] = Textures::Get(Load<VAddr>(item + first + layer * sizeof(VAddr)));
             }
         };
-        // The fields are written in order: the packet is write-combined.
         Scene::LayerMaterial& layers = layer_materials[header.layer_materials];
         std::memcpy(layers.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
                     sizeof(layers.pixel_constants));
@@ -3672,7 +3573,6 @@ private:
             return 0;
         }
         const auto handle = [item](u64 field) { return Textures::Get(Load<VAddr>(item + field)); };
-        // The fields are written in order: the packet is write-combined.
         Scene::LayerMaterial& gem = layer_materials[header.layer_materials];
         std::memcpy(gem.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
                     GemPixelBytes);
@@ -3694,7 +3594,6 @@ private:
             return 0;
         }
         const auto handle = [item](u64 field) { return Textures::Get(Load<VAddr>(item + field)); };
-        // The fields are written in order: the packet is write-combined.
         Scene::LayerMaterial& rooms = layer_materials[header.layer_materials];
         std::memcpy(rooms.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
                     RoomsPixelBytes);
@@ -3709,14 +3608,9 @@ private:
         return ++header.materials;
     }
 
-    // A Character list draw's place in the renderer's clip history, which keeps each vertex's clip
-    // position for a frame to measure the characters' own motion, and its place in the last
-    // frame's: the draw takes its mesh's vertices in the frame's half of the history, and finds
-    // itself in the last frame by its mesh and part, nearest to where it is. The draw's origin is
-    // the vertex constants' world-view origin under the view inverse that starts the pixel
-    // constants. A skinned draw not found there can take over from another shape of its character
-    // (TakeSwappedClips). An Interior list draw's vertex constants start with its world matrix,
-    // whose origin is the draw's: pixel_constants is 0 for it.
+    // A Character or Interior draw's places in the clip history (ClipPlace). Its origin in the
+    // world is its WorldView's under the view inverse that starts the pixel constants. An Interior
+    // draw's vertex constants start with World instead: pixel_constants is 0 for it.
     std::pair<u32, u32> ClipHistory(VAddr mesh_key, u32 part, const Meshes::Mesh& mesh,
                                     const Skin& skin, VAddr vertex_constants,
                                     VAddr pixel_constants) {
@@ -3744,12 +3638,9 @@ private:
             mesh);
     }
 
-    // The places of a draw of mesh in the clip history and in the last frame's, as ClipHistory's,
-    // for the unit with the draw's mesh key, part, origin and what TakeSwappedClips reads. An
-    // enemy's draw, one of many alike, finds itself in the last frame only within AlikeFarthest, or
-    // it would take the place of another, whose vertices are elsewhere, such as one that just died
-    // when it appears. A Character list draw finds itself once the frame's are all known
-    // (MatchCharacterClips).
+    // The draw's places in the frame's clip history and in the last frame's, which measure the
+    // characters' own motion. An enemy's draw looks for itself in the last frame within
+    // AlikeFarthest, or it would take another's place; a Character's does in MatchCharacterClips.
     std::pair<u32, u32> ClipPlace(ClipUnit unit, const Meshes::Mesh& mesh) {
         if (g_clip_frame != frame) {
             g_clip_side ^= 1;
@@ -3806,13 +3697,11 @@ private:
         return {unit.history, last_history};
     }
 
-    // Writes a G2_CH_Main item's constants to the packet and returns their index plus 1; a glow
-    // item's blend constant too. clip is the draw's place in the clip history and in the last
-    // frame's (ClipHistory).
+    // Writes a G2_CH_Main item's constants, and a glow item's blend constant, to a Character and
+    // returns its index plus 1. clip is from ClipHistory.
     u32 AddCharacter(VAddr item, VAddr vertex_constants, VAddr pixel_constants, bool glow,
                      std::pair<u32, u32> clip) {
         const auto handle = [item](u64 field) { return Textures::Get(Load<VAddr>(item + field)); };
-        // The fields are written in order: the packet is write-combined.
         Scene::Character& out = characters[header.characters];
         std::memcpy(out.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
                     sizeof(out.pixel_constants));
@@ -3831,13 +3720,11 @@ private:
     }
 
     // Writes a G2_CH_Interior item's constants and cube maps to a Character and returns its index
-    // plus 1. A cube map not converted yet has handle 0. clip is the draw's place in the clip
-    // history and in the last frame's (ClipHistory).
+    // plus 1. A cube map not converted yet has handle 0.
     u32 AddInterior(VAddr item, VAddr pixel_constants, std::pair<u32, u32> clip) {
         const auto cube = [item](u64 field) {
             return Textures::GetCube(Load<VAddr>(item + field));
         };
-        // The fields are written in order: the packet is write-combined.
         Scene::Character& out = characters[header.characters];
         std::memcpy(out.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
                     InteriorPixelBytes);
@@ -3852,7 +3739,6 @@ private:
     // A Lambert item's Character: its pixel constants, then the three ShadowProj that follow
     // WorldViewProj in its vertex constants.
     u32 AddLambert(VAddr vertex_constants, VAddr pixel_constants) {
-        // The fields are written in order: the packet is write-combined.
         Scene::Character& out = characters[header.characters];
         std::memcpy(out.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
                     LambertPixelBytes);
@@ -3928,7 +3814,6 @@ private:
                 height * 0.6666667f / static_cast<float>(Load<u16>(overlay + TextureObjectHeight));
         }
         words[VisionGlowWord] = glow ? LinearGlow(Load<float>(item + VisionGlow)) : 1.0f;
-        // The fields are written in order: the packet is write-combined.
         Scene::Character& out = characters[header.characters];
         std::memcpy(out.pixel_constants, words.data(), VisionPixelBytes);
         out.bend_bias = 0.0f;
@@ -3960,9 +3845,8 @@ private:
         return address != 0;
     }
 
-    // The device address of an outlined skinned instance's blended vertices, from the job the
-    // frame writes for it the first time one of its outlines asks; 0 for a mesh without bones, and
-    // past the room, where the outlines blend their bones themselves.
+    // The device address of a skinned instance's blended vertices, which its outlines share: the
+    // first of them writes the job. 0 without bones or room: the outlines then blend themselves.
     u64 Blended(const Skin& skin, const Meshes::Mesh& mesh, u64 vertices) {
         if (skin.bones == 0 || blended == 0 || mesh.stride == 0) {
             return 0;
@@ -4117,8 +4001,8 @@ constexpr u64 GradationBytes = 32;
 struct Ahead {
     // The offset of GradationBytes more of the item's first constants.
     u64 more = None;
-    // The items' index buffers are their shapes', and the record of the mesh is fetched too, a
-    // quarter as far ahead: the shape's handle is in the cache by then.
+    // The items have shapes, whose mesh records are fetched too, a quarter as far ahead: the
+    // shape's handle is in the cache by then.
     bool shaped = false;
     // The item's texture objects: the offset of the first and how many follow one another. Their
     // records are fetched with the mesh's, once the objects have come.
@@ -4126,9 +4010,8 @@ struct Ahead {
     u32 texture_count = 0;
 };
 
-// The submesh, the shape's handle (just before its index buffer object) and the matrices of an
-// item, with what ahead names, and of an item with pixel constants, the second matrix and those
-// constants.
+// Fetches an item's submesh, its shape's handle (just before the index buffer object), its
+// matrices, what ahead names and, if it has them, its pixel constants.
 void PrefetchObjects(VAddr item, u64 matrices, u64 pixel_constants, const Ahead& ahead) {
     const VAddr submesh = Load<VAddr>(item + ItemSubmesh);
     Prefetch(submesh);
@@ -4283,11 +4166,9 @@ std::pair<VAddr, VAddr> HeaviestTwo(VAddr list, s32 count, u64 bytes, u64 weight
     return {first, second};
 }
 
-// The game's worker jobs fill the view's sky list (FUN_0141dca0): its two places go to the
-// first two sky meshes they reach, and a sky model also has a mesh without a cube map. So while
-// two skies blend, that mesh takes one of the places in some frames, and one sky drops out of
-// them. The blending skies' weights add up to 1: the sky of the last frame that is missing from
-// a full list stays, with the rest of the weight, until that rest is gone.
+// The view's sky list (FUN_0141dca0) holds two meshes, one of which may be a sky model's mesh
+// without a cube map: one of two blending skies then drops out. Two skies' weights add up to 1, so
+// the last frame's missing sky stays with the rest of the weight until that is gone.
 std::array<std::array<u8, SkyBytes>, 2> g_last_skies{};
 u32 g_last_sky_count = 0;
 std::array<u8, SkyBytes> g_kept_sky{};
@@ -4690,9 +4571,8 @@ void WriteCamera(VAddr view, u8* packet) {
 // The first point light the capture copies is logged once, to check its fields.
 bool g_logged_point_light = false;
 
-// The values the game's LightCompute, LightPass, IBL and Resolve passes set up on the draw thread
-// after the capture, from the view, and its point lights. The cascades' projections take view
-// space to their texture coordinates. Returns the point lights copied.
+// What the game's LightCompute, LightPass, IBL and Resolve passes take from the view, and its
+// point lights, whose count it returns. The cascades' projections start from view space.
 u32 WriteLight(VAddr frame_graph, VAddr view, u8* packet) {
     Scene::Light light{};
     const auto number = [view](u64 field) { return Load<float>(view + field); };
@@ -4757,9 +4637,8 @@ u32 WriteLight(VAddr frame_graph, VAddr view, u8* packet) {
     std::memcpy(light.occluder_spheres, reinterpret_cast<const void*>(spheres),
                 light.occluders * sizeof(light.occluder_spheres[0]));
     for (u32 i = 0; i < light.occluders; i++) {
-        // deferred.frag's OccluderTerm: a sphere shades within the inverse of the range along the
-        // occluders' direction, and there no farther from its centre than this. The rounding of
-        // the pixels' places stays inside the last share.
+        // How far from the eye deferred.frag's OccluderTerm can shade for this sphere, with a
+        // margin for the rounding of the pixels' places.
         const float* sphere = light.occluder_spheres[i];
         const float along = 1.0f / light.occluder_range;
         const float reach = std::sqrt(along * along + 0.8f * along / light.occluder_penumbra +
@@ -4884,8 +4763,7 @@ double AdvanceGameTime() {
 // The view's target for the world's picture; the back buffer when 0.
 constexpr u64 ViewWorldTarget = 0xfe0;
 
-// A written scene that waits for the particle manager's steps, later in the frame graph, and for
-// the screen drawing after it.
+// A written scene that waits for the particle manager's steps and the screen drawing.
 struct PendingPacket {
     VAddr view = 0;
     VAddr world_target = 0;
@@ -4897,7 +4775,6 @@ PendingPacket g_pending;
 // The frame graph ran without a packet: the frame's screen drawing has none either.
 bool g_skipped_frame = false;
 
-// The nanoseconds from start to now.
 u32 NanosecondsSince(std::chrono::steady_clock::time_point start) {
     return static_cast<u32>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                 std::chrono::steady_clock::now() - start)
@@ -4919,14 +4796,12 @@ void PublishPending() {
         static const u32 frame_rate = Settings::Get().game.frame_rate;
         const bool follow_renderer = Vblank::FrameRate(frame_rate) > 30;
         if (follow_renderer && SceneRing::WaitRenderer(g_last_publish + LongestFrame)) {
-            // The renderer, not the frame rate, sets this frame's length: the step follows the
-            // frames' lengths instead of holding the frame rate's.
+            // The renderer sets this frame's length: the step follows the frames' real lengths.
             std::atomic_ref<u32>{
                 *reinterpret_cast<u32*>(MemoryPatcher::g_eboot_address + NearFrames)}
                 .store(0, std::memory_order_relaxed);
         }
-        // Later frames read a world drawn into a target of the view's own and fresh writes into
-        // the screen drawing's targets: these frames are always drawn.
+        // Frames that draw into targets later frames read are always drawn.
         SceneRing::Publish(g_pending.frame,
                            g_pending.world_target != 0 || g_pending.header.ui.fresh_targets != 0);
         g_last_publish = std::chrono::steady_clock::now();
@@ -4963,8 +4838,7 @@ void LogFrameRate(std::chrono::steady_clock::time_point now, bool capturing) {
     g_rate_longest = {};
 }
 
-// The game's draw loop calls each movie screen's update. The loop does not run, so the capture
-// calls the updates in its place, once per frame for each screen drawn.
+// Updates each movie screen once a frame in place of the game's draw loop, which does not run.
 void UpdateScreens(VAddr view) {
     const VAddr items = Load<VAddr>(view + ViewItems);
     const VAddr keys = Load<VAddr>(view + ViewKeys);

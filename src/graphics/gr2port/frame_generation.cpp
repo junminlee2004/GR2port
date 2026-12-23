@@ -75,15 +75,14 @@ constexpr u32 GroundTiles = 2;
 // Each of Motion Warp's nearest surfaces takes a block of the scene's pixels, as many along a side
 // as fit a scene this wide into this many texels.
 constexpr u32 NearWidth = 960;
-// A surface's edge blends into what is behind it over a pixel of a frame 1920 pixels wide, which
-// goes on with the surface: each of the nearest surfaces is the nearest that far around its block.
+// The pixels around its block each nearest surface is looked for in, for a frame NearReachWidth
+// wide: a surface's edge, which goes on with it, blends into what is behind it over them.
 constexpr u32 NearReach = 1;
 constexpr u32 NearReachWidth = 1920;
 constexpr u32 MaxReach = 6;
 constexpr u32 GroupPixels = 8;
-// The groups' size in the warp's passes over the frame's pixels or its nearest surfaces: an Adreno
-// 7xx starts threads by twice 64 of one group, and leaves half of what it starts for a group of 8
-// by 8 empty.
+// The group size of the warp's passes over pixels or nearest surfaces: an Adreno 7xx starts threads
+// by twice 64 of one group, and leaves half of them empty for a group of 8 by 8.
 constexpr u32 WideGroupPixels = 16;
 // The longest wait between a frame's two presents: half a frame at 20 fps.
 constexpr Clock::duration MaxHalfFrame = std::chrono::milliseconds{25};
@@ -96,12 +95,10 @@ const Device* g_device = nullptr;
 Memory* g_memory = nullptr;
 // Frame generation is chosen and the GPU runs it.
 bool g_runs = false;
-// FSR 3.1.6's frame generation runs where the device takes derivatives in compute shaders and its
-// context is made, else FSR 3.1.4's.
+// FSR 3.1.6 runs, where the device takes derivatives in compute shaders, else FSR 3.1.4.
 bool g_fsr316 = false;
 FfxVkFsr3_3_1_6FrameGenerationContext* g_context_316 = nullptr;
-// FSR 3.1.6 keeps a frame's image views until the GPU is done with it: the frame ids it keeps,
-// each with the renderer frame that recorded it.
+// The frame ids whose image views FSR 3.1.6 keeps, each with the renderer frame that recorded it.
 std::deque<std::pair<u64, u64>> g_kept;
 // The pass that writes FSR 3.1.6's depth from the scene's.
 vk::Sampler g_sampler;
@@ -111,11 +108,9 @@ vk::DescriptorSet g_set;
 Pipeline g_depth_pass;
 Image g_depth;
 FfxVkPortableFrameGenerationContext* g_context = nullptr;
-// Motion Warp runs in place of FSR 3.1: from each of the game's frames, the frame half a frame
-// after it, which the window shows half a frame after it. Its passes: the nearest surfaces of
-// blocks of the scene with the nearest of each tile of them, where the Character list is around
-// each tile, the nearest that goes on to each tile (the votes and the fronts), and the warp,
-// which reads the frame's picture through a set of its own.
+// Motion Warp runs in place of FSR 3.1. Its passes: the nearest surfaces of blocks of the scene and
+// of tiles of them, where the Character list is around each tile, the nearest surface that goes on
+// to each tile (the votes and the fronts), and the warp.
 bool g_warp = false;
 vk::Sampler g_nearest;
 vk::Sampler g_linear;
@@ -146,14 +141,10 @@ Pipeline g_behind_pass;
 Pipeline g_marks_pass;
 // What the frame's motion blur spread of the Character list and its lines.
 Pipeline g_smear_pass;
-// The warp, a pixel program: into the generated picture, and into a window of g_window_format
-// that shows the picture pixel for pixel (DrawWindow). g_to_window tells that the frame's warp is
-// left to the window's pass; its push constants, the picture it shows the HUD of and the images
-// EndWindow lets go of.
-// The warp takes two draws: a small program shows the pixels that hold the world alone or a
-// character that drew itself, the most of a picture, and drops the others, which the whole program
-// then draws. g_warp_depth, as large as the picture and the window, keeps the second draw from the
-// pixels the first showed.
+// The warp's two draws: a small program shows the pixels of the world alone or of a character that
+// drew itself, the most of a picture, and the whole program the rest, which g_warp_depth keeps off
+// the first ones. g_window_pass draws into a window that shows the picture pixel for pixel, where
+// g_to_window leaves the warp to the window's pass.
 struct WarpPasses {
     Pipeline world;
     Pipeline rest;
@@ -175,7 +166,7 @@ Image g_tiles;
 Image g_tile_owns;
 Image g_tile_lists;
 // For each cell of 2 by 2 tiles: the mean motion of its surfaces of the list
-// (frame_generation_tiles.comp), and the list's motion around it, which the list's bloom moves by
+// (frame_generation_tiles.comp), and the motion the list's bloom moves by around it
 // (frame_generation_fronts.comp).
 Image g_cell_motions;
 Image g_list_motions;
@@ -193,24 +184,21 @@ Image g_marks;
 // The scene's pixels along a side of the block each nearest surface takes, and the pixels around
 // the block it looks for the nearest surface in.
 std::array<u32, 2> g_near_constants{};
-// The sprites that move with their emitter, at the near image's size, in the general layout:
-// their motion in x and y, and their reversed depth in z, 0 where none is
-// (Particles::RecordSpriteMotion), and whether this frame's sprites were drawn into it.
+// The sprites that move with their emitter, at the near image's size
+// (Particles::RecordSpriteMotion): motion in x and y, reversed depth in z, 0 where none is; and
+// whether this frame drew them.
 Image g_sprites;
 bool g_sprites_drawn = false;
-// The world behind the Character list, at the scene's size: the scene's colour before the list
-// draws, with the sky (CopyBehind), whether this frame copied it, and the address of the frame's
-// grade, which tones it as the picture.
+// The scene's colour with the sky before the Character list draws (CopyBehind), and whether this
+// frame copied it.
 Image g_behind;
 bool g_behind_copied = false;
-// What the frame shows of the Character list and its ink lines, for each pixel of the scene
-// (shaders/warp_carried.glsl): the copy of the world behind the list marks the list, and the
-// outlines their lines.
+// What each pixel of the scene holds of the Character list and its ink lines (warp_carried.glsl).
 Image g_carried;
 constexpr vk::Format CarriedFormat = vk::Format::eR32Uint;
 u64 g_grade_address = 0;
-// The copy's frame: the addresses of its fog, 0 where the frame fogs nothing, and of its light,
-// the velocity scale of its motion blur, 0 without one, and whether the blur is motion blur Low's.
+// The copied frame's light, its motion blur's velocity scale, 0 without one, and whether the blur
+// is motion blur Low's.
 u64 g_light_address = 0;
 float g_blur_scale = 0.0f;
 bool g_blur_low = false;
@@ -218,9 +206,8 @@ bool g_blur_low = false;
 // bits wider (SetPictureRange).
 std::array<float, 4> g_picture_lowest{};
 std::array<float, 4> g_picture_highest{1.0f, 1.0f, 1.0f, 1.0f};
-// Motion Warp's characters: the set of their pass's inputs, their colour and depth in the
-// generated frame, whether they drew into this frame's, and the views of the scene's and the
-// characters' depth.
+// Motion Warp's characters: their pass's set, their colour and depth in the generated frame,
+// whether they drew into this frame's, and the views of the scene's and the characters' depth.
 vk::DescriptorSetLayout g_character_layout;
 Image g_drawn_colour;
 Image g_drawn;
@@ -238,8 +225,7 @@ u64 g_packet_address = 0;
 vk::Extent2D g_picture;
 // The back buffer without the HUD.
 Image g_hudless;
-// What frame generation reads for a frame whose back buffer holds no world of its own: no motion,
-// and a depth at the far plane, as the version reads depth.
+// For a frame without a world of its own: no motion, and a depth at the far plane.
 Image g_still_motion;
 Image g_still_depth;
 bool g_still_cleared = false;
@@ -265,12 +251,7 @@ Clock::duration g_offset{};
 float g_share = 0.5f;
 // The frame's SetCameraSteadiness.
 float g_camera_steadiness = 1.0f;
-// Motion Warp's push constants: the share, whether the characters drew into the frame, the sizes
-// of the frame's nearest surfaces and of the frame, whether the frame copied the world behind the
-// Character list, whether its bloom kept the list's change apart, the addresses of the frame's
-// grade and of the meter's state, the picture's range, the address of the frame's light, its
-// motion blur's scale and whether the blur is Low's, whether the outlines marked their lines,
-// whether the marks' image holds the frame's marks, and the target's first pixel of the picture.
+// Motion Warp's push constants (frame_generation_warp.comp's Constants).
 struct WarpPush {
     float share;
     u32 characters;
@@ -291,10 +272,7 @@ struct WarpPush {
     Ui::ContrastSaturation contrast_saturation;
 };
 WarpPush g_window_push;
-// The nearest surfaces' push constants: FrameNear, the frame's size, whether the
-// characters' motion is measured, whether the frame's fog left its shapes, whether its sprites
-// drew their motion, whether the motion's image stands in for the marks no Velocity::MotionMarked
-// leaves, and the addresses of the frame's fog and light.
+// The nearest surfaces' push constants (frame_generation_near.comp's Constants).
 struct NearPush {
     std::array<u32, 2> constants;
     std::array<s32, 2> frame;
@@ -305,23 +283,19 @@ struct NearPush {
     u64 fog;
     u64 light;
 };
-// The fronts' push constants: the size of the frame's nearest surfaces, the share, and the cells
-// of 2 by 2 tiles each way that a cell takes the Character list's motion from.
+// The fronts' push constants (frame_generation_fronts.comp's Constants).
 struct FrontsPush {
     std::array<s32, 2> near_frame;
     float share;
     s32 list_reach;
 };
-// The picture's marks' push constants: the size of the frame's nearest surfaces, the frame's size,
-// and whether the picture is the frame scaled with Catmull-Rom.
+// The picture's marks' push constants (frame_generation_marks.comp's Constants).
 struct MarksPush {
     std::array<s32, 2> near_frame;
     std::array<s32, 2> frame;
     u32 spread;
 };
-// The motion blur's marks' push constants: the size of the frame's nearest surfaces, the frame's
-// size, the picture's, whether the blur is motion blur Low's and whether the pass is the second
-// one (frame_generation_smear.comp).
+// The motion blur's marks' push constants (frame_generation_smear.comp's Constants).
 struct SmearPush {
     std::array<s32, 2> near_frame;
     std::array<s32, 2> frame;
@@ -329,10 +303,7 @@ struct SmearPush {
     u32 low;
     u32 second;
 };
-// The world behind the Character list's push constants: the frame's size, the blocks each way a
-// block looks for one where a character may show, what the warp reads around a pixel of the list
-// (frame_generation_behind.comp's SquaresRead), whether the frame fogs the scene, and the
-// addresses of the frame's light and fog.
+// The push constants of the world behind the list (frame_generation_behind.comp's Constants).
 struct BehindPush {
     std::array<s32, 2> frame;
     s32 reach;
@@ -344,19 +315,16 @@ struct BehindPush {
     u64 light;
     u64 fog;
 };
-// The warp reads the world behind the Character list, and what the frame shows of the list
-// (warp_carried.glsl), around a pixel where the list shows: at a place of the tiles around the
-// nearest surface that is the list's there (frame_generation_warp.comp's MarksAt) or of a cell of
-// the ground's differences with one of those tiles, then BehindPixels more for its filter and the
-// taps of the frame's motion blur, which reach 10 pixels.
+// How far past the tiles and cells around the Character list the warp reads the world behind it:
+// its filter, and the taps of the frame's motion blur, which reach 10 pixels.
 constexpr u32 BehindPixels = 12;
 
 Clock::duration Interval() {
     return Clock::duration{g_interval.load(std::memory_order_relaxed)};
 }
 
-// Takes presented, the time of a frame's first present, into the game's frame time. A sample counts
-// at most twice or half the frame time so far, which a pause or a hitch then moves only a little.
+// Takes the time of a frame's first present into the game's frame time. A sample counts at most
+// twice or half the time so far, so that a pause or a hitch moves it only a little.
 void ObserveFrame(Clock::time_point presented) {
     if (g_last_present != Clock::time_point{}) {
         const Clock::duration frame =
@@ -370,10 +338,9 @@ void ObserveFrame(Clock::time_point presented) {
     g_last_present = presented;
 }
 
-// Render thread, for the frame being recorded: half the game's frame time between its presents
-// and half its motion for Motion Warp; timed, the whole refreshes nearest half the frame time and
-// the share of the frame time they are, so that the generated frame shows where things are when
-// it shows.
+// For the frame being recorded: the time between its presents and Motion Warp's share, half the
+// frame time and half the motion. Timed, the whole refreshes nearest that and their share of the
+// frame time, so that the generated frame shows where things are when it shows.
 void PlanPresents() {
     const Clock::duration interval = Interval();
     g_offset = interval / 2;
@@ -505,10 +472,9 @@ bool MakeFsr314(vk::Extent2D render, vk::Extent2D picture) {
     return true;
 }
 
-// The block and the reach of the nearest surfaces of a frame, which Dynamic Resolution draws
-// smaller than the scene's images: the smallest block that fits the frame into the near image,
-// and the reach of a frame that wide. Neither is more than the images' own, which the near pass
-// was made for.
+// The block and the reach of the nearest surfaces of a frame that Dynamic Resolution draws smaller:
+// the smallest block that fits it into the near image, and the reach at its width. Neither is more
+// than the images' own, which the near pass was made for.
 std::array<u32, 2> FrameNear(vk::Extent2D frame) {
     const u32 block = g_near_constants[0];
     const vk::Extent2D near{(g_render.width + block - 1) / block,
@@ -545,10 +511,9 @@ bool Make(vk::Extent2D render, vk::Extent2D picture) {
                               MaxReach)};
         const vk::Extent2D near{(render.width + block - 1) / block,
                                 (render.height + block - 1) / block};
-        // What a group gathers for all its texels (frame_generation_near.comp), a word for each
-        // corner of 2 by 2 pixels, or for each pixel with a block of an odd count of them, as a
-        // smaller frame's may be (FrameNear): as much of it as fits the shared memory beside the
-        // texels' motions, the sums of each tile's rows and 3 words a tile.
+        // The words a group shares of what it gathers (frame_generation_near.comp's Held): one a
+        // corner of 2 by 2 pixels, or one a pixel with an odd block, as FrameNear may choose; as
+        // many as fit beside the texels' motions, the sums of each tile's rows and 3 words a tile.
         u32 held = 1;
         for (u32 pixels = 1; pixels <= block; pixels++) {
             const u32 span = (pixels + 2 * g_near_constants[1] + 1) & ~1u;
@@ -1265,13 +1230,8 @@ bool RecordFsr314(vk::CommandBuffer cmd, vk::Image depth, vk::Image motion, vk::
     return made;
 }
 
-// Motion Warp's frame from the scene's depth and motion, the picture without the HUD and the
-// frame's picture through shown. If characters is true, the Character list drew into the frame. If
-// sprites is true, the frame's sprites that move with their emitter drew into theirs. If behind is
-// true, the frame copied the world behind the Character list.
-// After the passes of stage that read them: the scene's depth, if any, goes back to the layout the
-// frame's later passes and the next frame's take it in, and the next frame's screen drawing
-// writes the back buffer.
+// After the passes of stage that read them: puts the scene's depth, if any, back in the layout
+// later passes take it in, and lets the next frame's screen drawing write the back buffer.
 void Release(vk::CommandBuffer cmd, vk::Image depth, vk::Image picture,
              vk::PipelineStageFlags2 stage) {
     constexpr auto Fragment = vk::PipelineStageFlagBits2::eFragmentShader;
@@ -1406,8 +1366,7 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, boo
         ImageBarrier(*g_device, cmd, g_sprites.image, vk::ImageLayout::eUndefined, General, Compute,
                      vk::AccessFlagBits2::eNone, Compute, vk::AccessFlagBits2::eShaderSampledRead);
     }
-    // The frame's copy of the world behind the Character list and its outlines marked what the
-    // list carries; without a copy the image holds nothing the warp reads.
+    // The copy of the world behind the list and the outlines marked it; without a copy nothing did.
     ImageBarrier(*g_device, cmd, g_carried.image, behind ? General : vk::ImageLayout::eUndefined,
                  General, vk::PipelineStageFlagBits2::eFragmentShader,
                  behind ? vk::AccessFlagBits2::eShaderStorageWrite : vk::AccessFlagBits2::eNone,
@@ -1463,8 +1422,8 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, boo
     const auto tile_groups = groups({(near_frame.width + TileTexels - 1) / TileTexels,
                                      (near_frame.height + TileTexels - 1) / TileTexels},
                                     GroupPixels);
-    // The passes from here to the warp run in steps: the passes of a step read nothing that
-    // another of the step writes, and no barrier parts them, so that they run side by side.
+    // From here to the warp the passes run in steps, side by side between two barriers: none reads
+    // what another of its step writes.
     const vk::MemoryBarrier2 written{
         .srcStageMask = Compute,
         .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
@@ -1512,10 +1471,9 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, boo
                           sizeof(smear_push), &smear_push, dl);
         cmd.dispatch(frame_groups[0], frame_groups[1], 1, dl);
     };
-    // Each tile's nearest surface to the tiles it goes on to, then each tile's nearest of those.
-    // The bloom's blur spreads the list's light 16 texels of the bloom each way, and its bright
-    // pass half a texel more; a cell is 16 texels of the nearest surfaces. A cell more lets the
-    // list go on that far.
+    // The bloom spreads the list's light 16.5 of its texels each way: 16 by its blur, half a texel
+    // by its bright pass. A cell is 16 texels of the nearest surfaces; one more is for the list's
+    // way on.
     const u32 bloom_pixels =
         (33 * Look::BloomDivisor * g_frame.width + 2 * g_render.width - 1) / (2 * g_render.width);
     const FrontsPush fronts_push{
@@ -1549,8 +1507,6 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, boo
                         .blur_low = g_blur_low ? 1u : 0u,
                         .inked = g_device->fragment_stores ? 1u : 0u,
                         .marked = marks ? 1u : 0u};
-    // Where the list is around each tile, with the surfaces' votes; then the tiles' fronts with
-    // the blur's first marks, and the blur's second marks.
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_tiles_pass.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_tiles_pass.layout, 0, g_tiles_set, {},
                            dl);
@@ -1589,9 +1545,8 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, boo
     cmd.dispatch(near_groups[0], near_groups[1], 1, dl);
     g_window_push = push;
     g_window_shown = shown;
-    // How the picture differs from the world behind the list on the ground of each cell around
-    // it, then of the cells the list covers. The first reads the picture's marks where the frame
-    // has them, and runs beside their pass and the bloom's share in a frame without.
+    // The ground's differences around the list, then those of the cells it covers. The first pass
+    // reads the picture's marks, so it takes a step of its own where the frame has them.
     const bool grounds = push.characters != 0;
     const auto ground = [&](const Pipeline& pass) {
         ShownSet shown_set;
@@ -1689,9 +1644,8 @@ bool StartFsr(const Device& device) {
     return true;
 }
 
-// Sets the darkest and the brightest colours of the picture the grade's Composite makes
-// (composite.glsl), a step of 8 bits wider for the picture's rounding: each channel's curve at its
-// segments' ends and where a segment turns, sRGB encoded.
+// Sets the range of the colours the grade's Composite makes (composite.glsl), a step of 8 bits
+// wider for rounding: each channel's curve at its segments' ends and turns, sRGB encoded.
 void SetPictureRange(const Scene::Grade& grade) {
     const auto encode = [](float c) {
         return c < 0.0031308f ? 12.92f * c : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
@@ -2008,9 +1962,9 @@ void CopyBehind(vk::CommandBuffer cmd, vk::Image scene, vk::ImageView scene_view
     g_blur_scale = blur == Blur::None ? 0.0f : motion_blur.velocity_scale;
     g_blur_low = blur == Blur::Low;
     constexpr u32 Block = Velocity::CharacterBlockPixels;
-    // A pixel of the list is the nearest surface of a texel whose block lies within the near
-    // pass's reach of it. The tiles around that texel's tile and the other tiles of their cells
-    // lie less than 3 tiles from the texel.
+    // The texel whose nearest surface holds a pixel of the list has its block within the near
+    // pass's reach of it, and the tiles and cells the warp reads around it lie less than 3 tiles
+    // away.
     const std::array<u32, 2> near = FrameNear(extent);
     const u32 near_pixels = near[1] + near[0];
     const u32 tile_pixels = TileTexels * near[0];

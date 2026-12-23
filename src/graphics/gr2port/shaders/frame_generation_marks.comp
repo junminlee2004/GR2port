@@ -6,13 +6,9 @@
 
 #include "warp_carried.glsl"
 
-// Motion Warp's marks of the picture: what each of its pixels around the Character list holds of
-// the list and its ink lines (warp_carried.glsl), which the warp asks about a pixel of the picture
-// at a time (frame_generation_warp.comp's PixelsAt). The picture's pixel is made of the frame's
-// pixels around its centre: the four around it through the picture's bilinear sampler, and with
-// spread the four by four around it, weighed with Catmull-Rom (resample.comp). A frame smaller
-// than the picture so spreads the list and its lines into the pixels beside them, which the
-// frame's pixel under a place does not tell.
+// Motion Warp's marks of the picture: what each of its pixels holds of the Character list and its
+// ink lines (warp_carried.glsl). The frame is scaled into the picture by the bilinear sampler or,
+// with spread, by Catmull-Rom (resample.comp), which spreads the list into the pixels beside it.
 const int GroupSize = 16;
 const int GroupThreads = GroupSize * GroupSize;
 layout(local_size_x = 16, local_size_y = 16) in;

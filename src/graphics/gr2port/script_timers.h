@@ -24,9 +24,8 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 void OnFrame();
 
 /// At any frame rate but 30 fps, after Install: hooks the scripts' wait, setTransform and vector
-/// length. The scripts' counts of 30 fps frames step on frames that complete one, and so do a
-/// cage's steps and the passes of a few functions. The script that measures Raven's speed in the
-/// race of Episode 7 gets the way she comes in one 30 fps frame. Returns whether the hooks went in.
+/// length, so frame counts, cage steps and the passes of a few functions step on frames that
+/// complete a 30 fps frame. Returns whether the hooks went in.
 bool InstallFrameCounts(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Each frame, after the scripts: places each moving cage between its last two steps, by how far

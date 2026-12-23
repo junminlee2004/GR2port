@@ -19,11 +19,9 @@
 #include "core/libraries/np/np_error.h"
 #include "core/libraries/np/np_types.h"
 
-// The toolkit of the game looks up the profile of the player, of the players on a leaderboard and
-// of a challenger, and the friend list, through libSceNpWebApi. Here each lookup goes to the
-// server of the game as /npwebapi/<api group><path>, and the answer is kept until the toolkit has
-// read it. The whole library is registered: the request ids are this file's own, and a function
-// left to the emulator's implementation would be handed an id it does not know.
+// The game's toolkit looks up player profiles and the friend list through libSceNpWebApi. Each
+// lookup goes to the game's server as /npwebapi/<api group><path>. The whole library is registered,
+// because the emulator's functions would not know this file's request ids.
 namespace Libraries::Gr2Online::NpWebApi {
 
 namespace {
@@ -126,11 +124,9 @@ s32 PS4_SYSV_ABI sceNpWebApiInitialize() {
     return ++context_id;
 }
 
-// sceNpWebApiCreatePushEventFilter, sceNpWebApiCreateServicePushEventFilter,
-// sceNpWebApiRegisterNotificationCallback, sceNpWebApiRegisterPushEventCallback and
-// sceNpWebApiRegisterServicePushEventCallback. Each call gets an id of its own, which the toolkit
-// passes on: the id of a filter comes back in the registration of its callback. Nothing is kept
-// and no event is delivered, because the server of the game pushes none.
+// sceNpWebApi*: CreatePushEventFilter, CreateServicePushEventFilter, RegisterNotificationCallback,
+// RegisterPushEventCallback and RegisterServicePushEventCallback. Each call gets an id of its own,
+// which the toolkit passes on. The game's server pushes no events.
 s32 PS4_SYSV_ABI NewPushId() {
     return next_push_id++;
 }
@@ -171,9 +167,8 @@ s32 PS4_SYSV_ABI sceNpWebApiSendRequest2(s64 request_id, const void* data, u64 d
             LOG_ERROR(Lib_NpWebApi, "Request {:#x} does not exist", request_id);
             return ORBIS_OK;
         }
-        // The game also asks for the profile of a row it never filled in, and the name in that
-        // path is whatever the memory held. Such a lookup is not sent: the game would write the
-        // profile that came back through the same row, into memory that is not a profile.
+        // The game also asks for the profile of a row it never filled in. An answer would be
+        // written through that row into memory that is not a profile, so such a lookup is not sent.
         if (!IsPrintable(it->second.path)) {
             LOG_WARNING(Lib_NpWebApi, "Request {:#x} names no player, not sent", request_id);
             return ORBIS_OK;

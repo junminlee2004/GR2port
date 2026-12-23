@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's UI program 0x1b77944: the sprite in ui_sprite.glsl through a colour matrix before it
-// is premultiplied. The column-major 4x4 matrix in constants 4-19 times the sprite's colour and
-// alpha, weighed by constant 20, plus the sprite weighed by constant 21: the game's constant
-// builder FUN_017b6a40 writes the matrix's weight and 1 minus it there.
+// The game's UI program 0x1b77944: the sprite in ui_sprite.glsl, before it is premultiplied, times
+// the column-major 4x4 colour matrix in constants 4-19, weighed by constant 20, plus the sprite
+// weighed by constant 21, which the game's FUN_017b6a40 sets to 1 minus constant 20.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 

@@ -33,14 +33,12 @@
 #define SDL_GAMEPAD_BUTTON_TOUCHPAD_UP SDL_GAMEPAD_BUTTON_COUNT + 4
 #define SDL_GAMEPAD_BUTTON_TOUCHPAD_DOWN SDL_GAMEPAD_BUTTON_COUNT + 5
 
-// Synthetic touchpad-swipe outputs, bindable like buttons. A rising edge plays back a timed
-// touch down at (0.5, 0.5) with the TouchPad button, a move to the direction endpoint after
-// `touchpad_swipe_button_delay` (default 200 ms), then a release.
+// Each press plays a timed touch pad swipe: TriggerButtonSwipe.
 #define SDL_GAMEPAD_BUTTON_TOUCHPAD_SWIPE_UP SDL_GAMEPAD_BUTTON_COUNT + 6
 #define SDL_GAMEPAD_BUTTON_TOUCHPAD_SWIPE_DOWN SDL_GAMEPAD_BUTTON_COUNT + 7
 #define SDL_GAMEPAD_BUTTON_TOUCHPAD_SWIPE_LEFT SDL_GAMEPAD_BUTTON_COUNT + 8
 #define SDL_GAMEPAD_BUTTON_TOUCHPAD_SWIPE_RIGHT SDL_GAMEPAD_BUTTON_COUNT + 9
-// Two fingers down at once, one on the left half and one on the right half, with the click.
+// A click with two fingers down, one on each half.
 #define SDL_GAMEPAD_BUTTON_TOUCHPAD_TWO_FINGER SDL_GAMEPAD_BUTTON_COUNT + 10
 
 #define SDL_EVENT_TOGGLE_FULLSCREEN SDL_EVENT_USER + 1
@@ -51,8 +49,8 @@
 #define SDL_EVENT_MOUSE_WHEEL_OFF SDL_EVENT_USER + 10
 #define SDL_EVENT_MOUSE_TO_TOUCHPAD_SWIPE SDL_EVENT_USER + 16
 #define SDL_EVENT_BAD_DUMP SDL_EVENT_USER + 17
-// Android's on screen controls (OnScreenControls.java): the pad as it now is, the buttons held in
-// the event's code and the sticks in its data1, a byte each from the left stick's x.
+// Android's on screen pad (OnScreenControls.java): the held buttons in the event's code, the sticks
+// in data1, a byte each from the left stick's x.
 #define SDL_EVENT_ON_SCREEN_PAD SDL_EVENT_USER + 18
 // Steam's overlay took the input or gave it back (SteamOverlay).
 #define SDL_EVENT_STEAM_OVERLAY SDL_EVENT_USER + 19
@@ -165,8 +163,6 @@ const std::map<std::string, u32> string_to_cbutton_map = {
     {"touchpad_right", SDL_GAMEPAD_BUTTON_TOUCHPAD_RIGHT},
     {"touchpad_up", SDL_GAMEPAD_BUTTON_TOUCHPAD_UP},
     {"touchpad_down", SDL_GAMEPAD_BUTTON_TOUCHPAD_DOWN},
-    // synthetic touchpad-swipe outputs (output only): pressing the bound input plays back
-    // centre -> direction -> release
     {"touchpad_swipe_up", SDL_GAMEPAD_BUTTON_TOUCHPAD_SWIPE_UP},
     {"touchpad_swipe_down", SDL_GAMEPAD_BUTTON_TOUCHPAD_SWIPE_DOWN},
     {"touchpad_swipe_left", SDL_GAMEPAD_BUTTON_TOUCHPAD_SWIPE_LEFT},
@@ -394,17 +390,15 @@ void ParseInputConfig(const std::string game_id);
 // "global" name the shared ones.
 std::filesystem::path GetInputConfigFile(const std::string& game_id);
 
-// GR2port: the arrow key that a keyboard key bound alone to a direction of the left stick presses
-// in ImGui's menus, or SDLK_UNKNOWN. Main thread, which reads the input config.
+// GR2port, main thread: the arrow key that a key bound alone to a left stick direction presses in
+// ImGui's menus, or SDLK_UNKNOWN.
 SDL_Keycode MenuArrow(SDL_Keycode key);
 
-// GR2port: the global input config's default inputs of hotkey_trophy_list and
-// hotkey_trophy_list_pad, which open the trophy list in the game.
+// GR2port: the default inputs of hotkey_trophy_list and hotkey_trophy_list_pad.
 inline constexpr std::string_view TrophyListKeysDefault = "f1";
 inline constexpr std::string_view TrophyListButtonsDefault = "l3, r3";
 
-// GR2port: the global input config's keyboard hotkeys the launchers bind, with their labels and
-// default inputs.
+// GR2port: the keyboard hotkeys of global.ini that the launchers bind.
 struct KeyboardHotkey {
     std::string_view name;
     std::string_view label;
@@ -698,8 +692,7 @@ bool UpdatePressedKeys(InputEvent event);
 
 void ActivateOutputsFromInputs();
 
-// Lets go of every pad input as if each were released: the buttons and sticks, the touchpads'
-// fingers and the gyro's turn.
+// Releases every pad input: buttons, sticks, touch pad fingers and gyro.
 void ReleasePadInputs();
 
 } // namespace Input

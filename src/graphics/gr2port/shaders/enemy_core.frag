@@ -1,10 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's nevi core pixel program 0x1bb2178: dithered by u_f2PunchThrough, the colour ramp at
-// TexScale times one less the cosine between the view and the surface's normal, times GlowScale,
-// under the colour map by its alpha, plus the light's colour times the specular highlight of
-// u_f3LightWorldDir.
+// The game's nevi core pixel program 0x1bb2178: the colour map over a colour ramp by the angle to
+// the view, plus the specular highlight of u_f3LightWorldDir's light.
 #version 460
 #extension GL_EXT_demote_to_helper_invocation : require
 #extension GL_GOOGLE_include_directive : require
@@ -73,9 +71,8 @@ void main() {
     const float specular =
         constants.constants[SpecularScale] *
         exp2(constants.constants[SpecularPower] * log2(max(0.0, reflected)));
-    // The colour map's share over the glow, rounded as GR2port's earlier translation of the
-    // game's program rounds it: red's in one fused step, green's and blue's from the rounded
-    // glow.
+    // The colour map over the glow by its alpha. The channels round differently: red's share in one
+    // fused step, green's and blue's from the rounded glow.
     const float glow = constants.constants[GlowScale];
     const vec3 glowing = glow * ramp;
     const vec3 share = vec3(fma(-glow, ramp.r, color.r), color.gb - glowing.gb);

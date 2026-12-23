@@ -11,11 +11,9 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// A chain of the game's type Himo, which also makes up some characters' hair, has a spring between
-// each node and the node after next that moves them by a fixed share of the gap in every step. The
-// spring keeps the chain bent, and the bend turns about the chain a fixed amount per step, so above
-// 30 fps the hair whirls as much faster as the frame rate is higher. The spring's share follows
-// the real time of the frame.
+// The game's Himo chains, which also make up some characters' hair, have a spring from each node to
+// the node after next that closes a fixed share of the gap per step, so above 30 fps the hair
+// whirls faster. The hook scales the share by the real time of the frame.
 namespace Gr2Port::CordBend {
 
 /// Hooks the Himo chain's spring. Returns whether it went in.

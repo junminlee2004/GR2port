@@ -35,10 +35,8 @@ std::vector<HWND> g_touched;
 // The combo box whose list a pad opened, and its choice before, which going back restores.
 HWND g_opened = nullptr;
 LRESULT g_opened_choice = CB_ERR;
-// A frame in the highlight colour around the control the pads have focused, as a game's menu
-// marks its chosen row; the dialogs' own focus rectangles are too faint to follow from a
-// distance. It belongs to the dialog in front, and follows its focus once the pads have moved in
-// a dialog.
+// A frame in the highlight colour around the focused control of the dialog in front, once the pads
+// have moved in one; the dialogs' own focus rectangles are too faint from a distance.
 HWND g_mark = nullptr;
 RECT g_marked{};
 bool g_marking = false;
@@ -258,9 +256,7 @@ void MoveFocus(HWND dialog, bool back) {
     ShowFocused(dialog);
 }
 
-// The dialog's tab control shows its previous or next tab, around the ends, and the dialog's
-// first control takes the focus: the first on the page inside the tab control, or the list that
-// the tab control fills.
+// Shows the previous or next tab, around the ends, and focuses the dialog's first control.
 void ChangeTab(HWND dialog, bool back) {
     HWND tabs = nullptr;
     EnumChildWindows(dialog, &FindTabs, reinterpret_cast<LPARAM>(&tabs));
@@ -323,12 +319,9 @@ void InMenu(HWND window, Command command) {
     }
 }
 
-// A dialog of controls takes a command by the control that has the focus. Up and down move
-// between the controls, and left and right too, but change a combo box's choice, a slider, a
-// tab control's tab and a group's radio button. A list moves its row until its first or last; a
-// tree's row with rows under it opens with right and closes with left, and left goes from a row
-// under another up to it. The first direction in a dialog goes to its first control, whichever
-// has the focus as it opens.
+// A dialog of controls takes a command by its focused control. Directions move between controls,
+// but left and right change a combo box, slider, tab or radio button, and a list or tree moves its
+// own row first. The first direction in a dialog goes to its first control.
 void InDialog(HWND dialog, HWND focus, Command command) {
     const bool horizontal = command == Command::Left || command == Command::Right;
     g_marking = true;
@@ -449,9 +442,8 @@ void InDialog(HWND dialog, HWND focus, Command command) {
     }
 }
 
-// Windows drawn with DirectUI, the task dialogs and the folder picker, take typed keys: the
-// arrows, Escape, Tab and Shift+Tab for the shoulder buttons, and for accept Space in a task
-// dialog, which presses its buttons and ticks its check box, and Enter in the folder picker.
+// Task dialogs and the folder picker take typed keys. Accept is Space in a task dialog, which
+// presses its buttons and ticks its check box, and Enter in the folder picker.
 void Typed(HWND window, Command command) {
     switch (command) {
     case Command::Up:
@@ -513,8 +505,7 @@ void FollowFocus() {
     Mark(front, focus);
 }
 
-// A command goes to this thread's window in front; with another program's window in front, the
-// pads move nothing.
+// A command goes to this thread's window in front; another program's window takes none.
 void CALLBACK OnTimer(HWND, UINT, UINT_PTR, DWORD) {
     if (const std::optional<Command> command = PadCommands::Next()) {
         const HWND front = GetForegroundWindow();

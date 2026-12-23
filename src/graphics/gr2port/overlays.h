@@ -10,9 +10,8 @@ namespace Gr2Port {
 /// Logs whether an overlay's hooks are in the process.
 void LogOverlays();
 
-/// Render thread, at start and now and then: once RTSS's hook is in the process, its opens of
-/// display adapters other than the renderer's, named by PCI vendor and device, fail at once
-/// instead of reaching Windows.
+/// Render thread, at start and again later, as RTSS can come late: makes RTSS's opens of display
+/// adapters other than the renderer's, named by PCI vendor and device, fail at once.
 void KeepOverlayOffOtherAdapters(u32 vendor, u32 device);
 
 /// Before the renderer's instance: keeps RTSS's Vulkan layer out of the process's instances. After

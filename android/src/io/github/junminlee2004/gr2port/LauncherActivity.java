@@ -67,10 +67,9 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-// The app's first screen: the game's art with Play and Settings, and the settings in pages, as the
-// desktop launcher's Setup dialog. The settings come from libmain.so (settings_bridge.cpp), which
-// this loads before the game's activity starts in the same process; they are saved when the
-// settings close, at Play and when the app leaves the screen.
+// The app's first screen, and the settings in pages. The settings come from libmain.so
+// (settings_bridge.cpp), loaded before the game's activity starts in the same process. They are
+// saved when they close, at Play and when the app leaves the screen.
 public class LauncherActivity extends Activity {
     private static final String TAG = "GR2port";
 
@@ -91,7 +90,7 @@ public class LauncherActivity extends Activity {
     private static final int PICK_USER_FOLDER = 2;
     private static final int PICK_DRIVER = 3;
     private static final String STORAGE_DOCUMENTS = "com.android.externalstorage.documents";
-    // The settings' page the app opens when it starts again from it (restart).
+    // The settings page a restart opens again.
     private static final String SETTINGS_PAGE = "settings_page";
 
     private boolean loaded;
@@ -117,11 +116,10 @@ public class LauncherActivity extends Activity {
                 }
             }
         };
-    // The view of each row that takes a pad's focus: the row itself, or its slider, button or
-    // text field; null for headings and notes.
+    // The view of each row that takes a pad's focus; null for headings and notes.
     private final ArrayList<View> targets = new ArrayList<>();
-    // The row a picked folder goes to, while the folder picker or All files access is open, and
-    // its page when the start asked for the game's folder.
+    // The row a picked folder goes to, or -1, and its page when the start asked for the game's
+    // folder.
     private int folderRow = -1;
     private int folderPage;
     // Install Driver's row, while the driver package's picker is open.
@@ -129,11 +127,9 @@ public class LauncherActivity extends Activity {
     private boolean askedAccess;
     // Whether prepare waits for the player or for the user folder's move.
     private boolean asking;
-    // Whether the start's question for the game's folder, or its picker, is open: the update's
-    // offer waits for it.
+    // Whether the start's question for the game's folder, or its picker, is open.
     private boolean askingGame;
-    // The release the updater found, until the launcher has offered it, and whether its
-    // download waits for the launcher to be on the screen again.
+    // The release to offer, and whether its finished download waits for the launcher to be resumed.
     private Updater.Release update;
     private boolean updateDownloaded;
     private boolean resumed;
@@ -150,10 +146,8 @@ public class LauncherActivity extends Activity {
         hideSystemBars();
     }
 
-    // What libmain.so needs before it loads, then the library and the game's folder: All files
-    // access, by which the app reads the folders the player chose, and the user folder, where the
-    // library makes its folders as it loads. The files move to a user folder the player picked
-    // first. Each step that waits for the player comes back here.
+    // Loads libmain.so and asks for the game's folder. First come All files access, a pending move
+    // of the user folder and its choice: each step that waits for the player comes back here.
     private void prepare() {
         if (loaded || asking) {
             return;
@@ -196,7 +190,7 @@ public class LauncherActivity extends Activity {
         askGameFolder(null);
     }
 
-    // Starts the app again, on the settings' page when page is not below 0: libmain.so keeps its
+    // Starts the app again, on this settings page if page is not below 0: libmain.so keeps its
     // folders and its Vulkan driver for as long as the app runs.
     private void restart(int page) {
         save();
@@ -263,9 +257,8 @@ public class LauncherActivity extends Activity {
         startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_USER_FOLDER);
     }
 
-    // A folder the player picked for the user folder. Before libmain.so loads the files move at
-    // once (prepare), and after it the app starts again to move them: the library keeps its
-    // folders for as long as the app runs.
+    // Before libmain.so loads, prepare moves the files. After, the app starts again to move them:
+    // the library keeps its folders for as long as the app runs.
     private void pickedUserFolder(String path) {
         String chosen = UserFolder.chosen(this);
         File current = chosen != null ? new File(chosen) : UserFolder.old(this);
@@ -285,8 +278,7 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    // Moves the files behind a progress window, then tells the player what became of them unless
-    // they moved.
+    // Moves the files behind a progress window, and tells the player if they did not move.
     private void moveUserFolder(final File from, final File to) {
         asking = true;
         final boolean same = UserFolder.inside(from, to) && UserFolder.inside(to, from);
@@ -363,8 +355,7 @@ public class LauncherActivity extends Activity {
         startActivityForResult(intent, PICK_DRIVER);
     }
 
-    // Installs the driver package the player picked behind a progress window, then sends its
-    // folder as Install Driver's value, which starts the app again with it.
+    // Installs the package and sends its folder as Install Driver's value: the app starts again.
     private void installDriver(final int row, final Uri zip) {
         final AlertDialog progress = progress("Install Driver", "Installing the driver...");
         new Thread(new Runnable() {
@@ -495,9 +486,8 @@ public class LauncherActivity extends Activity {
         save();
     }
 
-    // Back in the app: the settings shown again as they now are, since files may have moved
-    // meanwhile; and back from Android's All files access page, on to the folder picker once it
-    // is on, or on with the start.
+    // Shows the settings again, since files may have moved meanwhile, and goes on with what waited
+    // for Android's All files access page.
     @Override
     protected void onResume() {
         super.onResume();
@@ -550,9 +540,7 @@ public class LauncherActivity extends Activity {
         }, "GR2port:Updater").start();
     }
 
-    // Shows the name and notes of the release the updater found, as the desktop launcher does,
-    // and installs the release when the player wants it. The offer waits for the launcher's
-    // first screen, as the desktop launcher's waits for its dialogs to close.
+    // Offers the release the updater found, on the launcher's first screen only.
     private void askUpdate() {
         if (update == null || !resumed || settings != null || askingGame) {
             return;
@@ -569,7 +557,7 @@ public class LauncherActivity extends Activity {
             end--;
         }
         message.append("\n\n").append(notes, 0, end).append("\n\nDo you want to update now?");
-        // Html draws the point of a list's line a few pixels wide and against its text.
+        // Html draws a list's bullets a few pixels wide and against the text.
         for (BulletSpan point : message.getSpans(0, message.length(), BulletSpan.class)) {
             message.setSpan(new BulletSpan(dp(8), TEXT, dp(2)), message.getSpanStart(point),
                 message.getSpanEnd(point), message.getSpanFlags(point));
@@ -614,8 +602,7 @@ public class LauncherActivity extends Activity {
             .setCancelable(false)
             .create();
         show(progress);
-        // The bar follows the download while its window shows. It counts in KB, which fit its
-        // numbers.
+        // The bar counts in KB, which fit an int.
         final Handler handler = new Handler(Looper.getMainLooper());
         handler.post(new Runnable() {
             @Override
@@ -696,8 +683,7 @@ public class LauncherActivity extends Activity {
         startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_FOLDER);
     }
 
-    // A picked folder: the user folder's; or the game's, from the settings or from the start's
-    // question, which asks again when the game is not in it either.
+    // A picked driver package, user folder or game folder.
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
@@ -738,8 +724,7 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    // The path of a folder the picker gave, on the phone's storage or an SD card; null for any
-    // other place, such as a cloud drive.
+    // The path of a picked folder; null unless it is on the phone's storage or an SD card.
     private String folderPath(Uri tree) {
         if (!STORAGE_DOCUMENTS.equals(tree.getAuthority())) {
             return null;
@@ -885,8 +870,7 @@ public class LauncherActivity extends Activity {
         return shape;
     }
 
-    // A row's look: a white outline while a pad's focus is on it or on its control, and a ripple
-    // when touched.
+    // A row's look: a white outline under a pad's focus and a ripple when touched.
     private Drawable rowBackground() {
         StateListDrawable states = new StateListDrawable();
         states.addState(new int[] {android.R.attr.state_focused},
@@ -1176,8 +1160,7 @@ public class LauncherActivity extends Activity {
             .create());
     }
 
-    // The list's look: the page shown is a solid white pill while a pad's focus is on it or the
-    // screen takes touch, and an outlined one while a pad's focus is in its rows.
+    // The page shown is a solid white pill, or an outlined one while a pad's focus is in its rows.
     private void styleRail() {
         for (int i = 0; i < rail.getChildCount(); i++) {
             TextView entry = (TextView) rail.getChildAt(i);
@@ -1195,8 +1178,7 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    // Edit Layout: the on screen controls' layout editor in place of the settings, on the layout
-    // the row holds. The layout it makes is the row's new value.
+    // Shows the on screen controls' layout editor on the row's layout, in place of the settings.
     private void editLayout(final int row, JSONObject shown) {
         editor = new OnScreenEditor(this, BACKGROUND, shown.optString("layout"),
             shown.optInt("size", 100), new OnScreenEditor.Done() {
@@ -1247,8 +1229,8 @@ public class LauncherActivity extends Activity {
         for (int i = 0; i < list.length(); i++) {
             rows.addView(rowView(i, list.optJSONObject(i)));
         }
-        // Left from a row goes to its page in the list, and Right from the list and Down from
-        // Restore Defaults to the page's first row.
+        // A pad's Left goes from a row to the list; Right from the list, and Down from Restore
+        // Defaults, to the first row.
         View first = null;
         for (View target : targets) {
             if (target == null) {
@@ -1303,9 +1285,9 @@ public class LauncherActivity extends Activity {
         return focus == null ? -1 : rows.indexOfChild(focus);
     }
 
-    // Sends a row's new value; refresh shows the page again, for the rows it changes too. The page
-    // also shows again when the change moved another of its rows, as a trigger's minimum pushes
-    // its maximum. A row marked restart starts the app again on the page.
+    // Sends a row's new value. The page shows again if refresh is true or another of its rows
+    // changed, as a trigger's minimum pushes its maximum. A row marked restart starts the app
+    // again.
     private void change(int row, String value, boolean refresh) {
         int focused = focusedRow();
         JSONArray changed = parse(nativeChange(page, row, value.getBytes(StandardCharsets.UTF_8)));
@@ -1347,8 +1329,7 @@ public class LauncherActivity extends Activity {
         return view;
     }
 
-    // A row's frame, 12 dp in from the page's sides, with its text where the headings' is. Its
-    // outline shows while it or the control target in it has a pad's focus.
+    // A row's frame. If target is not null, it takes the pad's focus and the frame shows it.
     private LinearLayout rowFrame(int orientation, View target) {
         LinearLayout frame = new LinearLayout(this);
         frame.setOrientation(orientation);

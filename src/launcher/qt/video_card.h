@@ -18,8 +18,8 @@ struct VideoCard {
     bool integrated = false;
 };
 
-/// The GPU GR2port draws with, as it picks one: the first that is not integrated, else the first;
-/// none when Vulkan lists no hardware GPU. SDL's video subsystem must be started.
+/// The GPU GR2port picks: the first that is not integrated, else the first; none when Vulkan lists
+/// no hardware GPU. SDL's video subsystem must be started.
 VideoCard FindVideoCard();
 
 /// The RAM the system manages, or 0 when it does not tell.

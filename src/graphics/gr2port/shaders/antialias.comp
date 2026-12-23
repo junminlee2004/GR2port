@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's antialias program (CS 0x1c23378): FXAA on the luma that the toned colour keeps in
-// alpha, then, where the scene's alpha marks world or sky, a blend with the last frame's output
-// clamped to the four neighbours, and the sRGB encode. Each float step follows the program's own.
+// The game's antialias program (CS 0x1c23378): FXAA on the luma in the toned colour's alpha, then
+// on world and sky, where the scene's alpha is not 0, a blend with the last frame's output, and the
+// sRGB encode. Each float step follows the program's own.
 #version 460
 #extension GL_EXT_buffer_reference : require
 
@@ -22,9 +22,9 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Con
     vec2 source_scale;
     float low_frequency;
     float high_frequency;
-    // With Dynamic Resolution, which draws a frame into the top left of the images, size is the
-    // frame's and inverse_size the images': the frame's last texel centre, the history's frame's
-    // size over this one's, and its last texel centre, in texture coordinates.
+    // With Dynamic Resolution, size is the frame's and inverse_size the images'. In texture
+    // coordinates: the frame's last texel centre, the history frame's size over this one's, and the
+    // history frame's last texel centre.
     vec2 frame_last;
     vec2 history_scale;
     vec2 history_last;
@@ -76,8 +76,8 @@ void main() {
     const ivec2 image = imageSize(output_image);
     g_shrunk = any(lessThan(limit, image));
     g_frame_last = constants.frame_last;
-    // A frame smaller than the images also writes two columns and rows past it as its last, as
-    // the images' edge reads, for the readers that filter across its edge.
+    // Past a frame smaller than the images, two columns and rows repeat its last, for the readers
+    // that filter across its edge.
     const ivec2 border = g_shrunk ? min(limit + 2, image) : limit;
     if (int(thread.y) >= border.y || int(thread.x) >= border.x) {
         return;

@@ -12,13 +12,10 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// The game's movies: for each new frame AvPlayer decodes, the game's FUN_01519400 runs a compute
-// job on its own queue that copies the frame, NV12 in AvPlayer's padded layout, into a surface of
-// its own, 1080 rows of luma and then the chroma. The job writes GPU memory only, so the hook
-// copies AvPlayer's frame, which is in guest memory, when the job runs, and the renderer uploads
-// that copy; the hook reads the job from the player's objects and from the frame AvPlayer gave it.
-// FUN_01519d40 keeps a frame by a DMA from a surface into a new one, which the hook repeats on the
-// copies, in the game's order.
+// The game's movies: FUN_01519400 runs a compute job that copies each new AvPlayer frame, NV12,
+// into a surface of its own, 1080 rows of luma and then the chroma. It writes GPU memory only, so
+// the hook copies AvPlayer's frame from guest memory, and the renderer uploads that copy.
+// FUN_01519d40 keeps a frame by a DMA between surfaces, which the hook repeats on the copies.
 namespace Gr2Port::Movies {
 
 /// The surfaces whose last copy the hooks keep: each player turns over three surfaces, and a scene

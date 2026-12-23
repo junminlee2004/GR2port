@@ -10,12 +10,9 @@ namespace Gr2Port {
 class Memory;
 }
 
-// Faults made on purpose, to see that the catcher catches each kind. The environment variable
-// GR2PORT_CATCHER_TEST names one, "name" or "name,frame", with the game frame to make it at:
-// stall and long-stall keep the GPU busy in the water pass, freeze stops the game's draw thread,
-// render stops the render thread, watch stops the catcher's own watch, crash, abort, terminate
-// and exit end the process from the render thread, and kill ends it with no word at all. The
-// catcher reads the variable only when it is on.
+// Faults made on purpose, to test the catcher, which must be on. GR2PORT_CATCHER_TEST names one,
+// "name" or "name,frame", the game frame it comes at: stall and long-stall (the GPU), freeze (the
+// game's draw thread), render, watch, or a death: crash, abort, terminate, exit, kill.
 namespace Gr2Port::Catcher::Test {
 
 /// Render thread, on each new device. The fault comes once a run.

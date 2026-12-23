@@ -25,8 +25,7 @@ public:
     enum class ThreadMode { Single, Multi };
     enum class QueueMode { Fifo, ThreadPrio };
 
-    // A waiter sleeps on its own lock, so waiters a Set wakes do not take the flag's lock one
-    // after another.
+    // Each waiter sleeps on its own lock, so those a Set wakes do not queue for the flag's lock.
     struct Waiter {
         std::mutex mutex{};
         std::condition_variable cv{};

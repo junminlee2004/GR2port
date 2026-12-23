@@ -71,8 +71,7 @@ constexpr std::array<u32, 6> Presets{
     NVSDK_NGX_DLSS_Hint_Render_Preset_L,       NVSDK_NGX_DLSS_Hint_Render_Preset_M};
 static_assert(Presets.size() == magic_enum::enum_count<DlssPreset>());
 
-// The motion vectors are at the render size and the depth is reversed: nearer is greater. DLSS
-// computes the exposure of the LDR colour itself.
+// The motion vectors are at the render size and the depth is reversed. DLSS computes the exposure.
 constexpr int FeatureFlags = NVSDK_NGX_DLSS_Feature_Flags_MVLowRes |
                              NVSDK_NGX_DLSS_Feature_Flags_DepthInverted |
                              NVSDK_NGX_DLSS_Feature_Flags_AutoExposure;
@@ -412,8 +411,7 @@ void ExtendDeviceForDlss(vk::Instance instance, vk::PhysicalDevice physical_devi
                                create_info.ppEnabledExtensionNames +
                                    create_info.enabledExtensionCount);
     AppendMissing(g_device_extensions, g_device_extension_names);
-    // NGX can ask for both buffer device address extensions, which a device must not enable
-    // together.
+    // NGX can ask for both buffer device address extensions, which exclude each other.
     const auto named = [](std::string_view wanted) {
         return [wanted](const char* name) { return wanted == name; };
     };

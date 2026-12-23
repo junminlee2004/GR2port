@@ -1,24 +1,15 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's effect material, the pixel program of effect models and of GPU particle effects: four
-// colour maps, each blended into the colour by its own method (colour methods 1 to 12, then the
-// depth, the next map's offset, the normal, the background seen through a normal, a stored factor,
-// a shift of the texture coordinates, a cut and two lines of colour), then the vertex colour,
-// the lights, the alpha's tests and the soft depth. Include particle_lit.glsl first; the
-// including program gives EffectConstant(word), EffectMap(map) (the map's texture),
-// EffectBackground(place) (the background's colour) and EffectSceneDepth(pixel) (1 less the
-// scene's depth at a pixel of the game's size). With EFFECT_PLAIN, the program holds what a plain
-// material takes (capture.cpp's PlainEffect): no lights, no fresnel and no map past the second,
-// whose methods are the colours' or the coordinates' shift.
+// The game's effect material, the pixel program of effect models and GPU particle effects: four
+// colour maps, each through its blend method (1 to 20), then the vertex colour, the lights, the
+// alpha's tests and the soft depth. With EFFECT_PLAIN, only what capture.cpp's PlainEffect takes.
+//
+// Include particle_lit.glsl first, and define EffectConstant(word), EffectMap(map) (its texture),
+// EffectBackground(place) (a colour) and EffectSceneDepth(pixel) (1 less a game pixel's depth).
 
-// The pixel constants (Buffer1) by word: the game's size and its inverse, per map a blend
-// method, colour scale, alpha scale, contrast and texture offset and repeat, the colour scale of
-// the output, the alpha reference, the fresnel's borders, line colour 0 with the softness after
-// it, line colour 1 with the depth's scale after it, the lines' places and widths, the
-// distortion's scale, the light's colour and direction, the alpha's second scale, the inverse
-// view's depth terms, the toning, the base colour, the flags, the count of a cell's point lights
-// and the light's range.
+// The pixel constants (Buffer1) by word. The target size comes with its inverse, and each map's UV
+// offset with its repeat.
 const uint EffectTargetSize = 0u;
 const uint EffectBlendMethod = 4u;
 const uint EffectColorScale = 8u;
@@ -45,8 +36,7 @@ const uint EffectFlags = 67u;
 const uint EffectPointLights = 68u;
 const uint EffectLightRange = 69u;
 
-// u_nFlags: lit, the alpha's step, the alpha test, the fresnel, the soft depth, and per map the
-// red taken for green and blue.
+// u_nFlags. EffectFlagRed << map takes the map's red for green and blue.
 const uint EffectFlagLit = 0x20u;
 const uint EffectFlagAlphaTest = 0x100u;
 const uint EffectFlagFresnel = 0x200u;
@@ -54,9 +44,8 @@ const uint EffectFlagAlphaStep = 0x400u;
 const uint EffectFlagSoft = 0x8000u;
 const uint EffectFlagRed = 0x10000000u;
 
-// What the maps carry from one to the next: the colour and alpha, the normal, the texture
-// coordinates and the next map's offset, the depth, a stored factor, the fresnel weight and the
-// alpha's second scale (the lines set both to 1).
+// What the maps carry from one to the next. offset moves the next map's coordinates, and factor
+// scales the light's near side (method 17). Method 20 sets fresnel and alpha_scale2 to 1.
 struct EffectLayers {
     vec3 color;
     float alpha;
@@ -75,9 +64,8 @@ float EffectFlippedSign(float x) {
     return uintBitsToFloat(bitfieldInsert(bits, ~(bits >> 31), 31, 1));
 }
 
-// A map's texel at the carried texture coordinates (past map 0 plus the offset), through the map's
-// offset and repeat (v from the far edge), with red for green and blue where the flags ask (not
-// with EFFECT_NO_RED_FLAGS, the shadow pass's program).
+// A map's texel at the carried texture coordinates, through the map's offset and repeat (v from the
+// far edge). EFFECT_NO_RED_FLAGS is for the shadow pass's program, which has no red flags.
 vec4 EffectTexel(EffectLayers layers, uint map, bool first) {
     const uint words = EffectUVOffset + 4u * map;
     const vec2 uv = first ? layers.uv
@@ -204,8 +192,7 @@ void EffectNextColor(inout EffectLayers layers, uint method, vec4 c) {
 }
 
 // What the methods past the colours read of the pixel: its place in the game's pixels, its depth
-// (1 - z), its world place's x and y times 100, the tangent frame's tangent, the tangent's w and
-// its sign.
+// (1 - z), its world x and y times 100, and its tangent, with the tangent's w and its sign.
 struct EffectPixel {
     vec2 place;
     float depth;
@@ -318,10 +305,9 @@ void EffectOtherMethod(inout EffectLayers layers, uint map, uint method, vec4 te
             discard;
         }
     } else if (method == 20u) {
-        // Two lines: the raised luminance times the scales, the alpha and the fresnel weight
-        // picks line colour 0 or 1 where it lies in a line's width past its place and the alpha's
-        // reference; the alpha is that value, the fresnel weight and the second alpha scale 1.
-        // Map 0's program folds its alpha of 1 in, with the scales in another order.
+        // Two lines: where the raised luminance times the scales, alpha and fresnel weight lies in
+        // a line's width past its place and the alpha's reference, the pixel takes its colour. That
+        // value is the alpha. Map 0's program has the scales in another order.
         const float r = exp2(contrast * log2(abs(texel.x)));
         const float g = exp2(contrast * log2(abs(texel.y)));
         const float b = exp2(contrast * log2(abs(texel.z)));
@@ -443,11 +429,9 @@ uint EffectLightCell(EffectPixel pixel) {
     return LightGridHeader + CellEntries() * (column + 60u * row + 2160u * slice);
 }
 
-// The light on the pixel: the directional light wrapped by its range on both sides (the far side
-// half the range at most, the near side times the stored factor), with EFFECT_HALF_LAMBERT (the
-// particle program) as (0.5 w + 0.5)^2, then each of the cell's point lights at the view place
-// wrapped the same way, less its fade. The colours, each light's colour times its part, come back
-// in xyz and the parts' sum in w.
+// The light on the pixel: the directional light wrapped by its range (its near side times the
+// stored factor; EFFECT_HALF_LAMBERT is the particle program's form), then the cell's point lights
+// at the view place. The lights' colours come back in xyz and their parts' sum in w.
 vec4 EffectLight(EffectLayers layers, EffectPixel pixel, vec3 view) {
     const vec3 n = layers.normal;
     const vec3 direction = vec3(EffectConstant(EffectLightDirection),
@@ -495,9 +479,8 @@ vec4 EffectLight(EffectLayers layers, EffectPixel pixel, vec3 view) {
     return vec4(colors, sum);
 }
 
-// The colour lit: with a toning above 1 its luma times the toning and the light's sum, floored and
-// over the toning, back to red, green and blue with the colour's chroma (held to 0 to 1); else
-// the colour times the light's sum. Either way times the light's colours (at least 0).
+// The colour lit by the light's sum and tinted by its colours. A toning above 1 floors the lit luma
+// to steps of 1 / toning and keeps the chroma, held to 0 to 1.
 vec3 EffectLit(vec3 color, vec4 light) {
     const float toning = EffectConstant(EffectToning);
     const vec3 colors = vec3(max(0.0, light.x), max(0.0, light.y), max(0.0, light.z));
@@ -521,12 +504,9 @@ vec3 EffectLit(vec3 color, vec4 light) {
                 (color.b * light.w) * colors.z);
 }
 
-// The pixel's colour and alpha after the maps: the colour held to 0 to 1 times the vertex colour,
-// lit at the view place where the flags ask; the alpha held to 0 to 1 times the vertex alpha, the
-// second alpha scale and the fresnel weight, stepped to 0 or 1 at the reference and tested
-// against it (the pixel goes where it does not pass) where the flags ask; with the soft depth,
-// where the scene lies within the softness behind the pixel the alpha falls with the distance to
-// it, and the pixel goes where the scene is not behind it.
+// The pixel's colour and alpha after the maps: times the vertex colour, lit, and the alpha stepped
+// and tested against the reference, as the flags ask. With the soft depth the alpha falls with the
+// distance to the scene behind, within the softness, and a pixel not in front of it goes.
 vec4 EffectFinish(EffectLayers layers, EffectPixel pixel, vec4 vertex_color, vec3 view) {
     const uint flags = floatBitsToUint(EffectConstant(EffectFlags));
     vec3 color = vec3(vertex_color.x * clamp(max(0.0, layers.color.x), 0.0, 1.0),

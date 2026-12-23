@@ -11,12 +11,11 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// Photo mode's camera rolls and tilts by the right stick while the input of Rotate Camera, L3 on a
-// pad, is held, and by the mouse while its key is held. Right and left roll it clockwise and
-// counterclockwise about its line of sight. Up tilts it toward the ground and down toward the sky,
-// as far as straight down and straight up. The camera manager's view takes the turn each frame,
-// after the game's cameras made it, so the game's own camera keeps its place; putting the camera
-// away ends the turn.
+// Photo mode's camera rolls and tilts by the right stick while Rotate Camera's input, L3 on a pad,
+// is held, and by the mouse while its key is held. Right rolls it clockwise about its line of
+// sight. Up tilts it toward the ground and down toward the sky, as far as straight down and up.
+// The turn goes on the camera manager's view each frame, so the game's own camera keeps its place;
+// putting the camera away ends it.
 namespace Gr2Port::PhotoTilt {
 
 /// Hooks the camera manager's view.

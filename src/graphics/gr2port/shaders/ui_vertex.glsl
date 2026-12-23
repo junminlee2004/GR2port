@@ -40,10 +40,9 @@ UiConstants VertexConstants(UiDraw draw) {
     return UiConstants(draw.vertex_constants);
 }
 
-// What the sprite pixel program reads of the draw, which its pixels would otherwise wait for the
-// block and then for the constants to load: the first texture and its sampler, the sampler's top
-// bit set for a blanked block and the next for a draw that adds, and the bits of the first three
-// pixel constants, 0 for a blanked block. A block of pixel constants holds whole rows of 16 bytes.
+// What the sprite pixel program needs of the draw, so that its pixels load no block: the first
+// texture; its sampler, with bit 31 set for a blanked block and bit 30 for a draw that adds; and
+// the first three pixel constants, 0 for a blanked block. Constants come in whole rows of 16 bytes.
 layout(location = 13) flat out uvec2 sprite_texture;
 layout(location = 14) flat out uvec3 sprite_constants;
 

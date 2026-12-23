@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's particle vertex program 0x1b49bb4, a GPU particle's surface: the model's point (as
-// model_shadow.vert, with the depth's sign turned in GR2port's clip z), the mesh normal turned
-// as the point, the texture coordinates of the material's window, the height fog's colour and
-// the colour through the colour list.
+// The game's particle vertex program 0x1b49bb4, a GPU particle's surface: the model's point as in
+// model_shadow.vert, with the depth's sign turned in GR2port's clip z, its normal, its window's
+// texture coordinates, the height fog's colour and the listed colour.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 

@@ -14,13 +14,9 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 
-// The on screen controls' pad: a PlayStation pad's buttons and sticks, drawn in white over what is
-// behind the view. While it plays, it tells its listener the pad as the touches leave it and hands
-// on the touches that land outside its controls; while it edits, a touch picks a control and moves
-// it. The layout holds each control's centre, as a part of the view's width and height, and its
-// size; a control the layout does not name takes its place of the default layout, which follows the
-// view's size. With a painter the view draws nothing: it gives the painter its controls as sprites
-// and tells it which of them show.
+// A PlayStation pad's buttons and sticks for touches. Over the game it tells the pad and the
+// touches outside its controls, and the game draws it from its sprites; in the editor a touch picks
+// a control and moves it. A control the layout does not name keeps its default place.
 final class OnScreenPad extends View {
     interface Listener {
         // The pad now: the buttons held, as the bits of the game's pad, and the sticks a byte each
@@ -97,9 +93,8 @@ final class OnScreenPad extends View {
     private static final float[] AROUND_Y = {-1, 0, 1, 0};
     static final int REST = 0x80808080;
 
-    // Sizes in dp, at a size of 100%. Each control's half width and height, and its corners'
-    // radius (0 for a square cornered one, and for the groups and the sticks, which draw their
-    // own shapes).
+    // Sizes in dp at 100%. Each control's half width and height, and its corners' radius: 0 for a
+    // square one, and for the groups and the sticks, which draw their own shapes.
     private static final float[] HALF_WIDTH = {62, 72, 58, 58, 38, 38, 38, 38, 20, 20, 31, 35, 50};
     private static final float[] HALF_HEIGHT = {62, 72, 58, 58, 20, 20, 20, 20, 20, 20, 13, 13, 22};
     private static final float[] CORNER = {0, 0, 0, 0, 0, 0, 0, 0, 20, 20, 13, 13, 10};
@@ -310,9 +305,7 @@ final class OnScreenPad extends View {
             right -= cutout.getSafeInsetRight();
             bottom -= cutout.getSafeInsetBottom();
         }
-        // The default layout, a DualShock's: the D-pad and the face buttons at the sides with the
-        // sticks inside and below them, the shoulders at the top corners, and Share, the touchpad's
-        // button and Options along the top, around the middle. Its distances grow with the size.
+        // The default layout, a DualShock's. Its distances grow with the size.
         float u = density * size / 100f;
         float middle = (left + right) / 2;
         float[] x = {left + 100 * u, right - 100 * u, left + 240 * u, right - 240 * u,
@@ -329,8 +322,7 @@ final class OnScreenPad extends View {
         changed(true);
     }
 
-    // Makes the layout name every control where it now is, so that a change to one leaves the
-    // others in place.
+    // Pins every control where it is, so that a change to one leaves the others in place.
     private void keepPlaces() {
         if (getWidth() == 0 || getHeight() == 0) {
             return;
@@ -421,8 +413,8 @@ final class OnScreenPad extends View {
             Math.min(event.getPressure(index), 1f));
     }
 
-    // What a pointer that goes down at x, y does: a stick that no pointer holds takes it, a button
-    // or a group's place makes it press the buttons it is on as it moves, and elsewhere it is free.
+    // What a pointer that goes down at x, y does: tilts a stick no other pointer holds, presses the
+    // buttons it moves over, or, off the controls, is free.
     private int roleAt(float x, float y) {
         for (int stick = 0; stick < 2; stick++) {
             int control = LEFT_STICK + stick;
@@ -751,9 +743,8 @@ final class OnScreenPad extends View {
         }
     }
 
-    // The sprites the pad shows now: writes each one's number and where its box's left top corner
-    // is in the view, in the order they are drawn, and returns their count. A nub goes out of its
-    // ring's centre by whole pixels, which keeps its sprite's pixels as they were drawn.
+    // Writes the number and the box's left top corner of each sprite that shows, in drawing order,
+    // and returns their count. A nub moves by whole pixels, which keeps its sprite sharp.
     int showing(int[] out) {
         int count = 0;
         for (int i = 0; i < 4; i++) {

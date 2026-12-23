@@ -100,10 +100,9 @@ void PS4_SYSV_ABI OnBackground(u32, const Hooks::Registers* registers, u64) {
     Background(blur, registers->rdi, static_cast<u32>(registers->rsi));
 }
 
-// Write reads the targets' size and T# and the textures' T# and S# when the frame ends, by when an
-// item's objects can be gone (FUN_0084b700 frees deferred textures after the walk). The draws from
-// first on, an item's, keep those words as its function left them, as the game's binders took
-// them when it drew.
+// Write reads the targets and the textures' T# and S# when the frame ends, by when FUN_0084b700 may
+// have freed an item's textures. So an item's draws, those from first on, keep copies of these
+// words as its function left them.
 void Settle(size_t first) {
     for (size_t i = first; i < g_draws.size(); i++) {
         Draw& draw = g_draws[i];

@@ -8,12 +8,9 @@
 
 #include "core/file_sys/ifile.h"
 
-// The game takes its command line from the dump's args.txt, which GR2port serves changed; the
-// dump's file stays as it is. Its -region sets the languages the game shows: every dump holds the
-// text of all of them, and with the region Free the game shows the console language's. The Cheats
-// & Extras switch Episode Select (All Complete) also starts the game at its debug episode select
-// with every episode open, and Episode Select (Granular) at its debug select of every episode's
-// parts, in place of the other's when both are on.
+// The game takes its command line from the dump's args.txt, which GR2port serves changed: with the
+// region Free it shows the console language's text, which every dump holds, and the two Episode
+// Select switches start it at its debug selects, Granular's before the other's.
 namespace Gr2Port::EpisodeSelect {
 
 /// The handle the game reads guest_path through: /app0/args.txt is served with the region Free

@@ -22,8 +22,8 @@ using Clock = std::chrono::steady_clock;
 // A held direction repeats after RepeatDelay, then every RepeatInterval.
 constexpr auto RepeatDelay = std::chrono::milliseconds{400};
 constexpr auto RepeatInterval = std::chrono::milliseconds{100};
-// The left stick points once an axis passes half its travel, and keeps pointing until the axis
-// falls back under a quarter of it, so that a stick held near the threshold gives one command.
+// The left stick points from half its travel until it falls under a quarter, so a stick held near
+// the threshold gives one command.
 constexpr int StickPress = 16384;
 constexpr int StickRelease = 8192;
 // Commands the windows have not taken yet. Beyond this many, the oldest is dropped.
@@ -145,8 +145,8 @@ void Give(Command command) {
 // direction waits to be let go.
 void Look(bool give) {
 #ifdef __linux__
-    // SDL reads udev's notices of pads plugged in only as it pumps events, which updates the pads
-    // too. This poll runs while any launcher window shows, so every window sees the new pads.
+    // SDL learns of pads plugged in from udev only as it pumps events, which updates the pads too.
+    // Every launcher window relies on this poll for that.
     SDL_PumpEvents();
 #else
     SDL_UpdateGamepads();

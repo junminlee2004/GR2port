@@ -209,9 +209,8 @@ bool IsAnchor(const Mode& mode, u32 partition, u32 texel) {
 }
 
 // ------------------------------------------------------------------------------- BC7 encoder
-// Mode 6 (one subset, RGBA 7 bits and a p-bit per endpoint, 4-bit indices) and mode 7 (two
-// subsets of a partition, RGBA 5 bits and a p-bit per endpoint, 2-bit indices); a block takes the
-// one with the least squared error.
+// A block takes the better of two modes: 6 (one subset, RGBA 7 bits and a p-bit per endpoint,
+// 4-bit indices) and 7 (two subsets, RGBA 5 bits and a p-bit per endpoint, 2-bit indices).
 struct Endpoint {
     std::array<u8, 4> value; // As the decoder expands it.
     std::array<u32, 4> code;

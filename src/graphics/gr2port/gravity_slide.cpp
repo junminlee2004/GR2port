@@ -91,8 +91,8 @@ constexpr Hooks::Entry BreakTime{0xbc5f97, 5, {0xc5, 0xfa, 0x11, 0x41, 0x18}};
 constexpr VAddr BreakTimeNext = 0xbc5f9c;
 constexpr u32 JobTime = 0x18;
 
-// The frames that pass beyond the job's time before the ground goes from under Kat: the job sees
-// the touch a frame late, and the ground test sees the break a frame late.
+// The frames beyond the job's time until the ground goes from under Kat: the job sees the touch
+// a frame late, and the ground test the break.
 constexpr float BreakFrames = 2.0f;
 
 // The stack bytes a stub moves down by to keep a ymm register: the red zone and the register.
@@ -183,9 +183,8 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.jmp(code(LookAheadNext));
 
     // A step of f 30 fps frames takes f of a frame's change of speed, which is f^2 of the share of
-    // the gap. The point and the position become the step's motion and zero, because at a few
-    // hundred frames a second the motion of a slow slide is a few units in the last place of a
-    // position, and a velocity rebuilt from their difference stops growing.
+    // the gap. The point and the position become the step's motion and zero, because a slow
+    // slide's velocity rebuilt from positions stops growing at high frame rates, from rounding.
     const auto pull = [&](VAddr share) {
         const void* stub = c.getCurr();
         c.vbroadcastss(xmm1, dword[rip + code(StepTime)]);
@@ -231,9 +230,8 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.lea(rsp, ptr[rsp + KeptBytes]);
 
     // With p the fraction of a bounce left after a 30 fps frame, a step of f such frames takes
-    // f * (1 - p) of it away and adds f of the rest to the slide's own velocity. A new bounce is
-    // divided by (1 - f) / p + f, so that its first use is p of it, as at 30 fps. The speed it
-    // gives the slide and the distance it covers are then the same at every frame rate.
+    // f * (1 - p) of it away and adds f of the rest to the slide's velocity. A new bounce is
+    // divided by (1 - f) / p + f, so that its first use is p of it and it adds up as at 30 fps.
     c.vmovss(xmm1, dword[rip + one]);
     c.vsubss(xmm1, xmm1, dword[rip + code(FrameShare)]);
     c.vdivss(xmm1, xmm1, dword[rsi + rdx + BounceLeft]);

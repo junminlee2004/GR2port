@@ -12,8 +12,7 @@
 namespace Gr2Port {
 
 /// A table of entries from index 0 that grows by chunks of ChunkEntries. Its owner grows it under
-/// its own lock; chunks and the lists of them stay until the process ends, so any thread reads an
-/// entry below Size() without the lock.
+/// its own lock. Nothing is freed, so any thread reads an entry below Size() without the lock.
 template <typename T, u32 ChunkEntries>
 class GrowableTable {
 public:

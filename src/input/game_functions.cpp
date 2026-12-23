@@ -29,11 +29,10 @@ constexpr std::array<std::string_view, TypeCount> Same(std::string_view pad) {
     return {pad, pad, pad, pad, pad};
 }
 
-// FUN_015cc610 registers the player's actions for a control type. Every type puts Dodge and the
-// style change on R2 or the touch pad, and the other actions on the same buttons. The touch pad
-// flicks of Type B to Type E evade in the flicked direction; Type B cycles the styles with R2;
-// Type C to Type E change style with R2 and up or down on the left stick, the right stick or the
-// face buttons, and R2 alone goes back to Normal.
+// FUN_015cc610 registers the player's actions for a control type. The types differ only in Dodge
+// and the style change. Type B to Type E flick the touch pad to dodge. Type B cycles the styles
+// with R2. Type C to Type E take R2 with up or down on the left stick, the right stick or the face
+// buttons, and R2 alone goes back to Normal.
 constexpr Function Table[]{
     {"gr2_move_forward", "Move Forward", Same("Left stick up"), "axis_left_y_minus", "w"},
     {"gr2_move_back", "Move Back", Same("Left stick down"), "axis_left_y_plus", "s"},
@@ -94,8 +93,7 @@ constexpr Function Table[]{
      "touchpad_swipe_right", "x"},
 };
 
-// The Button Bindings dialog remaps every function on a pad output together. Two functions with
-// the same output cannot be rebound apart: that was the Hide UI / Reset Camera collision of v1.13.
+// The Button Bindings dialog remaps every function on a pad output together.
 consteval bool UniquePadOutputs() {
     constexpr size_t count = sizeof(Table) / sizeof(Table[0]);
     for (size_t i = 0; i < count; ++i) {

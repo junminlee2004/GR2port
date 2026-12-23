@@ -1,13 +1,10 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Motion Warp's sprites that move with their emitter: a GPU particle's sprite as sprite.vert draws
-// it, for a sprite in its emitter's frame whose emitter moved since the last frame, with the
-// motion of its centre: its place in the last frame's clip space less its place in this frame's,
-// the centre turned, scaled and moved by the emitter's last place and turn and viewed through the
-// light's view_to_previous. The last frame's emitters keep their records in the other copy of the
-// pool; one of another owner, or of an owner that just took it, gives no motion. Other sprites are
-// not drawn.
+// Motion Warp's GPU particle sprites whose emitter moved since the last frame, drawn as sprite.vert
+// draws them, with the motion of the centre: its place in the last frame's clip space, through the
+// emitter's last place and turn (the pool's other copy) and the light's view_to_previous, less its
+// place in this frame's. An emitter of another owner, or one that just took it, gives no motion.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 

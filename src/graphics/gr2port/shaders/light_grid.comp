@@ -6,10 +6,9 @@
 
 #include "scene.glsl"
 
-// The game's LightCompute (0x1c2fea4): a workgroup per cell of the grid lists the point lights
-// whose spheres reach into the cell's part of the view, as many as the grid's entries to a cell
-// leave room for besides the end. A cell with more raises word 1 of the grid to its count, for
-// the renderer to give the cells more entries.
+// The game's LightCompute (0x1c2fea4): a workgroup per cell lists the point lights whose spheres
+// reach into the cell's part of the view, as many as fit before the end. A cell with more raises
+// word 1 of the grid to its count, for the renderer to give the cells more entries.
 #ifdef SPEEDUPS
 // A thread per cell instead, 8 x 8 cells of a slice to a workgroup: the lights pass through shared
 // memory 64 at a time, and each cell lists its lights in their order.

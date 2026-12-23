@@ -44,8 +44,8 @@ uvec4 FourIndices(uint a, uint b, uint c, uint odd) {
                      : uvec4(a & 0xffffu, a >> 16, b & 0xffffu, b >> 16);
 }
 
-// A lane writes four indices a turn: the turn's words load together, so the lane waits for memory
-// once, and the four leave in adjacent stores. The last turn of a draw may hold fewer.
+// A lane writes four indices a turn: their words load together, so it waits for memory once. A
+// draw's last turn may hold fewer.
 void main() {
     const MergedDraw draw = MergedDrawList(draws).draws[gl_WorkGroupID.x];
     const uint record = draw.record << 16;

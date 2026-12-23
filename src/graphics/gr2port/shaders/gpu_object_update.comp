@@ -15,8 +15,7 @@ layout(local_size_x = 64) in;
 layout(set = 0, binding = 0) uniform texture2D curve_texture;
 layout(set = 0, binding = 1) uniform sampler curve_sampler;
 
-// Everything the program reads is read-only to it, so loads of values the wave shares can be
-// scalar loads.
+// Tables the program only reads, so loads of values a wave shares can be scalar loads.
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Words {
     uint words[];
 };
@@ -199,8 +198,8 @@ void main() {
                         q = vec4((inverse_across * z) * k, 0.0, (x * inverse_across) * k, w);
                     }
                 }
-                // The game's program leaves the scale from before in the tint's y (which the
-                // curves below replace outside mode 1).
+                // The game leaves the scale from before in the tint's y (outside mode 1 the curves
+                // below replace it).
                 tint.y = scale;
                 scale = max(uintBitsToFloat(0x3c23d70au), sqrt(square));
             }

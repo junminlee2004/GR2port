@@ -1,19 +1,15 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's compute program 0x1c70cd0, the GPU particles' move: each live particle of the pool
-// moves into its emitter's ring of the next pool by the effect's time step, its life shortened by
-// the step, through the effectors its description lists (words 8 to 15): fields (type 2), the
-// scene's wind (3), turbulence (4), colliders (5) and a push along x (6). A particle stuck to a
-// collider meets only that one. The game's program has its own copy of some steps for each
-// effector type, and the driver rounds the copies differently; where a copy here rounds a step
-// its own way (Rounded, Added, an explicit fma), it is to give the game's program's results.
+// The game's compute program 0x1c70cd0, the GPU particles' move: each live particle moves into its
+// emitter's ring of the next pool by the effect's time step, through the effectors its description
+// lists (words 8 to 15); a particle stuck to a collider meets only that one. Where a copy of a step
+// rounds its own way (Rounded, Added, an explicit fma), it gives the game's program's results.
 //
-// A field's swirl moves a particle sideways along a straight line and then back to its distance
-// from the field's centre, by several tens of degrees in a 30 fps frame. The effects are made for
-// the path these long steps give: in shorter ones the particle rises faster on a tighter circle,
-// and the sparkles that follow one around Kat as her costume changes went straight up. Above 30
-// fps a particle in a swirl takes the step of a whole 30 fps frame and moves along its line.
+// A field's swirl moves a particle along a straight line, then back to its distance from the
+// centre, and the effects are made for the path of 30 fps steps: shorter ones rise faster on a
+// tighter circle. So above 30 fps a particle in a swirl takes a whole 30 fps step and moves along
+// its line.
 #version 460
 #extension GL_EXT_buffer_reference : require
 #extension GL_GOOGLE_include_directive : require
@@ -23,8 +19,7 @@ layout(local_size_x = 64) in;
 layout(set = 0, binding = 0) uniform texture2D depth_texture;
 layout(set = 0, binding = 1) uniform sampler depth_sampler;
 
-// Everything the program reads is read-only to it, so loads of values the wave shares can be
-// scalar loads.
+// Read-only, so that loads of values the wave shares can be scalar loads.
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Words {
     uint words[];
 };
@@ -72,9 +67,7 @@ float med3(float a, float b, float c) {
     return max(min(a, b), min(max(a, b), c));
 }
 
-// a * b rounded on its own: the game's program makes such a product in an earlier run than the
-// add that takes it, so the driver never fuses it there. (A precise inside a function stays
-// there.)
+// a * b rounded on its own, where the game's program never fuses it into the add that takes it.
 float Rounded(float a, float b) {
     precise const float product = a * b;
     return product;
@@ -183,13 +176,11 @@ bool InSwirl(uint description, uint effector_base) {
     return false;
 }
 
-// A place in an effector's frame: moved less the effector's place (words 0 to 2), turned back by
-// its turn (4 to 7) and divided by its scale (3) and sizes (16 to 18). Statements in the game's
-// order; the scale and size reciprocals multiply apart (the driver would merge them), and x and
-// z round before their users, as the game's program makes them in an earlier run. The program
-// has a copy of this for each effector type and one for stuck particles (copy), each rounding a
-// few steps its own way: y's last sum but one fuses -q.z * tx in the field's, q.x * tz in the
-// others; the wind's fields and the stuck one divide by the scale and size together.
+// A place in an effector's frame: less the effector's place (words 0 to 2), turned back by its turn
+// (4 to 7), over its scale (3) and sizes (16 to 18), in the game's order. x and z round before
+// their users. The game's program has a copy for each effector type and one for stuck particles;
+// copy picks what they round differently: which product y's last sum but one fuses, and whether
+// the scale and size divide together.
 const uint FieldCopy = 2u;
 const uint WindCopy = 3u;
 const uint TurbulenceCopy = 4u;
@@ -238,14 +229,11 @@ vec3 EffectorLocal(vec4 at, vec4 q, vec3 sizes, vec3 moved, uint copy) {
     return vec3(lx, ly, lz);
 }
 
-// Effector type 2, a field in the effector's frame (its place and scale, words 0 to 3, its turn
-// 4 to 7, word 14 the shape, 16 to 19 the sizes): within the shape a swirl about the field's
-// axes and a pull along the shape's direction, with strength from word 24 at the shape's edge to
-// word 25 at its centre (word 26 the edge's width), word 27 the share of the change taken as
-// velocity; the description's words 24 to 26 scale the pull by word 20. Statements in the game's
-// order: the driver fuses them as it does there. copy is the game's program's copy this runs (the
-// field's, or the wind's for the scene's fields), as the copies round a few steps their own way
-// (see EffectorLocal; the wind's also fuses k1's own product).
+// Effector type 2, a field (place and scale in words 0 to 3, turn 4 to 7, shape 14, sizes 16 to
+// 19): a swirl about its axes (word 23), a pull along the shape's direction (22) and one along the
+// description's words 24 to 26 (20). The strength goes from word 24 at the centre to 25 at the
+// edge, over the edge's width (26); word 27 is the share of the change kept as velocity. copy is
+// FieldCopy, or WindCopy for the scene's fields (see EffectorLocal). In the game's order.
 void FieldEffector(uint effector, uint effector_description, inout vec3 moved,
                    inout vec3 velocity, out vec3 next, float step, float half_step,
                    float to_step, uint copy) {
@@ -490,10 +478,9 @@ void FieldEffector(uint effector, uint effector_description, inout vec3 moved,
     velocity = vec3(dvx * w24.w + velocity.x, dvy * w24.w + velocity.y, dvz * w24.w + velocity.z);
 }
 
-// The particle's place before the step as the colliders' depth test sees it: its clip position
-// over w (x, y, z), its linear depth, the scene's linear depth there and just past it, whether it
-// is behind the scene, and the projection's terms the tests share (the depth scale, the inverse's
-// and the projection's offsets, a texel's size).
+// The particle's place before the step as the colliders' depth test sees it: its clip place over w,
+// its linear depth, the scene's there and just past it, whether it is behind the scene, and the
+// projection's terms the tests share.
 struct DepthView {
     float x;
     float y;
@@ -612,10 +599,9 @@ float GameAsin(float s) {
     return fma(root, r, uintBitsToFloat(0x3fc90fdbu));
 }
 
-// A stuck particle's test against the scene's depth, as the collider's (ColliderEffector) but
-// with its place before the step projected here too, in the game's program's own order there.
-// Returns 0 for no hit, 2 for crossing into or out of the band, 1 for crossing back out (with the
-// scene's normal there).
+// A stuck particle's test against the scene's depth: ColliderEffector's, but with the place before
+// the step projected here too, in the game's order. 0 for no hit, 1 for entering the depth's band
+// from in front (with the scene's normal there), 2 for leaving it or entering it from behind.
 uint StuckDepthHit(vec3 old, vec3 moved, float size, float thickness, out vec3 normal) {
     normal = vec3(0.0, -1.0, 0.0);
     const float w34 = SceneFloat(34u);
@@ -767,13 +753,12 @@ uint StuckDepthHit(vec3 old, vec3 moved, float size, float thickness, out vec3 n
     return 1u;
 }
 
-// Effector type 5, a collider: the particle spins (turn mode 2) and, inside the effector's shape
-// (word 14; strength from word 24 at the edge to 25 at the centre above 0) or, without a shape,
-// when it crosses the scene's depth (within the description's word 19 times its size), bounces
-// from the place before the step by the description's bounce byte for its bounce count (word 49,
-// a byte for each count). k is the effector's slot, seed the particle's word 13, turn_mode its
-// description's word 49's low byte; stuck runs the stuck particles' copy, which projects the
-// place before the step itself (view is then unused).
+// Effector type 5, a collider: the particle spins (turn mode 2) and bounces off the effector's
+// shape (word 14), where the strength from word 24 at the centre to 25 at the edge is above 0.
+// Without a shape it bounces off the scene's depth, within the description's word 19 times its
+// size. The description's word 49 has a bounce byte for each bounce count. k is the effector's
+// slot, seed the particle's word 13, turn_mode the low byte of its description's word 49; stuck
+// runs the stuck particles' copy, which does not read view.
 void ColliderEffector(uint effector, uint effector_description, uint k, uint seed,
                       uint turn_mode, float step, float to_step_eps, float size, vec3 place,
                       float left, DepthView view, vec3 moved, inout vec3 velocity,
@@ -1141,10 +1126,9 @@ void ColliderEffector(uint effector, uint effector_description, uint k, uint see
     }
 }
 
-// The wind of the scene's boxes at a place: each box of the scene's list (description indices in
-// words 64 to 71 until a 0; the box's inverse half sizes at its words 20 to 22, its wind 24 to 26
-// times 27, its turn 28 to 31, its place 32 to 34) adds its wind by a falloff of 1 out to 0.4 of
-// its half sizes, 0 past 0.5. Statements in the game's order.
+// The wind of the scene's boxes at p. The list (words 64 to 71, until a 0) holds descriptions: the
+// inverse half sizes at words 20 to 22, the wind 24 to 26 times 27, the turn 28 to 31, the place 32
+// to 34. A box's wind is whole out to 0.4 of its half sizes and 0 past 0.5. In the game's order.
 vec3 BoxWind(vec3 p) {
     vec3 wind = vec3(0.0);
     uint box = SceneWord(64u);
@@ -1197,11 +1181,10 @@ vec3 BoxWind(vec3 p) {
     return wind;
 }
 
-// Effector type 3, the scene's wind, where the moved place shows on screen (clip z over w from
-// -0.3, x and y over w within 1.5): the fields of the scene's list (words 48 to 63, object indices
-// until a 0; kind 1 only) each move it as type 2's field does, then the boxes' wind, times the
-// effector's word 20, the effect's word 43 and the scene's word 34, changes the velocity over the
-// step, the effector's word 27 its share kept as velocity.
+// Effector type 3, the scene's wind, for places on screen (clip z over w from -0.3, x and y within
+// 1.5): the fields of the scene's list (words 48 to 63, until a 0; kind 1 only), then the boxes'
+// wind times the effector's word 20, the effect's 43 and the scene's 34. Word 27 is the share of
+// the change kept as velocity.
 void WindEffector(uint effector, uint effect, DepthView view, inout vec3 moved,
                   inout vec3 velocity, inout vec3 next, float step, float half_step,
                   float to_step) {
@@ -1268,16 +1251,14 @@ int GameInt(float x) {
     return isnan(x) ? 0 : int(clamp(x, -2147483648.0, 2147483520.0));
 }
 
-// The game's floor: the whole part, less 1 unless the value is above 0 (so whole numbers at or
-// below 0 drop by 1 too). above is the game's own test of that.
+// The game's floor: the whole part, less 1 unless above, the game's own test for a value above 0.
 float GameFloor(float value, bool above) {
     const int whole = GameInt(value);
     return float(above ? whole : whole - 1);
 }
 
-// One corner's share of the noise: (radius - d^2)^4 times the gradient's dot with d, where d^2 is
-// not over the radius; the corner's lattice indices (the cell's low 8 bits plus the corner's
-// offsets) pick the gradient through the permutation.
+// One corner's share of the noise: (radius - d2)^4 times the gradient's dot with d, 0 past the
+// radius. The corner's lattice indices pick the gradient through the permutation.
 float NoiseCorner(vec4 d, float d2, float radius, uint pi, uint pj, uint pk, uint pl) {
     float share = 0.0;
     if (!(radius < d2)) {
@@ -1359,11 +1340,10 @@ float SimplexNoise(vec4 p, float sum, float radius) {
     return (((c0 + shares[0]) + shares[1]) + shares[2]) + c4;
 }
 
-// Effector type 4, turbulence: within the effector's shape (word 14; strength from word 24 at the
-// edge to 25 inside, word 26 the edge's width) the place moves along the curl of three 4D simplex
-// noise fields of its place times word 20 and the particle's emitter's time (word 11) times word
-// 21, by 3 times word 22 times the strength over the step; word 23 is the noise's corner radius,
-// word 27 the share kept as velocity.
+// Effector type 4, turbulence: the place moves along the curl of three 4D noise fields of itself
+// (times word 20) and the emitter's time (its word 11, times word 21), by 3 times word 22 times the
+// strength. The strength goes from word 24 at the shape's centre to 25 at its edge, over the edge's
+// width (26); word 23 is the noise's corner radius, 27 the share kept as velocity.
 void TurbulenceEffector(uint effector, uint emitter, inout vec3 moved, inout vec3 velocity,
                         inout vec3 next, float step, float half_step) {
     const vec4 at = EmitterVector(effector, 0u);
@@ -1430,10 +1410,9 @@ void TurbulenceEffector(uint effector, uint emitter, inout vec3 moved, inout vec
         const float y = Rounded(scale, moved.y);
         const float z = Rounded(scale, moved.z);
         const float w = Rounded(time, w20.y);
-        // Each noise takes its coordinates' sum as the game's program gives it on the GPU: the
-        // driver regroups the game's sums there (the scale factored out, the offsets folded into
-        // one constant), so the sums below are those regrouped forms, each add held as written.
-        // The first field at the place itself, then a little along y and along z.
+        // The sums are regrouped as the driver regroups the game's (the scale factored out, the
+        // offsets folded into one constant), each add held as written.
+        // The first field at the place, then a little along y and along z.
         const float yx = Rounded(scale, moved.y + moved.x);
         const float n1 = SimplexNoise(vec4(x, y, z, w), Added(Added(w, z), yx), radius);
         const float shifted_y = Added(eps, y);

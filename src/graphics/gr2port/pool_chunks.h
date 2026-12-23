@@ -11,10 +11,9 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// A view's render entries take their room from two pools, the items' and the constants', with one
-// locked add of the pool's cursor per entry, and write it as the memory holds it. Here a thread
-// that builds render entries takes room a chunk at a time and zeroes each chunk first: the zeroing
-// loads the chunk's cache lines as one stream, and the entry's writes find them in the cache.
+// A view's render entries take room from two pools, the items' and the constants', with a locked
+// add each. Here a thread that builds entries takes a chunk at a time and zeroes it first, which
+// loads its cache lines as one stream for the entries' writes.
 namespace Gr2Port::PoolChunks {
 
 /// Makes the game's entry makers take their room from the calling thread's chunks.

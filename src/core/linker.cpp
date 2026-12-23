@@ -392,8 +392,8 @@ bool Linker::Resolve(const std::string& name, Loader::SymbolType sym_type, Modul
         }
     }
 
-    // No firmware module is loaded, and the game's own libc exports the C runtime functions that
-    // its other modules import from libSceLibcInternal, under the same NIDs.
+    // No firmware module is loaded: the game's own libc exports what its other modules import from
+    // libSceLibcInternal, under the same NIDs.
     if (library->name == "libSceLibcInternal") {
         for (const auto& mod : m_modules) {
             if (!ExportsLibc(*mod)) {

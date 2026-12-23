@@ -31,9 +31,8 @@ namespace Gr2Port {
 
 namespace {
 
-// The pipeline cache's file, in the shader folder. Each device setup, its extensions and features,
-// keeps a file of its own: the pipelines in a cache are compiled for the device that made them.
-// The lock is of the file's writes.
+// The pipeline cache's file, in the shader folder: one for each device setup (its extensions and
+// features), since a cache's pipelines are compiled for the device that made them.
 std::filesystem::path PipelineCachePath(u64 setup) {
     return Common::FS::GetUserPath(Common::FS::PathType::ShaderDir) /
            fmt::format("gr2port_pipelines_{:016x}.bin", setup);
@@ -42,26 +41,26 @@ std::filesystem::path PipelineCachePath(u64 setup) {
 constexpr const char* SharedCacheFile = "gr2port_pipelines.bin";
 std::filesystem::path g_cache_path;
 std::mutex g_cache_file;
-// Bytes in the cache file as last read or written. The driver's cache data grows with each
-// pipeline it adds, so the same size means the file holds them all.
+// Bytes in the cache file. The driver's data grows with each pipeline, so the same size means the
+// file holds them all.
 size_t g_file_size = 0;
 // Held shared while a pipeline is made in the cache and alone while the cache's data is read:
 // Intel's driver faults in vkGetPipelineCacheData while another thread adds a pipeline.
 std::shared_mutex g_cache_use;
 
-// The pipeline builds that have not returned, with the lock and the signal of the wait for them.
+// The pipeline builds that have not returned.
 u32 g_builds = 0;
 std::mutex g_builds_mutex;
 std::condition_variable g_builds_done;
-// The device whose pipeline cache the last of those builds saves. A save asked for while they
-// run is left to that one, since a save holds every build back until the builds in flight return.
+// The device whose cache the last of those builds saves. A save asked for while they run is left
+// to that one, since a save holds the builds back.
 const Device* g_cache_device = nullptr;
-// While the game waits for the builds, the log tells how far they are this often, and names the
-// pipelines that have been in the making for longer than LongBuild.
+// How often the log tells a waiting game's progress, and how long a build takes before the log
+// names it.
 constexpr std::chrono::seconds ReportPeriod{30};
 constexpr std::chrono::seconds LongBuild{10};
-// The pipelines a start makes before the game runs, for the splash's percentage. The line "the
-// game starts after ... pipelines" of a log gives the number to keep here.
+// The pipelines made before the game runs, for the splash's percentage: the number in the log's
+// "the game starts after ... pipelines".
 constexpr u32 ExpectedPipelines = 338;
 
 // The specialization constant id of shaders/texture_slots.glsl's slot mask.
@@ -104,8 +103,8 @@ vk::ShaderModule CreateModule(const Device& d, std::span<const u32> code) {
     return d.device.createShaderModule(info, nullptr, d.dispatch).value;
 }
 
-// The code of each stage of the pipeline a thread is building, for the report of a fault: the
-// driver compiles the stages inside the calls that make the pipeline.
+// The stages of the pipeline each thread is building, for the report of a fault: the driver
+// compiles them inside the call that makes the pipeline.
 struct Stage {
     const char* name;
     std::span<const u32> code;
@@ -114,8 +113,7 @@ constexpr size_t MaxStages = 5;
 using Stages = std::array<Stage, MaxStages>;
 thread_local Stages t_building{};
 
-// The pipelines in the making on every thread, each with the time its build began, and the
-// number made so far, for the report of a build that does not return.
+// The pipelines in the making on every thread, and the number made so far.
 struct Flight {
     const Stages* stages;
     std::chrono::steady_clock::time_point began;
@@ -690,7 +688,7 @@ void SavePipelineCache(const Device& d) {
         }
     }
     std::scoped_lock lock{g_cache_file};
-    // The other threads' pipelines wait for the driver's two answers, and go on during the write.
+    // The other threads' builds wait while the driver hands out the data, not during the write.
     std::unique_lock use{g_cache_use};
     size_t size = 0;
     if (d.device.getPipelineCacheData(d.pipeline_cache, &size, nullptr, d.dispatch) !=

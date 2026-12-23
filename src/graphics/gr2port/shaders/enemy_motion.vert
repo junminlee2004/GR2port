@@ -1,12 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The clip positions of the enemy lists the characters' depth takes, for the upscalers and Motion
-// Warp: the position of the nevi body, boss and core vertex programs (enemy.vert, enemy_boss.vert,
-// enemy_core.vert and their skinned programs), which the vertex keeps in the frame's clip history
-// and finds in the last frame's, as character.vert does the Character list's. With ENEMY_WARP the
-// vertex goes on by share of its motion since the last frame instead, at this frame's depth, into
-// Motion Warp's frame.
+// The clip positions of the nevi body, boss and core draws in the characters' depth, for the
+// upscalers, kept in the frame's clip history as character.vert keeps the Character list's. With
+// ENEMY_WARP each vertex goes on by share of its motion instead, into Motion Warp's frame.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
@@ -89,11 +86,8 @@ void main() {
         before = last_clip_history.entries[last + vertex].clip;
     }
 #ifdef ENEMY_WARP
-    // Motion Warp's frame: the vertex goes on by share of its motion since the last frame, at this
-    // frame's depth. It goes on in clip space, before the divide by w: the nevi pass close by the
-    // camera, and a vertex just in front of its plane in the last frame had a place on the screen
-    // far outside it, which, carried on, threw the vertex across the screen. It goes on as the
-    // frame's edges let it (warp_edge.glsl).
+    // Motion Warp's frame, at this frame's depth. The vertex goes on before the divide by w: one
+    // just in front of the last frame's camera plane would else be thrown across the screen.
     if (before.z > 0.0) {
         const vec3 moved = ClipFromEdge(clip.xyw, clip.xyw + share * (clip.xyw - before));
         gl_Position = vec4(moved.xy, clip.z / clip.w * moved.z, moved.z);

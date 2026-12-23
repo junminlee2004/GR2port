@@ -120,9 +120,9 @@ std::optional<std::string> PhysicalPath(std::string_view path) {
     return std::nullopt;
 }
 
-/// The kernel's Bluetooth HID and BlueZ name a Bluetooth pad's physical path after the adapter's
-/// address. A pad another program makes, as Handheld Daemon's DualSense, may take Bluetooth's bus
-/// without one: it has no speaker, and it rejects the audio reports.
+/// A Bluetooth pad's physical path starts with the adapter's address. A pad made by another
+/// program, such as Handheld Daemon's DualSense, may have none: it has no speaker, and it rejects
+/// the audio reports.
 bool IsBluetoothAddress(std::string_view phys) {
     constexpr size_t Length = 17; // 6 bytes in hexadecimal, a colon between each
     if (phys.size() < Length) {
@@ -274,9 +274,8 @@ void RunDualShock4(Lane& lane, const std::stop_token& stop) {
             return;
         }
     }
-    // The loop sees the stop only between ticks, so effects changed after the last tick took
-    // them, such as the test dialog's rumble stop just before Detach, go out now: a DualShock 4
-    // keeps the last rumble it got.
+    // A DualShock 4 keeps the last rumble it got, so effects changed after the last tick, such as
+    // the test dialog's rumble stop just before Detach, go out here.
     std::scoped_lock lock{lane.mutex};
     if (lane.effects_changed) {
         writer.Send(DualShock4Control(lane));

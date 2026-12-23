@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's SoftBody write program (0x1c2018c): each invocation moves a vertex of the instance's
-// copy to the position of its particle, through the write constants' matrix: to its anchor in this
-// frame plus its offset between its last two steps. The workgroup's y is the job. The pass marks
-// the job's particles as holding positions.
+// The game's SoftBody write program (0x1c2018c): moves each vertex of the instance's copy to its
+// particle's anchor plus its offset between the last two steps, and marks the particles as holding
+// positions. The workgroup's y is the job.
 
 #version 460
 

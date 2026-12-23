@@ -8,10 +8,9 @@
 
 layout(set = 0, binding = 0) uniform sampler2D source;
 layout(set = 0, binding = 1) uniform sampler2D last_bloom;
-// For Motion Warp, which moves the bloom of the Character list and the enemies with them
-// (Look::ListBloomView), the blur keeps what they change of the bloom apart: its sum less the
-// world's own without them, by the width of the world's depth. A source texel with a negative
-// alpha tells that list_source differs there, its depth term the alpha's size.
+// For Motion Warp, the blur keeps apart what the Character list and the enemies change of the bloom
+// (Look::ListBloomView): its sum less the world's own, by the width of the world's depth. A source
+// texel's negative alpha, whose size is the depth term, tells that list_source differs there.
 #ifdef LIST_ACROSS
 // The bright pass of the world behind them, its depth term in alpha (bloom_extract.frag).
 layout(set = 0, binding = 2) uniform sampler2D list_source;
@@ -59,8 +58,8 @@ float RowSum(uint row) {
     return sum;
 }
 
-// Weight i of the table's row, whose RowSum is sum. Each tap takes its weights where it reads: the
-// rows held whole took 16 registers more, and fewer pixels ran at once.
+// Weight i of the table's row, whose RowSum is sum. Computed at each tap: the rows held whole take
+// 16 registers more.
 float RowWeight(uint row, uint i, float sum) {
     const float variance = VariancePerRow * float(row + 1u);
     return exp(-float(i * i) / (2.0 * variance)) / sum;
@@ -92,8 +91,8 @@ void main() {
     const float between = row - float(row0);
     vec3 sum = vec3(0.0);
 #if defined(LIST_ACROSS) || defined(LIST_DOWN)
-    // The world's depth term at the texel, and its own weights where its row is another: the
-    // change is then the sum less the world's by those.
+    // The world's depth term at the texel. Where its row is another, the change is the sum less the
+    // world's by its own weights.
     const float world_term = center.a < 0.0 ? texture(list_source, uv).a : depth_term;
     const float world_row = RowOf(world_term);
     const bool rows = world_row != row;
@@ -156,15 +155,13 @@ void main() {
         if ((feedback & 2u) != 0u) {
             list_sum += keep * texture(last_list_bloom, uv).rgb;
         }
-        // The game's bloom images are 10_11_11 FLOAT, which holds nothing under 0: the fade stops
-        // there, for the bloom without the list's change as well, and the change is what lies
-        // between the two.
+        // The game's 10_11_11 FLOAT bloom images hold nothing under 0: the fade stops there, for
+        // the bloom without the list's change too, and the change is what lies between the two.
         const vec3 world = max(sum - list_sum, vec3(0.0));
         sum = max(sum, vec3(0.0));
         list_sum = sum - world;
 #else
-        // The game's bloom images are 10_11_11 FLOAT, which holds nothing under 0: the fade stops
-        // there.
+        // The game's 10_11_11 FLOAT bloom images hold nothing under 0: the fade stops there.
         sum = max(sum, vec3(0.0));
 #endif
     }

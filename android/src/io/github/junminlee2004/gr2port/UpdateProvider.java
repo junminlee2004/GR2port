@@ -10,8 +10,7 @@ import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import java.io.FileNotFoundException;
 
-// Lets Android's installer read the APK the launcher's updater downloaded (Updater): an app
-// passes a file of its own to another by an address of a provider. It holds nothing else.
+// Lets Android's installer read the APK that the updater downloaded (Updater), and nothing else.
 public final class UpdateProvider extends ContentProvider {
     @Override
     public boolean onCreate() {

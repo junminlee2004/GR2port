@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Motion Warp carries each place of the frame on by its motion. Near the edge of the frame that a
-// motion comes from, nothing lies beyond the edge to follow the picture in, and the edge's own
-// pixels smeared across the gap in streaks. So a place there goes on by less, by its distance from
-// that edge over EdgeReach at most, and the edge itself holds: the picture next to the edge
-// stretches by half instead.
+// Motion Warp moves each place of the frame on by its motion. At the edge a motion comes from
+// nothing follows the picture in, so a place goes on by at most its distance from that edge over
+// EdgeReach: the edge holds, and the picture beside it stretches instead of smearing.
 
 #ifndef WARP_EDGE_GLSL
 #define WARP_EDGE_GLSL

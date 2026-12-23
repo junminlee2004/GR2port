@@ -18,11 +18,9 @@ void RegisterLib(Core::Loader::SymbolsResolver* sym) {
     if (!Host::IsGravityRush2()) {
         return;
     }
-    // Registered ahead of every other library, so the game binds to these and not to the
-    // emulator's own. What is registered for libSceSecure and libSceNpToolkit wins over the
-    // modules the game ships, because the linker asks this table before the exports of a loaded
-    // module. No user is logged in yet: what needs the user or the shadNet session waits for the
-    // sign-in or for the first call of the game.
+    // Registered ahead of every other library, so the game binds to these. libSceSecure and
+    // libSceNpToolkit win over the game's own modules too, because the linker asks this table
+    // before a module's exports. No user is logged in yet.
     if (const auto& server = Host::GetServer(); server.host.empty()) {
         LOG_WARNING(Lib_Http, "Gravity Rush 2: no server configured, online play is off");
     } else {

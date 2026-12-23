@@ -23,9 +23,9 @@ vec3 Point(Address vertices, uint point, uint stride) {
     return uintBitsToFloat(uvec3(words.words[0], words.words[1], words.words[2]));
 }
 
-// The game's branch domain and geometry programs without their velocity: a ribbon along each
-// quadratic Bezier curve of three vertices, of the instance's segments, facing the eye. A vertex is
-// a quad's corner, of a segment, of a curve.
+// The game's branch domain and geometry programs without their velocity: a ribbon facing the eye
+// along each quadratic Bezier curve of three vertices. gl_VertexIndex counts corners, in quads, in
+// curves.
 void main() {
     Branches branches = scene_branches;
     branch = gl_BaseInstance;

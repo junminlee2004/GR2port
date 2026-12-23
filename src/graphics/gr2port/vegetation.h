@@ -12,20 +12,18 @@ namespace Gr2Port {
 class Memory;
 }
 
-// The game's vegetation. Grass: a compute pass grows every instance's tufts into blades in one
-// buffer, and one draw shades them all into the world's surfaces. Trees, the game's Branch system:
-// a compute pass sways each instance's copy of its curves. A multi-draw shades them as ribbons, and
-// each curve's patch grows isolines, its leaves, a quad for each of their segments, drawn into the
-// world's surfaces and into the shadow cascades.
+// The game's vegetation. Grass: a compute pass grows the tufts into blades, which one draw shades
+// into the world's surfaces. Trees, the game's Branch system: a compute pass sways the curves, and
+// ribbons draw them. Each curve grows leaves, drawn into the surfaces and the shadow cascades.
 namespace Gr2Port::Vegetation {
 
 /// After Textures::Start: creates the blades' buffer and the pipelines.
 bool Start(const Device& device, Memory& memory, std::span<const vk::Format> surface_formats,
            vk::Format depth_format, vk::Format shadow_format);
 
-/// After Deformers::Record, outside rendering: sways the branches and grows the blades of the
-/// packet at address, and makes them visible to vertex shaders and indirect draws. The branches
-/// advance by game_step, the time since the last packet recorded in 30 fps frames.
+/// After Deformers::Record, outside rendering: grows the blades of the packet at address and sways
+/// its branches by game_step, the time since the last recorded packet in 30 fps frames. Both are
+/// then visible to vertex shaders and indirect draws.
 void RecordKernels(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
                    float game_step);
 

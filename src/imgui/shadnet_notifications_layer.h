@@ -6,7 +6,7 @@
 
 #include <string>
 
-// GR2port shows none of shadNet's overlays: a notification the handlers push is dropped.
+// GR2port shows none of shadNet's overlays, so notifications are dropped.
 namespace ImGui::ShadNetNotify {
 
 enum class Kind {

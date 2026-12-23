@@ -1,13 +1,11 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's UI program 0x1b798e0, a comic panel's sprite: the sprite in ui_sprite.glsl where the
-// mask target holds the panel's number. The second texture is that target, read at the pixel's
-// place scaled by constants 4 and 5; the sprite shows where its red lies above constant 8 and
-// below constant 9. With constant 10 set, its green times constant 10 plus constant 11 fades the
-// sprite and drops it at 0; otherwise the sprite shows where its green reaches constant 11. The
-// program clears the lowest bit of the x of each sprite sample. Every pixel reads the sprite, as
-// the game's dropped pixels do as their quads' helpers, and is discarded at the end if dropped.
+// The game's UI program 0x1b798e0, a comic panel's sprite: ui_sprite.glsl's sprite where the red of
+// the second texture, the mask target, lies between constants 8 and 9: the panel's number. The
+// mask's green times constant 10 plus constant 11 fades the sprite; with constant 10 at 0 the
+// sprite shows where the green reaches constant 11. The program clears the lowest bit of each
+// sprite sample's x. The discard comes last: the game's dropped pixels read the sprite as helpers.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 

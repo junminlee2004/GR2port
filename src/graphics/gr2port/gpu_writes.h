@@ -11,11 +11,9 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// The memory writes the game asks of its GPU, at the end of the pipe, at the end of a shader,
-// inline or at a compute release. Nothing runs the game's command buffers, so each write is made
-// when the game asks for it, as by a GPU that finishes at once, and its packet is not written.
-// The game's CPU waits on two of them: the draw thread on each context's frame counter before it
-// reuses the context, and the movie decoder on its copy job's label.
+// The memory writes the game asks of its GPU: at the end of the pipe or a shader, inline, or at a
+// compute release. Nothing runs its command buffers, so each is made at once. The draw thread waits
+// on each context's frame counter, and the movie decoder on its copy job's label.
 namespace Gr2Port::GpuWrites {
 
 /// Replaces the game's four writers.

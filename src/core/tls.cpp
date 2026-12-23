@@ -182,8 +182,8 @@ void SetTcbBase(void* image_address) {
 #endif
 
 Tcb* GetTcbBase() {
-    // Asks the processor on every call. The compiler looks a thread_local up once per function, but
-    // a fiber can pause in the middle of one and go on in another thread.
+    // Not g_curthread: the compiler looks a thread_local up once per function, but a fiber can
+    // pause in the middle of one and go on in another thread.
     Tcb* tcb;
     asm volatile("mov %%gs:0x0, %0" : "=r"(tcb));
     return tcb;

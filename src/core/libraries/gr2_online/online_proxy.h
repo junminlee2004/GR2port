@@ -13,9 +13,8 @@
 #include <sys/socket.h>
 #endif
 
-// The player's SOCKS5 proxy for online play, which the launcher's Online tab sets. While one is
-// set, the shadNet session and every request to the game's server connect through it. Nothing
-// else of the emulator does.
+// The player's SOCKS5 proxy for online play, from the launcher's Online tab. The shadNet session
+// and every request to the game's server connect through it.
 namespace Libraries::Gr2Online::Proxy {
 
 #ifdef _WIN32

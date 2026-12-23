@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // The game's particle pixel program 0x1bdbbd4, a mesh particle's surfaces with a tangent and a
-// layer: as particle_surface_tangent.frag, with the parallax, each colour, the normal maps'
-// normals and the surface values mixed over the layer's by the vertex colour's w, as in
-// particle_surface_color.frag.
+// layer: as particle_surface_tangent.frag, with the parallax, the colour, the normal map and the
+// surface values mixed over the layer's by the vertex colour's w.
 #version 460
 #extension GL_EXT_demote_to_helper_invocation : require
 #extension GL_GOOGLE_include_directive : require
@@ -14,9 +13,7 @@
 #include "particle_surface_tangent.glsl"
 #include "helper_branches.glsl"
 
-// The tangent, and its handedness in w; the mesh's texture coordinates, and the parallax view in
-// z and w; the vertex colour, and the base's weight over the layer in w; the normal, and the red
-// layer value in w; the green and blue layer values and the alpha.
+// particle_surface_tangent.frag's inputs, with the base's weight over the layer in the colour's w.
 layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;

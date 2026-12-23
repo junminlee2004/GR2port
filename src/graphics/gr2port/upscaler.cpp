@@ -56,8 +56,7 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-// Each upscaler writes its picture in the toned colour's format, which compute shaders then
-// encode.
+// The upscalers' output, which compute shaders then encode.
 constexpr vk::Format OutputFormat = vk::Format::eR16G16B16A16Sfloat;
 // The picture's format, in which FSR 3.1 writes it when it encodes the picture itself.
 constexpr vk::Format PictureFormat = vk::Format::eR8G8B8A8Unorm;
@@ -432,10 +431,9 @@ bool CreateFsr3(vk::Extent2D render, vk::Extent2D output) {
         .maxRenderSize = {render.width, render.height},
         .maxOutputSize = {output.width, output.height},
     };
-    // On Turnip the accumulate pass is GR2port's, which writes the picture's sRGB. It is built as
-    // AMD's permutation for low-resolution motion vectors and inverted depth
-    // (FSR3UPSCALER_SHADER_PERMUTATION_LOW_RES_MOTION_VECTORS | _DEPTH_INVERTED), FP32 with
-    // reference Lanczos, and rounds AMD's output to 16-bit floats as an Adreno stores them.
+    // On Turnip the accumulate pass is GR2port's, which writes the picture's sRGB: AMD's
+    // LOW_RES_MOTION_VECTORS | DEPTH_INVERTED permutation, FP32 with reference Lanczos, its output
+    // rounded to 16-bit floats as an Adreno stores them.
     constexpr u32 AccumulatePass = 6;
     constexpr u32 AccumulatePermutation = (1u << 2) | (1u << 4);
     const bool turnip = g_device->driver_id == vk::DriverId::eMesaTurnip;
@@ -834,8 +832,7 @@ bool CreateDlss(vk::Extent2D render, vk::Extent2D output) {
 bool CreateXess(vk::Extent2D render, vk::Extent2D output) {
     Gr2Fsr3::XessQuality quality = XessQualityOf(g_quality);
     if (g_dynamic) {
-        // As DLSS's mode: the setting whose range reaches up to the render size and down the
-        // furthest, the quality's first.
+        // Picked as DLSS's mode is.
         vk::Extent2D least{};
         bool found = false;
         for (const Gr2Fsr3::XessQuality other :
@@ -1592,8 +1589,8 @@ vk::Extent2D AntialiasedExtent(vk::Extent2D render, vk::Extent2D output) {
 }
 
 float LodBias() {
-    // AMD's and GR2fork's bias: the upscaler's size ratio's, and one level more. A scene larger
-    // than the picture keeps its size through the upscaler.
+    // AMD's bias: that of the size ratio, and one level more. A scene larger than the picture keeps
+    // its size through the upscaler.
     return Active() ? std::log2(1.0f / std::max(g_ratio.load(), 1.0f)) - 1.0f : 0.0f;
 }
 

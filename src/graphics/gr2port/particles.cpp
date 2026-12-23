@@ -128,14 +128,13 @@ constexpr u32 GroupThreads = 64;
 constexpr u32 ActiveListWord = 4;
 // The library's buffers: gpuDescription and gpuMaterials.
 constexpr u64 DescriptionBytes = u64{0x8000} * 0x100;
-// Past the descriptions, the records of the particle and emitter pools, which the programs read
-// (shaders/particle_pools.glsl).
+// After the descriptions: the records of the particle and emitter pools (particle_pools.glsl).
 constexpr u64 PoolRecordsBytes = 2 * sizeof(u32);
 constexpr u32 MaterialRecords = 0x10000;
 constexpr u64 MaterialRecordBytes = 0x230;
-// The materials as the programs read them (particle_gpu_push.glsl): each material's record offset,
-// a record of zeros for every material the game left zero, then the others' records, a small part
-// of the game's buffer. The table holds room for InitialMaterials records at first, and doubles.
+// The material table (particle_gpu_push.glsl): each material's record offset, then the records, the
+// first of zeros for every material the game left zero. Its room starts at InitialMaterials records
+// and doubles.
 constexpr u64 MaterialOffsetBytes = u64{MaterialRecords} * sizeof(u32);
 constexpr u64 InitialMaterials = 2048;
 constexpr u64 MaterialTableBytes(u64 records) {
@@ -150,8 +149,7 @@ constexpr u32 CurveCpuFirstRow = 0x3c0;
 constexpr u32 CurveCpuRows = 0x40;
 constexpr u64 CurveTexelBytes = 8;
 constexpr u64 CurveCpuBytes = u64{CurveExtent.width} * CurveCpuRows * CurveTexelBytes;
-// A curve's rows, which are also the height of a block of the atlas. A block holds the columns of
-// 0x800 descriptions.
+// The rows of a curve and of an atlas block, which holds the columns of 0x800 descriptions.
 constexpr u32 CurveRows = 0x40;
 constexpr u32 CurveBlockColumns = 0x800;
 constexpr u32 CurveBlocks = 0x10;
@@ -226,8 +224,7 @@ struct DrawPush {
     u64 live_instances;
 };
 
-// The G-buffer's debris programs' push constants: the draws', then the set-ups the compaction
-// stored (particle_merged_vertex.glsl's LoadDebrisVertex).
+// The G-buffer's debris programs' push constants: the draws', then the compaction's set-ups.
 struct SurfacePush {
     DrawPush draw;
     u64 setups;
@@ -370,13 +367,11 @@ vk::DescriptorSetLayout g_draw_layout;
 vk::DescriptorPool g_pool;
 vk::DescriptorSet g_compute_curve_set;
 vk::DescriptorSet g_compute_depth_set;
-// ExtractEmitterColor reads the quarter copy of the albedo that BackupColorBuffer made the frame
-// before, then BackupColorBuffer makes this frame's.
+// ExtractEmitterColor reads the quarter copy of the last frame's albedo, from BackupColorBuffer.
 Pipeline g_emitter_color;
 Pipeline g_color_probe;
 Pipeline g_color_backup;
-// The layout of both copies' sets, which are written when their images are made. Pushed instead,
-// each copy reads another image on an RTX 2080 Ti, with validation clean.
+// The layout of both copies' sets. Pushed instead, each copy reads another image on an RTX 2080 Ti.
 vk::DescriptorSetLayout g_backup_layout;
 vk::DescriptorSet g_compute_color_set;
 // The albedo and the copy.
@@ -403,11 +398,9 @@ vk::DescriptorSet g_draw_set;
 // As g_draw_set, with the copy of the depth, for draws while the scene's depth is written.
 vk::DescriptorSet g_copy_set;
 
-// With half_resolution_particles, the passes after the fog draw at half the scene's size: the
-// draws blend premultiplied colour into g_half_color, whose alpha keeps the share of the scene that
-// shows through, tested against g_half_depth, which those that write the depth write, while they
-// read its copy from before them; then one draw blends the target over the scene, and another
-// moves the depth they wrote into the scene's.
+// With half_resolution_particles, the passes after the fog draw into g_half_color, whose alpha is
+// the share of the scene that shows through. They test and write g_half_depth, and read its copy.
+// Then one draw blends the colour over the scene, and another merges the depth into the scene's.
 bool g_half = false;
 // Without the distortion setting, the distortion passes (12 and 16) are left out.
 bool g_distortion = true;
@@ -420,15 +413,13 @@ constexpr u32 HalfDepthMerge = 2;
 Pipeline g_half_downsample;
 Pipeline g_half_composite;
 Pipeline g_half_depth_merge;
-// The areas of the frame that the half target's draws may land in, a bit each, which
-// particle_view.comp marks: those of the draws before the scene's copy, of the draws after it and
-// of the draws that write the depth.
+// The areas that particle_view.comp marks, a bit each: where the half target's draws before the
+// scene's copy land, those after it, and those that write the depth.
 constexpr u32 AreaBeforeCopy = 1;
 constexpr u32 AreaAfterCopy = 2;
 constexpr u32 AreaDepth = 4;
-// particle_half's push constants: the pass, the areas it keeps to, the last texel of the frame its
-// source holds, which Dynamic Resolution draws into the top left of the images, its target's size
-// and how far the areas reach, or 0 for all of the target.
+// particle_half's push constants: the pass, its areas, the last texel of the frame in its source
+// (Dynamic Resolution draws into the top left), its target's size, and the areas' reach, 0 for all.
 struct HalfPush {
     u32 pass;
     u32 areas;
@@ -465,8 +456,7 @@ Buffer g_instances;
 Buffer g_staging;
 Buffer g_description;
 Buffer g_material;
-// The records g_material holds room for, and the tables and pools outgrown, with the frame of
-// their last use.
+// The records g_material has room for, and the outgrown buffers with the frame of their last use.
 u64 g_material_records = 0;
 std::vector<std::pair<Buffer, u64>> g_outgrown;
 Buffer g_noise;
@@ -486,10 +476,7 @@ u64 g_copied_frame = 0;
 u64 g_depth_ready_frame = 0;
 bool g_noise_copied = false;
 bool g_pool_ready = false;
-// The compaction's jobs and refs (particle_compact.comp): a debris draw, whether its programs take
-// their particles from the instance list, its instances, where its list starts in the live words,
-// its first ref and refs, and where its set-ups go, 0 for a draw that stores none; and a command
-// of it, by its index in the packet's.
+// As particle_compact.comp's CompactJob and CompactRef; setups is 0 for a draw that stores none.
 struct CompactJob {
     u32 draw;
     u32 listed;
@@ -507,9 +494,7 @@ struct CompactRef {
     u32 unused;
 };
 static_assert(sizeof(CompactRef) == 16);
-// As particle_view.comp's ViewJob: a draw, up to ViewInstances of its instances from the first of
-// them, the areas it lands in, where its command goes, and the command's vertices, or its indices
-// and the first of them.
+// As particle_view.comp's ViewJob. A job takes up to ViewInstances of its draw's instances.
 struct ViewJob {
     u32 draw;
     u32 first;
@@ -521,9 +506,9 @@ struct ViewJob {
 };
 static_assert(sizeof(ViewJob) == 32);
 constexpr u32 ViewInstances = 64;
-// A frame's compaction: its jobs then refs and particle_merge.comp's runs, which the host writes,
-// and the lists' buffers it outgrew, which the frames in flight may still read. A frame takes the
-// one at g_frames, which the frames in flight leave alone.
+// What the host writes for a frame: the compaction's jobs then refs, and particle_merge.comp's
+// runs; and the lists' buffers it outgrew, which the frames in flight may still read. A frame
+// takes the one at g_frames % FramesInFlight.
 struct Compaction {
     Buffer jobs;
     Buffer merge_runs;
@@ -532,9 +517,9 @@ struct Compaction {
     std::vector<Buffer> outgrown;
 };
 std::array<Compaction, FramesInFlight> g_compactions;
-// The compaction's lists, which each frame writes anew once the earlier frames' draws have read
-// them: the live words (a word a draw, where its list of shown instances starts, then the lists)
-// and the packet's indexed commands as it writes them for the debris draws.
+// The compaction's lists, rewritten each frame after the earlier frames' draws: the live words (a
+// word a draw, where its list of shown instances starts, then the lists) and the debris draws'
+// commands.
 struct Lists {
     Buffer live;
     Buffer commands;
@@ -544,10 +529,9 @@ struct Lists {
     Buffer merged;
     Buffer merge_taken;
     Buffer indices;
-    // particle_view.comp's: how far the areas reach, then the packet's commands without indices and
-    // those with them, from g_view_commands, as it writes them for the runs Viewed names. Then
-    // particle_list.comp's: a command for each run of sprites (Listed), from g_listed_commands, and
-    // the lists, from g_lists_start.
+    // particle_view.comp's areas, then its commands without indices and with them, from
+    // g_view_commands; then particle_list.comp's commands, from g_listed_commands, and its lists,
+    // from g_lists_start.
     Buffer views;
 };
 Lists g_lists;
@@ -590,8 +574,8 @@ struct MergePush {
     u32 index_room;
     u32 slot_room;
 };
-// The most room the lists have for a frame's merged debris runs' indices and slots; a run past it
-// keeps its draws. The lists hold the room a frame's runs can take, up to these.
+// The most room for the indices and slots of a frame's merged debris runs. A run past it keeps its
+// draws.
 constexpr u32 MergedIndexRoom = 1u << 21;
 constexpr u32 MergedSlotRoom = 1u << 17;
 // As particle_gpu_model_vertex.glsl's.
@@ -644,8 +628,7 @@ void Build() {
     const std::array draw_sets{Textures::SetLayout(), g_draw_layout};
     batch.Add(g_update, GPU_OBJECT_UPDATE_COMP, sizeof(UpdatePush), compute_sets);
     batch.Add(g_active_pipeline, PARTICLE_ACTIVE_COMP, sizeof(ActivePush));
-    // The compaction's set 1 holds the curves for the compute stage, as particle_gpu_vertex.glsl
-    // names them.
+    // Set 1 holds the curves for the compute stage (particle_gpu_vertex.glsl).
     const std::array compact_sets{Textures::SetLayout(), g_compute_layout};
     batch.Add(g_compact, PARTICLE_COMPACT_COMP, sizeof(CompactPush), compact_sets);
     batch.Add(g_merge, PARTICLE_MERGE_COMP, sizeof(MergePush));
@@ -706,8 +689,8 @@ void Build() {
         .alphaBlendOp = vk::BlendOp::eAdd,
         .colorWriteMask = AllComponents,
     };
-    // Sprites in the fog passes take their material's values from the vertex program, which works
-    // them out once a corner; a ribbon's place on its curves changes along it.
+    // A fog sprite takes its material's values from the vertex program, once a corner. A ribbon
+    // cannot: its place on its curves changes along it.
     const std::array<std::span<const u32>, FogEndProgram - FogFirstProgram> sprite_fog_flat{
         SPRITE_FOG_FLAT_FRAG, SPRITE_FOG_SOFT_FLAT_FRAG, SPRITE_FOG_LIT_FLAT_FRAG,
         SPRITE_FOG_LIT_SOFT_FLAT_FRAG};
@@ -1044,9 +1027,9 @@ u32 PoolObjects(const Scene::ParticleHeader& frame) {
         std::min(frame.object_bytes / Scene::ParticleObjectBytes, u64{Scene::ParticlePoolObjects}));
 }
 
-// Makes the pool to hold particles and objects records, or grows it: each buffer keeps what the
-// outgrown one held and starts the rest as the game's start, and the outgrown buffers stay with
-// the frames still drawing with them. False, with the pool as it was, when the memory is not there.
+// Makes the pools, or grows them: each keeps its records and starts the new ones as the game does.
+// The outgrown buffers stay for the frames still drawing with them. Without memory, false, and the
+// pools stay as they were.
 bool CreatePool(vk::CommandBuffer cmd, u32 particles, u32 objects) {
     const auto& dl = g_device->dispatch;
     particles = std::max(particles, g_pool_particles);
@@ -1194,8 +1177,7 @@ void CopyLibrary(vk::CommandBuffer cmd, const Scene::ParticleHeader& frame) {
     g_copied_frame = g_frames;
     std::memcpy(g_staging.mapped, reinterpret_cast<const void*>(frame.description_source),
                 DescriptionBytes);
-    // Each material the game filled gets its record past the record of zeros, which the others
-    // name.
+    // The materials the game filled get records past the record of zeros, which the others name.
     static constexpr std::array<u8, MaterialRecordBytes> zeros{};
     u8* const table = g_staging.mapped + DescriptionBytes;
     std::memset(table + MaterialOffsetBytes, 0, MaterialRecordBytes);
@@ -1350,7 +1332,7 @@ void CopyCurves(vk::CommandBuffer cmd) {
              g_curves_copied);
 }
 
-// Orders the next work after everything earlier: the pool passes between passes this way.
+// Orders all later work after all earlier work.
 void FullBarrier(vk::CommandBuffer cmd) {
     const vk::MemoryBarrier2 barrier{
         .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
@@ -1420,9 +1402,7 @@ DrawPush MakeViewedPush(const Scene::Room& room, u64 address) {
     return push;
 }
 
-// Whether a run's programs are the debris programs, which take their instances from the
-// compaction's lists: the surfaces' model pipelines, and the shadows' model, surface and gem
-// programs.
+// Whether a run's programs draw debris, whose instances come from the compaction's lists.
 bool Compacted(const Scene::ParticleRun& run) {
     if (run.mode == Scene::ParticleSurfaceMode) {
         return run.pipeline < Scene::ParticleSurfaceVariants ||
@@ -1437,8 +1417,7 @@ bool Compacted(const Scene::ParticleRun& run) {
     return false;
 }
 
-// Whether the views hold a run's commands: those of the sprites and models that the scene's draws,
-// SelfTranslucent and Motion Warp draw with the frame's camera.
+// Whether the views hold a run's commands: sprites and models drawn with the frame's camera.
 bool Viewed(const Scene::ParticleRun& run) {
     const u32 shape = run.pipeline / ProgramCount;
     return run.mode < Scene::ParticleShadowMode && run.mode != Scene::ParticleSurfaceMode &&
@@ -1472,8 +1451,8 @@ u32 AreasOf(const Scene::ParticleRun& run) {
     return (before ? AreaBeforeCopy : AreaAfterCopy) | (writes ? AreaDepth : 0);
 }
 
-// Makes buffer anew, at least twice as large, when it holds less than bytes. The old one goes, as
-// the frames in flight are done with it, or waits in outgrown while they may still read it.
+// Grows buffer to hold bytes, at least to twice its size. The old one is destroyed, or waits in
+// outgrown while the frames in flight may read it.
 bool Hold(Buffer& buffer, u64 bytes, vk::BufferUsageFlags usage, Placement placement,
           std::vector<Buffer>* outgrown = nullptr) {
     if (buffer.size >= bytes) {
@@ -1570,8 +1549,8 @@ void DrawOwnRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
         }
         SetRunState(cmd, run, true);
         if (Compacted(run)) {
-            // A merged run's one draw; where the run did not fit, it draws nothing and the run's
-            // commands draw, and otherwise they draw nothing.
+            // The merged run's one draw, empty where the run did not fit; where it did, the run's
+            // own commands below are empty.
             if (g_merged_frame == g_frames) {
                 cmd.bindIndexBuffer(g_lists.indices.buffer, 0, vk::IndexType::eUint32, dl);
                 cmd.drawIndexedIndirect(g_lists.merged.buffer, u64{i} * sizeof(Scene::Command), 1,
@@ -1635,8 +1614,8 @@ void ClearCollision(vk::CommandBuffer cmd) {
     FullBarrier(cmd);
 }
 
-// Copies the scene's depth for the programs to read while draws write it, as the game's copy of
-// its depth lets them, and leaves the depth an attachment.
+// Copies the scene's depth, as the game does, for programs to read while draws write it. Leaves the
+// depth an attachment.
 void CopyDepth(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     constexpr auto Copy = vk::PipelineStageFlagBits2::eCopy;
@@ -1831,8 +1810,7 @@ void DownsampleDepth(vk::CommandBuffer cmd, const Image& depth, bool attached, v
     constexpr auto Attachment = vk::ImageLayout::eDepthStencilAttachmentOptimal;
     constexpr auto Writes = vk::AccessFlagBits2::eDepthStencilAttachmentRead |
                             vk::AccessFlagBits2::eDepthStencilAttachmentWrite;
-    // The last half draws tested and sampled the half depth, and before them the frame's other
-    // users of the motion blur's memory wrote it.
+    // After the last half draws, and the frame's other users of the motion blur's memory.
     const std::array<vk::ImageMemoryBarrier2, 2> before{{
         {.srcStageMask = Tests | MotionBlur::BorrowerStages,
          .srcAccessMask = MotionBlur::BorrowerWrites,
@@ -1875,8 +1853,7 @@ void DownsampleDepth(vk::CommandBuffer cmd, const Image& depth, bool attached, v
          .newLayout = vk::ImageLayout::eTransferSrcOptimal,
          .image = g_half_depth.image,
          .subresourceRange = DepthRange},
-        // The last half draws read the copy, and before them the frame's other users of the motion
-        // blur's memory wrote it.
+        // After the last half draws, and the frame's other users of the motion blur's memory.
         {.srcStageMask = MotionBlur::BorrowerStages,
          .srcAccessMask = MotionBlur::BorrowerWrites,
          .dstStageMask = Copy,
@@ -1926,9 +1903,8 @@ void DownsampleDepth(vk::CommandBuffer cmd, const Image& depth, bool attached, v
                          dl);
 }
 
-// Outside rendering, after the half draws, with the scene's depth an attachment if attached is
-// true, or readable: moves the depth they wrote into the scene's where it lies nearer, which every
-// pass after them reads, and leaves it an attachment.
+// Outside rendering, after the half draws: moves the depth they wrote into the scene's where it is
+// nearer, and leaves the scene's an attachment, which it already is if attached is true.
 void MergeHalfDepth(vk::CommandBuffer cmd, const Image& depth, bool attached, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     constexpr auto Fragment = vk::PipelineStageFlagBits2::eFragmentShader;
@@ -1971,12 +1947,11 @@ void MergeHalfDepth(vk::CommandBuffer cmd, const Image& depth, bool attached, vk
     cmd.endRendering(dl);
 }
 
-// Outside rendering: clears the half target and begins its rendering, tested against the half
-// depth, which the draws that write the depth write, with the scene's viewport at half its size.
+// Outside rendering: clears the half target and begins its rendering over the half depth, with the
+// scene's viewport at half its size.
 void BeginHalf(vk::CommandBuffer cmd, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
-    // The last composite sampled the target, and before it the frame's other users of the motion
-    // blur's memory wrote it.
+    // After the last composite, and the frame's other users of the motion blur's memory.
     const vk::ImageMemoryBarrier2 to_target{
         .srcStageMask = MotionBlur::BorrowerStages,
         .srcAccessMask = MotionBlur::BorrowerWrites,
@@ -2288,8 +2263,8 @@ bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent, cons
         g_fog_ready = true;
     }
     if (g_half) {
-        // Half pixel x covers the scene's pixels 2x and 2x + 1. The targets live in the after-fog
-        // draws alone, between the frame's other users of half_lender's memory and the blur.
+        // The targets live in the after-fog draws alone, between the other users of half_lender's
+        // memory and the blur.
         const vk::Extent2D half{(extent.width + 1) / 2, (extent.height + 1) / 2};
         g_memory->Destroy(g_half_color);
         g_half_color = g_memory->CreateImageIn(half_lender, 2, g_scene_format, half,
@@ -2303,8 +2278,7 @@ bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent, cons
                                                    vk::ImageUsageFlagBits::eTransferSrc,
                                                vk::ImageAspectFlagBits::eDepth);
         g_memory->Destroy(g_half_depth_copy);
-        // The draws read the copy in the depth read-only layout, which only an image with the
-        // attachment usage may take.
+        // Only an image with the attachment usage may take the depth read-only layout.
         g_half_depth_copy = g_memory->CreateImageIn(
             half_lender, 2, g_depth_format, half,
             vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst |
@@ -2444,8 +2418,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         }
         FullBarrier(cmd);
     }
-    // The pool holds the game's pools, and grows to the most the programs read when the game moves
-    // more particles than its own pool holds: no particle the game moves goes without a record.
+    // The game can move more particles than its own pool holds, and each one needs a record.
     const u32 pool_particles = frame.particles > PoolParticles(frame) ? Scene::ParticlePoolParticles
                                                                       : PoolParticles(frame);
     if (!g_pool_ready || pool_particles > g_pool_particles || PoolObjects(frame) > g_pool_objects) {
@@ -2606,8 +2579,7 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
     static std::vector<u32> job_of;
     jobs.clear();
     job_of.assign(header.room.particle_draws, ~0u);
-    // A job a draw, whose commands, the draw's submeshes, all draw its instances from 0; the live
-    // words start with a word a draw.
+    // A job a draw: its commands are its submeshes. The live words start with a word a draw.
     u32 words = header.room.particle_draws;
     const auto each_command = [&](auto&& visit) {
         for (u32 r = 0; r < frame.runs; r++) {
@@ -2712,8 +2684,8 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
     cmd.pushConstants(g_compact.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
                       dl);
     cmd.dispatch(static_cast<u32>(jobs.size()), 1, 1, dl);
-    // The debris runs, each merged into one draw: the G-buffer's, then the cascades', which take
-    // the room the G-buffer's leave.
+    // Merges each debris run into one draw: the G-buffer's first, then the cascades' in the room
+    // left.
     static std::vector<MergeRun> merge_runs;
     static std::vector<MergeRun> cascade_runs;
     merge_runs.clear();
@@ -3003,8 +2975,7 @@ void RecordCollision(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D ext
                   vk::AccessFlagBits2::eShaderSampledRead);
     // The last frame's move program read the copy.
     FullBarrier(cmd);
-    // The game's program runs groups of 10 by 10 pixels. Larger groups copy the same pixels in
-    // less time: a group has a cost of its own.
+    // The game's groups are 10 by 10 pixels; larger ones copy the same pixels in less time.
     constexpr u32 GroupPixels = 32;
     // u_f4Size: the copy's size, then the frame's pixels to each of the copy's, in the frame's
     // own entry, which no frame in flight reads.
@@ -3082,8 +3053,8 @@ void RecordColorBackup(vk::CommandBuffer cmd, const Scene::Header& header, bool 
     const std::array<u32, 3> groups{
         (g_color_copy.extent.width + CopyGroupPixels - 1) / CopyGroupPixels,
         (g_color_copy.extent.height + CopyGroupPixels - 1) / CopyGroupPixels, 1};
-    // The frame's RecordEmitterColors reads the copy for the objects the probe finds. A frame
-    // without it leaves the copy to a later frame's.
+    // The probe sizes the copy for this frame's RecordEmitterColors. When that does not run, the
+    // whole copy is made for a later frame's.
     const bool probed = drawn && header.particles.objects != 0;
     if (probed) {
         const ColorProbePush probe{
@@ -3457,8 +3428,7 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
         attached = true;
     }
     if (half_used) {
-        // The next users of the targets' memory wait for MotionBlur::BorrowerStages, which leave
-        // out the half depth's tests.
+        // The memory's next users wait for MotionBlur::BorrowerStages, which leave out the tests.
         const vk::MemoryBarrier2 returned{
             .srcStageMask = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
                             vk::PipelineStageFlagBits2::eLateFragmentTests,

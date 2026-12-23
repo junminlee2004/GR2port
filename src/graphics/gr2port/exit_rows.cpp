@@ -32,8 +32,7 @@ using namespace MenuKit;
 // u64 FUN_015165c0(texts, key): the record of a text key in the language's bank, or 0.
 constexpr Hooks::Entry FindText{0x15165c0, 6, Hooks::FramePrologue};
 // void FUN_01243cb0(float width, float, float, button, asset, key, selected key, selected, ,
-// disabled): makes a menu button and starts its clip's load. Width is the widest text of the
-// list's rows, which sets the length of each of them.
+// disabled): makes a menu button and starts its clip's load. Width is the widest text of the list.
 constexpr Hooks::Entry MakeButton{0x1243cb0, 6, Hooks::FramePrologue};
 // void FUN_01244330(button): a menu button's frame.
 constexpr Hooks::Entry TickButton{0x1244330, 6, Hooks::FramePrologue};
@@ -592,9 +591,8 @@ void SteerTitle(Row& row, u64 menu, u64 input) {
     const bool up = (repeated & UpButtons) != 0;
     const s32 selected = Read<s32>(menu + TitleSelected);
     const bool listed = state == TitleOpening || state == TitleListed;
-    // The menu takes no input while the question is open. With the added row selected the list
-    // takes only the button that closes it: its other input code reads its rows by the selected
-    // number, which stays the added row's until the list opens again.
+    // No input while the question is open. With the added row selected, only the button that closes
+    // the list gets through: the menu's other input code reads its rows by the selected number.
     bool masked =
         row.phase != Phase::Idle || (listed && selected == TitleOwnRow && (decide || !cancel));
     if (listed && row.phase == Phase::Idle && IsShown(row.button) &&

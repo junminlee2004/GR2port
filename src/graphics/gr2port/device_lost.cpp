@@ -65,8 +65,7 @@ struct FrameNote {
     u64 frame = 0;
     u32 marks = 0;
     std::array<u8, MaxMarks> passes{};
-    // The frame's packet, which stays as it is while the frame is in flight, and a copy of its
-    // start.
+    // The frame's packet, unchanged while the frame is in flight, and a copy of its start.
     const u8* packet = nullptr;
     Scene::Header header{};
 };
@@ -92,8 +91,7 @@ struct Range {
     u64 size = 0;
 };
 
-// A device address in a record: its byte offset and, for one read only when a count in the
-// record is not 0, that count's offset.
+// A device address at offset in a record, read only when the count at guard is not 0.
 struct Field {
     std::string_view name;
     u64 offset;
@@ -365,8 +363,7 @@ void ReportFrames(u64 frame) {
     }
 }
 
-// The frames in flight still hold their packets: what each draws, and its records' device
-// addresses checked against the buffers.
+// Logs what each frame in flight draws, and checks its records' device addresses.
 void ReportPackets(u64 frame) {
     g_logged_addresses = 0;
     for (u64 f = frame < g_frames_in_flight ? 1 : frame - g_frames_in_flight + 1; f <= frame; f++) {
@@ -394,8 +391,7 @@ void ReportPackets(u64 frame) {
     }
 }
 
-// The records of the frames in flight that the game's own programs draw from, as words: the
-// constants the game gave them are what a look at a stuck pass needs.
+// Logs, as words, the records of the frames in flight that the game's own programs draw from.
 void ReportRecords(u64 frame) {
     for (u64 f = frame < g_frames_in_flight ? 1 : frame - g_frames_in_flight + 1; f <= frame; f++) {
         const FrameNote& note = g_frames[f % KeptFrames];
@@ -498,8 +494,7 @@ void ReportFault(const Device& d) {
         .pAddressInfos = addresses.data(),
         .pVendorInfos = vendors.data(),
     };
-    // Without the fault's binary the vendor's is not asked for, so a driver that has one answers
-    // incomplete and still fills in the rest.
+    // A driver whose binary is not asked for answers incomplete and still fills in the rest.
     const u64 binary_bytes = counts.vendorBinarySize;
     std::vector<u8> binary(d.fault_binary ? binary_bytes : 0);
     counts.vendorBinarySize = binary.size();
@@ -782,7 +777,6 @@ void Forget(const u8* packet) {
 void Note(const Scene::Header& header, const u8* packet) {
     FrameNote& note = g_frames[g_frame.load(std::memory_order_relaxed) % KeptFrames];
     {
-        // The reports read a note under the same lock: its frame, header and packet go together.
         const std::scoped_lock lock{g_buffers_mutex};
         note.header = header;
         note.packet = packet;

@@ -110,8 +110,7 @@ std::vector<u8> WriteTexts(const std::vector<u8>& txb, const Texts& texts) {
     return out;
 }
 
-// A text: its head, its words in UTF-8 and its runs of one font, each from its first character to
-// the one past its last.
+// A run of one font, from its first character to the one past its last.
 struct Run {
     u16 begin;
     u16 end;
@@ -167,8 +166,8 @@ u64 ByteOf(std::string_view words, u64 at) {
     return byte;
 }
 
-// The spaces a key guide puts between two prompts: those before the icon of a prompt after the
-// first, when they are two or more or an ideographic space. Empty when text has no such spaces.
+// The spaces between two prompts of a key guide, two or more or an ideographic one, before an icon
+// that is not the first. Empty when there are none.
 std::string_view Gap(const Text& text, u32 icon) {
     constexpr std::string_view Ideographic = "\xe3\x80\x80";
     const std::string_view words = text.words;
@@ -198,8 +197,7 @@ std::string_view Gap(const Text& text, u32 icon) {
     return {};
 }
 
-// The key guide text with its last prompt, when that is the options button's, saying the words of
-// to_game, the Return to Game prompt.
+// text with its last prompt, if that is the options button's, replaced by the Return to Game one.
 Text WithReturn(Text text, const Text& to_game, u32 icon) {
     const auto last = std::ranges::find(text.runs | std::views::reverse, icon, &Run::font).base();
     if (last == text.runs.begin()) {

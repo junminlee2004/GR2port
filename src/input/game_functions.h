@@ -14,10 +14,8 @@ class GameController;
 }
 
 // Gravity Rush 2's own functions, bound to keys by the input config's gr2_<function> lines. The
-// game's Controls option picks one of five control types, Type A to Type E, which differ only in
-// how the player evades and changes gravity style. A function's key does the same in every type: a
-// function on the same pad input in every type binds that input, and Evade and the three styles
-// press the pad inputs of the type the game uses as their key goes down.
+// game's five control types, Type A to Type E, differ only in how the player evades and changes
+// gravity style: those functions press the inputs of the type in use as their key goes down.
 namespace Input::GameFunctions {
 
 /// The game's control types, Type A to Type E.
@@ -72,10 +70,8 @@ void EvadeOrSlide(GameController* controller, bool pressed, s16 left_x, s16 left
 void ChangeStyle(GameController* controller, Style style, bool pressed, s16 left_y, s16 right_y);
 
 /// Input handling, when Open Collection's or Open Picture Roll's key goes down or up: while the
-/// camera is out, a touch pad click at the bottom left corner of the pad, as the photo mode's
-/// Collection prompt shows it. If right is true, the click is at the bottom right corner, as
-/// its Picture Roll prompt shows it. The game opens Collection for a click on the pad's left
-/// and Picture Roll for one on its right.
+/// camera is out, a touch pad click at the bottom left corner, or if right is true at the bottom
+/// right. The game opens Collection for a click on the left and Picture Roll for one on the right.
 void PhotoCorner(GameController* controller, bool right, bool pressed);
 
 } // namespace Input::GameFunctions

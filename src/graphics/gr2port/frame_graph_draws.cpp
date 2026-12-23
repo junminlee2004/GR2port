@@ -21,13 +21,9 @@ namespace {
 // and write GNM commands, which nothing reads.
 constexpr Hooks::Entry DrawLoop{0x14214e0, 6, Hooks::FramePrologue};
 
-// The engine's drawing above the binders, which builds only commands once they return: the draw
-// calls FUN_016173f0 (indexed) and FUN_01617340, and with them their state commit FUN_01614150;
-// the target setter FUN_016137a0; the program configuration FUN_01616440 and the pixel program
-// FUN_0042f150; the constant builders of the 2D shader objects (their virtual function at +0x38),
-// the strokes' geometry program FUN_017b6430, and the bind item's function FUN_013ecc20, whose
-// buffers UiItems reads from the item. UiItems reads the screen drawing from its items, and the
-// frame graph's draw loop already returns.
+// The drawing above the binders: the draw calls FUN_016173f0 (indexed) and FUN_01617340, the target
+// setter, the program configuration, the pixel program, the 2D shader objects' constant builders
+// (virtual function +0x38), the strokes' geometry program and the bind item's FUN_013ecc20.
 constexpr std::array Drawing{
     Hooks::Entry{0x16173f0, 6, Hooks::FramePrologue},
     Hooks::Entry{0x1617340, 6, Hooks::FramePrologue},
@@ -52,15 +48,12 @@ constexpr std::array Drawing{
     Hooks::Entry{0x13ecc20, 6, Hooks::FramePrologue},
 };
 
-// What the game calls for each draw and dispatch on a graphics context, which write only command
-// buffer data and packets, so they return at once: FUN_0042dc50 binds a draw's shaders and writes
-// their constants, and FUN_0042da70 does the same for a dispatch.
+// FUN_0042dc50 binds a draw's shaders and constants and FUN_0042da70 a dispatch's: only commands
+// and their data, which nothing reads.
 constexpr std::array Binders{
     Hooks::Entry{0x42dc50, 6, Hooks::FramePrologue},
     Hooks::Entry{0x42da70, 6, Hooks::FramePrologue},
-    // The binders copy a stage's constant buffers, buffers, read-write buffers, textures,
-    // read-write textures and samplers for its next draw on a graphics context, then for the next
-    // dispatch on a compute queue.
+    // A stage's constants, buffers, textures and samplers for a draw, then for a compute dispatch.
     Hooks::Entry{0x42f410, 6, Hooks::FramePrologue},
     Hooks::Entry{0x42f690, 6, Hooks::FramePrologue},
     Hooks::Entry{0x42f7d0, 6, Hooks::FramePrologue},
@@ -75,10 +68,8 @@ constexpr std::array Binders{
     Hooks::Entry{0x42d590, 6, Hooks::FramePrologue},
 };
 
-// FUN_00414c00(commands, bytes, alignment) takes room in a command buffer for bytes of data,
-// aligned to 2 to the power of alignment bytes, and returns it: a label's slot, or constants a
-// binder points a program at. The game's function writes a NOP over the room, which nothing reads,
-// so the room holds the data alone.
+// FUN_00414c00(commands, bytes, alignment): room for bytes in a command buffer, aligned to
+// 1 << alignment. The game's also writes a NOP over it, which nothing reads.
 constexpr Hooks::Entry Allocator{0x414c00, 6, Hooks::FramePrologue};
 
 // The head of a command buffer of the game: its first word, its end, its next free word, and the
@@ -94,11 +85,8 @@ struct CommandBuffer {
 // push rbp; mov rbp, rsp.
 constexpr std::array<u8, 11> PushFrame{0x55, 0x48, 0x89, 0xe5};
 
-// Functions that write packets which nothing reads, so they return at once, as UiCapture makes the
-// writers of the screen drawing's programs, registers and draws return: a compute queue's
-// dispatch, FUN_0042cfb0 and FUN_00413560, the functions that reserve room for one packet, call
-// the driver and advance, and the thunks of two driver functions whose results the game leaves
-// unused.
+// Functions that only write packets, which nothing reads: a compute queue's dispatch, those that
+// reserve a packet's room and call the driver, and two thunks whose results the game leaves unused.
 constexpr std::array Returning{
     Hooks::Entry{0x42cfb0, 4, PushFrame},
     Hooks::Entry{0x413560, 4, PushFrame},
@@ -125,18 +113,15 @@ constexpr std::array Returning{
     Hooks::Entry{0x429b40, 4, PushFrame},
     Hooks::Entry{0x4112d0, 4, PushFrame},
     Hooks::Entry{0x42ab60, 4, PushFrame},
-    // A graphics command buffer's cache flushes and waits, among them the frame's first flush and
-    // its last wait, and the room the frame leaves at its end for flip packets, which the submit
-    // does not write.
+    // A graphics command buffer's cache flushes and waits, and the room the frame leaves at its end
+    // for flip packets.
     Hooks::Entry{0x414950, 4, PushFrame},
     Hooks::Entry{0x416730, 4, PushFrame},
     Hooks::Entry{0x416b40, 4, PushFrame},
     Hooks::Entry{0x4170d0, 4, PushFrame},
-    // The writers of other registers, which the frame graph's passes and the screen drawing
-    // send: the registers of the draw wrappers' state flush FUN_01614150, the targets and
-    // viewports of FUN_016137a0, FUN_01616ee0, FUN_0161b3e0 and FUN_0161b760, the index buffer's
-    // size of FUN_01616e10, the pipeline events, the shader stages of FUN_00414b70, and the pixel
-    // inputs and the DMA of constants of FUN_0042dc50. Each writes its packet and nothing else.
+    // The registers of the state flush FUN_01614150, the targets and viewports of FUN_016137a0,
+    // FUN_01616ee0, FUN_0161b3e0 and FUN_0161b760, the index buffer's size of FUN_01616e10, the
+    // shader stages of FUN_00414b70, FUN_0042dc50's inputs and DMA, and the pipeline events.
     Hooks::Entry{0x411550, 4, PushFrame},
     Hooks::Entry{0x411680, 4, PushFrame},
     Hooks::Entry{0x411710, 4, PushFrame},
@@ -186,16 +171,13 @@ constexpr std::array Returning{
     // from the player's objects.
     Hooks::Entry{0x429820, 6, Hooks::FramePrologue},
     Hooks::Entry{0x42bf10, 6, Hooks::FramePrologue},
-    // The frame graph's deformer passes, FUN_01421700 for each kind: the begin, record and end
-    // functions of a kind bind and dispatch its programs and write the words of the dispatch into
-    // the constants the record's builder took for this frame, which nothing reads. Capture reads
-    // the records when the frame graph starts.
+    // The deformer passes, FUN_01421700 for each kind, which bind and dispatch its programs.
+    // Capture reads the records when the frame graph starts.
     Hooks::Entry{0x1421700, 6, Hooks::FramePrologue},
 };
 
-// The draw thread sorts the frame's item keys and its deformer list with FUN_017b9330(first, last,
-// depth), the standard library's sort of u32 words. A radix sort leaves the same words in the
-// same order, since words that compare equal are the same.
+// FUN_017b9330(first, last, depth): the standard library's sort of u32 words, of the item keys and
+// the deformer list. Equal words are the same, so a radix sort leaves the same order.
 constexpr Hooks::Entry SortWords{0x17b9330, 6, Hooks::FramePrologue};
 // Below this many words the standard library's sort is the quicker.
 constexpr size_t RadixSortWords = 256;

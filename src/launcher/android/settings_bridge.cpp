@@ -1,10 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The Android launcher's settings screen (android/src/.../LauncherActivity.java) reads and changes
-// the settings through these calls, before the game starts in the same process. They give it pages
-// of rows as UTF-8 JSON: the pause menu's Graphics Settings rows split into a Display and a
-// Graphics page, then the pages of the desktop launcher's Setup dialog that apply on Android.
+// The calls of the Android launcher's settings screen (android/src/.../LauncherActivity.java), made
+// before the game starts in the same process. They give it pages of rows as UTF-8 JSON.
 
 #include <algorithm>
 #include <array>
@@ -48,12 +46,12 @@ namespace Game = Input::GameFunctions;
 using json = nlohmann::json;
 
 // The pause menu's rows the Display page shows, in its order. The Graphics page shows the others
-// but those of a desktop's window.
+// but WindowRows.
 constexpr std::array<std::string_view, 10> DisplayRows{
     "Resolution", "Dynamic Resolution", "Aspect Ratio",        "FPS Cap",          "VSync",
     "Upscaler",   "Upscaler Quality",   "Upscaler Sharpening", "Frame Generation", "Low Latency"};
 constexpr std::array<std::string_view, 2> WindowRows{"Display Mode", "Monitor Resolution"};
-// The pause menu's rows the Display page shows as sliders below those.
+// The pause menu's rows the Display page shows as sliders.
 struct PercentRow {
     std::string_view label;
     u32 Settings::Display::* setting;
@@ -74,7 +72,7 @@ struct Toggle {
     bool fallback;
 };
 
-// The desktop Setup dialog's controller switches, the settings they show and their defaults.
+// The controller switches, their settings and defaults.
 constexpr std::array Toggles{
     Toggle{"Enable Motion Controls", &CoreSettingsImpl::IsMotionControlsEnabled,
            &CoreSettingsImpl::SetMotionControlsEnabled, true},
@@ -94,8 +92,8 @@ constexpr size_t GyroSwapToggle = 1;
 constexpr size_t GyroYawToggle = 2;
 constexpr int MaxGyroDeadzone = 20;
 
-// The deadzone lines of the input config, in the order of AxisNames: each stick's and then each
-// trigger's minimum and maximum, with the defaults of the input config the game writes.
+// The deadzones in the order of AxisNames: the minimum and maximum defaults are those of the input
+// config the game writes.
 struct Axis {
     std::string_view heading;
     std::array<int, 2> fallback;
@@ -120,9 +118,8 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 8> PromptCho
     {"Keyboard and Mouse", "keyboard"},
 }};
 
-// The sensitivity sliders of the System Menu's Camera Configuration page, in its order: the game's
-// own two, then those of the Special Attack's flight and Panther Mode. Each shows the page's place,
-// 0 to 100 with 50 for the game's default; its setting holds twice that, in percent of the default.
+// The System Menu's Camera Configuration sliders, in its order. They show 0 to 100 with 50 for the
+// game's default; the settings hold twice that, in percent of the default.
 struct Sensitivity {
     std::string_view text;
     u32 Settings::Mouse::* setting;
@@ -157,8 +154,7 @@ struct Model {
 
 Model g_model;
 
-// A row: what the screen shows, and how a value the screen sends changes the model. Headings and
-// notes take no values.
+// What the screen shows, and how a value it sends changes the model. Headings and notes take none.
 struct Row {
     json shown;
     std::function<void(const std::string&)> change;
@@ -201,10 +197,9 @@ json Button(std::string_view label, std::string_view action) {
     return {{"kind", "button"}, {"label", label}, {"action", action}};
 }
 
-// A function of the game and the pad buttons that do it, by the input config's names; the screen
-// names them as layout's prompts show them. The screen takes a pad button for it and sends that
-// name, or nothing to leave the function without a button. If together is true, it takes two
-// buttons held together, the first held while the second is pressed ("l3,r2").
+// A function of the game and the pad buttons that do it, by the input config's names. The screen
+// shows them as layout's prompts do and sends a button's name, or nothing for none. If together is
+// true, it takes two buttons held together ("l3,r2": the first is held as the second is pressed).
 json Binding(std::string_view label, const std::vector<std::string>& inputs, bool together,
              std::string_view layout) {
     return {{"kind", "binding"},
@@ -249,7 +244,7 @@ Row MenuRow(size_t setting) {
                     return;
                 }
                 GraphicsMenu::ChooseSetting(setting, g_model.values, picked);
-                // As on the desktop, a handheld preset also turns the handheld's gyro switches on.
+                // A handheld preset also turns the handheld's gyro switches on.
                 if (label == PresetRow && Settings::Presets[picked].handheld) {
                     (CoreSettings.*Toggles[GyroSwapToggle].set)(true, false);
                     (CoreSettings.*Toggles[GyroYawToggle].set)(true, false);
@@ -297,9 +292,8 @@ Page DisplayPage() {
     return page;
 }
 
-// The renderer's Vulkan driver: GR2port's own for the GPU, the system's, or one the player
-// installed. The renderer's loader opens once, so the screen starts the app again after each of
-// these rows changes (restart).
+// The renderer's Vulkan driver: GR2port's own, the system's, or an installed one. The Vulkan loader
+// opens only once, so the screen restarts the app after a change (restart).
 void DriverRows(Page& page) {
     const std::vector<InstalledDriver> installed = InstalledDrivers();
     const std::string chosen = ChosenDriver();
@@ -384,8 +378,7 @@ Page ControllerPage() {
     } else {
         for (size_t axis = 0; axis < Axes.size(); axis++) {
             page.rows.push_back({Heading(Axes[axis].heading), nullptr});
-            // A trigger keeps its maximum above its minimum: moving one past the other moves the
-            // other with it.
+            // A trigger keeps its maximum above its minimum: one pushes the other.
             const bool trigger = Axes[axis].trigger;
             for (size_t bound = 0; bound < 2; bound++) {
                 const int low = trigger && bound == 1 ? DeadzoneLow + 1 : DeadzoneLow;
@@ -438,8 +431,8 @@ Page ControllerPage() {
     return page;
 }
 
-// The PlayStation button a function is on in a control type, or empty when the type uses a
-// stick, a touch pad flick or a button held with another, as in the desktop launcher's dialog.
+// The PlayStation button a function is on in a control type; empty for a stick, a touch pad flick
+// or a button held with another.
 std::string_view GameButton(const Game::Function& function, u32 type) {
     const auto buttons = Input::PadBindings::GameButtons();
     if (std::ranges::find(buttons, function.output) != buttons.end()) {
@@ -454,17 +447,15 @@ std::string_view GameButton(const Game::Function& function, u32 type) {
     return {};
 }
 
-// The input config name of a photo function's pad binding, after its key line's
-// ("gr2_hide_ui" -> "gr2_hide_ui_pad"); empty for a function without one.
+// The name of a photo function's pad binding ("gr2_hide_ui" -> "gr2_hide_ui_pad"), or empty.
 std::string PhotoName(const Game::Function& function) {
     std::string name = std::string(function.name) + "_pad";
     const auto photo = Input::PadBindings::PhotoFunctions();
     return std::ranges::find(photo, name) != photo.end() ? name : std::string{};
 }
 
-// The desktop launcher's Button Bindings dialog as a page: the game's functions that are on one
-// PlayStation button in the control type the game used last, and the photo mode's, each with the
-// pad buttons that do it. A pad button given to a function leaves the function it did.
+// The game's functions that are on one PlayStation button in the control type used last, and the
+// photo mode's, each with its pad buttons. A pad button given to a function leaves its old one.
 Page BindingsPage() {
     Model& m = g_model;
     Page page{"Button Bindings", {}};
@@ -540,8 +531,7 @@ Page BindingsPage() {
     return page;
 }
 
-// The on screen controls, which the game's own panel changes too (OnScreenControls.java). Edit
-// Layout opens the screen's editor on the layout the row holds, and sends the layout it made.
+// The on screen controls. Edit Layout opens the editor on the row's layout and sends the new one.
 Page OnScreenPage() {
     const Settings::OnScreen& screen = g_model.values.on_screen;
     const Settings::OnScreen fallback;
@@ -651,12 +641,9 @@ void SetExtra(const GamePatches::Extra& extra, bool on) {
     }
 }
 
-// The desktop's Cheats & Extras list: a switch for each patch of the patch file that it lists, on
-// as the file has it until the player changes it. The settings keep only the choices that differ.
-// A patch with others under it (their Parent names it) does all they do, as on the desktop: its
-// switch is on while it or all of them are and turns them all, and a button below it shows or
-// hides their switches, with how many are on. One of them turned off while it is on leaves it off
-// and the others on; all of them on turn it on instead.
+// The patch file's Cheats & Extras. The settings keep only the choices that differ from the file's
+// flags. A patch with others under it (their Parent names it) does all they do: its switch turns
+// them all, and it is on in their place while all of them are.
 Page ExtrasPage() {
     Page page{"Cheats & Extras", {}};
     const std::vector<GamePatches::Extra> extras = GamePatches::Extras();
@@ -732,9 +719,8 @@ std::filesystem::path GameFolder() {
     return chosen.empty() ? Common::FS::GetExecutableDirectory() : chosen;
 }
 
-// The game's folder, as the desktop's Paths tab sets it, and the user folder. The screen sends a
-// picked game folder's path after the player let the app read it, and keeps the user folder
-// itself (UserFolder.java): it moves the files to a picked one as the app starts again.
+// The game's folder and the user folder. The screen lets the app read a picked game folder before
+// it sends the path. It keeps the user folder itself (UserFolder.java).
 Page PathsPage() {
     Model& m = g_model;
     Page page{"Paths", {}};
@@ -843,7 +829,7 @@ void Open() {
     m.open = true;
 }
 
-// Everything but the online account and the folders, as the desktop's Defaults button.
+// Resets everything but the online account, the folders and pass_times.
 void SetDefaults() {
     Model& m = g_model;
     const bool pass_times = m.values.graphics.pass_times;
@@ -951,8 +937,7 @@ Java_io_github_junminlee2004_gr2port_LauncherActivity_nativeDefaults(JNIEnv* env
     return Answer(env, [] { SetDefaults(); });
 }
 
-// Whether the game's folder holds the game, which the screen asks for as it starts when it does
-// not.
+// Whether the game's folder holds the game. If not, the screen asks for the folder as it starts.
 extern "C" JNIEXPORT jboolean JNICALL
 Java_io_github_junminlee2004_gr2port_LauncherActivity_nativeHoldsGame(JNIEnv*, jclass) {
     try {

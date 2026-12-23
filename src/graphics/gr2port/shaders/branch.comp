@@ -137,9 +137,8 @@ void main() {
     const vec3 middle = Point(source, 1u);
     const vec3 end = Point(source, 2u);
     const mat4 world = jobs.jobs[index].world;
-    // The game subtracts world positions and turns the end there. Hundreds of metres from the
-    // origin those round to 0.03 mm, which on the palms' twigs of 1 cm held the leaves still for
-    // several frames and then moved them at once. Here only the twig itself is turned.
+    // Only the twig is turned. The game turns world positions, which round to 0.03 mm hundreds of
+    // metres from the origin: the leaves of 1 cm twigs then hold still for several frames and jump.
     const vec3 span = mat3(world) * (end - base);
     const float span_squared = dot(span, span);
     if (span_squared == 0.0) {

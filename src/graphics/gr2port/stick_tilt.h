@@ -11,18 +11,16 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// Gravity Rush 2's menus and title screen turn with the pad's tilt alone, through FUN_01397200,
-// and its comic pages through their own copy of that tilt in FUN_017772a0. When player 1's pad has
-// no gyro, or there is no pad, the right stick tilts them too: full deflection tilts them as far
-// as they go. In those screens the mouse moves the right stick. A pad with a gyro tilts them as
-// the game does.
+// The game's menus and title screen (FUN_01397200) and its comic pages (FUN_017772a0) turn with the
+// pad's tilt alone. When player 1's pad has no gyro, or there is no pad, the right stick, which the
+// mouse moves there, tilts them too, at full deflection as far as they go.
 namespace Gr2Port::StickTilt {
 
 /// Replaces the game's tilts with the ones that add the right stick.
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
-/// Any thread: whether a comic page ran its update in the last 200 ms. The mouse then moves the
-/// right stick, which tilts the page, and no camera behind the page takes the mouse.
+/// Any thread: whether a comic page ran its update in the last 200 ms. The mouse then tilts the
+/// page through the right stick, and does not turn a camera behind it.
 bool ComicPageShown();
 
 } // namespace Gr2Port::StickTilt

@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // The game's particle pixel program 0x1beadf8, a GPU particle's distortion model: as
-// model_distortion.frag, with the alpha dissolved by the material's noise and faded by the angle
-// the model's normal makes with the view, the depth fade scaled by the material, the curve picked
-// by the particle, and the alpha after c_materialAttr2.w held to the dissolve's threshold.
+// model_distortion.frag, with the material's dissolve, edge fade and depth fade.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
@@ -13,11 +11,9 @@
 #include "particle_gpu_material.glsl"
 #include "particle_gpu_model.glsl"
 
-// The strengths of red, green and blue and the particle's alpha; its distance in x and the scale
-// of its dissolve's place in w; the map's texture coordinates in x and y, and a vector whose
-// length can pick the place on its curve in z and w; a value in thousandths that can pick it in z;
-// the frame's normal, and the place on the material's curves in w; the frame's tangent; the
-// particle's curve, material set and material, as bits.
+// The strengths of red, green and blue, and alpha; distance in x, the dissolve's scale in w; the
+// map's coordinates in x and y, the curve's vector in z and w; the curve's value in z; normal, and
+// the place on the material's curves in w; tangent; curve, material set and material, as bits.
 layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;

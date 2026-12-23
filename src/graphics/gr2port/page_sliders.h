@@ -12,15 +12,9 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// More sliders on two pages of the System Menu. The Camera Configuration page takes two after the
-// game's Camera Sensitivity: the camera sensitivity of the Special Attack's flight and of Panther
-// Mode, which the game's own leaves alone. The Sound page takes one before the game's Music Volume:
-// Low Energy Alert, the volume of the alert that sounds while Kat's gravity energy is low. A page's
-// slider places show its own sliders and the added ones as a list, as many at a time as the page
-// has places, with a scroll bar beside them, and Up and Down move through them. Each added slider
-// is one more of the game's own slider rows, made with the game's recipe; its value acts at once
-// and goes to config.json when the page closes. GraphicsMenu, which holds the System Menu's hooks,
-// calls the functions below.
+// More sliders on two pages of the System Menu, made with the game's recipe for its slider rows.
+// A page lists its own and the added ones, as many at a time as it has places, beside a scroll
+// bar. A value acts at once and goes to config.json when the page closes.
 namespace Gr2Port::PageSliders {
 
 using DrawFunction = void PS4_SYSV_ABI (*)(u64 handle, u64 context);

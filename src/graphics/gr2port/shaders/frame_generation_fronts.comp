@@ -6,18 +6,9 @@
 
 #include "warp_edge.glsl"
 
-// Motion Warp's nearest surface that goes on to each tile of the nearest surfaces: the motion and
-// depth the warp tries for the tile's pixels beside each pixel's own. A surface covers pixels of
-// the generated frame where it goes on to, however far that is from where the frame shows it: a
-// wall the camera flies past covers the sky a long way ahead of its edge. With VOTE, each tile's
-// nearest surface (frame_generation_near.comp) leaves its depth and its tile, as one number that
-// grows nearer, in the 3 by 3 tiles around the one it goes on to, unless the pixel it goes on to
-// finds it from its own motion as the warp looks for it: a surface that moves as the ones around
-// it needs no second search. Without, each tile takes the surface of the greatest number left in
-// it, or none. And each cell of 2 by 2 tiles takes the motion of the Character list around it:
-// the list's bloom, which the blur spreads as far as 16 texels of a quarter of the scene's size,
-// moves with the list, and the warp takes it from where that motion brings it. The fronts' alpha
-// tells a tile whose cell has the list within list_reach cells.
+// Motion Warp's surface that goes on to each tile, which the warp tries beside each pixel's own.
+// With VOTE a tile's nearest surface leaves its depth and tile in the 3 by 3 tiles around where it
+// goes on to. Without, each tile takes the nearest left in it; alpha is 1 with the list around.
 layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(set = 0, binding = 0) uniform sampler2D tiles;
@@ -48,8 +39,7 @@ layout(push_constant) uniform Constants {
 shared float g_list_around[16];
 #endif
 
-// The pixel a surface goes on to finds it where its own search ends at most this many texels of
-// the nearest surfaces from it.
+// A search that ends within this many texels of the surface found it.
 const float Found = 1.0;
 
 // The way a surface at uv with clip_motion goes on, as the frame's edges let it
@@ -68,8 +58,8 @@ void main() {
     const ivec2 tile = ivec2(gl_GlobalInvocationID.xy);
     const ivec2 tile_count = (near_frame + 7) / 8;
 #ifndef VOTE
-    // A cell's first tile finds the list's motion around the cell: each cell of the list around
-    // counts by its surfaces, and less the farther from the cell its own motion takes it on.
+    // A cell's first tile finds the list's motion around the cell: each cell counts by its
+    // surfaces, and less the farther from the cell its motion takes it.
     if ((tile.x & 1) == 0 && (tile.y & 1) == 0) {
         const ivec2 cell = tile / 2;
         const ivec2 cell_count = (tile_count + 1) / 2;
@@ -123,8 +113,7 @@ void main() {
     if (all(lessThanEqual(abs(at - uv) * texels, vec2(Found)))) {
         return;
     }
-    // The depth is reversed: nearer is greater. Its fourth root spreads the far depths over the
-    // number's 16 bits.
+    // Nearer is greater. The fourth root spreads the far depths over the number's 16 bits.
     const uint key = (uint(sqrt(sqrt(clamp(front.z, 0.0, 1.0))) * 65535.0) << 16) |
                      uint(tile.y * tile_count.x + tile.x + 1);
     for (int y = -1; y <= 1; y++) {

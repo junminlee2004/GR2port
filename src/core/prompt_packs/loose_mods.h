@@ -10,10 +10,9 @@
 #include "common/types.h"
 #include "core/file_sys/ifile.h"
 
-// Loose files of the game's -mods overlay that replace single members of its PSARC archives. The
-// file <game>-mods/<folder>/<path> stands for the member <folder>/<path> of every archive that
-// holds it; the archives' other members stay as they are. A file that no archive holds becomes a
-// new member of one of them.
+// Loose files of the game's -mods overlay: <game>-mods/<folder>/<path> replaces the member
+// <folder>/<path> of every PSARC archive that holds it. A file that no archive holds becomes a new
+// member of one of them.
 namespace PromptPacks::LooseMods {
 
 struct File {

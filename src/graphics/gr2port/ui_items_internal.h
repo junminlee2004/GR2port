@@ -31,7 +31,7 @@ inline VAddr Game(VAddr address) {
 /// Adds a draw of the current item, with its kept state and virtual table.
 void Add(Draw draw);
 
-/// Copies bytes into the frame's arena and gives their address there, 0 when there is no room.
+/// Copies bytes into the frame's arena and gives their address there, 0 for no bytes.
 VAddr Keep(const void* data, u32 bytes);
 
 /// The target the item walk draws into now, and setting it, as the engine's target setter

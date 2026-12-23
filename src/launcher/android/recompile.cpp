@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Android's side of a build of recompiled mode's libraries (core/recompiled/build.h), as the
-// desktop's window runs one (launcher/qt/recompile.cpp): the app's activity unpacks the generator
-// the APK holds and shows the build's window over the game's surface
-// (android/src/.../Recompile.java), and the build's program runs from here, its output read for
-// the window's step and bar.
+// The window and the run of a build of recompiled mode's libraries (core/recompiled/build.h) on
+// Android. The activity unpacks the generator from the APK and shows the window
+// (android/src/.../Recompile.java); launcher/qt/recompile.cpp is the desktop's.
 
 #include <algorithm>
 #include <cerrno>
@@ -45,8 +43,7 @@ using Core::Recompiled::Build::Job;
 constexpr int Poll = 100;
 // How long a stopped build has to end.
 constexpr std::chrono::milliseconds StopWait{5000};
-// The bar's steps, as the desktop's window counts them: the build's steps before the compile fill
-// the first tenth, the compile, by files, most of the rest.
+// The bar's length, its places as the compile starts and ends, and what a step before that adds.
 constexpr int Steps = 1000;
 constexpr int BeforeCompile = 100;
 constexpr int Compiled = 950;
@@ -56,7 +53,7 @@ constexpr int Unknown = -1;
 // The lines of the build's output that a failure shows.
 constexpr size_t TailLines = 8;
 
-// The window, which the activity shows: its methods, called from the build's thread.
+// The activity's window. The build's thread calls it.
 class Window {
 public:
     Window()
@@ -132,8 +129,8 @@ void Fail(Window& window, const std::string& text) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Gravity Rush 2", text.c_str(), nullptr);
 }
 
-// Starts the job's program with its output, standard and error, at the reading end of a pipe,
-// which output receives. Returns the process, or -1 when it could not start.
+// Starts the job's program. output receives the reading end of a pipe with its standard output and
+// error. Returns the process, or -1 when it could not start.
 pid_t Start(const Job& job, int& output) {
     int ends[2];
     if (pipe2(ends, O_CLOEXEC) != 0) {
@@ -181,8 +178,7 @@ pid_t Start(const Job& job, int& output) {
     return process;
 }
 
-// Ends a build the player stopped: it ends its compiles with it on a SIGTERM, and is killed
-// when it is still there after StopWait.
+// Ends a stopped build: a SIGTERM, on which it ends its compiles too, and a kill after StopWait.
 void Stop(pid_t process) {
     kill(process, SIGTERM);
     const auto until = std::chrono::steady_clock::now() + StopWait;

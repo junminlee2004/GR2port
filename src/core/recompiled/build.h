@@ -10,12 +10,9 @@
 #include <utility>
 #include <vector>
 
-// Recompiled mode's libraries, made on the player's machine from their own game by the generator
-// the app carries (build-library.py with its sources, in the app's resources), in the folder
-// recompiled beside the executable: once, again for another generator, and a library of the hook
-// code for each hook code that GR2port's settings give. A start that loads hook code no library
-// holds saves it and starts again, and that start builds its library and goes on to the game. An
-// Android app, which does not start again, builds that library in the start that saved the code.
+// Recompiled mode's libraries, built from the player's game by the generator the app carries
+// (build-library.py), in the folder recompiled beside the executable. A start whose hook code no
+// library holds saves it and starts again to build one; an Android app builds it in the same start.
 namespace Core::Recompiled::Build {
 
 /// A build: what comes before the generator's run, the run, and what comes after.
@@ -38,22 +35,21 @@ struct Job {
 /// The folder beside the executable that holds the libraries.
 std::filesystem::path Folder();
 
-/// The build this start needs before the game runs, or nothing: the libraries are ready, the
-/// setting recompiled_library names libraries of its own, or the app carries no generator. Runs
-/// after the game check, which finds the game the build reads.
+/// The build this start needs before the game runs, or nothing when the libraries are ready, the
+/// setting recompiled_library names others or the app carries no generator. Runs after the game
+/// check, which finds the game the build reads.
 std::optional<Job> Needed();
 
-/// The build of the library for the hook code saved where HookDump said, for the start that
-/// saved it to run itself where it does not start again (Android).
+/// The build of the library for the hook code saved at HookDump, for a start that builds it itself
+/// (Android).
 Job HookCode();
 
-/// For a start whose hook code no library holds: where the hook code is to be saved (a prefix
-/// for its two files), or nothing when this start goes on without (it cannot build, or it was
-/// started for the hook code already).
+/// Where a start whose hook code no library holds saves it (a prefix for its two files), or nothing
+/// when it cannot build or was started for the hook code already.
 std::optional<std::filesystem::path> HookDump();
 
-/// After the hook code is saved at HookDump: starts the executable again, which builds the
-/// library and goes on to the game. Returns only when that fails.
+/// Starts the executable again to build the library of the hook code saved at HookDump. Returns
+/// only when that fails.
 void RestartForHookCode();
 
 /// At the start: whether RestartForHookCode started this run. Such a run skips the launcher.

@@ -37,8 +37,7 @@ enum class Fault : u32 {
     Kill,
 };
 
-// The buffer a stall fills over and over, the fills of a stall and of a long one, and the frame a
-// fault comes at when the variable names none.
+// The buffer a stall fills, how often, and the frame a fault comes at when none is named.
 constexpr u64 FillBytes = u64{256} << 20;
 constexpr u32 StallFills = 2600;
 constexpr u32 LongStallFills = 20000;

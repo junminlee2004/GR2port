@@ -3,13 +3,11 @@
 
 // A shadow caster's vertex, for shadow.vert and, with ALPHA_TEST, shadow_alpha.vert.
 
-// MergedDraws draws each caster list in merged runs whose records share a window of 65536. A run's
-// indices hold their caster's record less the window's first, its base instance, in the upper 16
-// bits and the vertex in the lower.
+// An index of a merged run (MergedDraws) holds the vertex in its lower 16 bits and the caster's
+// record, less the base instance, in its upper 16.
 #ifdef OWN_DRAW
-// A draw on its own takes its record from its base instance alone: its indices' upper 16 bits are
-// 0. The record's address is then one for the whole draw, which lets the driver load what the
-// program reads of it once a draw, where a run's program loads it for every vertex.
+// A draw on its own has its record in the base instance alone, which lets the driver load what the
+// program reads of it once a draw instead of for every vertex.
 #define VERTEX_INDEX uint(gl_VertexIndex)
 #define DRAW_RECORD uint(gl_BaseInstance)
 #else
@@ -25,8 +23,7 @@ layout(push_constant) uniform Constants {
     Shadows shadows;
     uint cascade;
 #ifdef PUSHED
-    // With SPEEDUPS, the cascade's view-projection of each table: registers hold these, where
-    // each vertex would load the shadows' own from memory.
+    // The cascade's view-projection of each table, which each vertex would load from memory.
     mat4 table_projection[CasterTables];
 #endif
 };
@@ -44,8 +41,7 @@ void main() {
     Casters casters = scene_casters;
     const uint i = DRAW_RECORD;
 #ifdef SPEEDUPS
-    // The record and the cascade's view-projections of each table load before any test of them, so
-    // that a draw waits for memory once: a load after a branch waits for the loads it tests.
+    // Everything loads before the first branch, so that a draw waits for memory once.
     const Address vertices = casters.casters[i].vertices;
     const uint stride = casters.casters[i].stride;
     const uint position_element = casters.casters[i].position;

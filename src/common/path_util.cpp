@@ -236,10 +236,8 @@ static bool WriteGlobalMark(const fs::path& global) {
     return !file.flush().fail();
 }
 
-// Whether the user folder is the global one. The mark in the global folder tells so, which the
-// launcher's switch writes. Without the mark, the portable folder is used when it is there, and
-// else the global folder when it is there. A request for the other mode is carried out first:
-// the folder moves to the mode's place unless a folder is there already.
+// Whether the user folder is the global one, by the rules at UserFolderMode. A request for the
+// other mode is carried out first: the folder moves unless the mode's place holds one already.
 static bool UseGlobalFolder(const fs::path& portable, const fs::path& global) {
     if (global.empty()) {
         return false;
@@ -298,8 +296,7 @@ static auto UserPaths = [] {
         SetEnvironment(RESTART_PROCESS, "");
     }
 #endif
-    // GR2port keeps every file of its own in one user folder, made if missing: userdata beside
-    // the executable or, in the global mode, GR2port in the account's application data.
+    // The one folder for every file of GR2port's own, made if missing.
 #ifdef __ANDROID__
     // On Android, the folder the player chose outside the app's own, which the app's activity
     // names before the library loads (UserFolder.java).

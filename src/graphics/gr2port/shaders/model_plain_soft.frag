@@ -14,11 +14,9 @@
 #include "particle_gpu_material.glsl"
 #include "particle_gpu_model.glsl"
 
-// The particle's colour and alpha; its distance in x and the scale of its dissolve's place in w;
-// map 0's texture coordinates in x and y, and a vector whose length can pick the place on its curve
-// in z and w; map 1's coordinates, and a value in thousandths that can pick it in z; map 2's
-// coordinates; map 3's coordinates; the view normal, and the place on the material's curves in w;
-// the particle's curve, material set and material, as bits.
+// Colour and alpha; distance in x, the dissolve's scale in w; map 0's coordinates, then a vector
+// for the curve; map 1's, then a value for it in z; map 2's; map 3's; view normal, place on the
+// curves in w; curve, material set and material, as bits.
 layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;

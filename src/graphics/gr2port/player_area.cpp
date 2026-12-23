@@ -15,11 +15,9 @@ namespace Gr2Port::PlayerArea {
 
 namespace {
 
-// FUN_0099ffe0 finds the player's area with two walks down the tree of areas.
-// FUN_009a0cd0(area, smallest, found) returns whether the player is in the area, and keeps the
-// smallest of the areas that hold the player in none of their child areas. If there is none,
-// FUN_009a0e10(area, place, nearest, found) keeps the one nearest to a place of the areas without
-// child areas.
+// FUN_0099ffe0 runs two walks down the tree of areas: (area, smallest, found) returns whether the
+// player is in the area and keeps the smallest with the player in no child area; if there is none,
+// (area, place, nearest, found) keeps the area without child areas nearest to a place.
 constexpr Hooks::Entry FindSmallest{0x9a0cd0, 6, Hooks::FramePrologue};
 constexpr Hooks::Entry FindNearest{0x9a0e10, 6, Hooks::FramePrologue};
 
@@ -43,9 +41,8 @@ constexpr u64 LocalTransform = 0x290;
 constexpr u64 WorldTransform = 0x2b0;
 
 // Fields of an area: its boxes in its own axes and in the world, grown by its margin; its model, 0
-// until it loads; whether the box in the world meets the player's; whether the area only stands in
-// for its one child area; and its margin in metres. The box of a model lies at an offset kept at
-// ModelBox, from there.
+// until it loads; whether the world box meets the player's; whether it only stands in for its one
+// child area; its margin in metres. A model's box lies at the offset kept at ModelBox, from there.
 constexpr u64 OwnBox = 0x2d0;
 constexpr u64 Model = 0x488;
 constexpr u64 WorldBox = 0x540;
@@ -125,8 +122,8 @@ bool Holds(const Box& outer, const Box& inner) {
     return true;
 }
 
-// One of the boxes the game keeps for an area, with the file's margin in place of the area's. If it
-// has child areas, the box still holds theirs with the margins the setting gives them.
+// A box the game keeps for an area, with the file's margin in place of the area's. It still holds
+// the boxes of child areas with their grown margins.
 Box WithFileMargin(u64 area, u64 box) {
     return Grown(Read<Box>(area + box), FileMargin(area) - Read<float>(area + Margin));
 }

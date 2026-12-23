@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's UI program 0x1b765d0, the comic panels' ink strokes: the colour with an alpha that
-// makes a wobbling line of width constant 0 from the stroke geometry program's distances in
-// location 1. Sums of cosines along the stroke, whose phase is constant 1 times x plus w, move the
-// line's sides; smooth steps round its ends and sides, and constant 2 sets how sharp it is.
+// The game's UI program 0x1b765d0, the comic panels' ink strokes: the colour with the alpha of a
+// wobbling line of width constant 0, from ui_stroke.vert's distances in location 1. Constant 1
+// scales x in the wobble's phase, which w moves, and constant 2 sets the sharpness.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 

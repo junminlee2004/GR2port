@@ -70,9 +70,8 @@ void Measure(float scene_ms, float scale) {
     if (g_budget_ms == 0.0f || !(scene_ms > 0.0f) || !(scale > 0.0f)) {
         return;
     }
-    // The measures come a few frames late: each moves the scale from the one its frame drew at.
-    // The scene's time falls with its pixels, the square of the scale, but for its passes that do
-    // not, so a step toward the budget lands short of it.
+    // A measure comes a few frames late, so it moves the scale from the one its frame drew at. Not
+    // every pass takes less time with fewer pixels, so a step lands short of the budget.
     float next = g_scale.load(std::memory_order_relaxed);
     if (scene_ms > g_budget_ms) {
         const float fit = scale * std::sqrt(g_budget_ms / scene_ms);

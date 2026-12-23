@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // What the skinned enemy and character glass vertex programs read beside enemy_vertex.glsl: the
-// mesh's skin stream and its palette of bones, each three rows of a 3x4 matrix, blended by the
-// vertex's weights.
+// skin stream and the palette of bones, each three rows of a 3x4 matrix.
 
 #include "enemy_vertex.glsl"
 

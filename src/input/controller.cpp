@@ -68,8 +68,8 @@ void CalculateOrientation(const Libraries::Pad::OrbisFVector3& angular_velocity,
 }
 
 #ifdef __ANDROID__
-// The device's own gyroscope and accelerometer, which player 1 reads while it has no pad (a phone's
-// on screen controls) or its pad has no gyro (a handheld's built-in controls); null while unused.
+// The device's own gyroscope and accelerometer, which player 1 reads without a pad or with a pad
+// that has no gyro; null while unused.
 SDL_Sensor* g_device_gyro = nullptr;
 SDL_Sensor* g_device_accel = nullptr;
 
@@ -96,8 +96,7 @@ void CloseDeviceSensor(SDL_Sensor*& sensor) {
 // How far the screen is turned from the device's natural orientation, in degrees, as Android's
 // display rotation counts it. SDL's orientations count it from portrait.
 int ScreenRotation() {
-    // By SDL_DisplayOrientation: unknown, landscape, landscape flipped, portrait, portrait
-    // flipped.
+    // Unknown, landscape, landscape flipped, portrait, portrait flipped.
     constexpr std::array<int, 5> Degrees{0, 90, 270, 0, 180};
     const SDL_DisplayID display = SDL_GetPrimaryDisplay();
     const int rotation = Degrees[SDL_GetCurrentDisplayOrientation(display)];
@@ -107,10 +106,9 @@ int ScreenRotation() {
     return rotation;
 }
 
-// A device sensor's reading in the axes a Steam Deck's gamepad reports held upright: x right, y
-// toward the player, z down. The handheld gyro settings then work as on a Deck. SDL gives the
-// device's axes in its natural orientation (x right, y up, z toward the viewer), from which the
-// screen's rotation turns them.
+// A device sensor's reading in the axes of a Steam Deck's gamepad held upright, for the handheld
+// gyro settings: x right, y toward the player, z down. SDL gives the axes of the device's natural
+// orientation: x right, y up, z toward the viewer.
 std::array<float, 3> UprightPadAxes(const float data[3]) {
     float right = data[0];
     float up = data[1];
@@ -334,8 +332,8 @@ void GameController::ApplySyntheticMotionLocked(u64 timestamp) {
         return; // inactive, keep the real (or mouse-emulated) sensor readings
     }
 
-    // Move towards the target pose at a bounded speed and report the matching angular velocity,
-    // so the orientation integrated from it in UpdateOrientationLocked follows the same pose.
+    // Move towards the pose at a bounded speed and report the matching angular velocity, which
+    // UpdateOrientationLocked integrates.
     float dt = 0.0f;
     if (m_last_orientation_update != 0 && timestamp > m_last_orientation_update) {
         dt = static_cast<float>(timestamp - m_last_orientation_update) / 1e6f;
@@ -437,10 +435,9 @@ bool SendsNintendoPrints(SDL_JoystickID id) {
            SDL_GetGamepadProductForID(id) == RetroidNintendoLayout;
 }
 
-// SDL takes the A an Android pad sends for its bottom face button, B for its right one, X for its
-// left one and Y for its top one. A pad that sends its Nintendo prints has each at the other button
-// of its pair: its mapping with the pairs exchanged gives every button its place. A mapping
-// exchanged before stays as it is.
+// SDL takes A for the bottom face button, B for the right, X for the left and Y for the top one. A
+// pad that sends its Nintendo prints has each pair the other way round, so its mapping gets them
+// exchanged, once.
 static void PlaceFaceButtons(SDL_JoystickID id) {
     char* const current = SDL_GetGamepadMappingForID(id);
     if (current == nullptr) {
@@ -572,7 +569,6 @@ void GameControllers::TryOpenSDLControllers() {
     }
     SDL_free(new_joysticks);
 #ifdef __ANDROID__
-    // Player 1 without a pad, or with a pad without a gyro of its own, takes the device's sensors.
     GameController* player = controllers[0];
     const bool device_motion = (player->m_sdl_gamepad == nullptr ||
                                 !SDL_GamepadHasSensor(player->m_sdl_gamepad, SDL_SENSOR_GYRO)) &&

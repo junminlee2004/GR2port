@@ -9,16 +9,14 @@
 // opaque/G2_EN: the enemies' bodies and cores, drawn with the game's own programs.
 namespace Gr2Port::Enemies {
 
-/// Where the vertices of the lists the characters' depth takes keep their clip positions and find
-/// the last frame's (Velocity::ClipHistory, and renderer.cpp's last clip modes), and with Motion
-/// Warp the share of their motion they go on by.
+/// The clip positions the enemies' vertices write and the last frame's (Velocity::ClipHistory), how
+/// those are found (renderer.cpp's last clip modes), and Motion Warp's share of their motion.
 struct Clips {
     u64 history;
     u64 last_history;
     u32 last_clip_mode;
     float share;
-    /// Motion Warp's: the size of the frame's world, which Dynamic Resolution draws into the top
-    /// left of the scene's images.
+    /// Motion Warp: the size the frame's world has in the top left of the scene's images.
     std::array<float, 2> frame{};
 };
 

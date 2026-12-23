@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // The GPU particle effect vertex program (0x1b5da3c, in both passes): the model's point on a mesh
-// moved by the displacement map, with the colour, normal, tangent, world and view positions and
-// the texture coordinates of the material's window. Include particle_gpu_surface_vertex.glsl
-// first.
+// moved by the displacement map. Include particle_gpu_surface_vertex.glsl first.
 
 #extension GL_EXT_nonuniform_qualifier : require
 
@@ -16,10 +14,9 @@ layout(set = 0, binding = 1) uniform sampler texture_sampler;
 const uint EffectFlagColor = 0x1u;
 const uint EffectFlagDisplace = 0x4000u;
 
-// The colour; the tangent, and its w; the age t in x; the normal, and the world position's x;
-// the world position's y and z, and the view position's x and y; the view position's z, and the
-// texture coordinates; the material set twice and the set plus 0x8000, as bits. All 0 for
-// particles not shown.
+// Colour; tangent and its w; age t in x; normal, world x; world y and z, view x and y; view z,
+// texture coordinates; the material set twice and the set plus 0x8000, as bits. All 0 for particles
+// not shown.
 layout(location = 0) out vec4 attr0;
 layout(location = 1) out vec4 attr1;
 layout(location = 2) out vec4 attr2;

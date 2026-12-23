@@ -40,13 +40,9 @@ namespace Gr2Port::Shadows {
 
 namespace {
 
-// A map for each of the first two cascades and a map for the last, their sides by shadow quality
-// in the order of Settings::Quality: the game's 2048 and 4096, then 2048 and 2048, then 1024 and
-// 2048 for Low and for Off, 8192 and 16384 for Max, twice the game's for High, and 1024 and 1024
-// for Lowest, whose last map takes 0.3 ms off its cascade on the Retroid Pocket 6. High and Max
-// stretch the first two cascades over twice and three times the game's depths
-// (shadow_distance.cpp): Max's larger maps keep the near texels as fine as before and halve the
-// far ones. A device whose maps cannot reach a side takes its largest.
+// The sides of the first two cascades' maps and of the last one's, by shadow quality in the order
+// of Settings::Quality. High and Max stretch the first two cascades over twice and three times the
+// game's depths (shadow_distance.cpp). A device that cannot reach a side takes its largest.
 constexpr u32 LastCascade = Scene::Cascades - 1;
 constexpr std::array<std::array<u32, 2>, 7> MapSides{{{2048, 4096},
                                                       {2048, 2048},
@@ -87,9 +83,8 @@ vk::DescriptorSet g_set;
 std::array<Pipeline, Scene::CasterLists> g_pipelines;
 // With g_pushed, those for the casters drawn on their own (MergedDraws).
 std::array<Pipeline, Scene::CasterLists> g_own_pipelines;
-// Whether the casters' vertex programs read their cascade's view-projections from the push
-// constants: the experimental speedups', on a device whose push constants hold them (128 bytes
-// are all a device must have). Each vertex loads them from the packet otherwise.
+// Whether the casters' vertex programs take their cascade's view-projections from the push
+// constants: the experimental speedups', where the device's push constants have the room.
 bool g_pushed = false;
 
 // The casters' push constants: without g_pushed, up to the view-projections.
@@ -97,8 +92,8 @@ u32 PushBytes() {
     return g_pushed ? sizeof(PushConstants) : offsetof(PushConstants, projections);
 }
 
-// The pass's time budget: over a hundred times a normal pass on an RTX A2000 (1.5 ms), and an
-// eighth of Windows' 2 s timeout. A pass past it draws the rest of its vertices outside the maps.
+// The pass's time budget, an eighth of Windows' 2 s timeout. A pass past it draws the rest of its
+// vertices outside the maps.
 constexpr double BudgetMs = 250.0;
 // The device clock's rate is measured against timestamps at least this many nanoseconds apart.
 constexpr double RateSpanNs = 1e9;
@@ -134,8 +129,7 @@ u32 MapSize(u32 cascade) {
 }
 
 // How many times finer than the game's the cascade's map is, at least 1. The slope part of the
-// depth bias counts texels, so a finer map takes that many times the game's slope factor to keep
-// its bias in depth, which the taps at the game's offsets need.
+// depth bias counts texels, so it grows by this to keep the game's bias in depth.
 float Finer(u32 cascade) {
     const u32 game_size = cascade == LastCascade ? MapSides[0][1] : MapSides[0][0];
     return std::max(static_cast<float>(MapSize(cascade)) / static_cast<float>(game_size), 1.0f);

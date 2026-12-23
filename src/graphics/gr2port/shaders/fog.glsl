@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The fog's cells: columns over the screen, each of slices that grow with depth, the game's 160 by
-// 90 by 128 unless the fog quality sets fewer. A slice's depth runs as the square of its share,
-// between the near plane and the fog's far one.
+// The fog's cells: columns over the screen, each of slices whose depth runs as the square of their
+// share, from the near plane to the fog's far one. The game's grid unless the fog quality is lower.
 
 layout(constant_id = 0) const int FogColumns = 160;
 layout(constant_id = 1) const int FogRows = 90;

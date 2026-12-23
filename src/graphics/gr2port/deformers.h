@@ -18,26 +18,22 @@ namespace Gr2Port::Scene {
 struct Header;
 }
 
-// The game's deformed instances (SObj kind 0x19, 0x180 bytes): a copy of a shape's vertex buffer
-// that the game's compute deformers rewrite each frame. The renderer keeps its own copy of each
-// and runs its own deformers on it. An instance holds its handle at +0x13c, which no game code
-// reads or writes; the capture registers an instance the first time it meets it.
+// The game's deformed instances (SObj kind 0x19, 0x180 bytes): copies of a shape's vertex buffer
+// that its compute deformers rewrite each frame. The renderer deforms copies of its own. An
+// instance holds its handle at +0x13c, which no game code reads or writes.
 namespace Gr2Port::Deformers {
 
-/// The renderer's copy of a deformed instance: the device addresses of its vertex data and, when
-/// it has any, of its state. A shape with cloth holds its particles' state there (a u32 the write
-/// pass sets once the particles hold positions, the last frame it drew them in, padding to 32
-/// bytes, then five float4 each, the Particle of soft_body.glsl).
+/// The device addresses of an instance's vertex copy and of its state, 0 for none. Cloth's state is
+/// a u32 set once the particles hold positions, the last frame it drew them in, padding to 32
+/// bytes, then the Particle of soft_body.glsl per particle.
 struct Copy {
     u64 vertices = 0;
     u64 state = 0;
 };
 
-/// Capture thread: the renderer's copy of the deformed instance whose vertex buffer object is at
-/// vertex_buffer, a copy of mesh's shape, usable from the frame being captured; zeros when the
-/// copies have no room for it until Grow makes some, or the instance's layout is not its shape's.
-/// The capture's frame marks the instance used. A shape without cloth gets state_bytes of zeroed
-/// state with its first copy.
+/// Capture thread: the copy of the instance whose vertex buffer object is at vertex_buffer, of
+/// mesh's shape, marked as used in frame. Zeros without room until Grow, or when its layout is not
+/// its shape's. A shape without cloth gets state_bytes of zeroed state.
 Copy Get(VAddr vertex_buffer, VAddr shape, const Meshes::Mesh& mesh, u64 frame,
          u64 state_bytes = 0);
 
@@ -49,35 +45,29 @@ bool Start(const Device& device, Memory& memory);
 /// room for their copies.
 u32 TakeRefused();
 
-/// Render thread, before it draws a packet: adds a block for the copies that found no room, as
-/// large as all the blocks before it or as the largest of those copies. frame is the render frame.
+/// Render thread, before it draws a packet: adds a block of memory when copies found no room.
 void Grow(u64 frame);
 
-/// Render thread, after the device is lost and before Start runs again on a new one, with the
-/// capture held: drops the outgrown blended vertices unmade, as they vanish with the device, and
-/// forgets every instance's copy, so the next Get registers it again.
+/// Render thread, after the device is lost and before Start runs again, with the capture held:
+/// forgets every copy and buffer, so the next Get registers an instance again.
 void DeviceGone();
 
-/// Render thread, before the frame's draws: records the copies that fill new instances' copies,
-/// and frees the copies of instances unused for a while once the frames that may draw them are
-/// done. Frames up to completed are done on the GPU; game_frame is the packet's frame.
+/// Render thread, before the frame's draws: fills new instances' copies and frees those long
+/// unused. Frames up to completed are done on the GPU; game_frame is the packet's frame.
 void Update(vk::CommandBuffer cmd, u64 frame, u64 completed, u64 game_frame);
 
-/// Render thread, outside rendering: runs the packet's effector grid, skin jobs and SoftBody jobs,
-/// in the game's order, and its blend jobs, and makes the copies visible to vertex shaders. The
-/// packet is at address. The cloth takes a step at each whole 30 fps frame of the game's time
-/// within game_step, the time since the last packet recorded in 30 fps frames.
+/// Render thread, outside rendering: runs the effector grid and the skin, SoftBody and blend jobs
+/// of the packet at address. The cloth takes a step at each whole 30 fps frame within game_step,
+/// the time since the last packet recorded in 30 fps frames.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, float game_step);
 
 /// The device address of the effector grid that Record fills for a packet with cloth or vegetation.
 u64 GridAddress();
 
-/// Any thread: the device address of the blended vertices that Record fills from a packet's blend
-/// jobs, 0 before Start or without the experimental speedups.
+/// Any thread: the device address of the blended vertices, 0 before Start or without the speedups.
 u64 BlendedAddress();
 
-/// Render thread: gives the blended vertices room for vertices, in a new buffer when they have
-/// less. The buffers they had stay until no packet names them. False when no memory was left.
+/// Render thread: gives the blended vertices room for vertices. False when no memory was left.
 bool HoldBlended(u32 vertices);
 
 struct Stats {

@@ -30,8 +30,7 @@ class CodeGenerator;
 // swing a 30 fps step gives the wave.
 namespace Gr2Port::HairFlutter {
 
-/// Scales the hair's flutter limit and the float's, Kat's swirl's and her styles' pushes on the
-/// hair by the game step's time, and the wave's push to the hair's swing at 30 fps.
+/// Hooks the steps of the hair and the game's pushes on it.
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::HairFlutter

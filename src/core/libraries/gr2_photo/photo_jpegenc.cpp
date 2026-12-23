@@ -248,8 +248,7 @@ s32 PS4_SYSV_ABI sceJpegEncEncode(OrbisJpegEncHandle handle, const OrbisJpegEncE
         }
     }
 
-    // The firmware encoder returns the size of the stream, and the game takes anything that is
-    // not positive as a failed photo.
+    // The firmware encoder returns the stream's size, and the game takes 0 or less as a failure.
     return static_cast<s32>(jpeg.size());
 }
 

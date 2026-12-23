@@ -11,10 +11,8 @@
 #include <vector>
 #include "common/types.h"
 
-// Everything the online play of Gravity Rush 2 takes from the rest of the emulator: the running
-// title, the local user, the shadNet session that NpHandler owns, two settings and the on-screen
-// notices. No other file of this folder includes np_handler.h, user_settings.h, elf_info.h or
-// core/core_settings.h.
+// What the online play of Gravity Rush 2 takes from the emulator: the running title, the local
+// user, NpHandler's shadNet session, the settings and the on-screen notices.
 namespace Libraries::Gr2Online::Host {
 
 /// Version of the online protocol, sent as X-GR2-Version. The server turns away a client whose
@@ -37,20 +35,16 @@ bool Connected();
 /// The user has a shadNet session right now. This is what the game is told.
 bool SignedIn();
 
-/// The user signed in to shadNet during this run. PlayerName and BearerToken answer with that
-/// sign-in from then on, also while the session is down: the server of the game checks the token
-/// itself and does not need the session.
+/// The user signed in to shadNet during this run. PlayerName and BearerToken keep that sign-in
+/// while the session is down, because the game's server checks the token itself.
 bool HasIdentity();
 
-/// The Online ID of the user's shadNet sign-in, kept for the run. The name of the local user when
-/// there was no sign-in. Control bytes are removed, so the value can go into a header. Empty when
-/// there is no user.
+/// The Online ID of the user's shadNet sign-in, or the local user's name without one. Control bytes
+/// are removed, so it can go into a header. Empty when there is no user.
 std::string PlayerName();
 
-/// The bearer token of the user's shadNet sign-in, which the server checks against shadNet. It is
-/// kept for the run and replaced when a new session hands out a new one. Empty when there was no
-/// sign-in. A token that is still on its way after a sign-in is waited for, for at most 2.5 s
-/// per sign-in.
+/// The bearer token of the user's latest shadNet sign-in, which the server checks. Empty without a
+/// sign-in. Waits up to 2.5 s, once per sign-in, for a token still on its way.
 std::string BearerToken();
 
 /// X-GR2-Player, X-GR2-Auth and X-GR2-Version as the server reads them. A header with no value

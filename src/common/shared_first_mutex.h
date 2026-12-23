@@ -12,21 +12,9 @@
 
 namespace Common {
 
-/**
- * Like std::shared_mutex, but a reader outranks a writer: a writer that is only
- * waiting has not taken the word, so it never holds off an incoming reader.
- * Writers can therefore be starved by busy readers - the intended trade.
- *
- * Shared acquisition is consequently recursive, which this codebase needs: guest
- * read faults re-enter the memory manager's lock, and std::shared_mutex deadlocks
- * there on MSVC's SRWLock and on libc++ (both admit a waiting writer ahead of a
- * new reader) while glibc's reader-preferring rwlock does not, so the failure
- * would appear only off Linux.
- *
- * mtx and cv are the contended slow path only; an uncontended lock_shared is a
- * load plus a CAS, which matters because the GPU command thread takes this lock
- * thousands of times per frame.
- */
+// Like std::shared_mutex, but a waiting writer never holds off a new reader. That makes shared
+// locking recursive, which the memory manager needs: a guest read fault takes its lock again, and
+// std::shared_mutex deadlocks there on Windows and with libc++. Only contention takes mtx.
 class SharedFirstMutex {
 public:
     void lock() {

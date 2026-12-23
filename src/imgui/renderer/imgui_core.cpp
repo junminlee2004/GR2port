@@ -31,8 +31,7 @@
 
 // The font atlas grows to this size at most, which every GPU the renderer runs on can make.
 constexpr int AtlasMaxSize = 8192;
-// ImGui lays its windows out on a canvas of this size, which the renderer scales to fit the
-// window and centres.
+// ImGui lays its windows out on this canvas; the renderer scales it to the window and centres it.
 constexpr ImVec2 CanvasSize{1280.0f, 720.0f};
 
 static std::vector<ImGui::Layer*> layers;
@@ -46,9 +45,8 @@ static std::mutex change_layers_mutex{};
 static ImGuiID dock_id;
 static std::atomic<std::uint32_t> force_gamepad_input_capture_count{0};
 
-// ImGui's context is not thread-safe: the window thread queues its events here, and the present
-// thread gives them to ImGui as its frame starts. A text event's text lives in SDL's memory only
-// until the next event, so it is copied.
+// ImGui's context is not thread-safe: the window thread queues its events here for the present
+// thread's next frame. SDL frees a text event's text at the next event, so it is copied.
 struct QueuedEvent {
     SDL_Event event;
     std::string text;
@@ -57,7 +55,7 @@ static std::mutex queued_events_mutex;
 static std::vector<QueuedEvent> queued_events;
 static std::vector<QueuedEvent> taken_events;
 
-// What ImGui wanted at the end of its last frame, which ProcessEvent decides by.
+// What ImGui wanted at the end of its last frame, for ProcessEvent.
 static std::atomic<bool> wants_mouse{false};
 static std::atomic<bool> wants_keyboard{false};
 static std::atomic<bool> wants_pad{false};
@@ -133,7 +131,7 @@ void Initialize(const Frontend::WindowSDL& window) {
     ::Core::Devtools::Layer::SetupSettings();
     Sdl::Init(window.GetSDLWindow());
 
-    // GR2port's renderer draws the frames: it takes vertex offsets and ImGui's texture requests.
+    // GR2port's renderer takes vertex offsets and ImGui's texture requests.
     io.BackendRendererName = "GR2port";
     io.BackendFlags |=
         ImGuiBackendFlags_RendererHasVtxOffset | ImGuiBackendFlags_RendererHasTextures;

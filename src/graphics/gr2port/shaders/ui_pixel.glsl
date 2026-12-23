@@ -20,10 +20,9 @@ layout(set = 1, binding = 0) uniform sampler samplers[4];
 layout(location = 15) flat in uint draw_index;
 
 #ifdef SPEEDUPS
-// A wave can hold the pixels of several draws of one indirect draw. Each program's UI_SHADE shades
-// one draw's pixels at a time, so the draw's block and its textures' handles are the same in every
-// lane: they load into scalar registers once for the wave, and a texture read needs no loop over the
-// lanes' handles. It takes at most one turn a lane: a lane no turn reached shades its own draw.
+// A wave can hold the pixels of several draws. UI_SHADE shades one draw's pixels at a time, so the
+// draw's block and texture handles are the same in every lane, and a texture read needs no loop
+// over them. It takes at most one turn a lane: a lane no turn reached shades its own draw.
 uint g_draw;
 #ifdef UI_SPRITE_VALUES
 // ui_vertex.glsl's SpriteValues of the turn's draw.

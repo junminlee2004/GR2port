@@ -63,13 +63,11 @@ constexpr u64 BodyExtraVelocity = 0x390;
 // How far the physics moves a body toward its object in a 30 fps frame: 100 units a second.
 constexpr float BodyReach = 100.0f / 30.0f;
 
-// How long a script's position holds, in 30 fps frames. A script that moves an object every 30 fps
-// frame comes back within this time when a frame runs long.
+// How long a script's position holds, in 30 fps frames: past one, for a frame that runs long.
 constexpr float HeldFrames = 1.5f;
 
-// How long an object takes to reach a script's position, in 30 fps frames. The script's next
-// position comes a few milliseconds before or after one 30 fps frame, and the object keeps moving
-// through the difference.
+// How long an object takes to reach a script's position, in 30 fps frames. The script's next one
+// comes a few milliseconds early or late, and the object keeps moving through the difference.
 constexpr float EaseFrames = 1.25f;
 
 // The three stubs.

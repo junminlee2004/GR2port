@@ -30,8 +30,7 @@ namespace Gr2Port::Fog {
 
 namespace {
 
-// The game's fog cells, cloud maps and noise volumes.
-// The fog's cells by fog quality: the game's 160 x 90 x 128, then 120 x 68 x 96 and 80 x 45 x 64.
+// The fog's cells by fog quality, the game's first.
 constexpr std::array<vk::Extent3D, 3> CellExtents{
     vk::Extent3D{160, 90, 128}, vk::Extent3D{120, 68, 96}, vk::Extent3D{80, 45, 64}};
 vk::Extent3D g_cells_extent = CellExtents[0];
@@ -89,8 +88,7 @@ std::array<u64, Noises> g_noise_source{};
 bool g_cleared = false;
 // False until the frame after the sun's shadow pass stopped clears its volumes.
 bool g_shadow_cleared = true;
-// Without the sun shadow setting the shadow pass never runs: the scattering reads shadow volume 0,
-// which the first clear leaves all sunlit.
+// Whether the sun's shadow pass runs. Without it the cleared shadow volumes leave all sunlit.
 bool g_sun_shadow = true;
 u32 g_cells = 0;
 u32 g_shadows = 0;
@@ -402,7 +400,7 @@ void ClearShadow(vk::CommandBuffer cmd) {
                        vk::PipelineStageFlagBits2::eFragmentShader);
 }
 
-// Copies the game's noise volumes once they exist; their bytes stay as the constructor made them.
+// Copies the game's noise volumes once they exist. The game never changes their bytes.
 void CopyNoise(vk::CommandBuffer cmd, const Scene::Header& header) {
     bool copied = false;
     for (u32 i = 0; i < Noises; i++) {
@@ -501,8 +499,7 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format) {
     g_sun_shadow = graphics.fog_shadows;
     if (!device.storage_extended_formats) {
         LOG_WARNING(Render_Vulkan, "GR2port: no 8-bit storage images, so no fog");
-        // Motion Warp's programs hold samplers of the scattered fog and of its shapes: a cell of
-        // each for them, which they never read.
+        // Motion Warp's programs hold samplers of these two, which they never read without the fog.
         const vk::ImageUsageFlags usage =
             vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst;
         g_scattered = memory.CreateVolume(ScatterFormat, {1, 1, 1}, usage);

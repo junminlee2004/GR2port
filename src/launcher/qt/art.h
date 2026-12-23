@@ -37,8 +37,7 @@ public:
     /// Darkens rect from clear at its left edge to opacity at its right edge.
     static void Fade(QPainter& painter, const QRectF& rect, int opacity);
 
-    /// Runs draw on a black picture of width x height pixels at 96 DPI, which holds ratio device
-    /// pixels for each of them.
+    /// Runs draw on a black picture of width x height at 96 DPI, ratio device pixels to each pixel.
     static QPixmap Render(int width, int height, qreal ratio,
                           const std::function<void(QPainter&)>& draw);
 

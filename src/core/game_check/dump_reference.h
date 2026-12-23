@@ -15,10 +15,9 @@ namespace Core::FileSys {
 class IBackend;
 }
 
-// The reference of a good dump, built into the executable: the game's four archives, each with
-// the size, the table of contents and the whole file's hash of its known forms and the files it
-// holds. It comes from dumps of three regions, whose archives are the same but for one of the
-// update's. For a title outside its lists, a dump's parts are logged alone.
+// The reference of a good dump, built into the executable: for each of the game's four archives the
+// size and hashes of its known forms and the files it holds, from dumps of three regions. For a
+// title outside its lists, a dump is only logged.
 namespace Gr2Port::GameCheck {
 
 /// With archives, the dump has the game's four .psarc files in its roots (update is null when it
@@ -53,10 +52,9 @@ struct WholeArchive {
 /// its answer counts whole.
 double ReadShare(const std::vector<WholeArchive>& archives);
 
-/// Reads the game's four .psarc files whole on a thread of its own and compares each one's
-/// SHA-256 with the reference of the title, which shows damage inside an archive's data that its
-/// size and table of contents hide. Each archive's size, hash and answer is logged. Destroying
-/// the object ends the reads.
+/// Reads the game's four .psarc files whole on a thread of its own and compares their SHA-256 with
+/// the reference, which shows damage that size and table of contents hide. Destroying the object
+/// ends the reads.
 class WholeRead {
 public:
     /// roots are the dump's folders or .zar archives, the update's before the game's.

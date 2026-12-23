@@ -36,8 +36,7 @@ vk::SurfaceFormatKHR PickFormat(const std::vector<vk::SurfaceFormatKHR>& formats
     return formats.front();
 }
 
-// Without VSync frames show at once where the surface allows it. Double and triple buffering
-// queue frames for the display (FIFO), the one mode every device has.
+// Immediate presents without VSync where the surface has them, else FIFO, which every device has.
 vk::PresentModeKHR PickMode(const std::vector<vk::PresentModeKHR>& modes, Settings::VSync vsync) {
     if (vsync == Settings::VSync::Off &&
         std::ranges::find(modes, vk::PresentModeKHR::eImmediate) != modes.end()) {
@@ -199,8 +198,7 @@ bool Swapchain::Acquire(vk::Semaphore acquired, u32& index) {
         return false;
     }
     std::unique_lock lock{mutex};
-    // Paced, the image may come only after the other thread's next present, which the wait for it
-    // lets in.
+    // Paced, the image may come only after the other thread's next present, which the wait lets in.
     vk::ResultValue<u32> next = d.device.acquireNextImageKHR(swapchain, paced ? 0 : UINT64_MAX,
                                                              acquired, nullptr, d.dispatch);
     while (paced && (next.result == vk::Result::eNotReady || next.result == vk::Result::eTimeout)) {

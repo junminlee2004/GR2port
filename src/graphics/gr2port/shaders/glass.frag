@@ -32,18 +32,16 @@ layout(location = 4) flat in uint draw_index;
 
 layout(location = 0) out vec4 color;
 
-// What the program writes: the pane over the refracted copy of the scene, as the game draws it;
-// or, for the two blends that need no copy, the share of the scene that shows through the pane,
-// then the pane's own light.
+// The pane over the refracted copy of the scene, as the game draws it; or, for the two blends that
+// need no copy, the share of the scene that shows through, then the pane's own light.
 layout(constant_id = 0) const uint GlassOutput = 0u;
 const uint RefractedOutput = 0u;
 const uint ThroughOutput = 1u;
 
 const float Pi = 3.14159265;
 
-// How much of the key light reaches the point: one tap of its cascade. The tap reads level 0 by
-// name: pixels take the branches around it apart, where implicit derivatives are undefined, and
-// with them Intel's Windows driver loses the device.
+// One tap of the key light's shadow, in the point's cascade. It reads level 0 by name: implicit
+// derivatives are undefined in these branches and lose the device on Intel's Windows driver.
 float KeyShadow() {
     const float depth = -view_position.z;
     const uint cascade = depth < light.split_depths.y ? 0u : depth < light.split_depths.z ? 1u : 2u;

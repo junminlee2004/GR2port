@@ -13,9 +13,9 @@ namespace PromptPacks::Photo {
 
 namespace {
 
-// A photo function, the binding the packs draw for it, and its icons: the control list's, and a
-// small one where it has one. Rotate Camera's button is held with the right stick, so its icon
-// joins the two; no pack draws it. It takes the SHARE icon, which the game shows nowhere.
+// A photo function, the binding the packs draw for it, its icons (control list, small or none) and
+// the input held with it. No pack draws Rotate Camera's; it takes the SHARE icon, which the game
+// shows nowhere.
 struct Function {
     std::string_view name;
     std::string_view drawn;
@@ -271,9 +271,8 @@ std::optional<Part> ButtonPart(std::string_view layout, std::string_view button,
     return part ? std::optional<Part>{Part{std::move(*part), 1.0f}} : std::nullopt;
 }
 
-// The icon of a binding: its buttons joined by the plus as the packs join them, at their scale or
-// smaller where the buttons would not fit; a back paddle alone as its shoulder key; nothing for
-// none.
+// The icon of a binding: its two buttons joined by the plus, smaller where they would not fit; a
+// back paddle alone as its shoulder key; blank for none.
 std::optional<Image> BindingIcon(std::string_view layout, std::string_view binding,
                                  const Read& read, const ShoulderKey& shoulder_key,
                                  const std::optional<Image>& joined, u32 width, u32 height) {
@@ -321,9 +320,8 @@ std::optional<Image> BindingIcon(std::string_view layout, std::string_view bindi
     return canvas;
 }
 
-// Whether layout's art shows another binding than binding. The PlayStation prompts keep the
-// game's touch pad icons of Collection and Picture Roll, which the pad's touch pad opens, unless
-// a binding of another button replaces them.
+// Whether layout's art shows another binding. The PlayStation art has the game's touch pad icons
+// for Collection and Picture Roll, which stay unless another button is bound.
 bool Differs(std::string_view layout, const Function& function,
              const Input::PadBindings::Map& photo) {
     if (!function.with.empty()) {

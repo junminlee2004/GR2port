@@ -67,13 +67,10 @@ constexpr VAddr StepTime = 0x1efb104;
 constexpr VAddr FrameShare = 0x1f7c600;
 
 // FUN_00978380(float time, events, u32 motion, ..., callback) runs a character's events once a
-// frame for its newest motion, the last one of its puppet's first layer, with that motion's
-// playhead in seconds: an event fires on the first frame where its start is at most time +
-// EventSlack. When the motion is another one than at the last call, or its playhead went back,
-// the call first runs the callback, which for the player's characters is FUN_0090d250(character,
-// u32 motion): it ends the effects of the last motion's events and stops their sounds, whose
-// handles it keeps from + 0x5c20 to + 0x5c28. A character's puppet is at + 0x210, its events at
-// + 0x4fb0.
+// frame for the last motion of its puppet's first layer, at time, its playhead in seconds: an
+// event fires once its start is at most time + EventSlack. For another motion, or a playhead that
+// went back, it first runs the callback, for the player's characters FUN_0090d250(character, u32
+// motion), which ends the last motion's effects and stops its sounds.
 constexpr Hooks::Entry EventUpdate{0x978380, 6, Hooks::FramePrologue};
 constexpr Hooks::Entry EventsEnded{0x90d250, 6, Hooks::FramePrologue};
 // FUN_0090d380(character), which the game calls on its own, has the same body as FUN_0090d250.
@@ -184,10 +181,9 @@ void PS4_SYSV_ABI OnEventUpdate(u32, const Hooks::Registers* registers, u64) {
     }
 }
 
-// A character's events found another motion. When it is Kat's newest motion, which replaced an
-// ended one at once and is less than one 30 fps frame of motion time in at the current time
-// scale, the sounds of the replaced motion's events are held until her events find the new one
-// that far in, where 30 fps stops them. Their effects still end now.
+// A character's events found another motion. When it is Kat's, replaced an ended one at once and is
+// less than one 30 fps frame in, the replaced motion's sounds are held until it is that far in, as
+// at 30 fps. Their effects still end here.
 void PS4_SYSV_ABI OnEventsEnded(u64 character, u64 motion) {
     const u64 events = Load<u64>(character + CharacterEvents);
     StopHeld(events);
@@ -223,11 +219,9 @@ void PS4_SYSV_ABI OnEventsCleared(u32, const Hooks::Registers* registers, u64) {
     }
 }
 
-// Most bones of Kat's strides hold the first pose until tick 100, where 30 fps first shows the
-// stride, and that pose is away from where the last stride ends: above 30 fps they jump to it on
-// one frame and stand still until tick 100. A motion of Kat's that replaces an ended one at once
-// fades in from its last pose over one 30 fps frame of motion time instead, which moves them
-// steadily to the pose 30 fps shows next. The ended motion adds nothing to Kat's travel.
+// Kat's strides hold their first pose until tick 100, where 30 fps first shows them: above 30 fps
+// the bones jump to it and stand still. A motion that replaces an ended one at once fades in over
+// one 30 fps frame of motion time instead. The ended motion adds nothing to Kat's travel.
 u64 PS4_SYSV_ABI OnPlay(float blend, u64 player, u64 layer, u64 motion, u64 repeats, u64 flags) {
     u64 replaced = 0;
     if (blend == 0.0f) {

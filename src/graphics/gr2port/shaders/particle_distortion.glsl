@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// What the game's distortion particle programs share beside particle_pixel.glsl: the distortion
-// map in the game's T0, the scene's red, green and blue each read a step along the map's
-// direction, and the end that colours and fades the result by the particle's curve.
+// What the game's distortion particle programs share beside particle_pixel.glsl: the distortion map
+// in T0 and the scene read a step along its direction.
 
 #extension GL_EXT_nonuniform_qualifier : require
 
@@ -19,9 +18,8 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Par
 };
 const uint ParticleTexturesOffset = 352u;
 
-// The distortion map at the place, from -1 to 1. The game's program clears the lowest bit of the
-// place's x and samples with a bias of 0. Where c_gpufxUsed.z's bit 3 is set, the map holds only
-// its w, in red, and its x, y and z are 1.
+// The distortion map at the place, from -1 to 1. Where c_gpufxUsed.z's bit 3 is set, it holds only
+// its w, in red, and its x, y and z are 1. The game clears the lowest bit of the place's x.
 vec4 DistortionMap(ParticleDraw draw, vec2 place) {
     const uint handle = ParticleTextures(AddressAt(draws_address, draw_index, ParticleDrawBytes,
                                                    ParticleTexturesOffset))
@@ -57,8 +55,7 @@ vec4 SceneTap(vec2 position, vec2 direction, float step, vec2 inverse_size) {
                       0.0);
 }
 
-// The scene's red, green and blue, each moved ten times its own strength along the direction, read
-// in the game's program's order.
+// The scene's red, green and blue, each moved ten times its own strength along the direction.
 vec3 DistortedScene(vec2 position, vec2 direction, vec3 strengths, vec2 inverse_size) {
     const float red = SceneTap(position, direction, 10.0 * strengths.x, inverse_size).r;
     const float blue = SceneTap(position, direction, 10.0 * strengths.z, inverse_size).b;

@@ -443,8 +443,8 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
         }
     }
 #endif
-    // Recompiled mode: the executable is patched now, online play's fixed bytes included, and its
-    // recompiled C loads before the hooks, which go into the recompiled functions.
+    // Recompiled mode: once the executable is patched, its recompiled C loads, before the hooks,
+    // which go into the recompiled functions.
     const bool recompiled_executable =
         Recompiled::Enabled() && base_virtual_addr == MemoryPatcher::g_eboot_address;
     if (recompiled_executable) {

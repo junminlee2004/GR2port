@@ -16,17 +16,12 @@ namespace Gr2Port {
 class Memory;
 }
 
-// The game's GNF textures (InitTextureFromGnf 0x1618ca0) converted into the renderer's images when
-// the game builds them: detiled on the renderer's GPU, block-compressed formats kept. Each texture
-// object holds its handle at +0x6c, which no game code reads or writes. Shaders sample every
-// texture through one array indexed by descriptor, as a 2D texture or a cube map by the texture's
-// kind; descriptor 0 is a white 2D texture.
+// The game's GNF textures (InitTextureFromGnf 0x1618ca0) as the renderer's images, detiled on its
+// GPU. A texture object holds its handle at +0x6c, which no game code reads or writes. Shaders
+// sample one array by descriptor, as 2D or cube; descriptor 0 is a white 2D texture.
 //
-// Streaming keeps the images within the device's memory budget: under it, textures the game did
-// not draw for a while keep only their small levels, and the largest levels of the others go
-// first. The game keeps every texture's data in its memory, so a texture gets larger levels again
-// by an upload from it. A texture moves between its handle's descriptor and a twin one, so frames
-// in flight keep sampling the image they started with.
+// Streaming keeps the images within the memory budget: textures the game did not draw for a while
+// keep only their small levels, and larger ones come back by an upload from the game's memory.
 namespace Gr2Port::Textures {
 
 inline constexpr u32 Capacity = 1u << 15;
@@ -41,31 +36,27 @@ u32 Get(VAddr texture);
 /// As Get, for a cube map.
 u32 GetCube(VAddr texture);
 
-/// Any thread: asks the cache for what Get reads first of each of the count texture objects whose
-/// addresses are at objects. An address may be null.
+/// Any thread: prefetches what Get reads first of each texture object. An address may be null.
 void Prefetch(const VAddr* objects, u32 count);
 
 /// Any thread, once what Prefetch asked for has come: asks for what Get reads next of each.
 void PrefetchRecords(const VAddr* objects, u32 count);
 
-/// Render thread, with the GPU idle: gives the material textures' two samplers the anisotropic
-/// filtering of the setting's value: 0 for none, else the most samples. False when the samplers
-/// could not be made; the earlier ones then stay.
+/// Render thread, with the GPU idle: sets the material samplers' anisotropic filtering, 0 for none
+/// or the most samples. False when they could not be made; the earlier ones then stay.
 bool SetAnisotropy(u32 anisotropy);
 
-/// Draw thread: the descriptor of the 2D texture a T# of 8 words describes, when it is ready, else
-/// 0. A T# of no texture object the hooks saw gets a texture of its own, converted like the others;
-/// dynamic says whether it is linear, as the textures the CPU writes each frame are, and needs
-/// Refresh. Never waits.
+/// Draw thread: the descriptor of the 2D texture a T# of 8 words describes when ready, else 0. An
+/// unknown T# gets a texture of its own. dynamic: it is linear, as the textures the CPU writes each
+/// frame are, and needs Refresh. Never waits.
 u32 GetBySharp(const u32* sharp, bool& dynamic);
 
 /// Render thread, after Update: copies the guest memory of the textures of these descriptors into
 /// their images again, and that of the textures the game drew a text into since the last call.
 void Refresh(vk::CommandBuffer cmd, u64 frame, std::span<const u32> descriptors);
 
-/// Any thread, once the game's memory holds new data of these texture objects: an Update uploads
-/// it into the images they hold, after an upload under way. A texture not uploaded yet takes it
-/// with its first upload.
+/// Any thread, once the game's memory holds new data of these texture objects: an Update uploads it
+/// into their images. A texture not uploaded yet takes it with its first upload.
 void Reload(std::span<const VAddr> textures);
 
 /// Render thread: handle, one Start keeps out of use or one of TakeExternal's, samples view from
@@ -81,15 +72,13 @@ void FreeExternal(u32 handle);
 /// Render thread: creates the texture array, its sampler and the detile pipelines.
 bool Start(const Device& device, Memory& memory);
 
-/// Render thread, after the device is lost and before Start runs again on a new one: drops the
-/// images, buffers and samplers of the lost device unmade, once the worker is done with their
-/// staging memory, and queues every texture of the game for an upload from its data again.
+/// Render thread, after the device is lost and before Start runs again: forgets the lost device's
+/// objects, once the worker is done with their staging memory, and queues every texture again.
 void DeviceGone();
 
-/// Render thread, before the frame's draws: records into cmd the conversions of new textures and
-/// the level changes streaming chose, and frees images once the frames that may sample them are
-/// done. Frames up to completed are done on the GPU; world tells whether this frame draws the
-/// world. Never waits: a worker thread copies the textures' data.
+/// Render thread, before the frame's draws: records the uploads of new textures and the level
+/// changes streaming chose, and frees images no frame samples. Frames up to completed are done on
+/// the GPU; world tells whether this frame draws the world. Never waits.
 void Update(vk::CommandBuffer cmd, u64 frame, u64 completed, bool world);
 
 /// The set with the texture array at binding 0, a repeating sampler at binding 1 and a clamping one

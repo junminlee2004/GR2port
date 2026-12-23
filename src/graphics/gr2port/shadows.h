@@ -19,10 +19,9 @@ namespace Gr2Port::Shadows {
 /// The game's cascade maps are all D16.
 inline constexpr vk::Format DepthFormat = vk::Format::eD16Unorm;
 
-/// The shadow pass has a time budget where the GPU has a device clock and timestamps: past it, the
-/// rest of the pass's vertices land outside the maps. The shadow pipelines then take the
-/// programs built with SHADOW_BUDGET. Android, macOS and arm64 Linux go without it: the clock read
-/// at each shadow vertex costs the Adreno 740 3.2 to 3.9 ms a frame.
+/// Whether the shadow pass has a time budget, past which the rest of its vertices land outside the
+/// maps (SHADOW_BUDGET): it takes a device clock and timestamps. Android, macOS and arm64 Linux go
+/// without, as the clock read at each vertex is slow there.
 inline bool Budgeted(const Device& device) {
 #if defined(__ANDROID__) || defined(__APPLE__) || defined(ARCH_ARM64)
     return false;
@@ -39,16 +38,13 @@ bool Start(const Device& device, Memory& memory, u32 frames_in_flight);
 /// maps of the lost device unmade, for Start to make new ones.
 void DeviceGone();
 
-/// Render thread, with the GPU idle: takes a shadow quality. Its casters draw unless it is Off,
-/// into maps of its sizes, made again when they differ. False when the maps have no memory; the
-/// cascades then stay as they were.
+/// Render thread, with the GPU idle: takes a shadow quality and makes the maps again when their
+/// sizes differ. Off draws no casters. False, with all as it was, when the maps have no memory.
 bool Choose(Settings::Quality quality);
 
-/// Render thread, outside rendering: draws the casters of the packet at address into the
-/// cascades and leaves them for fragment and compute shaders to sample. The packet is at offset in
-/// buffer.
-/// With a query pool, writes a timestamp after each cascade from first_query on. With a budget,
-/// starts it for frame slot slot. The casters draw as merged for scene ring slot scene_slot.
+/// Render thread, outside rendering: draws the casters of the packet at address, at offset in
+/// buffer, as merged for scene ring slot scene_slot, into the cascades, for shaders to sample. slot
+/// is the frame slot. With a query pool, writes a timestamp after each cascade from first_query.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
             vk::Buffer buffer, u64 offset, vk::QueryPool timestamps, u32 first_query, u32 slot,
             u32 scene_slot);

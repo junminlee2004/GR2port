@@ -26,7 +26,7 @@ namespace Gr2Port::Catcher::Crash {
 
 namespace {
 
-// The first death's word is the one that counts; a second one while it is written says so only.
+// The first death's word is the one that counts.
 std::atomic<u32> g_words{0};
 std::terminate_handler g_terminate = nullptr;
 std::new_handler g_new = nullptr;

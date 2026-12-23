@@ -40,9 +40,8 @@ constexpr int ServerPort = 8443;
 constexpr int TokenWaitSteps = 50;
 constexpr std::chrono::milliseconds TokenWaitStep{50};
 
-// The identity of the user's latest shadNet sign-in. It outlives the session: the session drops
-// with its connection and comes back seconds later, and a request that left in between under the
-// local name and without a token would be refused, or filed under the wrong player.
+// The identity of the user's latest shadNet sign-in. It outlives the session, which can drop for
+// seconds: a request without it would be refused or filed under the wrong player.
 std::mutex identity_mutex;
 s32 kept_user{-1};
 std::string kept_name;
@@ -93,14 +92,11 @@ void Refresh(s32 user_id) {
          np.GetBearerToken(user_id));
 }
 
-// NpHandler calls this on the thread that changed the state: the thread that initialises the
-// libraries for the login at boot, its own worker for a dropped connection and the reconnect,
-// and a thread of the game for a login or logout event. It holds the lock of its callback list
-// meanwhile and not the one of its sessions, so the session can be read from here.
+// NpHandler calls this on the thread that changed the state (boot, its worker or a game thread),
+// with the lock of its callback list held but not that of its sessions, which can be read here.
 void OnSessionState(s32 user_id, Np::NpManager::OrbisNpState state) {
     const bool signed_in = state == Np::NpManager::OrbisNpState::SignedIn;
-    // The identity is taken over before anyone is told, so a listener that sends a request
-    // already has it.
+    // A listener that sends a request needs the identity, so it is taken over first.
     if (signed_in && user_id == UserId()) {
         token_due = true;
         Refresh(user_id);
@@ -171,9 +167,8 @@ std::string BearerToken() {
         return np.IsPsnSignedIn(user_id) && np.GetBearerToken(user_id).empty();
     };
     if (on_its_way()) {
-        // The shadNet client asks for the token right after the login is accepted, so the first
-        // request after a sign-in may be early. One caller waits and the others queue behind
-        // it. A server that hands out no token costs this wait once per sign-in.
+        // The token arrives shortly after the login is accepted. One caller waits for it and the
+        // others queue behind it, once per sign-in.
         std::scoped_lock lk{token_wait_mutex};
         if (token_due.exchange(false)) {
             for (int i = 0; i < TokenWaitSteps && on_its_way(); ++i) {

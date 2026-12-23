@@ -7,13 +7,12 @@
 
 namespace Gr2Port::Launcher {
 
-/// Over owner, tells a player with an NVIDIA RTX GPU, the GPUs that have DLSS, to update a driver
-/// older than the one DLSS needs. Its Don't show again box turns the notice off for good.
+/// Over owner: tells a player with an NVIDIA RTX GPU to update a driver too old for DLSS, until
+/// Don't show again is ticked.
 void ShowDriverNotice(HWND owner);
 
-/// Over owner, tells a player with an Intel Iris Xe GPU to update an older driver to 32.0.101.6881,
-/// or to go back to it from a newer one, which can show the game a black screen. Its Don't show
-/// again button turns the notice off for good.
+/// Over owner: tells a player with an Intel Iris Xe GPU to go to driver 32.0.101.6881, since newer
+/// ones can show the game a black screen, until Don't show again is picked.
 void ShowIntelDriverNotice(HWND owner);
 
 } // namespace Gr2Port::Launcher

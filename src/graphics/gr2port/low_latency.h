@@ -13,20 +13,16 @@ namespace Gr2Port {
 struct Device;
 }
 
-// The game's main thread reads the pad, simulates its frame and waits for its draw thread, which
-// waits for the vblank to flip the frame before. A frame reaches the renderer two vblanks after
-// its input. With low latency on, the main thread waits for the vblank before it reads the pad,
-// each vblank flips every flip waiting, and the frame goes on to the renderer at once. Reflex and
-// Anti-Lag 2 add their drivers' sleep after the vblank. Universal delays the frame's start by the
-// time the last frames still waited for the draw thread.
+// With low latency on, the game's main thread waits for the vblank before it reads the pad, instead
+// of its draw thread before it flips, and each vblank flips every flip waiting. Reflex and Anti-Lag
+// 2 add their drivers' sleep, Universal the time the last frames still waited for the draw thread.
 namespace Gr2Port::LowLatency {
 
 /// Render thread, once the device is made.
 void Start(const Device& device);
 
-/// Render thread, after the device is lost and before Start runs again on a new one: turns low
-/// latency off and drops the lost device's swapchain and semaphore, after any call of the game's
-/// threads into the driver returns. Start and Choose turn it on again.
+/// Render thread, after the device is lost and before Start runs again: turns low latency off and
+/// drops the lost device's swapchain and semaphore once no game thread is in the driver.
 void DeviceGone();
 
 /// Any thread: whether the GPU has mode.

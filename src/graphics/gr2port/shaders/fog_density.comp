@@ -97,9 +97,8 @@ void main() {
     const vec3 last = FogLastCell(centre, light.view_to_previous, fog.projection);
     const vec2 kept = textureLod(last_clouds, last, 0.0).rg;
 #ifdef SPEEDUPS
-    // A thread past the grid works as the others do and writes nothing: a load after a test that
-    // threads take apart waits there for memory, while the driver makes one ahead of every test
-    // once for the dispatch.
+    // The test comes after the loads: after a test that threads take apart each thread waits for
+    // its load, while the driver makes one ahead of every test once for the dispatch.
     if (cell.x >= FogColumns || cell.y >= FogRows) {
         return;
     }

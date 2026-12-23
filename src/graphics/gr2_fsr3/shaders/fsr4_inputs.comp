@@ -4,9 +4,8 @@
 #version 450
 #extension GL_EXT_samplerless_texture_functions : require
 
-// Copies the inputs of a frame into the images of the FSR 4, DLSS or XeSS context: colour as
-// RGBA16F, motion vectors as RG16F and depth as R32F, all at the render size. The colour is read
-// through its view, so an sRGB view gives linear values.
+// Copies a frame's inputs into the images FSR 4, DLSS and XeSS read. Reading through the colour's
+// view gives linear values from an sRGB image.
 
 layout(local_size_x = 8, local_size_y = 8) in;
 

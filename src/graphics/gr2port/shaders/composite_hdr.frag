@@ -52,8 +52,7 @@ float HdrTone(float x) {
 }
 
 // The factor from the picture's light to the HDR picture's, by the brightest channel. It fades in
-// as the picture nears white, which keeps it off the edges of bright things, where the toned
-// scene, unantialiased and at the render size, does not line up with the picture.
+// near white: at bright edges the toned scene, not antialiased, does not line up with the picture.
 float Gain(vec3 toned_color, vec3 picture_color) {
     const float t = max(max(toned_color.r, toned_color.g), toned_color.b);
     if (t <= Knee) {

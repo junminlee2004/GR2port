@@ -20,8 +20,8 @@ void Initialize(const Frontend::WindowSDL& window);
 
 void Shutdown();
 
-/// The window thread's events: queues the event for ImGui's next frame and says whether ImGui
-/// takes it, by what ImGui wanted at the end of its last frame.
+/// Window thread: queues the event for ImGui's next frame. True if ImGui takes it, by what it
+/// wanted at the end of its last frame.
 bool ProcessEvent(SDL_Event* event);
 
 void AcquireGamepadInputCapture();
@@ -30,7 +30,7 @@ bool IsGamepadInputCaptured();
 
 ImGuiID NewFrame(bool is_reusing_frame = false);
 
-/// Ends ImGui's frame and hands its draw lists and texture requests to GR2port's renderer.
+/// Ends ImGui's frame and hands it to GR2port's renderer.
 void Render();
 
 bool MustKeepDrawing(); // Force the emulator redraw

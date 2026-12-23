@@ -907,9 +907,8 @@ static void EmitVectorConstants(Xbyak::CodeGenerator& c, std::array<Xbyak::Label
     c.L(done);
 }
 
-// VCVTPH2PS of the four halves of a register. The conversion is exact, so no rounding mode
-// enters into it, and like the instruction it leaves the flags alone: the trampoline uses vector
-// instructions only.
+// VCVTPH2PS of the four halves of a register. The conversion is exact, so no rounding mode enters
+// into it. Vector instructions alone leave the flags as they are.
 static void GenerateVCVTPH2PS(void* /* address */, const ZydisDecodedInstruction&,
                               const ZydisDecodedOperand* operands, Xbyak::CodeGenerator& c) {
     const Xbyak::Xmm dst(ZydisToXbyakRegisterOperand(operands[0]).getIdx());
@@ -952,9 +951,8 @@ static void GenerateVCVTPH2PS(void* /* address */, const ZydisDecodedInstruction
     EmitVectorConstants<Count>(c, labels, {30, 112, 0x3f800000, 0x2d000000});
 }
 
-// VCVTPS2PH of the four floats of a register into a register, rounding to nearest even
-// (immediate 0) or toward zero (immediate 3), the two ways the game asks for. Whole numbers
-// carry the rounding, so MXCSR does not enter into it, and the flags are left alone.
+// VCVTPS2PH of four floats into a register, to nearest even (immediate 0) or toward zero (3), the
+// two ways the game asks for. Integers do the rounding, so MXCSR does not enter into it.
 static void GenerateVCVTPS2PH(void* /* address */, const ZydisDecodedInstruction&,
                               const ZydisDecodedOperand* operands, Xbyak::CodeGenerator& c) {
     const Xbyak::Xmm dst(ZydisToXbyakRegisterOperand(operands[0]).getIdx());

@@ -11,13 +11,9 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// Two cameras turn by the right stick without the game's Camera Sensitivity: the flight of the
-// Normal style's Special Attack, and the camera of Panther Mode and the Gravity Slide. Each turns
-// by a step of the stick once a frame, made for 30 frames per second; above 30 the stubs shrink
-// the step to the frame's share of a 30 fps frame, and the Panther Mode camera's step to what a
-// 30 fps frame keeps of it once that camera moves back toward where it was. The Special Attack's
-// flight and Panther Mode then turn at their own sensitivity, which the camera page of the System
-// Menu sets.
+// Two cameras turn by a step of the right stick each frame, made for 30 fps, and leave out the
+// game's Camera Sensitivity: the Special Attack's flight, and Panther Mode with the Gravity Slide.
+// The stubs fit the step to the frame rate, and the settings scale the flight's and Panther Mode's.
 namespace Gr2Port::SpecialCameras {
 
 /// Hooks both cameras' turns, with the sensitivities of the settings.

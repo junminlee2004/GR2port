@@ -10,8 +10,8 @@
 
 #include "common/types.h"
 
-// The audio backend, and the output devices that the game's sound and the DS4 speaker's sound play
-// on for a backend, by the names that the backend opens them by.
+// The audio backend, and the names it opens the output devices of the game's sound and of the DS4
+// speaker's sound by.
 namespace Gr2Port::Launcher::AudioDevices {
 
 /// The name that opens the system's default output device.

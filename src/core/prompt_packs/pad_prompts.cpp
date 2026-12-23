@@ -69,8 +69,7 @@ Label Mark(std::string symbol, std::optional<std::array<u8, 3>> rgb = std::nullo
     return Label{{}, std::move(symbol), rgb};
 }
 
-// A button's label on the layout's pad, by slot name; d-pad directions and touch pad flicks show
-// arrows on every pad.
+// A slot button's label on the layout's pad.
 std::optional<Label> PadLabel(std::string_view layout, std::string_view button) {
     if (button == "pad_up" || button == "swipe_up") {
         return Mark("arrow_up");

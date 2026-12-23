@@ -98,9 +98,8 @@ jobs:
     - name: Print CPU Info
       run: bash -c "cat /proc/cpuinfo"
 
-    # The image's Visual Studio 2026 C++ library asks for Clang 22 or newer. A failed choco
-    # download leaves the image's older clang-cl in place, so the step tries again and stops unless
-    # clang-cl reports 22.
+    # The image's Visual Studio 2026 C++ library needs Clang 22. A failed choco download leaves the
+    # image's older clang-cl, so the step tries again and stops unless clang-cl reports 22.
     - name: Install LLVM 22
       run: |
         for ($try = 1; $try -le 3; $try++) {
@@ -123,8 +122,7 @@ jobs:
         path: ${{github.workspace}}/build/Gravity Rush 2™.exe
         retention-days: 7
 
-  # arm64 Linux runs the game in recompiled mode, from libraries the AppImage's generator makes
-  # from the player's game on the first start, as macOS and Android do.
+  # arm64 Linux runs the game in recompiled mode, from libraries made on the first start.
   linux-sdl:
     strategy:
       fail-fast: false
@@ -208,8 +206,8 @@ jobs:
         brew install cmake meson ninja pkgconf llvm spirv-tools spirv-llvm-translator qtbase
         pip3 install --break-system-packages mako packaging pyyaml
 
-    # Only ccache carries over between runs: Meson keeps the Homebrew paths it found in its
-    # build folders, and a newer runner image installs other versions.
+    # Only ccache carries over between runs: Meson's build folders hold Homebrew paths, which a
+    # newer runner image changes.
     - name: Cache CMake Build
       uses: hendrikmuhs/ccache-action@v1.2.21
       env:
@@ -228,7 +226,7 @@ jobs:
     - name: Build
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel $(sysctl -n hw.ncpu)
 
-    # An artifact keeps neither the links inside Qt's frameworks nor the files' modes: a tar does.
+    # An artifact keeps neither links nor file modes: a tar does.
     - name: Run app packaging script
       run: |
         ./.github/workflows/scripts/macos-app-sdl.sh
@@ -261,8 +259,8 @@ jobs:
         wget -O - https://apt.llvm.org/llvm-snapshot.gpg.key | sudo apt-key add -
         sudo add-apt-repository 'deb http://apt.llvm.org/noble/ llvm-toolchain-noble-19 main'
 
-    # The Linux build's, for this machine's build of the code generators, and what Mesa's build
-    # runs, glslangValidator among it. Mesa needs a newer Meson than Ubuntu's.
+    # The Linux build's packages, for the code generators, and what Mesa's build runs. Mesa needs a
+    # newer Meson than Ubuntu's.
     - name: Install dependencies
       run: |
         sudo apt-get update && sudo apt install -y libx11-dev libxext-dev libwayland-dev libdecor-0-dev libxkbcommon-dev libglfw3-dev libgles2-mesa-dev libfuse2 clang-19 mold build-essential libasound2-dev libpulse-dev libopenal-dev libudev-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxrandr-dev libxfixes-dev uuid-dev ninja-build qt6-base-dev qt6-wayland flex bison glslang-tools python3-mako python3-packaging python3-yaml
@@ -274,8 +272,7 @@ jobs:
         "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "platforms;android-35" "build-tools;35.0.1" < /dev/null
         echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
 
-    # Each of these builds is saved as soon as it is done: a step that fails later leaves it in
-    # the cache for the next run.
+    # Each of these builds is saved as soon as it is done, so a later failure does not lose it.
     - name: Cache FFmpeg for Android
       id: ffmpeg
       uses: actions/cache/restore@v5
@@ -326,10 +323,9 @@ jobs:
         path: ${{ env.DEPS }}/turnip
         key: ${{ steps.turnip.outputs.cache-primary-key }}
 
-    # Turnip for the Adreno 8xx: Alliance Sky's Turnip Peanuts P1-Fix (Mesa 27.0.0-devel), its
-    # project's own build, with its project's license (Mesa's is the other Turnip's). It knows the
-    # Adreno 810, 812 and 840, which the Turnip built here does not, and draws the Snapdragon 8 Elite
-    # without the artifacts that one shows there.
+    # Turnip for the Adreno 8xx: Alliance Sky's Turnip Peanuts P1-Fix (Mesa 27.0.0-devel). It knows
+    # the Adreno 810, 812 and 840, which the Turnip built here does not, and draws the Snapdragon 8
+    # Elite without that one's artifacts. The license is its project's; Mesa's is with the other.
     - name: Fetch Turnip for Adreno 8xx
       run: |
         mkdir -p "$DEPS/turnip-a8xx" && cd "$DEPS/turnip-a8xx"
@@ -366,8 +362,7 @@ jobs:
         path: ${{ env.DEPS }}/radv
         key: ${{ steps.radv.outputs.cache-primary-key }}
 
-    # The compiler of the app's own recompilation of the game: the longest of these builds, so it
-    # comes last of them, and the cache keeps what the APK takes of it.
+    # The compiler of the app's own recompilation of the game. The cache keeps what the APK takes.
     - name: Cache clang and lld for Android
       id: llvm
       uses: actions/cache/restore@v5
@@ -406,9 +401,8 @@ jobs:
         key: android-panvk-${{ env.PANVK_COMMIT }}-ndk-${{ env.NDK_VERSION }}-${{ hashFiles('.github/workflows/scripts/android-panvk.sh') }}
 
     # PanVK for Mali GPUs on Arm's kernel driver: JimVulkan's mali-panvk r11 (Mesa 27.0.0-devel),
-    # built for Android 11. It reads Arm's and MediaTek's buffer handles itself, so it makes
-    # swapchains on MediaTek phones, whose window buffers panvk-kbase 26.3.1 could not import. Its
-    # host tools take LLVM, clang, libclc and the SPIR-V LLVM translator of one version: Ubuntu's 18.
+    # for Android 11. It reads Arm's and MediaTek's buffer handles itself, as MediaTek phones need.
+    # Its host tools take LLVM, clang, libclc and the SPIR-V LLVM translator of one version: 18.
     - name: Build PanVK
       if: steps.panvk.outputs.cache-hit != 'true'
       run: |
@@ -451,8 +445,7 @@ jobs:
     - name: Print CPU Info
       run: cat /proc/cpuinfo
 
-    # A cross build runs the code generators of a build for this machine: the shader compiler
-    # and optimiser, protoc and the font embedder.
+    # A cross build runs the code generators of a build for this machine.
     - name: Build the code generators
       run: |
         cmake --fresh -G Ninja -B ${{github.workspace}}/build-host -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCMAKE_C_COMPILER=clang-19 -DCMAKE_CXX_COMPILER=clang++-19 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
@@ -465,9 +458,8 @@ jobs:
     - name: Build
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel $(nproc)
 
-    # The repository's key signs a release, so that a device installs each one over the last.
-    # Where the key is not given (a fork, a pull request) the APK is a debug one, signed with a
-    # key made here.
+    # The repository's key signs a release, so that a device installs it over the last. Without the
+    # key (a fork, a pull request) the APK is a debug one, signed with a key made here.
     - name: Run APK packaging script
       env:
         KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -516,12 +508,9 @@ jobs:
       with:
         path: ./artifacts
 
-    # Each zip holds the executable, the readme and a userdata folder with FSR 4's and DLSS's files;
-    # the Windows zip also has XeSS's, and the macOS zip, the app, has no DLSS. GitHub puts a dot
-    # for each space of an asset's file name, so the file names carry the dots and the labels the
-    # release page shows carry the spaces. The zips keep the app's links as links. Android's zip
-    # holds the APK, which has all it uses inside, and its own readme. The arm64 Linux zip has no
-    # userdata folder: its build leaves out FSR 4 and DLSS.
+    # Each zip holds the executable, a readme and the files of FSR 4, DLSS (Windows and Linux) and
+    # XeSS (Windows). arm64 Linux has none of them, and Android's APK holds all it uses. GitHub puts
+    # a dot for each space of a file name, so the names carry dots and the labels carry spaces.
     - name: Make the zips
       run: |
         chmod a+x ./artifacts/gr2port-linux-*sdl-*/*.AppImage

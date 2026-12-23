@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Buffer device addresses as two 32-bit words, low then high, so that no shader needs 64-bit
-// integers: Qualcomm's 512.676 driver for the Adreno 740 has no shaderInt64. In std140 and std430
-// an Address has a uint64_t's size and alignment, so the blocks that hold addresses keep their
-// layouts. The sums here are exact 64-bit sums; + on an Address adds to both of its words.
+// Buffer device addresses as two 32-bit words, low then high: Qualcomm's 512.676 driver for the
+// Adreno 740 has no shaderInt64. An Address has a uint64_t's size and alignment in std140 and
+// std430, so blocks keep their layouts. Add with AddressAt: + adds to both of its words.
 
 #ifndef ADDRESS_GLSL
 #define ADDRESS_GLSL

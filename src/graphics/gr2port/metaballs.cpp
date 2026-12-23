@@ -70,8 +70,7 @@ struct BlurPush {
     std::array<s32, 2> frame;
 };
 
-// Inside the target's own rendering, where the mask is set: one pass of the game's blur over the
-// frame's extent.
+// One pass of the game's blur into target, where the mask is set, over the frame's extent.
 void BlurPass(vk::CommandBuffer cmd, vk::ImageView target, vk::DescriptorSet set, u64 axis,
               vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;

@@ -3,12 +3,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: BSD-3-Clause
 
-// Snapdragon Game Super Resolution 2's convert pass, of Qualcomm's 3-pass compute variant
-// (sgsr/v2/include/glsl_3_pass_cs/sgsr2_convert.comp), drawn as a fragment program over the
-// render size to two targets, on GR2port's inputs: the depth is reversed,
-// so the pass takes 1 - depth, and the velocity holds every pixel's clip-space motion from this
-// frame to the last with y up, which it negates. The scene has no copy from before its
-// transparencies, so the alpha mask is 0.
+// SGSR 2's convert pass (Qualcomm's sgsr/v2/include/glsl_3_pass_cs/sgsr2_convert.comp) as a
+// fragment program over the render size. GR2port's depth is reversed and its velocity runs from
+// this frame to the last with y up; the pass turns both. No opaque-only scene: the mask is 0.
 
 #extension GL_GOOGLE_include_directive : require
 

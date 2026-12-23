@@ -21,10 +21,9 @@ bool Start(const Device& device, Memory& memory, u32 frames_in_flight);
 /// Record after it sets the new grid's lists empty.
 void DeviceGone();
 
-/// Outside rendering, before the passes that light with the point lights: fills the grid from the
-/// packet's lights, when it has any. A grid whose cells had no room for some lights frames in
-/// flight ago gives way to one with more entries to a cell. frame is the render frame, and the
-/// frames up to completed are done.
+/// Outside rendering, before the passes lit by the point lights: fills the grid from the packet's
+/// lights, when it has any, and grows it when a cell of a finished frame had no room. frame is the
+/// render frame, and the frames up to completed are done.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, u64 frame,
             u64 completed);
 

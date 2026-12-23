@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's particle pixel program 0x1bcd4a4, a GPU particle's sprite: as sprite_plain.frag,
-// with the alpha dissolved by the material's noise, the depth fade scaled by the material, and
-// the alpha after c_materialAttr2.w held to the dissolve's threshold, as
-// sprite_distortion_soft.frag.
+// The game's particle pixel program 0x1bcd4a4, a GPU particle's sprite: as sprite_plain.frag, with
+// the alpha dissolved by the material's noise and held to the dissolve's threshold after
+// c_materialAttr2.w, and the depth fade scaled by the material.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
@@ -12,11 +11,8 @@
 #include "particle_combiner.glsl"
 #include "particle_gpu_material.glsl"
 
-// The particle's colour and alpha; its distance in x and the scale of its dissolve's place in w;
-// map 0's texture coordinates in x and y, and a vector whose length can pick the place on its
-// curve in z and w; map 1's coordinates, and a value in thousandths that can pick it in z; map
-// 2's coordinates; map 3's coordinates; the place on the material's curves in w; the particle's
-// curve, material set and material, as bits.
+// sprite_plain.frag's inputs, with the scale of the dissolve's place beside the distance, in w; the
+// place on the material's curves in w; the particle's curve, material set and material, as bits.
 layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;

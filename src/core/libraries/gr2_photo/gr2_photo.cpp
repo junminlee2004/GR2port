@@ -15,8 +15,7 @@ void RegisterLib(Core::Loader::SymbolsResolver* sym) {
     if (!Common::IsGravityRush2()) {
         return;
     }
-    // The linker asks the HLE table before the exports of a loaded module and takes the first
-    // match, so registering here, ahead of every other library, decides what the game calls.
+    // Registered first: the linker takes the first match, HLE before the exports of loaded modules.
     LOG_INFO(Lib_Jpeg, "Gravity Rush 2: photo mode runs on HLE");
     Gallery::Setup();
     JpegEnc::RegisterLib(sym);

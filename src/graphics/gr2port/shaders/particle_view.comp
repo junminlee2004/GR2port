@@ -4,12 +4,10 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
-// A workgroup to 64 instances of a draw of sprites, or with MODELS of a model, with the frame's
-// camera: the draw's command takes no instance past the last one that may land in the view, so a
-// draw with none draws nothing. A particle not shown gives every vertex the position 0, and one
-// whose corners all lie past a side of the view gives no fragment either, which makes the draws
-// the same as the game's. The draws into the half target also mark the part of the frame they may
-// land in, which the target's passes keep to (particle_area.vert).
+// A workgroup to 64 instances of a draw of sprites, or with MODELS of a model: the draw's command
+// takes no instance past the last one that may land in the view. Those past it give no fragment, so
+// the draws are the same as the game's. The draws into the half target also mark the part of the
+// frame they may land in, which the target's passes keep to (particle_area.vert).
 
 #define PARTICLE_PUSH_LIGHTS
 #define PARTICLE_PUSH_VIEWS

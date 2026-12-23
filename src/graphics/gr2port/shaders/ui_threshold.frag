@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's UI program 0x1b772f8: keeps the texture's colour where its luma lies above the low
-// constant and at most the high one, with the luma's place in that range as alpha; black and
-// clear elsewhere.
+// The game's UI program 0x1b772f8: the texture's colour where constant 0 < luma <= constant 1, with
+// the luma's place in that range as alpha; 0 elsewhere.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 

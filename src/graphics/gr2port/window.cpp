@@ -153,10 +153,9 @@ void StoreHdr() {
 }
 
 #ifdef _WIN32
-// Windows 11 24H2 keeps HDR apart from advanced colour, which there may be wide colour alone. Its
-// requests, which the SDK names only for builds that target that Windows: the display's colour,
-// whose flags tell in bit 4 whether it supports HDR and whose mode is 2 while it shows HDR, and its
-// HDR switch.
+// Windows 11 24H2's own HDR requests: its advanced colour may be wide colour alone. The SDK names
+// them only for builds that target 24H2. Bit 4 of the colour's flags tells that the display
+// supports HDR, and mode 2 that it shows it.
 constexpr auto GetColorInfo2 = static_cast<DISPLAYCONFIG_DEVICE_INFO_TYPE>(15);
 constexpr auto SetHdrState = static_cast<DISPLAYCONFIG_DEVICE_INFO_TYPE>(16);
 constexpr UINT32 HdrSupported = 1u << 4;
@@ -306,8 +305,7 @@ bool SDLCALL WatchEvents(void*, SDL_Event* event) {
         event->window.windowID == g_window_id.load(std::memory_order_relaxed)) {
         StoreHdr();
     }
-    // Shift + Print Screen + F2 stops the capture, and starts it again. The picture stands still
-    // while it is stopped, so no key alone does it.
+    // Shift + Print Screen + F2 stops and restarts the capture, which freezes the picture.
     if (event->type == SDL_EVENT_KEY_DOWN && event->key.key == SDLK_F2 && !event->key.repeat &&
         (event->key.mod & SDL_KMOD_SHIFT) != 0 && PrintScreenHeld()) {
         Capture::ToggleCapture();
@@ -363,8 +361,7 @@ void EnterFullscreen(SDL_DisplayID screen, const Settings::Display& display) {
     }
 }
 
-// Main thread: the settings ask for fullscreen, and the window has not had focus since it was
-// shown, so the fullscreen request waits for it.
+// Main thread: a fullscreen request waits for the window's focus.
 bool g_fullscreen_on_focus = false;
 
 void SDLCALL ShowOnMainThread(void*) {
@@ -377,9 +374,8 @@ void SDLCALL ShowOnMainThread(void*) {
     SDL_ShowWindow(g_window);
     if (display.fullscreen) {
 #ifdef __APPLE__
-        // macOS takes a fullscreen request only from the active app and drops any other without an
-        // error. Started without the launcher, nothing has made the app active yet: the raise asks
-        // macOS for that, which it may refuse, and the request waits until the window has focus.
+        // macOS drops a fullscreen request from an app that is not active, without an error. The
+        // raise asks to make it active; when macOS refuses, the request waits for focus.
         SDL_RaiseWindow(g_window);
         g_fullscreen_on_focus = (SDL_GetWindowFlags(g_window) & SDL_WINDOW_INPUT_FOCUS) == 0;
         if (!g_fullscreen_on_focus) {
@@ -389,8 +385,7 @@ void SDLCALL ShowOnMainThread(void*) {
         EnterFullscreen(ChosenDisplay(display), display);
 #endif
     }
-    // The mouse turns the camera: while the window has focus, the cursor is hidden and held. Touch
-    // pad swipes need a free cursor instead.
+    // The mouse turns the camera, so the cursor is hidden and held. Touch pad swipes need it free.
     if (!Input::IsTouchpadSwipeEnabled() && !SDL_SetWindowRelativeMouseMode(g_window, true)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the window cannot hold the mouse: {}", SDL_GetError());
     }

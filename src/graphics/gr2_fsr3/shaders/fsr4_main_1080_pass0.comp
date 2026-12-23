@@ -8,12 +8,9 @@
 #extension GL_EXT_spirv_intrinsics : require
 #extension GL_KHR_shader_subgroup_quad : require
 
-// FSR 4 Lite's pass 0 for the 1080p size tier (fsr4_model_v07_fp8_no_scale_prepass of
-// fsr4_lite_main_1080_pass0.spv). AMD's module converts each 16-bit weight to a float and back;
-// this one reads the weights as 16-bit floats, which leaves the same values, and does the rest
-// with AMD's operations in AMD's order, so its results are identical. It reads the scene's depth,
-// where AMD's module reads the inputs pass's copy: 1 - depth, and zero outside the render size.
-// One thread per pixel; the four threads of a quad are a 2x2 block of pixels.
+// AMD's fsr4_lite_main_1080_pass0.spv with its weights read as 16-bit floats. The operations keep
+// AMD's order, so the results are identical. The depth is the scene's, where AMD's module reads the
+// inputs pass's copy (CopiedDepth). The four threads of a quad are a 2x2 block of pixels.
 
 layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
 
@@ -139,9 +136,8 @@ void main() {
         any(isnan(mv)) || any(isinf(mv)) || any(greaterThan(mv, vec2(1000000.0)));
     const vec2 motion = invalid ? vec2(0.0) : mv;
 
-    // The history at where the pixel was, through a 9-tap bicubic filter, blended with the input.
-    // Every pixel samples it, and AMD's conditions decide what each pixel keeps, so the samples
-    // are not held back by branches.
+    // The history where the pixel was, through a 9-tap bicubic filter, blended with the input. Each
+    // pixel samples it and chooses what to keep after, so no branch holds the samples back.
     const vec2 moved = fpos + vec2(abs(motion.x) <= 0.03125 * inv_size.x ? 0.0 : motion.x,
                                    abs(motion.y) <= 0.03125 * inv_size.y ? 0.0 : motion.y) *
                                   vec2(float(width), float(height));

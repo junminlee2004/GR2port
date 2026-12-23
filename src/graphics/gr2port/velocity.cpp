@@ -32,8 +32,7 @@ namespace {
 // The screen motion: x and y, all that its readers take.
 constexpr vk::Format Format = vk::Format::eR16G16Sfloat;
 constexpr vk::Format MotionFormat = vk::Format::eR16G16Sfloat;
-// The pixels each way a group of the program takes: 16 threads, each 2 pixels (velocity.comp's
-// ThreadPixels).
+// The pixels each way a group takes: 16 threads of velocity.comp's ThreadPixels.
 constexpr u32 GroupPixels = 32;
 // The least groups each way that reach every texel of the occlusion's depth levels, whose first
 // has at least 32 (depth_level.glsl's WriteLevels).
@@ -156,8 +155,8 @@ bool Start(const Device& device, Memory& memory) {
     g_character_blocks = g_character_motion && FrameGeneration::Warps();
     // The Moving list's draws mark their pixels from the pixel shader.
     g_motion_marks = FrameGeneration::Warps() && (device.fragment_stores || !g_character_motion);
-    // Motion Warp reads the marks in the motion's place: only an upscaler, or another frame
-    // generation, has the program fill the motion's image.
+    // Motion Warp reads the marks instead: only an upscaler or another frame generation needs the
+    // motion's image filled.
     g_motion_filled = g_upscaler_motion && (!g_motion_marks || Upscaler::Active());
     const std::array<vk::Bool32, 4> constants{g_motion_filled, g_character_motion,
                                               g_character_blocks, g_motion_marks};

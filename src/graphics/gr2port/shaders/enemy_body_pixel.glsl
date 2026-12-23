@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // What the nevi body's pixel programs share: Scene::EnemyDraw's pixel constants (Buffer1 in the
-// programs' metadata) and mesh, the game's arc cosine, the ambient light of the world normal from
-// the u_f4A, u_f4B and u_f4C terms, and the directional and point lights.
+// programs' metadata) and mesh, the body's layers and its lights.
 
 #extension GL_EXT_buffer_reference : require
 #include "address.glsl"
@@ -214,10 +213,9 @@ struct InnerLayer {
     float alpha;
 };
 
-// The inner layer, where the camera is in front of the surface and the angle between the view
-// and the mesh's normal is within u_fClipAngle: its map read from the point a plane
-// u_fParallaxDepth times 100 behind the surface meets the view, in the tangent frame, shaded to
-// u_f3BaseColor by the depth and faded out over u_fSmoothAngle with the vertex colour's alpha.
+// The inner layer, where the camera faces the surface within u_fClipAngle: its map where the view
+// meets a plane u_fParallaxDepth times 100 behind the surface, shaded to u_f3BaseColor by the depth
+// and faded out over u_fSmoothAngle with the vertex colour's alpha.
 InnerLayer Inner(BodyConstants body, uint handle, vec3 normal, vec3 position, vec4 tangent_in,
                  float vertex_alpha, vec2 distortion, vec2 texcoord0) {
     InnerLayer inner = InnerLayer(vec3(0.0), 0.0, 0.0);
@@ -276,9 +274,8 @@ InnerLayer Inner(BodyConstants body, uint handle, vec3 normal, vec3 position, ve
     return inner;
 }
 
-// The surface's normal in view space, not of unit length: a normal map from -1 to 1 over its
-// length times the scale, turned by the view tangent, the view normal crossed with the tangent
-// times the sign of the tangent's w, and the view normal.
+// The surface's normal in view space, not of unit length: the unit normal map times the scale,
+// turned by the view tangent frame.
 vec3 ViewSurface(float scale, vec3 normal_map, vec4 view_tangent_in, vec3 view_normal_in) {
     const vec3 view_tangent = Normalized(view_tangent_in.xyz);
     const vec3 view_normal = Normalized(view_normal_in);
@@ -292,10 +289,9 @@ vec3 ViewSurface(float scale, vec3 normal_map, vec4 view_tangent_in, vec3 view_n
     return view_normal * bent.z + (bent.y * view_bitangent + bent.x * view_tangent);
 }
 
-// The surface's colour before the lights: the ambient light of the world normal, moved towards
-// u_f3FresnelColor by u_fFresnelAmbientRate, where the unit surface normal's z faces the view
-// between u_fFresnelBorderL and u_fFresnelBorderH, and u_f3BaseColor times u_fColorScale
-// elsewhere.
+// The surface's colour before the lights: from u_f3BaseColor times u_fColorScale to the edge's
+// colour, u_f3FresnelColor moved to the ambient light by u_fFresnelAmbientRate, as the size of the
+// unit normal's z goes from u_fFresnelBorderL to u_fFresnelBorderH.
 vec3 SurfaceColor(BodyConstants body, vec3 world_normal, float surface_z) {
     const float xx_yy = world_normal.y * -world_normal.y + world_normal.x * world_normal.x;
     const vec3 ambient = vec3(Ambient(Quad(body, Ar), Quad(body, Br), body.constants[Cc],
@@ -317,9 +313,8 @@ vec3 SurfaceColor(BodyConstants body, vec3 world_normal, float surface_z) {
     return edge * fresnel_ambient + base;
 }
 
-// The add maps' colours times u_fColorScaleAdd and u_fColorScaleAdd2, and the alpha the test
-// against u_fAlphaRef takes: the largest of the add maps' and the inner map's alpha times
-// u_fAlphaScale, at most 0.999.
+// The add maps' colours times their scales, and the alpha u_fAlphaRef tests: the largest alpha of
+// the add maps and the inner map times u_fAlphaScale, at most 0.999.
 struct AddLayer {
     vec3 color;
     float alpha;
@@ -358,8 +353,7 @@ vec3 FinalColor(BodyConstants body, vec3 color, AddLayer added, InnerLayer inner
     if (body.constants[SelfTranslucency] > 0.0) {
         const vec2 inverse = vec2(body.constants[RenderTargetSizeInverse + 2u],
                                   body.constants[RenderTargetSizeInverse + 3u]);
-        // The constants hold the frame's size, which Dynamic Resolution draws into the top left of
-        // the scene's images: there the pixel's place is over the images' size.
+        // With Dynamic Resolution the frame lies in the top left of larger images.
         const vec2 image =
             vec2(textureSize(sampler2D(self_translucent_color, clamp_sampler), 0));
         const vec2 behind_at = mix(vec2(inverse.x * gl_FragCoord.x, inverse.y * gl_FragCoord.y),
@@ -388,13 +382,9 @@ vec3 LightVector(LightWords lights, uint word) {
                                  LightWord(lights, word + 2u)));
 }
 
-// The colour lit by u_f3LightDirection's light and the point lights of the pixel's cell, for the
-// unit surface normal s at the view position: each light's diffuse share is u_fTranslucency
-// times the light's side of the surface plus its far side wrapped by u_fDirLightRange, and its
-// specular u_fSpecularScale times the reflection against the view to u_fSpecularPower, the point
-// lights' by their luminance. The cell is the screen's 60x36 tile in the slice of its view depth
-// past the near plane, up to 48 lights a cell; a point light fades from its inner radius to its
-// outer by its attenuation.
+// The colour lit by the directional light and by the point lights of the pixel's cell, for the unit
+// surface normal s at the view position. Each light's far side is wrapped by u_fDirLightRange, and
+// a point light's specular goes by its luminance.
 vec3 LitColor(BodyConstants body, vec3 color, vec3 s, vec3 view_position) {
     const vec3 to_camera = Triple(body, ViewCamPos) - view_position;
     const vec3 view =

@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's G2_CH_Contour programs on a triangle of an outline's mesh, for contour_edges.comp,
-// which picks the triangle's edges that give a ribbon, and contour.vert, which draws them: the
-// vertex programs' values, in OpenGL clip space, and the geometry program's tests and ribbons.
-// The mesh's adjacency indices come six to a triangle: its corners 0, 2 and 4, each followed by
-// the far corner of the neighbour across the edge to the next.
+// The game's G2_CH_Contour programs, in OpenGL clip space, for contour_edges.comp and contour.vert.
+// The adjacency indices come six to a triangle: corners 0, 2 and 4, each followed by the far corner
+// of the neighbour across the edge to the next.
 
 #include "scene.glsl"
 #include "vertex.glsl"
@@ -79,9 +77,8 @@ vec4 ContourClip(Contours table, uint record, uint vertex) {
     return table.contours[record].world_view_projection * vec4(model, 1.0);
 }
 
-// The game's G2_CH_Contour vertex programs on a vertex's model position, its position before
-// skinning and its normal: the view normal's direction, and a strength that grows with the
-// distance from a point of the character.
+// The game's G2_CH_Contour vertex programs: the view normal's direction, and a strength that grows
+// with the distance from a point of the character.
 ContourPoint ContourPointOf(Contours table, uint record, vec3 model, vec3 unskinned, vec3 n) {
     const mat4 world_view = table.contours[record].world_view;
     ContourPoint point;
@@ -141,9 +138,8 @@ float ContourTurn(vec3 p0, vec3 p2, vec3 p4) {
     return first.x * second.y - first.y * second.x;
 }
 
-// The turn of the neighbour across the edge from a to b, whose far corner is pn; the edge gives a
-// ribbon when it is not above 0. False for an edge with no neighbour, which repeats the opposite
-// corner po.
+// The turn of the neighbour across the edge from a to b, whose far corner is pn: the edge gives a
+// ribbon when it is not above 0. False without a neighbour, where pn repeats the corner po.
 bool NeighbourTurn(vec3 pa, vec3 pb, vec3 po, vec3 pn, out float turn) {
     turn = 0.0;
     if (any(equal(pn, po))) {

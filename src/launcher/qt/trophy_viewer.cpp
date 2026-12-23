@@ -28,8 +28,7 @@ namespace Gr2Port::Launcher {
 
 namespace {
 
-// The dialog's client area and the places of its controls, in pixels at 96 DPI: the Windows
-// launcher's trophy viewer's.
+// Pixels at 96 DPI in the dialog's client area, as in the Windows launcher's trophy viewer.
 constexpr int ClientWidth = 640;
 constexpr int ClientHeight = 470;
 constexpr QRect ProgressLine{QPoint{10, 10}, QPoint{629, 24}};
@@ -92,8 +91,7 @@ QTableWidgetItem* PictureCell(const QPixmap& picture) {
     return item;
 }
 
-// A row shows when its trophy passes the filters: a hidden trophy the player has not earned
-// needs the hidden filter as well.
+// A hidden trophy the player has not earned needs the hidden filter as well.
 void ShowRows(const Viewer& viewer) {
     for (size_t i = 0; i < viewer.trophies.size(); ++i) {
         const Trophies::Trophy& trophy = viewer.trophies[i];

@@ -23,8 +23,7 @@ using json = nlohmann::json;
 
 constexpr const char* Section = "GR2port";
 constexpr const char* HalloweenKey = "halloween_items";
-// Builds that kept the Halloween items' switch outside the section held it here, in the section
-// of the game's former launcher.
+// Where older builds held the Halloween items' switch, outside the section.
 constexpr const char* OldSection = "GR2Fork";
 constexpr const char* OldHalloweenKey = "gr2HalloweenItems";
 // Saved configs can hold the Raven 2.0 costume toggle under its former name.
@@ -495,8 +494,7 @@ bool Write(const Values& values) {
     json root = ReadConfig();
     root[Section] = ToJson(values);
     root.erase(OldSection);
-    // The file is written beside config.json and then takes its name, so a quit while it is
-    // written leaves the old file whole.
+    // Written beside config.json, then renamed over it: a quit halfway leaves the old file whole.
     std::filesystem::path written = ConfigPath();
     written += ".new";
     {

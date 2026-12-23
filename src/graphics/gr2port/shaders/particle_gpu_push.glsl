@@ -1,12 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The GPU particle pixel programs' push constants, included before particle_pixel.glsl: the draws,
-// then the particles, the emitters, the effects, the descriptions and the materials. Programs that
-// define PARTICLE_PUSH_LIGHTS also take the colours, the light, the fog, the instances, the point
-// lights, their grid, the shadow pass's budget record (shadow_budget.glsl) and the debris programs'
-// shown instances; particle_compact.comp also defines PARTICLE_PUSH_COMPACTION, particle_view.comp
-// PARTICLE_PUSH_VIEWS and sprite_motion.vert PARTICLE_PUSH_MOTION.
+// The GPU particle programs' push constants, included before particle_pixel.glsl. A program takes
+// the blocks whose PARTICLE_PUSH_* it defines.
 
 #include "address.glsl"
 

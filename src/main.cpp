@@ -83,8 +83,7 @@ int main(int argc, char* argv[]) {
 
 #ifdef __APPLE__
     // In a build folder the driver's manifest is beside the executable, where the Vulkan loader
-    // looks only when told, for the launcher's list of GPUs and for the renderer. An app bundle
-    // keeps it in its resources, where the loader looks by itself.
+    // looks only when told. An app bundle keeps it in its resources, where the loader looks itself.
     const std::filesystem::path beside = Common::FS::GetExecutableFile().parent_path();
     if (std::filesystem::exists(beside / "kosmickrisp_mesa_icd.json")) {
         setenv("VK_DRIVER_FILES", beside.string().c_str(), 1);
@@ -92,8 +91,8 @@ int main(int argc, char* argv[]) {
 #endif
 
 #if defined(__linux__) && defined(ARCH_ARM64) && !defined(__ANDROID__)
-    // The options of the ARM GPUs' Mesa drivers, which the Android app sets as it opens its
-    // loader: here before the launcher's list of GPUs and the renderer load a driver.
+    // Before the launcher's list of GPUs or the renderer loads a driver. The Android app sets these
+    // as it opens its loader.
     Gr2Port::SetMesaOptions();
 #endif
 
@@ -207,8 +206,8 @@ int main(int argc, char* argv[]) {
         Gr2Port::DeviceLost::Arm("the last run lost the device");
     }
 
-    // GR2port: Steam hides the real gamepads from the programs it starts, which leaves its own
-    // virtual pad, one without motion sensors. SDL lists every gamepad again.
+    // GR2port: Steam hides the real gamepads behind its virtual pad, which has no motion sensors.
+    // This makes SDL list them all.
     SDL_SetHintWithPriority(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES, "", SDL_HINT_OVERRIDE);
 
     IPC::Instance().Init();
@@ -254,9 +253,8 @@ int main(int argc, char* argv[]) {
     PromptPacks::InstallBundled();
 
 #if defined(ENABLE_RECOMPILED_MODE) && !defined(ARCH_X86_64)
-    // The libraries of recompiled mode, made from the game on this machine before the launcher
-    // opens (on Android, whose launcher came first, before the game): the first time, for another
-    // generator and for new hook code.
+    // The libraries of recompiled mode, made from the game on this machine: the first time, for
+    // another generator and for new hook code. Android's launcher has run by now.
     if (const std::optional<Core::Recompiled::Build::Job> job = Core::Recompiled::Build::Needed()) {
         if (!Gr2Port::Launcher::Recompile(*job)) {
             return 0;
@@ -271,8 +269,8 @@ int main(int argc, char* argv[]) {
 #endif
 
 #ifndef ARCH_X86_64
-    // Only an x86-64 CPU runs the game's own code. Any other runs it in recompiled mode, from the
-    // libraries made from the player's game, which no release holds.
+    // Only an x86-64 CPU runs the game's own code. Any other needs the libraries made from it,
+    // which no release holds.
     if (!Core::Recompiled::Enabled() || !std::filesystem::exists(Core::Recompiled::Library())) {
         const char* const text =
             "This build runs Gravity Rush 2 from recompiled libraries made from your own copy of "
@@ -286,8 +284,7 @@ int main(int argc, char* argv[]) {
     }
 #endif
 
-    // GR2port: GPU Crash Catcher, which the launcher sets, traces the GPU and watches the GPU, the
-    // renderer and the game for a stop.
+    // GR2port: the GPU Crash Catcher, which the launcher sets.
     if (const auto catcher = Gr2Port::Settings::Get().display.gpu_crash_catcher;
         catcher != Gr2Port::Settings::CrashCatcher::Off) {
         Gr2Port::Catcher::On = true;

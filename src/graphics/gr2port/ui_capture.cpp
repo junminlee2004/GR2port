@@ -91,13 +91,10 @@ constexpr std::array FinderTextures{
     FinderTexture{1280, 256, 41},
 };
 
-// The game's writers of the screen drawing's state and draws, which write only their packets.
-// UiItems reads the screen drawing from its draw items, so they return at once: FUN_00413c90 and
-// FUN_00413d50 set and update the pixel shader, FUN_00413db0 and FUN_00413e90 the vertex shader,
-// FUN_00413f00 the export shader, FUN_00414ec0 and FUN_00414fe0 a stage's user data, FUN_00411610 a
-// target's blend, FUN_00411d60 a colour target, FUN_00415120 a viewport, FUN_004152c0 the screen
-// scissor, FUN_00412520 the primitive type, FUN_00413b90 the index buffer, FUN_00413b10 the index
-// size, and FUN_00412820 and FUN_00412c50 draw.
+// The game's writers of the screen drawing's state and draws, made to return at once: UiItems reads
+// the draws from the draw items. In order: set and update the pixel shader, set and update the
+// vertex shader, the export shader, a stage's user data (2), a target's blend, a colour target, a
+// viewport, the screen scissor, the primitive type, the index buffer, the index size and draws (2).
 constexpr std::array Writers{
     Hooks::Entry{0x413c90, 6, Hooks::FramePrologueR14},
     Hooks::Entry{0x413d50, 6, Hooks::FramePrologueR14},
@@ -175,9 +172,8 @@ constexpr u32 ShapeFloats = 9;
 constexpr u32 ShapePosition = 13u << 15 | 7u << 12 | 4u | 5u << 3 | 6u << 6 | 1u << 9;
 constexpr u32 ShapeCoordinate = 11u << 15 | 7u << 12 | 4u | 5u << 3 | 1u << 9;
 constexpr u32 ShapeColor = 14u << 15 | 7u << 12 | 4u | 5u << 3 | 6u << 6 | 7u << 9;
-// The steps of a rounded end, the colours of the scroll bar's track, of the lighter line along
-// the track's middle and of the thumb, the line's share of the width, and the time a scroll bar
-// stays without being set again.
+// The steps of a rounded end, the colours of the scroll bar's track, middle line and thumb, the
+// line's share of the width, and how long a bar stays without being set again.
 constexpr u32 EndSteps = 6;
 constexpr std::array<float, 4> TrackColor{0.0f, 0.0f, 0.0f, 0.55f};
 constexpr std::array<float, 4> LineColor{0.8f, 0.8f, 0.86f, 0.3f};
@@ -213,9 +209,8 @@ std::vector<Scene::UiRun> g_runs;
 // A write to a target after FreshGap frames without one is fresh: the game keeps what it drew
 // there for later frames.
 constexpr u64 FreshGap = 16;
-// What the capture notes of each target: the frame that last wrote it, plus one; whether the frame
-// wrote it so far; whether a frame showed it as a back buffer; whether the game's movie program
-// writes it, so that it holds a movie's latest frame.
+// Per target: the last frame that wrote it, plus one; whether this frame wrote it; whether it was a
+// back buffer; whether the game's movie program writes it, so that it holds a movie's frame.
 struct Marks {
     u64 written = 0;
     bool frame_write = false;
@@ -242,9 +237,8 @@ u64 g_unknown = 0;
 u64 g_unported = 0;
 u64 g_dropped = 0;
 u64 g_write_ns = 0;
-// Whether this frame, and the last, drew the viewfinder's guide frame: the camera's view, whose
-// draws of the other FinderTextures are the viewfinder's. Gameplay and the pause menu draw the
-// vignette too, and the pause menu draws textures of other pieces' shapes.
+// Whether this frame, and the last, drew the viewfinder's guide frame. Only then are draws of the
+// other FinderTextures the viewfinder's: gameplay and the pause menu draw textures of those shapes.
 bool g_finder_frame = false;
 bool g_finder_last = false;
 
@@ -372,11 +366,10 @@ void SetCommands(u32 draw, u32 vertices, u32 topology, u32 corners) {
     g_list_commands[draw].vertex_count = corners * triangles;
 }
 
-// Whether a Transform program's matrix is a camera that keeps the game's 16:9 shape whatever the
-// screen's, as a comic page's does: one that gives no depth, its third row zero, or a perspective
-// one whose projection has the 16:9 shape. That shape is the length of the matrix's second row
-// over its first, the projection's y and x scales whatever the page's turn; a comic page projects
-// at the shape of 1920x1088.
+// Whether a Transform program's matrix is a camera that keeps 16:9 on any screen, as a comic page's
+// does: its third row is zero (no depth), or it is a perspective one whose y scale over x scale,
+// the lengths of its second and first rows, is 16:9. A comic page projects at the shape of
+// 1920x1088.
 bool KeepsCanvasShape(const std::array<float, 16>& m) {
     if (m[2] == 0.0f && m[6] == 0.0f && m[10] == 0.0f && m[14] == 0.0f) {
         return true;
@@ -389,9 +382,7 @@ bool KeepsCanvasShape(const std::array<float, 16>& m) {
     return x > 0.0f && std::abs(y / x / (16.0f / 9.0f) - 1.0f) < 0.02f;
 }
 
-// Whether a blend, a CB_BLEND0_CONTROL, leaves its target as it is under a pixel of zeros: it adds
-// the pixel to the target or takes it away, and the pixel's own colour or alpha is all that covers
-// the target.
+// Whether a blend, a CB_BLEND0_CONTROL, leaves its target as it is under a pixel of zeros.
 bool KeepsUnderZeros(u32 control) {
     const auto keeps = [](u32 part) {
         constexpr u32 One = 1;
@@ -409,11 +400,10 @@ bool KeepsUnderZeros(u32 control) {
     return enabled && keeps(control) && (!separate || keeps(control >> 16));
 }
 
-// Whether a draw of the Transform and Skinned programs leaves its target as it is: a widget scaled
-// to nothing, whose matrix puts every vertex on one point, or one faded out, whose pixels all come
-// out 0. The game draws many of both. The sprite programs' alpha is constant 0 times the vertices'
-// colour's, which the vertex program takes times its constant 19, or the opposite of a negative
-// constant 0; the text program's alpha is the colour's times the text's.
+// Whether a draw of the Transform and Skinned programs changes nothing, as many of the game's do:
+// its matrix puts every vertex on one point, or its pixels all come out 0. A sprite's alpha is
+// pixel constant 0 times the colour's, which the vertex program scales by its constant 19, or just
+// the opposite of a negative constant 0; the text program's is the colour's times the text's.
 bool ChangesNothing(const UiItems::Draw& item) {
     using Vertex = Scene::UiVertexProgram;
     using Pixel = Scene::UiPixelProgram;
@@ -568,9 +558,8 @@ u64 Writer::CopyShared(VAddr from, u64 bytes) {
     return Copy(from, bytes);
 }
 
-// The game's UI draws share one large index buffer, each from its own first index, and one
-// large vertex buffer. A draw's indices are copied from its first one, less the lowest, so only
-// the vertices from the lowest to the highest are copied.
+// Copies a draw's indices from its first one, less the lowest, so that only the vertices from the
+// lowest to the highest are copied: the game's draws share one large index and one vertex buffer.
 u64 Writer::CopyIndices(VAddr from, u32 first, u32 count, u32 bits, u32& lowest, u32& highest) {
     const u64 size = bits / 8;
     const u64 bytes = u64{count} * size;
@@ -915,8 +904,7 @@ void Writer::Draw(const UiItems::Draw& item) {
                  target, SharpAddress(sharp.data()), draw.textures[0], draw.textures[1],
                  item.ps_bytes, draw.ps_constants, ui.world);
     }
-    // A texture the renderer does not have yet reads white, which a movie's colour conversion
-    // turns pink, so the draw is left out until the renderer has it.
+    // A texture the renderer does not have yet reads white, which a movie's conversion turns pink.
     if (draw.textures[0] == NotReady || draw.textures[1] == NotReady) {
         return;
     }
@@ -927,9 +915,8 @@ void Writer::Draw(const UiItems::Draw& item) {
     }
 
     g_marks[target].frame_write = true;
-    // The HUD glow: a fill clears a target, widgets draw their glowing parts into it, passes blur
-    // it and a composite draws it over the picture. The composite is the HUD's when only the HUD
-    // drew into the glow.
+    // The HUD glow: a fill clears a target, widgets draw into it, passes blur it and a composite
+    // draws it over the picture. The composite is the HUD's when only the HUD drew into the glow.
     const bool pass = item.vertex == Scene::UiVertexProgram::Pass;
     if (pass && item.pixel == Scene::UiPixelProgram::Color) {
         glow_targets |= 1u << target;
@@ -977,8 +964,7 @@ void Writer::Filter(u32 target) {
     }
     Scene::UiDraw draw{};
     draw.flags = Scene::UiDrawPreview | Scene::UiDrawFinder;
-    // The shot's frame holds the world only in the frame of a shot. Between shots the world goes
-    // into the picture, which this draw writes, so it reads a copy of the picture.
+    // Between shots the world goes into the picture, which this draw writes, so it reads a copy.
     draw.textures[0] = Scene::UiCopyHandle;
     draw.samplers[0] = PreviewSampler;
     const auto film_sharp = Load<std::array<u32, 8>>(film + FilmSharp);
@@ -989,8 +975,7 @@ void Writer::Filter(u32 target) {
     draw.samplers[1] = SamplerOf(Load<std::array<u32, 4>>(film + FilmSampler).data());
 
     // The shot's rectangle on the viewfinder's window, the middle PhotoSide x PhotoSide of the
-    // canvas. As a piece of the viewfinder it goes where the window goes at every aspect, which is
-    // where the photo's coordinates lie in the picture.
+    // canvas. As a piece of the viewfinder it follows the window at every aspect.
     auto vertices =
         Load<std::array<float, PhotoVertices * PhotoFloats>>(g_base + PhotoMesh - Hooks::CodeBase);
     for (u32 i = 0; i < PhotoVertices; i++) {
@@ -1162,8 +1147,7 @@ void AddScrollBar(Writer& writer, u32 picture) {
         g_targets[picture].height == 0) {
         return;
     }
-    // The canvas fills the picture, whatever the picture's shape, unless the screen drawing keeps
-    // its 16:9 shape.
+    // The canvas fills the picture, unless the screen drawing keeps its 16:9 shape.
     const float tall = Ui::FitsScreen()
                            ? 1.0f
                            : static_cast<float>(g_targets[picture].height) / CanvasHeight /

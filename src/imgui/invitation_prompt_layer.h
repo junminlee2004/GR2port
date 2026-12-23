@@ -8,7 +8,7 @@
 
 #include "common/types.h"
 
-// GR2port shows none of shadNet's overlays: an invitation the handlers push is dropped.
+// GR2port shows none of shadNet's overlays, so invitations are dropped.
 namespace ImGui::InvitationPrompt {
 
 inline void Push(s32, std::string, std::string, std::string) {}

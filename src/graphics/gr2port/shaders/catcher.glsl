@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// A build with CATCHER, made for the GPU Crash Catcher, counts each time a loop stops at its limit
-// in the counts whose address ends its push constants; catcher_counts.cpp logs them. Other builds
-// hold none of it.
+// With CATCHER, for the GPU Crash Catcher, each loop that stops at its limit is counted in the
+// buffer whose address ends the push constants. catcher_counts.cpp logs the counts.
 #ifdef CATCHER
 #extension GL_EXT_buffer_reference : require
 #include "address.glsl"

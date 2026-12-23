@@ -11,11 +11,8 @@
 #include "particle_distortion.glsl"
 #include "particle_gpu_material.glsl"
 
-// The steps of red, green and blue a tap and the particle's alpha; its distance in x and the scale
-// of its dissolve's place in w; the map's texture coordinates in x and y, and a vector whose
-// length can pick the place on its curve in z and w; a value in thousandths that can pick it in z;
-// the place on the material's curves in w; the particle's curve, material set and material, as
-// bits.
+// sprite_distortion_soft.frag's inputs, with the steps of red, green and blue a tap in place of the
+// strengths.
 layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;

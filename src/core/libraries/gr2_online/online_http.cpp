@@ -24,11 +24,9 @@
 #include "core/libraries/libs.h"
 #include "core/libraries/network/http_error.h"
 
-// libSceHttp for Gravity Rush 2. Every request goes to the one server configured for the game,
-// whatever host its URL names, as plain HTTP and with the headers that tell the server who plays.
-// What the game sets on a template, a connection or a request (headers, time-outs, TLS options)
-// is accepted and not used. The nine functions that work on a URL or on header text and take no
-// id are left to the emulator's own library.
+// libSceHttp for Gravity Rush 2. Every request goes to the game's one server, whatever host its URL
+// names, as plain HTTP with the headers that name the player. Headers, time-outs and TLS options
+// the game sets are ignored. The nine functions that take no id are the emulator's own.
 namespace Libraries::Gr2Online::Http {
 
 namespace {
@@ -120,8 +118,7 @@ private:
         if (!sent) {
             return ORBIS_HTTP_ERROR_BEFORE_SEND;
         }
-        // A request the server never answered stays here: this is the error the game gets when
-        // the server cannot be reached.
+        // The error the game gets when the server cannot be reached.
         return status == -1 ? ORBIS_HTTP_ERROR_EAGAIN : ORBIS_OK;
     }
 
@@ -179,8 +176,7 @@ private:
         LOG_DEBUG(Lib_Http, "{} with {} bytes: status {}, {} bytes", path, out.size(),
                   response->status, response->body.size());
 
-        // The game takes a status as the sign that the answer can be read, so the body is in
-        // place before the status is.
+        // The game takes a status as the sign that the answer can be read, so the body comes first.
         std::scoped_lock lk{mutex};
         if (!response->body.empty()) {
             answer = std::move(response->body);
@@ -211,17 +207,15 @@ s32 next_request = 0;
 std::atomic<s32> next_template{0};
 std::atomic<s32> next_context{1};
 
-// The reference is taken out of the map and the map lock is dropped before anything is done with
-// the request: a send blocks for the whole round trip, and the game creates and reads other
-// requests on other threads meanwhile.
+// The caller gets a reference and the map lock is dropped: a send blocks for the whole round trip
+// while other threads of the game create and read other requests.
 std::shared_ptr<Request> Find(s32 id) {
     std::scoped_lock lk{requests_mutex};
     const auto it = requests.find(id);
     return it != requests.end() ? it->second : nullptr;
 }
 
-// What the server gets of a URL of the game: the path and the query. The scheme, the host and
-// the port are dropped, since the request goes to the configured server.
+// The path and the query of a URL of the game. The request goes to the game's server, not its host.
 std::string PathOf(std::string_view url) {
     const auto scheme = url.find("://");
     const auto authority = scheme == std::string_view::npos ? 0 : scheme + 3;
@@ -273,9 +267,8 @@ s32 PS4_SYSV_ABI sceHttpCreateRequestWithURL(s32 conn_id, s32 method, const char
     return id;
 }
 
-// sceHttpCreateRequest, sceHttpCreateRequest2 and sceHttpCreateRequestWithURL2. The game creates
-// every request with sceHttpCreateRequestWithURL. These must not return 0: that is the id of a
-// request.
+// sceHttpCreateRequest, sceHttpCreateRequest2 and sceHttpCreateRequestWithURL2, which the game does
+// not use. They must not return 0, which is the id of a request.
 s32 PS4_SYSV_ABI Unsupported() {
     LOG_ERROR(Lib_Http, "A request was created in a way that is not supported");
     return ORBIS_HTTP_ERROR_INVALID_ID;
@@ -287,9 +280,8 @@ s32 PS4_SYSV_ABI sceHttpAddRequestHeader(s32 id, const char* name, const char* v
     return ORBIS_OK;
 }
 
-// The game hands over a body in several calls and gives up on the first one that does not
-// return 0. The request leaves with the call that completes the body, and that call returns
-// when the answer is in.
+// The game hands over a body in several calls and gives up on the first that does not return 0. The
+// call that completes the body sends the request and returns when the answer is in.
 s32 PS4_SYSV_ABI sceHttpSendRequest(s32 req_id, const void* data, u64 size) {
     const auto request = Find(req_id);
     if (!request) {
@@ -360,9 +352,8 @@ s32 PS4_SYSV_ABI Unimplemented() {
     return ORBIS_OK;
 }
 
-// Every other function of the library that takes an id: aborts, options, time-outs, cookies,
-// authentication, TLS, epoll and statistics. None is left out: the ids are this file's own, and a
-// function left to the emulator's library would be handed an id it does not know.
+// Every other function of the library that takes an id. None is left out, because the emulator's
+// functions would not know this file's ids.
 constexpr std::array UnimplementedNids = {
     "hvG6GfBMXg8", "JKl06ZIAl6A", "sWQiqKvYTVA", "mNan6QSnpeY", "JM58a21mtrQ", "lGAjftanhFs",
     "Y1DCjN-s2BA", "zzB0StvRab4", "wF0KcxK20BE", "A7n9nNg7NBg", "nOkViL17ZOo", "seCvUt91WHY",

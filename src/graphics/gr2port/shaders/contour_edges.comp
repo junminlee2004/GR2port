@@ -81,9 +81,8 @@ void main() {
                  table.contours[record].skin, table.contours[record].palette)) {
         vec3 p[6];
 #ifdef SPEEDUPS
-        // As ContourClip on each of ContourIndex's six, with the record's words read once and
-        // the six indices, then the six positions, loaded together: a corner at a time, each
-        // load waits for the corner before.
+        // As ContourClip on ContourIndex's six, but the six indices, then the six positions, load
+        // together: a corner at a time, each load waits for the corner before.
         const uint first_index = table.contours[record].first_index;
         const bool blended = ContourBlended(table, record);
         const Address blended_vertices = table.contours[record].blended;

@@ -71,8 +71,7 @@ void main() {
 #endif
     const uvec4 c = EdgeCorners[edge];
 #ifdef SPEEDUPS
-    // The four corners' indices together and, for blended vertices, the corners' values together:
-    // a corner at a time, each load waits for the corner before.
+    // The four corners load together: a corner at a time, each load waits for the corner before.
     const uint index_a = ContourIndex(table, indices, record, triangle, c.x);
     const uint index_b = ContourIndex(table, indices, record, triangle, c.z);
     const uint index_o = ContourIndex(table, indices, record, triangle, c.w);

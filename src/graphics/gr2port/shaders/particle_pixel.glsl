@@ -60,9 +60,8 @@ vec2 BackgroundCoord(vec2 place) {
                       vec2(textureSize(sampler2D(background_texture, curve_sampler), 0)));
 }
 
-// How far the scene lies behind the particle, from 0 to 1: the scene's depth at the place turned
-// back to a distance through the clip planes, less the particle's distance. The game binds a white
-// depth texture for materials whose c_materialAttr.y is 0.
+// How far the scene lies behind the particle, from 0 to 1. The game binds a white depth texture for
+// materials whose c_materialAttr.y is 0.
 float DepthFade(ParticleDraw draw, vec2 place, float distance) {
     const float depth =
         draw.constants[MaterialAttr + 1u] == 0.0

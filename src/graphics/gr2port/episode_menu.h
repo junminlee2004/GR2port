@@ -17,12 +17,9 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// The keyboard and the mouse in the episode selects that Episode Select (All Complete) and Episode
-// Select (Granular) start the game at. A select's script moves its cursor with D-pad up and down,
-// or ten rows with L1 and R1, goes in with D-pad right and back with D-pad left, and writes its
-// rows with the debug print in each frame. While the debug print writes and the player's controls
-// do not run, the select's keys and mouse buttons press those pad buttons in place of their own
-// bindings.
+// The keyboard and mouse in the game's two debug episode selects. A select moves its cursor with
+// D-pad up and down, or ten rows with L1 and R1, goes in with right and back with left. While it
+// shows, keys, clicks and the wheel press those buttons in place of their own bindings.
 namespace Gr2Port::EpisodeMenu {
 
 /// With either episode select switch on, observes the debug print.
@@ -31,9 +28,8 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 /// Game thread: the player's controls run in this frame.
 void OnPlayerControls();
 
-/// Event thread: while the select shows, a key, a left or right click or the wheel presses the
-/// select's pad button for it; a key or button released later lets it go. Returns whether the
-/// event was taken.
+/// Event thread: while the select shows, a key, click or wheel step presses its pad button; a later
+/// release lets it go. Returns whether the event was taken.
 bool OnInput(const SDL_Event& event, Input::GameController* controller);
 
 } // namespace Gr2Port::EpisodeMenu

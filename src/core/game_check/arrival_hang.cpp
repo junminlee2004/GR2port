@@ -20,9 +20,8 @@ namespace Gr2Port::GameCheck::ArrivalHang {
 
 namespace {
 
-// The arrival's movie, which the story plays between the last scene of Episode 4 and the first
-// mission in Jirga Para Lhao, and again in two later missions there. The title screen's own movie
-// stays open while the title screen and its menus show.
+// The story plays the arrival's movie before the first mission in Jirga Para Lhao and in two later
+// ones. The title screen's own movie stays open while its menus show.
 constexpr std::string_view ArrivalMovie = "mp4/eps05_00100m.mp4";
 constexpr std::string_view TitleMovie = "mp4/hud/hud_title_menu.mp4";
 

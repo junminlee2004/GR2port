@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // The game's particle pixel program 0x1bdb048, a mesh particle's surfaces with a layer: as
-// particle_surface.frag, with each colour the colour map times ColorScale mixed over the layered
-// colour map times its scale before the half overlay, and the surface values times the mask mixed
-// over the layer's, both by the vertex colour's w.
+// particle_surface.frag, with the colour and the surface values mixed over the layer's by the
+// vertex colour's w.
 #version 460
 #extension GL_EXT_demote_to_helper_invocation : require
 #extension GL_GOOGLE_include_directive : require

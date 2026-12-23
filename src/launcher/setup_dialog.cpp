@@ -62,8 +62,7 @@ namespace {
 
 constexpr const wchar_t* PageClass = L"GR2portSetupPage";
 
-// Pixels at 96 DPI in the dialog's client area, measured from Rise of the Tomb Raider's Setup
-// dialog.
+// Pixels at 96 DPI in the dialog's client area, as in Rise of the Tomb Raider's Setup dialog.
 constexpr int ClientWidth = 602;
 constexpr int ClientHeight = 461;
 constexpr int BannerHeight = 50;
@@ -354,8 +353,7 @@ constexpr int OnlineIdTop = 121;
 constexpr int PasswordTop = 150;
 constexpr int AvatarTop = 192;
 constexpr RECT AvatarChooseButton{338, 252, 448, 274};
-// More Settings below the profile picture's note, closed at first. Open, it shows the proxy's
-// group below it and the page scrolls down to OnlineMoreBottom.
+// More Settings opens the proxy's group below it; the page then scrolls down to OnlineMoreBottom.
 constexpr RECT MoreSettingsButton{18, 356, 218, 379};
 constexpr RECT ProxyGroup{18, 388, 577, 565};
 constexpr int ProxyHostTop = 410;
@@ -367,7 +365,7 @@ constexpr int ProxyNoteTop = 527;
 constexpr int ProxyNoteHeight = 32;
 constexpr int OnlineMoreBottom = 573;
 
-// The Paths tab: the game's folder, and the user folder's two modes with the folder of each.
+// The Paths tab.
 constexpr RECT GameFolderGroup{18, 88, 577, 146};
 constexpr int GameFolderTop = 111;
 constexpr RECT BrowseButton{477, 110, 565, 133};
@@ -378,8 +376,7 @@ constexpr int FolderPathInset = 18;
 constexpr int FolderPathDrop = 18;
 constexpr int PathsNoteTop = 262;
 constexpr RECT ImportSaveButton{18, 281, 288, 304};
-// The whole read of the game's archives below them: its button with a note beside it, then a
-// line for each archive, which a timer keeps up with the read.
+// Verify Game Files: its button with a note beside it, then a line for each archive.
 constexpr RECT VerifyGroup{18, 310, 577, 424};
 constexpr RECT VerifyButton{30, 329, 210, 352};
 constexpr int VerifyNoteLeft = 218;
@@ -417,7 +414,7 @@ struct Toggle {
     bool fallback;
 };
 
-// GR2Launcher's controller check boxes, the settings they show and those settings' defaults.
+// The Controller tab's check boxes, the settings they show and those settings' defaults.
 constexpr std::array Toggles{
     Toggle{IdMotion, L"Enable Motion Controls", &CoreSettingsImpl::IsMotionControlsEnabled,
            &CoreSettingsImpl::SetMotionControlsEnabled, true},
@@ -500,10 +497,8 @@ constexpr std::array Triggers{
                     L"Max Deadzone (def:127 max:127)", 127, 462}}},
 };
 
-// The sensitivity sliders of the System Menu's Camera Configuration page, below the triggers in the
-// page's order: the game's own two, then those of the Special Attack's flight and Panther Mode.
-// Each shows the page's place, 0 to 100 with 50 for the game's default; its setting holds twice
-// that, in percent of the default.
+// The sliders of the System Menu's Camera Configuration page, in its order. Each shows 0 to 100,
+// with 50 for the game's default; its setting holds twice that, in percent of the default.
 constexpr RECT SensitivityGroup{18, 518, 577, 704};
 constexpr int SensitivityPlaces = 100;
 constexpr int SensitivityStep = 2;
@@ -528,14 +523,13 @@ constexpr std::array Sensitivities{
                 &Settings::Mouse::panther_camera},
 };
 
-// The Mouse && Keyboard tab: each camera's mouse look speeds, in percent of the base speed, then
-// the mouse's DPI scale below them. The page scrolls down to MousePageBottom.
+// The Mouse && Keyboard tab: the speeds are in percent of the base speed. The page scrolls down
+// to MousePageBottom.
 constexpr int SpeedLow = 10;
 constexpr int SpeedHigh = 300;
 constexpr int MouseDpiTop = 226;
 constexpr int PromptsTop = 274;
-// The Controller tab shows the same setting below the Controller Sensitivity sliders. The page
-// scrolls down to ControllerPageBottom.
+// The Controller tab shows the same setting. That page scrolls down to ControllerPageBottom.
 constexpr int PadPromptsTop = 712;
 constexpr int MouseNoteTop = 328;
 constexpr int TouchSwipeTop = 384;
@@ -547,8 +541,7 @@ constexpr int ControllerPageBottom = 770;
 constexpr int MousePageBottom = 475;
 constexpr int TrophyPopupsTop = 118;
 constexpr RECT TrophyViewerButton{18, 146, 178, 169};
-// The inputs that open the trophy list in the game: a heading, then the keys' row and the pad
-// buttons' row, each with the inputs and their Change and Clear buttons.
+// The inputs that open the trophy list in the game: a heading, the keys' row, the pad buttons' row.
 constexpr int TrophyListTop = 192;
 constexpr int TrophyKeysTop = 214;
 constexpr int TrophyButtonsTop = 244;
@@ -614,10 +607,8 @@ struct Row {
     int top;
 };
 
-// Rows RowStep pixels apart below the check boxes, then the upscaler's sharpening, frame
-// generation, low latency, the language, the volume, the audio backend, the HDR rows, the contrast
-// and the saturation, the GPU Crash Catcher, the audio device rows and the Experimental Speedups
-// check box. The page scrolls down to DisplayPageBottom.
+// The Display tab's rows, RowStep pixels apart, and the tops of the sliders between them. The page
+// scrolls down to DisplayPageBottom.
 constexpr int RowStep = 28;
 constexpr std::array Rows{
     Row{IdMonitorLabel, IdMonitor, L"Monitor", 140},
@@ -660,8 +651,7 @@ constexpr std::array<const wchar_t*, 5> UpscaleQualityChoices{L"Native AA", L"Qu
                                                               L"Performance", L"Ultra Performance"};
 // After Off, the target frame rates in the order of Settings::DynamicResolution.
 constexpr std::array<const wchar_t*, 4> DynamicResolutionTargets{L"30", L"60", L"120", L"144"};
-// In the order of Settings::LowLatency.
-// In the order of Settings::CrashCatcher.
+// In the order of Settings::CrashCatcher and Settings::LowLatency.
 constexpr std::array<const wchar_t*, 3> CrashCatcherChoices{L"Off", L"Lite", L"Max"};
 constexpr std::array<const wchar_t*, 4> LowLatencyChoices{L"Off", L"NVIDIA Reflex",
                                                           L"AMD Anti-Lag 2", L"Universal"};
@@ -669,11 +659,9 @@ constexpr std::array<const wchar_t*, 4> LowLatencyChoices{L"Off", L"NVIDIA Refle
 constexpr std::array<const wchar_t*, 4> FrameGenerationChoices{L"Off", L"Motion Warp", L"FSR 3.1.4",
                                                                L"FSR 3.1.6"};
 
-// The Graphics tab, after Rise of the Tomb Raider's launcher: the preset at the top, then each
-// pass's choice in one column of rows 26 pixels apart, the switches as check boxes on the right
-// with the HUD's in a grey box, then the note. The page scrolls to the note's end, down to
-// GraphicsPageBottom. The shadows' choices are in the order of ShadowQualities, the fog's in the
-// order of Settings::Quality.
+// The Graphics tab: the preset, the passes' rows PassStep apart, the switches on the right with the
+// HUD's in a grey box, then the note. The page scrolls down to GraphicsPageBottom. The fog's
+// choices are in the order of Settings::Quality.
 constexpr int PresetTop = 88;
 constexpr int PassTop = 118;
 constexpr int PassStep = 26;
@@ -712,26 +700,24 @@ constexpr std::array<const wchar_t*, 2> ParticleChoices{L"Full Resolution", L"Ha
 constexpr std::array<const wchar_t*, 5> AnisotropyChoices{L"Off", L"2x (PS4)", L"4x", L"8x",
                                                           L"16x"};
 constexpr std::array<u32, 5> AnisotropyLevels{0, 2, 4, 8, 16};
-// The near environment's and the characters' detail choices, in the order of
-// Settings::DetailLevels, the far environment's in the order of Settings::FarDetailLevels, and the
-// game's own among either.
+// In the order of Settings::DetailLevels and Settings::FarDetailLevels, and the place of the game's
+// own detail in both.
 constexpr std::array<const wchar_t*, 7> DetailChoices{L"400%", L"200%", L"150%", L"PS4 Original",
                                                       L"75%",  L"50%",  L"25%"};
 constexpr std::array<const wchar_t*, 4> FarDetailChoices{L"400%", L"200%", L"150%",
                                                          L"PS4 Original"};
 constexpr int OwnDetail = 3;
-// The field of view's choices, in the order of Settings::FieldOfViewLevels, and the game's own.
+// In the order of Settings::FieldOfViewLevels, and the place of the game's own.
 constexpr std::array<const wchar_t*, 15> FieldOfViewChoices{
     L"80%",  L"85%",  L"90%",  L"95%",  L"PS4 Original", L"105%", L"110%", L"115%",
     L"120%", L"125%", L"130%", L"135%", L"140%",         L"145%", L"150%"};
 constexpr int OwnFieldOfView = 4;
-// The screen shake's choices, in the order of Settings::ScreenShakeLevels, and the game's own.
+// In the order of Settings::ScreenShakeLevels, and the place of the game's own.
 constexpr std::array<const wchar_t*, 11> ScreenShakeChoices{L"Off", L"10%", L"20%",         L"30%",
                                                             L"40%", L"50%", L"60%",         L"70%",
                                                             L"80%", L"90%", L"PS4 Original"};
 constexpr int OwnScreenShake = 10;
-// The shadow draw distance's choices, in the order of Settings::ShadowDistanceLevels, and the
-// game's own.
+// In the order of Settings::ShadowDistanceLevels, and the place of the game's own.
 constexpr std::array<const wchar_t*, 6> ShadowDistanceChoices{L"50%",  L"75%",  L"PS4 Original",
                                                               L"125%", L"150%", L"200%"};
 constexpr int OwnShadowDistance = 2;
@@ -821,8 +807,8 @@ struct Dialog {
     HBITMAP banner = nullptr;
     HWND tab = nullptr;
     std::array<HWND, PageCount> pages{};
-    // The window's size as built, its tallest height, which shows the longest page whole, and the
-    // pages' height as built. The window stretches down from the built size up to the tallest.
+    // The window's size and the pages' height as built, and the window height that shows the
+    // longest page whole, which limits how far the window stretches.
     SIZE built{};
     int tallest = 0;
     int page_height = 0;
@@ -844,8 +830,7 @@ struct Dialog {
     bool pad_picked = false;
     // The default gamepad's GUID as Ok saves it; empty for none.
     std::string default_pad;
-    // The input config that holds the stick deadzones and the touch pad swipe switch, and their
-    // values in it.
+    // The input config, and its deadzones and touch pad swipe switch as read from it.
     std::filesystem::path input_config;
     Deadzones deadzones{};
     bool touch_swipe = false;
@@ -853,12 +838,11 @@ struct Dialog {
     std::optional<KeyBindings> key_bindings;
     // The pad buttons as the Button Bindings dialog left them, to save on Ok.
     std::optional<PadBindings> pad_bindings;
-    // The global input config, and the inputs of its trophy list hotkeys as it holds them and as
-    // the Trophies tab shows them.
+    // The global input config, and its trophy list hotkeys as saved and as shown.
     std::filesystem::path global_config;
     TrophyListInputs trophy_list_saved;
     TrophyListInputs trophy_list;
-    // Its keyboard hotkeys as it holds them and as the Key Bindings dialog left them.
+    // Its keyboard hotkeys as saved and as the Key Bindings dialog left them.
     HotkeyInputs hotkeys_saved;
     HotkeyInputs hotkeys;
     // The MB of each Texture Streaming choice; 0 for Auto.
@@ -873,7 +857,7 @@ int Scaled(const Dialog& dialog, int value) {
     return MulDiv(value, static_cast<int>(dialog.dpi), USER_DEFAULT_SCREEN_DPI);
 }
 
-// Labels a monitor as the original does: its output number and its adapter.
+// Labels a monitor by its output number and its adapter.
 BOOL CALLBACK AddMonitor(HMONITOR handle, HDC, LPRECT, LPARAM data) {
     MONITORINFOEXW info{};
     info.cbSize = sizeof(info);
@@ -1049,8 +1033,8 @@ void ShowOnline(Dialog& dialog) {
 
 void ScrollPage(HWND page, int distance);
 
-// Opens or closes More Settings: its controls show below it and the page's scroll bar reaches down
-// to them. A page that closes scrolls back up first, while they still scroll with it.
+// Shows or hides the controls below More Settings and fits the page's scroll bar to them. Closing
+// scrolls back up first, while they still scroll with the page.
 void ShowMoreSettings(Dialog& dialog, bool open) {
     const HWND page = dialog.pages[OnlinePage];
     if (!open) {
@@ -1143,8 +1127,8 @@ void Check(const Dialog& dialog, int id, bool on) {
     SendMessageW(Item(dialog, id), BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0);
 }
 
-// A tree view's check box is its state image: 1 clear, 2 checked, 3 partly checked (a row with
-// rows under it while only some of them are checked).
+// A tree view's check box is its state image. A row is partly checked while only some of the rows
+// under it are checked.
 enum : UINT { BoxOff = 1, BoxOn = 2, BoxPartly = 3 };
 
 UINT Box(HWND tree, HTREEITEM item) {
@@ -1186,8 +1170,7 @@ void SetBoxes(HWND tree, HTREEITEM item, UINT box) {
     }
 }
 
-// A row's box turns on, or off from on, with the boxes of the rows under it; the row above it then
-// shows theirs.
+// Toggles a row's box with the boxes of the rows under it, and updates the box of the row above it.
 void TurnBox(HWND tree, HTREEITEM item) {
     SetBoxes(tree, item, Box(tree, item) == BoxOn ? BoxOff : BoxOn);
     if (const HTREEITEM above = TreeView_GetParent(tree, item); above != nullptr) {
@@ -1195,9 +1178,8 @@ void TurnBox(HWND tree, HTREEITEM item) {
     }
 }
 
-// The Cheats & Extras tree turns its boxes itself: a click on a box and the space bar go to
-// TurnBox instead of the tree view's own turning, which would step a box to partly checked. The
-// tree leaves the image list of its boxes to its owner to destroy.
+// A click on a box and the space bar go to TurnBox: the tree view's own turning would step a box to
+// partly checked. The tree leaves the image list of its boxes to its owner to destroy.
 LRESULT CALLBACK ExtrasProc(HWND tree, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR,
                             DWORD_PTR) {
     switch (message) {
@@ -1281,8 +1263,7 @@ bool SavePaths(const Dialog& dialog) {
     return game_changed || mode_changed;
 }
 
-// Asks for a shadPS4 or GR2fork folder and, on the player's word, puts the saves found from it
-// in the place of GR2port's, which stay beside them.
+// Asks for a shadPS4 or GR2fork folder and, if the player agrees, imports the saves found from it.
 void ImportSave(HWND window) {
     const std::optional<std::filesystem::path> folder =
         PickFolder(window, Language::Text(L"Choose your shadPS4 or GR2fork folder"));
@@ -1352,7 +1333,7 @@ void ShowWholeRead(const Dialog& dialog, const std::vector<GameCheck::WholeArchi
             text = Phrase{L"{0}: could not be read", {name}};
             break;
         }
-        // A line is set when it changes, which keeps it from flickering.
+        // Setting an unchanged line would make it flicker.
         const HWND row = Item(dialog, IdVerifyRow + i);
         if (Text(row) != text.Shown()) {
             SetText(row, std::move(text));
@@ -1372,8 +1353,7 @@ void EndWholeRead(Dialog& dialog) {
     ShowWholeRead(dialog, archives);
 }
 
-// Tells the answers of a whole read that came to its end: the page's lines in a box, as a warning
-// when an archive differs from a good dump or could not be read.
+// Shows the page's lines in a box, as a warning when an archive differs or could not be read.
 void TellWholeRead(HWND window, const Dialog& dialog,
                    const std::vector<GameCheck::WholeArchive>& archives) {
     using State = GameCheck::WholeArchive::State;
@@ -1666,8 +1646,8 @@ std::string PadPromptsChoice(const Dialog& dialog) {
                : std::string("auto");
 }
 
-// The prompts whose names the Button Bindings dialog gives the pad's buttons: the Controller
-// tab's Button Prompts choice, PlayStation for the keyboard's.
+// The prompts that name the pad's buttons: the Button Prompts choice, PlayStation for the
+// keyboard's.
 std::string PadNamesLayout(const Dialog& dialog) {
     std::string layout = PadPromptsChoice(dialog);
     if (layout == "auto") {
@@ -1676,8 +1656,7 @@ std::string PadNamesLayout(const Dialog& dialog) {
     return layout == "keyboard" ? std::string("playstation") : layout;
 }
 
-// The Trophies tab's inputs that open the trophy list, with pad buttons named as the button
-// prompts show them.
+// Shows the inputs that open the trophy list, with pad buttons named as the prompts show them.
 void ShowTrophyList(const Dialog& dialog) {
     SetWindowTextW(Item(dialog, IdTrophyKeys),
                    CombinationText(dialog.trophy_list[0], false, {}).c_str());
@@ -1769,10 +1748,8 @@ void ShowPads(Dialog& dialog) {
     ShowDefaultPad(dialog);
 }
 
-// The Controller tab shows config.json's controller settings and the deadzones of the input
-// config the game reads, the Mouse && Keyboard tab that config's touch pad swipe switch, and the
-// Trophies tab the global input config's trophy list inputs. The gamepads are listed when the tab
-// is shown.
+// Shows config.json's controller settings and what the tabs change of the input config the game
+// reads and of the global one. The gamepads are listed when the tab is shown (ShowPads).
 void ShowController(Dialog& dialog) {
     for (const Toggle& toggle : Toggles) {
         Check(dialog, toggle.id, (CoreSettings.*toggle.get)());
@@ -1793,9 +1770,8 @@ void ShowController(Dialog& dialog) {
     dialog.default_pad = CoreSettings.GetDefaultControllerId();
 }
 
-// Saves the check boxes, the gyro deadzone and the default gamepad to config.json and the stick
-// deadzones and the touch pad swipe switch to the input config. The gamepad picked plays as player
-// 1 in this run.
+// Saves the controller settings to config.json and the deadzones and the touch pad swipe switch to
+// the input config. The gamepad picked plays as player 1 in this run.
 void SaveController(HWND window, const Dialog& dialog) {
     for (const Toggle& toggle : Toggles) {
         (CoreSettings.*toggle.set)(Checked(dialog, toggle.id), false);
@@ -1936,8 +1912,7 @@ void ShowGame(const Dialog& dialog, const Settings::Game& game) {
     Check(dialog, IdDlc, game.dlc_entitlements);
     Check(dialog, IdHalloween, game.halloween_items);
     Check(dialog, IdScreenshotPopup, !game.screenshot_popup);
-    // A switch with others under it is on, with all of them, while its patch is on, and otherwise
-    // shows theirs: on when all are, partly on when some are.
+    // A switch whose patch is on turns on all under it; otherwise it shows their mix.
     const HWND tree = Item(dialog, IdExtras);
     const auto on = [&dialog, &game](size_t i) {
         const auto chosen = game.extras.find(dialog.extras[i].name);
@@ -1961,8 +1936,7 @@ void ShowGame(const Dialog& dialog, const Settings::Game& game) {
     }
 }
 
-// Extras keep only the choices that differ from the patch file's flags. A switch under one that
-// is on keeps no choice of its own: the patch above does all it does.
+// Keeps the extras that differ from the patch file's flags, but none under a switch that is on.
 Settings::Game ReadGame(const Dialog& dialog) {
     Settings::Game game = dialog.values.game;
     const int rate = Selected(Item(dialog, IdFrameRate));
@@ -1999,8 +1973,7 @@ Settings::Game ReadGame(const Dialog& dialog) {
     return game;
 }
 
-// Lists each upscaler quality with the size the scene draws at for the aspect, render size and
-// upscaler shown, and greys the settings that those leave without effect.
+// Lists each upscaler quality with the scene's size, and greys the settings without effect.
 void ShowUpscaleSizes(const Dialog& dialog) {
     const Settings::Game game = ReadGame(dialog);
     const GamePatches::Picture picture = GamePatches::PictureOf(game.aspect, game.render_size);
@@ -2018,8 +1991,7 @@ void ShowUpscaleSizes(const Dialog& dialog) {
         AddText(combo, std::move(item));
     }
     Select(combo, selected);
-    // An internal resolution sets the scene's size itself and takes the monitor's shape; Dynamic
-    // Resolution sets the size too.
+    // An internal resolution sets the scene's size and shape itself, Dynamic Resolution its size.
     const bool quality = Settings::UpscaleQualityAvailable(game);
     EnableWindow(Item(dialog, IdUpscaleQualityLabel), quality);
     EnableWindow(combo, quality);
@@ -2073,8 +2045,7 @@ void ShowGraphics(const Dialog& dialog, const Settings::Graphics& graphics) {
     Check(dialog, IdDistortion, graphics.distortion);
 }
 
-// The field of view, the screen shake, the shadow and object draw distances, the HUD's parts, the
-// upscaler, its quality and its sharpening, frame generation and low latency.
+// The choices of the Graphics and Display tabs that ShowGraphics leaves out.
 void ShowUpscaler(const Dialog& dialog, const Settings::Graphics& graphics) {
     Select(Item(dialog, IdFieldOfView),
            IndexOf(Settings::FieldOfViewLevels, graphics.field_of_view, OwnFieldOfView));
@@ -2177,8 +2148,7 @@ void ShowPreset(const Dialog& dialog) {
 
 void ShowTextureStreaming(const Dialog& dialog, u32 megabytes);
 
-// Shows a preset's passes, texture budget and shadow and object draw distances and, for those
-// that set them, its aspect, render size and Dynamic Resolution and its handheld settings.
+// Shows all that a preset sets.
 void ApplyPreset(const Dialog& dialog, int index) {
     if (index < 0 || index >= static_cast<int>(Settings::Presets.size())) {
         return;
@@ -2234,8 +2204,7 @@ bool Integrated(IDXGIAdapter1* adapter) {
     return unified;
 }
 
-// The GPU GR2port draws with, as it picks one: the first that is not integrated, else the first;
-// none when DXGI lists no hardware adapter.
+// The GPU GR2port draws with: the first that is not integrated, else the first; empty for none.
 VideoCard FindVideoCard() {
     IDXGIFactory1* factory = nullptr;
     if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory)))) {
@@ -2282,8 +2251,7 @@ std::wstring Gigabytes(u64 megabytes) {
     return text + L" GB";
 }
 
-// Auto, naming the GPU and its memory, or for an integrated GPU its share of RAM, then the
-// sizes, then saved when it is none of them.
+// Auto with the GPU and its memory (its share of RAM if integrated), the sizes, then saved if new.
 void FillTextureStreaming(Dialog& dialog, u32 saved) {
     const HWND combo = Item(dialog, IdTextureStreaming);
     const VideoCard card = FindVideoCard();
@@ -2409,8 +2377,7 @@ HBITMAP ComposeBanner(const Art& art, int width, int height, float scale) {
     });
 }
 
-// The tab pages' content, laid out across the tab's width, is squeezed this much narrower towards
-// its left edge, so a page's scroll bar covers none of it: 2 mm at 96 DPI.
+// Pixels a page's content is squeezed towards its left edge, so its scroll bar covers none of it.
 constexpr int PageSqueeze = 8;
 
 int Squeezed(int x) {
@@ -2944,7 +2911,6 @@ void Build(HWND window, Dialog& dialog) {
                           {Wide(GamePatches::ShadNetTrophies)}};
     MakeControl(dialog, dialog.pages[TrophiesPage], page_origin, WC_LINK, trophies, WS_TABSTOP,
                 IdTrophies, LabelLeft, FullscreenTop, ExtrasList.right - LabelLeft, CheckHeight);
-    // The game shows a pop-up when the player earns a trophy.
     MakeControl(dialog, dialog.pages[TrophiesPage], page_origin, WC_BUTTONW, L"Show Trophy Pop-ups",
                 BS_AUTOCHECKBOX | WS_TABSTOP, IdTrophyPopups, LabelLeft, TrophyPopupsTop,
                 CheckWidth, CheckHeight);
@@ -2996,13 +2962,11 @@ void Build(HWND window, Dialog& dialog) {
                     IdExtras, ExtrasList.left, ExtrasList.top, ExtrasList.right - ExtrasList.left,
                     ExtrasList.bottom - ExtrasList.top);
     KeepTabOrder({screenshot_group, screenshot_popup, list});
-    // The check boxes, with the partly checked one, come after the control is made and before its
-    // rows, once. The extended style alone gives them; TVS_CHECKBOXES is not to be set with it.
+    // Set once, after the control is made and before its rows, and never with TVS_CHECKBOXES.
     SendMessageW(list, TVM_SETEXTENDEDSTYLE, TVS_EX_PARTIALCHECKBOXES | TVS_EX_DOUBLEBUFFER,
                  TVS_EX_PARTIALCHECKBOXES | TVS_EX_DOUBLEBUFFER);
     SetWindowSubclass(list, &ExtrasProc, 0, 0);
-    // A patch's row sits under the one its Parent names, closed, when the list has that one above
-    // it.
+    // A patch's row sits under its Parent's, when that one is listed above it.
     dialog.extra_items.clear();
     for (const GamePatches::Extra& extra : dialog.extras) {
         HTREEITEM above = TVI_ROOT;
@@ -3071,7 +3035,6 @@ void Build(HWND window, Dialog& dialog) {
                     BS_PUSHBUTTON | WS_TABSTOP, IdVerify, VerifyButton.left, VerifyButton.top,
                     VerifyButton.right - VerifyButton.left, VerifyButton.bottom - VerifyButton.top),
     });
-    // The button is off for a dump of loose files, whose note says that they are not compared.
     const bool loose_files = GameCheck::LooseFiles();
     MakeControl(dialog, paths_page, page_origin, WC_STATICW,
                 loose_files ? L"A dump of loose files is not compared."
@@ -3431,8 +3394,7 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
         dialog.values.mouse = ReadMouse(dialog);
         dialog.values.proxy = ReadProxy(dialog);
         Settings::Set(dialog.values);
-        // The game starts in the language the launcher shows; SaveController saves it, the
-        // volume, the audio backend and devices and the trophy pop-ups' switch.
+        // SaveController below writes what these setters change to config.json.
         CoreSettings.SetConsoleLanguage(Language::Current());
         CoreSettings.SetVolumeSlider(
             static_cast<int>(SendMessageW(Item(dialog, IdVolume), TBM_GETPOS, 0, 0)));
@@ -3487,10 +3449,7 @@ void PaintBanner(HWND window, const Dialog& dialog) {
     EndPaint(window, &paint);
 }
 
-// The dialog and its page are white, as in the original.
-
-// Stretches the tab control and its pages down to the window's bottom, with the buttons below
-// them; a page with a scroll bar shows more of itself, scrolled back up as far as it needs.
+// Stretches the tab control and its pages to the window's height, with the buttons below them.
 void Fit(HWND window, const Dialog& dialog) {
     RECT client{};
     GetClientRect(window, &client);
@@ -3579,8 +3538,7 @@ INT_PTR CALLBACK DialogProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
     }
 }
 
-// Moves the page's controls up by distance pixels, within its scroll bar's range. Pages without a
-// scroll bar stay.
+// Scrolls the page down by distance pixels, within its scroll bar's range.
 void ScrollPage(HWND page, int distance) {
     SCROLLINFO scroll{sizeof(scroll), SIF_ALL};
     if (!GetScrollInfo(page, SB_VERT, &scroll)) {
@@ -3594,8 +3552,7 @@ void ScrollPage(HWND page, int distance) {
     SetScrollPos(page, SB_VERT, position, TRUE);
 }
 
-// The page sits inside the tab control and hands its controls' messages to the dialog. The
-// shadNet links open in the browser. A wheel notch or a scroll bar arrow scrolls a page by a row.
+// Hands its controls' messages to the dialog. A wheel notch or a scroll bar arrow scrolls by a row.
 LRESULT CALLBACK PageProc(HWND page, UINT message, WPARAM wparam, LPARAM lparam) {
     const int row = MulDiv(RowStep, GetDpiForWindow(page), USER_DEFAULT_SCREEN_DPI);
     switch (message) {

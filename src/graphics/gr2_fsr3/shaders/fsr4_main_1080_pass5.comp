@@ -5,10 +5,9 @@
 #extension GL_NV_cooperative_vector : require
 #extension GL_EXT_shader_explicit_arithmetic_types : require
 
-// FSR 4 Lite's pass 5 for the 1080p size tier (fsr4_model_v07_fp8_no_scale_pass2 of
-// fsr4_lite_main_1080_pass5.spv) with its matrix products on cooperative vectors, which NVIDIA
-// GPUs run on their tensor cores. It reads and writes the bytes AMD's module does and its results
-// are identical: the products are integer sums. One thread per quarter-resolution pixel.
+// AMD's fsr4_lite_main_1080_pass5.spv with its matrix products on cooperative vectors, which run on
+// NVIDIA's tensor cores. The products are integer sums, so the results are identical. One thread
+// per quarter-resolution pixel.
 
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 

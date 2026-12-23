@@ -29,11 +29,9 @@ bool ScreenDoorShut(float threshold) {
     return threshold < fract(fract(abs(123456792.0 / seed)) * abs(seed));
 }
 
-// Parallax occlusion mapping through the normal map's alpha, in the normal map's coordinates: 8 to
-// 14 steps along the direction by how far the surface turns from the eye, then the intersection of
-// the last two steps' lines. The steps read at start's derivatives dx and dy, which the caller
-// takes where every pixel of the quad runs: pixels take the branches around the call apart, where
-// derivatives are undefined, and with such ones Intel's Windows driver loses the device.
+// Parallax occlusion mapping through the normal map's alpha: 8 to 14 steps along direction, then
+// the crossing of the last two steps' lines. dx and dy are start's derivatives, taken outside any
+// branch: inside one they are undefined, and Intel's Windows driver then loses the device.
 vec2 Parallax(uint handle, vec2 start, vec2 dx, vec2 dy, vec2 direction, float facing) {
     // A broken normal's facing still takes at most the 20 steps of -1.
     const int steps = clamp(int(14.0 - 6.0 * facing), 0, 20);

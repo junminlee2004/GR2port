@@ -7,13 +7,11 @@ class QStyle;
 
 namespace Gr2Port::Launcher {
 
-/// The property of a tab bar that holds the pixels each of its tabs gives up from the style's
-/// space around its name.
+/// A tab bar's property: the pixels each tab gives up from the space around its name.
 inline constexpr char TabSpaceTaken[] = "tabSpaceTaken";
 
-/// The dialogs' style: Qt's Fusion, with the check boxes, group boxes and tab widths of the
-/// Windows launcher's controls, which the dialogs' fixed places are measured for. The caller
-/// owns it.
+/// Qt's Fusion with the check boxes, group boxes and tab widths of the Windows launcher, which the
+/// dialogs' fixed places are measured for. The caller owns it.
 QStyle* MakeStyle();
 
 } // namespace Gr2Port::Launcher

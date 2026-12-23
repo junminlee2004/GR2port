@@ -37,15 +37,14 @@ constexpr u64 HeadroomBytes = 64_MB;
 constexpr u64 MaxBarHeap = 512_MB;
 // Small blocks keep the memory the allocator holds close to what the renderer uses.
 constexpr u64 BlockSize = 32_MB;
-// The staging pool's blocks that stay, enough for the uploads in flight and the copies beside them.
+// The blocks the staging pool keeps: enough for the uploads in flight and the copies beside them.
 constexpr size_t StagingBlocks = 4;
 // The fixed textures take a few MB: smaller blocks leave less of them empty.
 constexpr u64 FixedBlockSize = 8_MB;
 // Device-local allocations at least this large are logged with the code that made them.
 constexpr u64 LoggedBytes = 8_MB;
-// The allocator makes a block in a heap while the heap's budget has room for it, and a block is
-// at least this large and at least the allocation. Without the room every buffer and image gets
-// device memory of its own, and a driver takes only a few thousand of those.
+// The room a heap's budget must have for the allocator to make a block there. Without it every
+// buffer and image gets memory of its own, and a driver takes only a few thousand of those.
 constexpr u64 LeastBlockRoom = 16_MB;
 
 void LogLarge(const std::source_location& where, u64 bytes, std::string_view what) {
@@ -57,8 +56,7 @@ void LogLarge(const std::source_location& where, u64 bytes, std::string_view wha
              std::filesystem::path{where.file_name()}.filename().string(), where.line());
 }
 
-// The machine's RAM: on Windows the installed modules', which include what firmware keeps for an
-// integrated GPU; elsewhere what the system manages. 0 when the system does not tell.
+// The machine's RAM, on Windows with what firmware keeps for an integrated GPU. 0 when unknown.
 u64 InstalledRam() {
 #ifdef _WIN32
     ULONGLONG kilobytes = 0;
@@ -88,8 +86,8 @@ u64 ImageBytes(const VkImageCreateInfo& info) {
     return info.mipLevels > 1 ? bytes * 4 / 3 : bytes;
 }
 
-// A pool of host memory for the staging buffers that keeps StagingBlocks blocks: the driver takes
-// up to 60 ms to make one. None when that memory is the device's.
+// Host memory for the staging buffers, StagingBlocks blocks of which stay: the driver takes up to
+// 60 ms to make one. None when that memory is the device's.
 VmaPool CreateStagingPool(VmaAllocator allocator) {
     const VkBufferCreateInfo buffer{
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
@@ -120,8 +118,8 @@ VmaPool CreateStagingPool(VmaAllocator allocator) {
     return vmaCreatePool(allocator, &info, &pool) == VK_SUCCESS ? pool : VK_NULL_HANDLE;
 }
 
-// A pool of device memory for the textures that never move. Among the movable ones, each would
-// keep its block from draining.
+// Device memory for the textures that never move, which would keep a movable one's block from
+// draining.
 VmaPool CreateFixedPool(VmaAllocator allocator) {
     const VkImageCreateInfo image{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,

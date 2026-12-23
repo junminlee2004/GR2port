@@ -14,9 +14,8 @@
 
 #include "common/types.h"
 
-// The Test Controller Input dialog's gamepad, for both launchers: it reads the pad's buttons,
-// sticks, triggers, touch pad and motion sensors and draws them through a Canvas, rumbles the pad,
-// and plays a sound where the game plays its pad speaker port.
+// The Test Controller Input dialog's gamepad, for both launchers: reads the pad, draws its state
+// through a Canvas, rumbles it, and plays a sound where the game plays its pad speaker port.
 namespace Gr2Port::Launcher::PadTest {
 
 /// A rectangle in pixels at 96 DPI from the view's top left corner. Right and bottom are outside.
@@ -48,8 +47,7 @@ protected:
 inline constexpr int ViewWidth = 540;
 inline constexpr int ViewHeight = 304;
 
-/// The pad's inputs the view shows, by the input config's names, which the launchers name as the
-/// button prompts show them.
+/// The pad's inputs the view shows, by the input config's names.
 inline constexpr std::array<std::string_view, 20> Inputs{
     "cross",     "circle",       "square",       "triangle",    "l1",
     "r1",        "l2",           "r2",           "l3",          "r3",

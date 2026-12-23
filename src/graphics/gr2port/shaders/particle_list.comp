@@ -5,12 +5,9 @@
 #extension GL_EXT_buffer_reference : require
 #extension GL_GOOGLE_include_directive : require
 
-// After particle_view.comp, a workgroup to 256 commands of a run of sprites: lists the instances
-// they draw, in the game's order, and writes one command that draws the list. Turnip runs the
-// run's small draws one after another, each waiting out the sprite program's latency. A listed word
-// holds the draw over the instance, as gl_InstanceIndex does in a draw of its own, and the
-// command's odd base instance is twice the list's first word, plus 1
-// (particle_gpu_sprite_vertex.glsl's SpriteInstance).
+// After particle_view.comp, a workgroup to a run of up to 256 sprite commands: lists the instances
+// they draw, in the game's order, and writes one command that draws the list, because Turnip waits
+// out the program's latency for each small draw. SpriteInstance reads the list and its command.
 
 #include "address.glsl"
 

@@ -66,22 +66,19 @@ enum ChannelPos : u8 {
 };
 
 #ifdef __ANDROID__
-// GR2port: on Android the ports' streams go to AAudio from here instead of from SDL's device, which
-// keeps only three of its periods for AAudio: Android's normal mixer, where it sends some phones'
-// Bluetooth headphones, asks for up to 160 ms at once, and the sound stuttered. AAudio's callback
-// takes what it asks for straight from the streams, which hold all the game has given.
+// GR2port: mixes the ports' streams into one AAudio stream. Android's normal mixer, which some
+// phones use for Bluetooth headphones, asks for up to 160 ms at once: more than SDL's own device
+// keeps (three of its periods), so the sound stuttered.
 class AndroidSound {
 public:
     static constexpr int Rate = 48000;
     static constexpr int Channels = 2;
     static constexpr int FrameBytes = Channels * sizeof(float);
-    // The buffer the stream keeps filled: on the low-latency path, the 512 frames SDL's device
-    // asked for, or two bursts where Android's are longer; on the normal mixer, two of its 20 ms
-    // periods, or a burst where Android keeps more.
+    // The frames AAudio keeps buffered: 512, or two bursts if longer, on the low-latency path, and
+    // two 20 ms periods on the normal mixer.
     static constexpr int LowLatencyBufferFrames = 512;
     static constexpr int NormalBufferFrames = Rate / 25;
-    // The sound a stream keeps past what the device takes, as SDL's device kept two of the game's
-    // 256-frame periods: for a game's thread that runs late.
+    // The sound a stream keeps for a game thread that runs late: two of its 256-frame periods.
     static constexpr int SpareFrames = 512;
 
     static AndroidSound& Get() {
@@ -210,9 +207,8 @@ private:
             port.least =
                 std::min(port.least, SDL_GetAudioStreamAvailable(port.stream) / FrameBytes);
         }
-        // Each second, what a stream held after every pull was never needed: past the spare, it
-        // would stay as delay, as after the stream opened again on new headphones, and a sound the
-        // game plays on two ports would be heard twice.
+        // Once a second, drops what a stream held past the spare after every pull. It would stay as
+        // delay, and a sound the game plays on two ports would be heard twice.
         sound.window += frames;
         if (sound.window >= Rate) {
             sound.window = 0;
@@ -432,8 +428,8 @@ private:
 
         const s64 time_diff = static_cast<s64>(current_time - next_output_time);
 
-        // GR2port: a time far ahead of the schedule is a clock that went back, as when the thread
-        // moves to a CPU whose counter lags the others; a sleep for it is a gap in the sound.
+        // GR2port: far ahead of the schedule means the clock went back, as on a move to a CPU whose
+        // counter lags. A sleep for it would be a gap in the sound.
         if (std::abs(time_diff) > static_cast<s64>(TIMING_RESYNC_THRESHOLD_US)) [[unlikely]] {
             // We're far behind - resync
             next_output_time = current_time + period_us;
@@ -496,9 +492,8 @@ private:
         }
 
 #ifdef __ANDROID__
-        // GR2port: Android's device takes the channels of the stream that opened it, and its
-        // low-latency mixer refuses 8 of them: the normal mixer adds 60 ms on the Retroid Pocket 6.
-        // The game's channels go to stereo here, as Android would fold them for the speakers.
+        // GR2port: always stereo. Android's low-latency mixer refuses 8 channels, and the normal
+        // one adds 60 ms.
         const bool stereo_device = true;
 #else
         SDL_AudioSpec dev_spec{};

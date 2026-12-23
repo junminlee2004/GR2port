@@ -2,15 +2,13 @@
 # SPDX-FileCopyrightText: Copyright 2026 GR2port
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# clang and lld for an Android device (arm64, API 30), one program built with the NDK: the compiler
-# of recompiled mode's generator there, which android-apk.sh puts in the APK (ANDROID_LLVM). Only
-# the AArch64 target, linked to nothing but Android's own libraries.
+# Builds clang and lld as one arm64 Android program (API 30, only the AArch64 target): the compiler
+# of recompiled mode's generator in the APK (android-apk.sh's ANDROID_LLVM).
 #   android-llvm.sh SRC BUILD
-# SRC: an extracted llvm-project release (its llvm, clang, lld, cmake, third-party and libc folders
-# and libunwind/include); BUILD: the build's folder, which receives bin/llvm, lib/clang/N/include
-# and LLVM's license. ANDROID_NDK_HOME names the NDK. LLVM_NATIVE_TOOL_DIR, when set, names the
-# folder of the same release's llvm-tblgen and clang-tblgen for this machine, which a cross build
-# runs; without it the build makes them first.
+# SRC: an extracted llvm-project release (llvm, clang, lld, cmake, third-party, libc and
+# libunwind/include). BUILD: receives bin/llvm, lib/clang/N/include and LLVM's license.
+# ANDROID_NDK_HOME names the NDK. LLVM_NATIVE_TOOL_DIR may name a folder with the same release's
+# llvm-tblgen and clang-tblgen for this machine; without it the build makes them first.
 set -e
 SRC=$1
 BUILD=$2
@@ -23,11 +21,11 @@ for tool in LLVM_LIPO LLVM_DEBUGINFOD LLVM_SYMBOLIZER LLVM_OBJDUMP LLVM_DEBUGINF
     LLVM_LIBTOOL_DARWIN LLVM_CXXFILT LLVM_IFS SANCOV LLVM_OBJCOPY LLVM_GSYMUTIL LLVM_MT; do
     OFF="$OFF -DLLVM_TOOL_${tool}_BUILD=OFF"
 done
-# The NDK's flags add debug information, a stack protector and fortified calls: a compiler that
-# reads only the generator's C runs without them, and its build stays small.
+# Without the debug information, stack protector and fortified calls of the NDK's flags: the
+# compiler reads only the generator's C.
 FLAGS="-g0 -fno-stack-protector -U_FORTIFY_SOURCE"
-# LLVM_APPEND_VC_REV: SRC may lie in another project's checkout, whose commit LLVM would put in
-# the programs' version as its own, and the same compiler would differ from one build to the next.
+# LLVM_APPEND_VC_REV: LLVM would put the commit of a checkout around SRC in its version, and the
+# same compiler would differ from one build to the next.
 # shellcheck disable=SC2086
 cmake -G Ninja -S "$SRC/llvm" -B "$BUILD" \
     -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \

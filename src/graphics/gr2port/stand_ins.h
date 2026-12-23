@@ -12,9 +12,8 @@ class CodeGenerator;
 }
 
 // Where a letter or a view has something to tell Kat, the game's script InfoActorFixCommon.lua
-// starts a man all the same, of the type no_model, waits two 30 fps frames and makes him invisible.
-// At 30 fps that is before he is first drawn. At 144 fps he showed for 3 frames after a save had
-// loaded.
+// starts a man of the type no_model and makes him invisible two 30 fps frames later: before he is
+// first drawn at 30 fps, but too late at a higher rate.
 namespace Gr2Port::StandIns {
 
 /// Makes the men of the type no_model invisible before they start.

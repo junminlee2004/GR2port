@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The GPU particle sprite vertex program (0x1b37a5c, in both passes): a quad of four corners per
-// particle in view space, turned by its billboard mode's angle or stretched between two points,
-// with the texture coordinates of the material's four map windows at its corners. Include
-// particle_gpu_surface_vertex.glsl first. A compute program (PARTICLE_COMPUTE) takes the corners'
-// places alone, all four at once (ParticleSpriteCorners), and needs particle_gpu_vertex.glsl.
+// The GPU particle sprite vertex program (0x1b37a5c, in both passes): a quad per particle in view
+// space, turned by its billboard mode's angle or stretched between two points. Include
+// particle_gpu_surface_vertex.glsl first, or with PARTICLE_COMPUTE particle_gpu_vertex.glsl.
 
 #ifndef PARTICLE_COMPUTE
 // The colour; the distance (the view position's -z) in x, the angle in y and the width in w;
@@ -171,16 +169,14 @@ vec4 ParticleSpriteVertex() {
 #else
     const uint corner = uint(gl_VertexIndex);
 #endif
-    // The loads go together by what they wait for, so that each lot costs one wait: the draw's
-    // words, the particle's rows, the emitter's, the description's and the effect's, the
-    // material's, then the curves.
+    // Loads that wait for the same thing go together, so that each lot costs one wait.
     const Address draw = AddressAt(draws_address, draw_index, ParticleDrawBytes);
     const uint particle = RecordWords(draw).words[80] + instance;
     const vec4 motion = ParticleVector(particle, 4u);
     const uint emitter = ParticleWord(particle, 12u) & 0xffffffu;
     const uint kind = emitter != 0u ? EmitterWord(emitter, 10u) : 2u;
     if (corner < 4u && !(motion.w <= 0.0) && emitter != 0u && (kind == 0u || kind == 1u)) {
-        // A particle that is not drawn stops above: the rows are a drawn particle's only.
+        // Only a drawn particle loads the rows.
         const vec4 view_x = uintBitsToFloat(RecordRow(draw).row);
         const vec4 view_y = uintBitsToFloat(RecordRow(AddressAt(draw, 16u)).row);
         const vec4 view_z = uintBitsToFloat(RecordRow(AddressAt(draw, 32u)).row);
@@ -294,9 +290,8 @@ vec4 ParticleSpriteVertex() {
             float height = scale.y;
             const uint billboard = bitfieldExtract(map_flags, 24, 8);
             if (billboard == 0u) {
-                // Spun by angles in degrees: the material's curve 126, or a random start in
-                // words 32 and 33 plus a random speed in 34 and 35 times the time elapsed; plus
-                // the turn's angle in the rotation mode 2.
+                // Spun by degrees: curve 126, or a random start (words 32 and 33) plus a random
+                // speed (34 and 35) times the time elapsed; plus the turn's angle in mode 2.
                 a = vec3(SpriteRow(view_x, place.xyz), SpriteRow(view_y, place.xyz),
                          SpriteRow(view_z, place.xyz));
                 float degrees;
@@ -400,8 +395,7 @@ vec4 ParticleSpriteVertex() {
     return false;
 }
 #else
-            // The four maps' windows; each corner takes its texture coordinates from them in
-            // its own branch.
+            // The four maps' windows.
             vec4 windows[4];
             bool turned[4];
             for (uint map = 0u; map < 4u; map++) {

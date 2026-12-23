@@ -21,9 +21,8 @@ layout(location = 0) out vec4 g_albedo;
 layout(location = 1) out vec2 g_normal;
 layout(location = 2) out vec4 g_surface;
 
-// The game's branch pixel program without its velocity: the texture over the ribbon's colour, cut
-// out by its alpha and a screen door, with a normal that faces the eye and leans across the ribbon.
-// Its albedo alpha, which holds the world's hatching, is 1.
+// The game's branch pixel program without its velocity. The normal faces the eye and leans across
+// the ribbon; the albedo's alpha, which holds the world's hatching, is 1.
 void main() {
     Branches branches = scene_branches;
     const vec4 texel = Sample(branches.branches[branch].texture, surface.zw);

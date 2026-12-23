@@ -12,27 +12,20 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// How far the sun's shadows reach. Each frame FUN_01421f60 copies the scene's shadow distances
-// from its parameters: where the first two cascades and the far shadow map end, and how far
-// objects of casting mode 2 cast. FUN_014de070 then drops a caster past 600 m, and one of casting
-// mode 0 past 20 times its radius. Shadow Draw Distance scales every casting distance, and above
-// 100% the end too. The lower shadow qualities scale the casting distances down again, so smaller
-// and farther objects cast no shadow; Max lets those of casting mode 0 cast four times as far.
-// High and Max move the cascades' ends out, so the far map starts where its texels are near a
-// pixel.
+// How far the sun's shadows reach, by the Shadow Draw Distance and the shadow quality: the
+// cascades' ends, which FUN_01421f60 copies from the scene's parameters each frame, and the
+// distances past which casters are dropped, there and in FUN_014de070.
 namespace Gr2Port::ShadowDistance {
 
-/// Hooks the copy of the scene's shadow distances and the two casting tests, at the distance of
-/// Settings::Graphics::shadow_distance and the casting share and cascade ends of its shadow
-/// quality.
+/// Hooks the copy of the scene's shadow distances and the two casting tests, with the settings'
+/// shadow distance and shadow quality.
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Any thread: the casting share and cascade ends of quality from the game's next frame on.
 void SetQuality(Settings::Quality quality);
 
 /// Any thread: the first cascade that draws the simpler copies of static casters
-/// (Meshes::Mesh::shadow_chunks): the last, and from Medium down the second, whose edges move by
-/// up to a cell of the copies' grid and where a part thinner than a cell can cast no shadow.
+/// (Meshes::Mesh::shadow_chunks): the last, and from Medium down the second.
 u32 SimplerFrom();
 
 } // namespace Gr2Port::ShadowDistance

@@ -5,8 +5,7 @@
 // holds a byte offset in its low 8 bits and, above them, an index into the game's vertex format
 // table.
 
-// gl_VertexIndex, unless the program defines VERTEX_INDEX first: a compute program, which has none,
-// such as contour_edges.comp, or a program of MergedDraws' merged draws.
+// A compute program, which has no gl_VertexIndex, and MergedDraws' programs define VERTEX_INDEX.
 #ifndef VERTEX_INDEX
 #define VERTEX_INDEX uint(gl_VertexIndex)
 #endif
@@ -163,11 +162,9 @@ vec4 LoadVertexColor(Address vertices, uint stride, uint element) {
 }
 
 #ifdef SPEEDUPS
-// A world draw's vertex whose stride has WholeVertexStride (Scene::WholeVertexStride), of the
-// layout the capture checked: an RGB32 FLOAT position at 0, the packed normal at 12, then from 16
-// the RG16 SINT texture coordinates, after an RGBA8 UNORM vertex colour when there is one, and
-// right after them the RGBA16 FLOAT tangent when there is one. Its first 32 bytes load from one
-// address, 16 at a time, and the elements decode as the Load functions decode them.
+// A world draw's vertex whose stride has WholeVertexStride, which the capture sets for this layout:
+// an RGB32 FLOAT position at 0, the packed normal at 12, then from 16 an RGBA8 UNORM colour or
+// none, RG16 SINT texture coordinates and an RGBA16 FLOAT tangent or none, 16 bytes a load.
 const uint WholeVertexStride = 0x80000000u;
 
 struct WholeVertex {

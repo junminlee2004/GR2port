@@ -22,8 +22,7 @@ layout(location = 0) out vec4 color0;
 layout(location = 1) out vec4 color1;
 layout(location = 2) out vec4 color2;
 
-// The gem's pixel constants (FUN_013fc280): ColorScale, Color, Proj, Offset and Scale, the normal
-// map's strength, the surface values, and the ratio of air's refractive index to the gem's.
+// The gem's pixel constants (FUN_013fc280). IndexRatio is air's refractive index over the gem's.
 const uint ColorScale = 0u;
 const uint Color = 4u;
 const uint Proj = 8u;

@@ -63,8 +63,8 @@ Image g_neighbor_max;
 Image g_second;
 vk::Image g_scene;
 vk::ImageView g_scene_view;
-// Motion blur Low: one reconstruction, its taps twice as far apart, over the tiles that move
-// only, into the second image; those tiles then go back into the scene. An upscaler picks it too.
+// Motion blur Low: one reconstruction, its taps twice as far apart, over the tiles that move only,
+// into the second image; a copy puts those tiles back into the scene.
 bool g_low = false;
 
 // Draws pipeline with set into target, with the constants of the packet at address: over all of
@@ -374,13 +374,11 @@ void Record(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent) {
                  Fragment, Read);
     ImageBarrier(*g_device, cmd, g_scene, ShaderRead, Attachment, Fragment | Compute, Read, Output,
                  Drawn);
-    // From the second image back into the scene: the game's second reconstruction, or motion blur
-    // Low's copy.
+    // Back into the scene: the game's second reconstruction, or motion blur Low's copy.
     Draw(cmd, low ? g_copy : g_blur, g_blur_sets[1], g_scene_view, address, low, extent);
     ImageBarrier(*g_device, cmd, g_scene, Attachment, ShaderRead, Output, AttachmentWrite,
                  Fragment | Compute, Read);
-    // The images in the lenders' memory after the blur, this frame's or the next's, start after it;
-    // the layout changes of their first barriers wait on BorrowerStages.
+    // The next images in the lenders' memory start after the blur.
     const vk::MemoryBarrier2 returned{
         .srcStageMask = Compute | Fragment | Output,
         .srcAccessMask = Write | AttachmentWrite,

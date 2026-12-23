@@ -57,9 +57,8 @@ void State::OnTouchpad(int touch_index, bool is_down, float x, float y) {
 }
 
 void State::OnGyro(const float gyro[3]) {
-    // A handheld held upright (Steam Deck, ROG Ally) instead of flat like a DualShock measures
-    // the game's yaw on its roll channel and vice versa; the swap puts them back. Each inversion
-    // negates its resolved channel, so they compose with the swap.
+    // A handheld held upright (Steam Deck, ROG Ally) measures the game's yaw on its roll channel
+    // and vice versa. The inversions apply after the swap.
     const bool swap = CoreSettings.IsGyroSwapYawRoll();
     const float yaw = swap ? gyro[2] : gyro[1];
     const float roll = swap ? gyro[1] : gyro[2];
@@ -69,8 +68,7 @@ void State::OnGyro(const float gyro[3]) {
 }
 
 void State::OnAccel(const float accel[3]) {
-    // Mirror the yaw/roll swap so the motion frame stays consistent for titles that read the
-    // raw acceleration; the accelerometer cannot sense rotation about gravity, so no inversions.
+    // The gyro's swap, without its inversions: the accelerometer cannot sense a turn about gravity.
     const bool swap = CoreSettings.IsGyroSwapYawRoll();
     acceleration.x = accel[0];
     acceleration.y = swap ? accel[2] : accel[1];

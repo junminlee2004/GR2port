@@ -7,8 +7,7 @@
 #include "scene.glsl"
 #include "fog.glsl"
 
-// A group's columns lie in a square, so that its threads read texels near one another: in rows of 32,
-// the pass took a third longer on the Adreno 740.
+// Square groups: their threads read texels near one another. Rows of 32 are slower on an Adreno.
 layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(set = 0, binding = 0) uniform sampler3D noise;
@@ -33,11 +32,10 @@ const float CloudSustain = 0.85;
 const float CloudReach = 40.0;
 const float DensityScale = 0.125;
 #ifdef MOVING
-// Motion Warp carries the clouds and the wisps the noise shapes on by the camera's motion at
-// their own distance, not at that of the sky or the wall behind them
-// (frame_generation_near.comp): a slice's shapes are what its path through the fog differs by
-// from the even haze's, as much as shows. A column keeps the sum of its shapes with where they
-// lie, not the sums up to each of its slices: storing those took a fifth of the pass's time again.
+// Motion Warp moves the clouds and the wisps by the camera's motion at their own distance
+// (frame_generation_near.comp). A slice's shape is how far its path through the fog differs from
+// the even haze's, as much as shows. A column keeps one sum of its shapes, which costs less than
+// a sum up to each slice.
 const float MovingDistance = 1024.0;
 #endif
 
@@ -49,8 +47,7 @@ float Phase(vec4 terms, float c) {
 // and the clouds toward the eye, dimmed by the clouds' darkness and the sun's shadow, and the share
 // of what lies behind that still shows, at the end of each slice.
 void main() {
-    // Read before any test or loop: a load after a test that threads take apart waits there for
-    // memory at every slice, while the driver makes one ahead of every test once for the dispatch.
+    // Loads ahead of every test run once for the dispatch; after one, each slice waits for memory.
     const vec4 projection = fog.projection;
     const mat4 view_to_world = fog.view_to_world;
     const vec4 light_direction = fog.light_direction;

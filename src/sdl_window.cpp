@@ -111,8 +111,7 @@ WindowSDL::WindowSDL(Input::GameControllers* controllers_) : controllers{*contro
     // (OnTouchscreen), and a mouse SDL made of its touches would turn the camera.
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
-    // The game stays in landscape on a phone held upright: without the hint SDL lets a window
-    // that can be resized turn with the device.
+    // Without the hint SDL lets a resizable window turn with a phone held upright.
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #endif
     if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -294,9 +293,8 @@ void WindowSDL::WaitEvent() {
     SDL_Event event;
 
 #ifdef __ANDROID__
-    // On Android SDL's wait never sleeps: each pass pumps the events, which posts the wake its
-    // wait then takes, and the thread spins a whole core. A poll with a millisecond's sleep when
-    // there is nothing to take keeps the pads and the touchscreen within a millisecond.
+    // On Android SDL_WaitEvent never sleeps: pumping the events posts the wake it then takes, which
+    // spins a whole core. So poll, and sleep a millisecond when there is nothing.
     if (!SDL_PollEvent(&event)) {
         SDL_Delay(1);
         return;
@@ -409,8 +407,7 @@ void WindowSDL::WaitEvent() {
         Input::ParseInputConfig(std::string(Common::ElfInfo::Instance().GameSerial()));
         break;
     case SDL_EVENT_MOUSE_TO_TOUCHPAD_SWIPE: {
-        // GR2port: swipes take the left button and a free cursor, so the mouse stops turning the
-        // camera while they are on.
+        // Swipes take the left button and a free cursor, so the mouse does not turn the camera.
         const bool swipe = !Input::IsTouchpadSwipeEnabled();
         Input::EnableTouchpadSwipe(swipe);
         Input::SetMouseMode(swipe ? Input::MouseMode::Off : Input::MouseMode::Joystick);
@@ -468,8 +465,7 @@ void WindowSDL::OnKeyboardMouseInput(const SDL_Event* event) {
         return;
     }
 
-    // Touchpad swipe emulation intercepts left-button (touchscreen) presses on the first pad,
-    // independent of the mouse mode. Everything else passes through.
+    // Touchpad swipes take the left button on the first pad, whatever the mouse mode.
     if (Input::IsTouchpadSwipeEnabled() &&
         (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN || event->type == SDL_EVENT_MOUSE_BUTTON_UP) &&
         event->button.button == SDL_BUTTON_LEFT) {

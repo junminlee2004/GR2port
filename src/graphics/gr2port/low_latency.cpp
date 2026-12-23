@@ -51,9 +51,7 @@ std::mutex g_vblank_mutex;
 std::condition_variable g_vblank_cv;
 u64 g_vblanks = 0;
 
-// The game's main thread's own: whether this is it, whether its frame started, the vblank it
-// started at, the frame's number, its wait for the draw thread, Universal's delay and the waits
-// the delay could have taken.
+// The game's main thread's own. g_slack holds the waits that Universal's delay could have taken.
 thread_local bool t_main = false;
 bool g_started = false;
 u64 g_started_vblank = 0;
@@ -78,8 +76,7 @@ std::array<Captured, 16> g_captured{};
 // The render thread's last frame.
 u64 g_drawn = 0;
 
-// For the report: frame starts, and their waits in nanoseconds for the vblank, for the driver's
-// sleep or the delay, and for the draw thread.
+// For the report: frame starts, and their waits in nanoseconds.
 std::atomic<u64> g_starts{0};
 std::atomic<u64> g_vblank_ns{0};
 std::atomic<u64> g_sleep_ns{0};

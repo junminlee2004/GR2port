@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's nevi core pixel program for its alpha pass, 0x1bb2be0: dithered by u_f2PunchThrough,
-// the colour ramp at TexScale times one less the cosine between the view and the surface's
-// normal, times GlowScale, under the colour map by its alpha, all times u_f4Alpha.x.
+// The game's nevi core pixel program for its alpha pass, 0x1bb2be0: the colour map over a colour
+// ramp by the angle to the view, all times u_f4Alpha.x.
 #version 460
 #extension GL_EXT_demote_to_helper_invocation : require
 #extension GL_GOOGLE_include_directive : require

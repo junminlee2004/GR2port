@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// How the target is turned from the picture it shows (window_turn.h): 0 for not at all, 1 for a quarter
-// clockwise, 2 for a quarter counterclockwise.
+// How the target is turned from the picture (window_turn.h): 0 not at all, 1 a quarter clockwise,
+// 2 a quarter counterclockwise.
 layout(constant_id = 101) const uint Turn = 0u;
 
 // Where a clip space position of the picture lies in the target.

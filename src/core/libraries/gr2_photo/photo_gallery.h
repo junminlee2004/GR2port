@@ -9,10 +9,9 @@
 #include <vector>
 #include "common/types.h"
 
-// The photo album of Gravity Rush 2 as a host folder: one <id>.jpg per photo, in
-// Capture Gallery/Gravity Rush 2 of the user directory. The guest sees the folder read-only at
-// GuestDir; photos are written and deleted from the host side. An id is "YYYYMMDD_HHMMSS_NNN", so
-// name order is the order photos were taken in.
+// The photo album of Gravity Rush 2: one <id>.jpg per photo in Capture Gallery/Gravity Rush 2 of
+// the user directory, which the guest sees read-only at GuestDir. An id is "YYYYMMDD_HHMMSS_NNN",
+// so name order is the order photos were taken in.
 namespace Libraries::Gr2Photo::Gallery {
 
 constexpr std::string_view GuestDir = "/screenshot";
@@ -49,12 +48,10 @@ bool Delete(u64 handle);
 /// The photo a handle names. Its id is empty when the album has no such photo.
 Photo Find(u64 handle);
 
-/// Keeps the comment a photo was exported with. The game writes where the photo was taken into
-/// it and reads it back when the photo is posted for review.
+/// Keeps the comment a photo was exported with: where it was taken, read back to post a review.
 void SetComment(const std::string& id, std::string comment);
 
-/// The comment of the photo a handle names. A photo that has none gets the comment of the last
-/// export: a review is posted right after the photo is saved.
+/// The photo's comment, or the last export's if it has none: a review follows the save at once.
 std::string Comment(u64 handle);
 
 } // namespace Libraries::Gr2Photo::Gallery

@@ -88,8 +88,7 @@ struct HdrCompositePush {
     u32 pad;
 };
 
-// The experimental speedups' Composite (Settings::Speedups): each channel's knots with the first
-// and the last repeated.
+// The experimental speedups' Composite: each channel's knots with the first and last repeated.
 struct KnotsCompositePush {
     CompositePush composite;
     std::array<std::array<float, 9>, 3> knots;
@@ -119,8 +118,8 @@ struct BlurPush {
     u32 padding;
 };
 
-// character.vert's push constants, which vision.frag shares; the character table's room is where
-// the Renderer's CharacterPush keeps it.
+// character.vert's push constants, which vision.frag shares; character_room lies where the
+// Renderer's CharacterPush has it.
 struct GlowPush {
     u64 draws;
     u64 characters;
@@ -136,19 +135,16 @@ static_assert(offsetof(GlowPush, character_room) == 80);
 // The depth copy shares the glow's rendering and writes no colour.
 constexpr vk::PipelineColorBlendAttachmentState NoColor{};
 
-// The bloom's images, a quarter of the scene's size, in a ring: a frame's bright pass and second
-// blur write the current one, its first blur the next, and the last frame's result is the third.
+// A ring: a frame's bright pass and second blur write the current image, its first blur the next,
+// and the third holds the last frame's bloom.
 constexpr u32 BloomImages = 3;
-// The game's antialias program: its groups, the two images it swaps each frame for its output and
-// its history, and its constants, as the frame graph sets them. It writes its own sRGB encoding and
-// reads back through sRGB. The source's size over the target's scales the velocity and stencil it
-// reads.
+// The game's antialias program swaps two images each frame for its output and history. It writes
+// its own sRGB encoding and reads back through sRGB.
 constexpr u32 AntialiasImages = 2;
 constexpr vk::Format AntialiasFormat = vk::Format::eR8G8B8A8Unorm;
 constexpr vk::Format AntialiasReadFormat = vk::Format::eR8G8B8A8Srgb;
 constexpr std::array AntialiasViewFormats{AntialiasFormat, AntialiasReadFormat};
-// The pixels each way a group of the antialias program takes, and of the programs in its place: in
-// groups of 8 by 8, it took 2 to 3% longer on the Adreno 740.
+// The pixels each way in a group of the antialias programs. Groups of 8 are slower on Adreno.
 constexpr u32 AntialiasGroupPixels = 16;
 struct AntialiasConstants {
     std::array<float, 2> size;
@@ -156,37 +152,34 @@ struct AntialiasConstants {
     std::array<float, 2> source_scale;
     float low_frequency;
     float high_frequency;
-    /// With Dynamic Resolution, which draws a frame into the top left of the images, size is the
-    /// frame's and inverse_size the images': the frame's last texel centre, the history's frame's
-    /// size over this one's, and its last texel centre, in texture coordinates.
+    /// With Dynamic Resolution, size is the frame's and inverse_size the images'. In texture
+    /// coordinates: the frame's last texel centre, the history frame's size over this one's, and
+    /// the history frame's last texel centre.
     std::array<float, 2> frame_last;
     std::array<float, 2> history_scale;
     std::array<float, 2> history_last;
 };
 // The constants of each frame in flight, one after another.
 constexpr u32 AntialiasConstantFrames = 3;
-// Past a frame smaller than the images, the texels its readers filter across, which repeat its
-// last as the images' edge does: one of the toned scene, for the antialias program, and two of
-// the antialias images, for FSR 1's EASU.
+// Past a frame smaller than the images, the texels that repeat its last for filtered reads: one of
+// the toned scene, for the antialias program, and two of the antialias images, for FSR 1's EASU.
 constexpr u32 TonedBorder = 1;
 constexpr u32 AntialiasBorder = 2;
 constexpr float AntialiasLowFrequency = 1.3f;
 constexpr float AntialiasHighFrequency = 0.6f;
-// The sets of the antialias program's layout for each image: the game's antialiasing's, the
-// upscaler's encode, FSR 1's antialiasing and its EASU into the picture and into the upscaler's
-// output image, and the resample's across and down.
+// The antialias layout's sets for each image: the game's antialiasing, the upscaler's encode, FSR
+// 1's antialiasing and its two EASUs, and the resample across and down.
 constexpr u32 AntialiasSets = 7;
 // The resample's image between its passes: linear, and signed for its filters' negative lobes.
 constexpr vk::Format ResampledAcrossFormat = vk::Format::eR16G16B16A16Sfloat;
-// The sets: the scene's colour; for each image as the current one, the tonemap's, the first
-// blur's and the second blur's; the bright pass's; and the picture's for each antialias image.
+// The scene's set; the tonemap's and the two blurs' for each bloom image; the bright pass's; the
+// picture's for each antialias image.
 constexpr u32 Sets = 1 + 3 * BloomImages + 1 + AntialiasImages;
 
 // The game's luminance pass reads one pixel of each 8x8 tile in groups of 8x8 tiles.
 constexpr u32 TilePixels = 8;
 constexpr u32 GroupPixels = 64;
-// The offset of the pixel in its tile runs through this table in each direction, the x offset
-// faster, for 32 frames.
+// The pixel's offset in its tile goes through this table each way, x faster, over 32 frames.
 constexpr std::array<u32, 8> TileOffsets{0, 7, 6, 3, 1, 5, 2, 4};
 constexpr u32 TileOffsetFrames = 32;
 // The word of a character's pixel constants that holds its self-translucency.
@@ -201,8 +194,8 @@ std::array<vk::ImageView, AntialiasImages> g_antialiased_read;
 u32 g_antialiased_image = 0;
 bool g_antialiased_cleared = false;
 vk::Extent2D g_extent;
-// The frame's size, which Dynamic Resolution draws into the top left of the scene's images, and
-// the frame each antialias image holds; the whole image after the clear.
+// The frame's size, in the top left of the scene's images (DynamicResolution), and the size of the
+// frame each antialias image holds.
 vk::Extent2D g_frame;
 std::array<vk::Extent2D, AntialiasImages> g_antialias_frames;
 u32 g_antialias_constant_frame = 0;
@@ -221,9 +214,8 @@ std::array<vk::DescriptorSet, AntialiasImages> g_picture_sets;
 std::array<vk::DescriptorSet, AntialiasImages> g_antialias_sets;
 // With an upscaler, the sets that encode its output into each antialias image.
 std::array<vk::DescriptorSet, AntialiasImages> g_upscaled_sets;
-// FSR 1: the game's antialiasing, or its encode, at the render size into these images, each the
-// other's history, then EASU into the picture, or with sharpening into the upscaler's output image
-// for the sharpening encode.
+// FSR 1: the antialiased frame at the render size, each image the other's history. EASU scales it
+// into the picture, or with sharpening into the upscaler's output image.
 std::array<Image, AntialiasImages> g_spatial;
 std::array<vk::ImageView, AntialiasImages> g_spatial_read;
 std::array<vk::DescriptorSet, AntialiasImages> g_spatial_sets;
@@ -233,10 +225,8 @@ Pipeline g_easu;
 Pipeline g_easu_linear;
 // The antialias images' size: the picture's, which the upscaler fills from the scene's.
 vk::Extent2D g_picture_extent;
-// With an internal render size, antialias images that do not have the window's size
-// (Upscaler::AntialiasedExtent): resample.comp scales the picture across into g_resampled_across,
-// of the window's width and the picture's height, then down into g_resampled, which the composite
-// reads in its place.
+// With an internal render size, where the picture's size is not the window's: resample.comp scales
+// it across into g_resampled_across, then down into g_resampled, which the composite reads.
 Image g_resampled_across;
 Image g_resampled;
 vk::ImageView g_resampled_read;
@@ -255,11 +245,9 @@ bool g_bloom_cleared = false;
 // The image that holds the last bloom, and whether the last frame ran bloom.
 u32 g_bloom_image = 0;
 bool g_bloom_ran = false;
-// For Motion Warp, which moves the bloom of the Character list and the enemies with them: the
-// bloom's passes that keep apart what they change of it (bloom_extract.frag's LIST and
-// bloom_blur.frag's), each with its set pushed, the bright pass of the world without them, the
-// first blur's change and the second's of this bloom and of the last, which of the two this
-// bloom's is, and whether the last bloom kept one.
+// For Motion Warp: the bloom's passes that keep apart what the Character list and the enemies
+// change of it (bloom_extract.frag's LIST, bloom_blur.frag's), the world's bright pass without
+// them, the first blur's change, and the second's of this bloom and of the last.
 vk::DescriptorSetLayout g_list_extract_layout;
 vk::DescriptorSetLayout g_list_down_layout;
 Pipeline g_list_extract;
@@ -273,8 +261,8 @@ bool g_list_bloom_ran = false;
 // The scene's depth and the characters', which the bright pass tells the list's pixels by.
 vk::ImageView g_depth_view;
 vk::ImageView g_character_depth_view;
-// The game's glow draws into the bloom: the scene's depth at the bloom's size, which only they
-// test against, its copy, and the televisions' glow.
+// The game's glow draws into the bloom: the scene's depth at the bloom's size, which they test
+// against, its copy, and the televisions' glow.
 vk::Format g_depth_format = vk::Format::eUndefined;
 Image g_glow_depth;
 Pipeline g_glow_depth_copy;
@@ -288,8 +276,8 @@ Pipeline g_composite_hdr;
 Pipeline g_tonemap;
 // The tonemap that encodes the picture itself (tonemap.frag's ENCODE).
 Pipeline g_tonemap_encode;
-// The composite that tones the scene itself (tonemap.frag's COMPOSITE), for a frame whose
-// composite reads each pixel of the picture at its own place; such a frame writes no picture.
+// The composite that tones the scene itself (tonemap.frag's COMPOSITE); such a frame writes no
+// picture (RecordAntialias).
 Pipeline g_fused_composite;
 // It with the picture in a second attachment too; none without the experimental speedups.
 Pipeline g_fused_hudless;
@@ -445,8 +433,8 @@ void WritePair(vk::DescriptorSet set, vk::ImageView first, vk::Sampler first_sam
     g_device->device.updateDescriptorSets(writes, {}, g_device->dispatch);
 }
 
-// Draws one full-screen pass into target and leaves it for reader's shaders to read. It starts
-// after the last frame's readers, and after the stages before and the writes before_writes.
+// Draws one full-screen pass into target and leaves it for reader's shaders to read. It waits for
+// the last frame's readers and for the writes before_writes of the stages before.
 void FullscreenPass(vk::CommandBuffer cmd, const Image& target, const Pipeline& pipeline,
                     vk::DescriptorSet set, const void* push, u32 push_bytes,
                     vk::PipelineStageFlags2 reader, vk::Extent2D extent,
@@ -494,9 +482,8 @@ void BloomPass(vk::CommandBuffer cmd, const Image& target, const Pipeline& pipel
                    vk::PipelineStageFlagBits2::eFragmentShader, target.extent);
 }
 
-// A pass of the bloom that keeps apart what the list changes of it: into target and, the list's,
-// into list_target, with pipeline's set of images pushed, sampled but the one at storage. Both
-// are left for the next bloom pass, the tonemap and Motion Warp to read.
+// A bloom pass that also writes what the list changes into list_target. It pushes images, the one
+// at storage as a storage image, and leaves both targets for shaders to read.
 void ListBloomPass(vk::CommandBuffer cmd, const Image& target, const Image& list_target,
                    const Pipeline& pipeline, std::span<const vk::DescriptorImageInfo> images,
                    const void* push, u32 push_bytes, u32 storage = ~0u) {
@@ -898,8 +885,8 @@ void Choose(bool bloom, bool antialiasing, u32 sharpening) {
     g_sharpening = static_cast<float>(sharpening) / 100.0f;
 }
 
-// Makes an image the antialias program writes at size and its view that reads it back through
-// sRGB, freeing the old ones. Without a size it only frees them. False when one is not made.
+// Makes an image the antialias program writes at size and its sRGB view, freeing the old ones; a
+// size of 0 only frees them. False when one is not made.
 bool MakeAntialiasImage(Image& image, vk::ImageView& read, vk::Extent2D size) {
     const auto& dl = g_device->dispatch;
     g_device->device.destroyImageView(read, nullptr, dl);
@@ -1274,7 +1261,6 @@ void SetFrameExtent(vk::Extent2D extent, u8* packet) {
 
 void RecordSky(vk::CommandBuffer cmd, u64 packet_address) {
     const auto& dl = g_device->dispatch;
-    // A negative height keeps the game's y-up clip space, as in the scene's draws.
     const vk::Viewport viewport = Upscaler::SceneViewport(g_frame);
     const u64 sky = packet_address + Scene::SkyOffset;
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_sky.pipeline, dl);
@@ -1324,11 +1310,9 @@ void RecordMeter(vk::CommandBuffer cmd, u32 bloom, u64 packet_address) {
 
 namespace {
 
-// The game's bloom passes 0 and 1b: the scene's depth at the bloom's size, then the televisions'
-// glow added into target where that depth shows them, which leaves target for the blur to read.
-// If list is true, the draws mark the characters' texels and the depth stays for a call with world.
-// If world is true, the characters' glow stays out, and the depth is the one that such a call just
-// before left.
+// The game's bloom passes 0 and 1b: the scene's depth at the bloom's size, then the glow draws it
+// shows, added into target. If list is true, the draws mark the characters' texels and the depth
+// stays for a call with world just after, which leaves the characters' glow out.
 void RecordGlow(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_address, u32 slot,
                 const Image& target, const GlowDraws& character_glow, bool list, bool world) {
     const u32 count = header.draw_commands[static_cast<u32>(Scene::DrawList::VisionGlow)];
@@ -1544,9 +1528,8 @@ void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_
     }
 }
 
-// FSR 1: the game's antialiasing, or its encode without it, at the render size, then EASU to the
-// picture's size: into the current antialias image, which is in the general layout, or with
-// sharpening into the upscaler's output image for the sharpening encode.
+// FSR 1: the game's antialiasing, or its encode without it, at the render size, then EASU into the
+// current antialias image, in the general layout, or for sharpening into the upscaler's output.
 void RecordSpatial(vk::CommandBuffer cmd, u64 constants) {
     const auto& dl = g_device->dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
@@ -1597,8 +1580,7 @@ void RecordSpatial(vk::CommandBuffer cmd, u64 constants) {
     }
 }
 
-// With an internal render size, a picture whose size is not the window's: resampled across, then
-// down into g_resampled for the composite.
+// Where the picture's size is not the window's: resamples it across, then down into g_resampled.
 void RecordResample(vk::CommandBuffer cmd) {
     if (!g_resampled.image) {
         return;
@@ -1679,19 +1661,16 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
         .grade = packet_address + Scene::GradeOffset,
         .meter = g_meter.address,
     };
-    // With neither antialiasing nor an upscaler, the tonemap on Turnip and KosmicKrisp encodes the
-    // picture itself, as antialias_off.comp would, which spares writing and reading back the toned
-    // scene. It rounds as an Adreno and an Apple GPU store the toned scene (0 of 147 million pixels
-    // differ); other GPUs may round otherwise.
+    // Without antialiasing and upscaler, the tonemap on Turnip and KosmicKrisp encodes the picture
+    // itself: it rounds as Adreno and Apple GPUs store the toned scene, which others may not.
     // Dynamic Resolution's frames need the antialias images' border and the picture's scale.
     const bool encoded = !hdr && !Upscaler::Active() && !g_antialias_enabled &&
                          (g_device->driver_id == vk::DriverId::eMesaTurnip ||
                           g_device->driver_id == vk::DriverId::eMesaKosmickrisp) &&
                          !DynamicResolution::On();
-    // Where the composite reads each pixel of the picture at its own place, without the lens and
-    // at the picture's size, it tones the scene itself, which spares writing and reading back the
-    // picture. It matches a composite that fetches each texel of the picture (0 of 157 million
-    // pixels differ); the bilinear read blends a 256th of a neighbour into about 1% of them.
+    // Without the lens and at the picture's size, the composite tones the scene itself. It equals a
+    // fetch of each of the picture's texels, where the bilinear read blends in up to a 256th of a
+    // neighbour.
     Scene::Grade grade;
     std::memcpy(&grade, packet + Scene::GradeOffset, sizeof(grade));
     g_fused = encoded && grade.distorted == 0 && world == g_picture_extent && !Shrunk();
@@ -1699,8 +1678,8 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
         return;
     }
     if (!encoded) {
-        // With its border for the antialias program's reads past the frame. Its memory is the
-        // motion blur's, which this frame's earlier passes use.
+        // With its border for reads past the frame. Its memory is the motion blur's, which this
+        // frame's earlier passes use.
         FullscreenPass(cmd, g_toned, g_tonemap, g_composite_sets[g_bloom_image], &tonemap,
                        sizeof(tonemap), Compute, Bordered(TonedBorder), MotionBlur::BorrowerStages,
                        MotionBlur::BorrowerWrites);
@@ -1722,8 +1701,8 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
     const Image& picture = g_antialiased[g_antialiased_image];
     const u64 constants = WriteAntialiasConstants((g_antialiased_image + 1) % AntialiasImages);
     g_antialias_frames[g_antialiased_image] = g_frame;
-    // The upscaler fills the picture from the toned scene: its sRGB, or an output image that the
-    // encode writes the sRGB of. FSR 1 writes the output image only for the sharpening.
+    // The upscaler writes the picture's sRGB, or an output image that the encode below writes the
+    // sRGB of. FSR 1 writes the output image only for the sharpening.
     const bool spatial = Upscaler::Spatial();
     if (spatial) {
         RecordSpatial(cmd, constants);

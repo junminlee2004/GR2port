@@ -33,9 +33,8 @@ constexpr u64 Debt = 0x18;
 
 using CollectorFunction = u64 PS4_SYSV_ABI (*)(u64 state, u32 what, s32 data);
 
-// A fixed-rate schedule: due moves one period per run and never falls more than a period behind,
-// so runs average 30 a second above 30 frames and happen every frame below. A frame below 30 FPS
-// that takes two periods finds a second run due.
+// Runs average 30 a second: due moves one period per run and stays within a period behind, so
+// every frame below 30 FPS runs, and one that takes two periods finds a second run due.
 struct Schedule {
     Clock::time_point due{};
 

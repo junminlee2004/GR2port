@@ -130,8 +130,7 @@ std::array<vk::Offset3D, 2> Corners(vk::Rect2D rect) {
               rect.offset.y + static_cast<s32>(rect.extent.height), 1}}};
 }
 
-// The picture's colour at a window pixel, as the linear blit to the window gives it, or black
-// beside the picture.
+// The picture's colour at a window pixel, as the linear blit gives it; black beside the picture.
 std::array<u8, 4> Under(vk::Rect2D fit, s32 x, s32 y) {
     if (g_pixels.empty() || x < fit.offset.x || y < fit.offset.y ||
         x >= fit.offset.x + static_cast<s32>(fit.extent.width) ||

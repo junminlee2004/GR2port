@@ -6,26 +6,9 @@
 
 #include "scene.glsl"
 
-// Motion Warp's nearest surfaces, in an image whose texels each take a block of block by block of
-// the scene's pixels: the motion and depth of the nearest surface in the block and reach pixels
-// around it, which a surface's edge blends into what is behind it over. A sprite that moves with
-// its emitter is a surface where it is nearer than the scene (sprite_motion.frag). A surface of the
-// characters' depth takes only as much of its motion as the Character list's vertices go on by in
-// the frame they draw of themselves (character.vert's Steadiness), so that what moves with a
-// character moves as far as it does; one whose motion is unmeasured holds. The fourth channel is 1
-// where the nearest surface is the Character list's, whose motion is measured: the list draws
-// itself into the generated frame, and the warp carries its ink lines on with it
-// (frame_generation_warp.comp). The clouds and the fog's wisps in front of a surface of the world
-// lie nearer than it, and the camera's own way moves them more: the surface takes the camera's
-// motion at their distance by as much as they show before it (fog_scatter.comp's MOVING), and the
-// sky, which holds no shape of its own that a cloud leaves to see, by more. Carried on at the
-// sky's distance, the clouds stood still in every other frame of a flight.
-// A group of threads takes 2 by 2 tiles of 8 by 8 texels: in groups of a tile, a frame of
-// 1920x1080 took 0.3 ms longer on the Adreno 740, which starts threads by twice 64 of one group.
-// It leaves each tile's nearest surface: its motion and depth and which of the tile's texels holds
-// it, which frame_generation_fronts.comp takes to the tiles it goes on to. And what the tile holds
-// of the Character list: the sum of the motions of its surfaces of the list with how many they
-// are, and whether it has any (frame_generation_tiles.comp).
+// Motion Warp's nearest surfaces: for each block by block of the scene's pixels, the motion and
+// depth of the nearest surface within reach of it, and w 1 where it is the Character list's. Also
+// each tile's nearest and the sum of its list motions. Groups of 2 by 2 tiles suit the Adreno 740.
 const int GroupTexels = 16;
 const int GroupThreads = GroupTexels * GroupTexels;
 const int GroupTiles = 4;
@@ -53,8 +36,7 @@ layout(set = 0, binding = 9, rgba32f) uniform writeonly image2D tile_owns;
 layout(push_constant) uniform Constants {
     int block;
     int reach;
-    // The frame's size: Dynamic Resolution draws a frame smaller than the scene's images into their
-    // top left.
+    // The frame's size, in the top left of the scene's images (DynamicResolution).
     ivec2 frame;
     // Whether the characters' motion is measured, whether the frame's fog left its shapes, and
     // whether the frame's sprites drew into theirs.
@@ -67,9 +49,8 @@ layout(push_constant) uniform Constants {
     Light light;
 };
 
-// The light's and the fog's values the texels take, read in main before any branch: read in a
-// texel's branch, they were read from memory by each texel, which waited for them, where a read
-// outside every branch is made once, before the program (its preamble).
+// The light's and the fog's values, read once in main before any branch: a read in a texel's branch
+// makes each texel wait for memory.
 vec2 g_scene_size;
 vec4 g_inverse_projection;
 mat4 g_view_to_previous;
@@ -77,9 +58,8 @@ vec2 g_apply_depth;
 
 // fog_scatter.comp's unit of distance.
 const float MovingDistance = 1024.0;
-// The sky takes the fog's motion by this many times the fog's shapes before it. A surface of the
-// world keeps its own motion, which its edges and textures show, until the shapes before it leave
-// less than this of it, and takes the fog's wholly where they leave less than that.
+// The sky takes the fog's motion by this many times the shapes before it. A surface keeps its own
+// until they leave less than SurfaceShown of it, and takes the fog's wholly below SurfaceHidden.
 const float SkyShapes = 6.0;
 const float SurfaceShown = 0.4;
 const float SurfaceHidden = 0.1;
@@ -103,16 +83,13 @@ vec2 CameraMotion(ivec2 pixel, float depth) {
 // The pixels a gather at the corner between four pixels returns, from the corner's lower one.
 const ivec2 Gathered[4] = ivec2[4](ivec2(0, 1), ivec2(1, 1), ivec2(1, 0), ivec2(0, 0));
 
-// What the group's texels gather of the scene's depth, once for all of them where it fits: by
-// itself a texel gathers most of it again. With a block of an even count of pixels every texel
-// gathers at the group's corners: the nearest depth each corner gathers, whose top two bits, 0 for
-// a depth of 0 to 1, tell which of its 4 pixels holds it. Otherwise each pixel's depth.
+// What the group's corners gather of the scene's depth: with an even block a corner's nearest
+// depth, its pixel in the top two bits, which a depth of 0 to 1 leaves 0; else each pixel's depth.
 layout(constant_id = 0) const int Held = 1;
 shared uint g_held[Held];
 const uint HeldDepth = 0x3fffffffu;
-// The depth of each tile's nearest surface, as the bits of a float of 0 or more, which are in the
-// order of the depths; the tile's first thread that holds a surface at it, TileThreads for none;
-// and whether one of the tile's surfaces is of the Character list.
+// For each tile: its nearest surface's depth as bits, which sort as the depths do; the first thread
+// that holds it, TileThreads for none; and whether it holds the Character list.
 shared uint g_front_depth[GroupTiles];
 shared uint g_front_thread[GroupTiles];
 shared uint g_listed[GroupTiles];
@@ -169,13 +146,9 @@ vec4 Surface(ivec2 texel, bool gathered, float nearest, ivec2 at) {
         const vec4 character = measured != 0u && (in_front || shows)
                                    ? texelFetch(character_motion, nearest_at, 0)
                                    : vec4(0.0);
-        // The scene's motion as velocity.comp has it for the upscalers, which the motion's image
-        // holds when it is filled: the Moving list's own where it drew, a character's measured
-        // motion, or the camera's at its depth, where one stood in front. Anywhere else the
-        // camera's at the scene's depth as it is now: a surface drawn after the velocity pass,
-        // as the specks adrift in the air are, goes on by its own distance, where the velocity
-        // has the world's behind it, and the specks held to the sky through a flight's
-        // generated frames.
+        // The motion velocity.comp gives the upscalers: the image's where it holds one, else a
+        // character's measured motion, or the camera's at its depth, where one stood in front.
+        // Elsewhere the camera's at the depth now, which surfaces drawn after that pass need.
         if (motion_filled != 0u || (marks & (mark << MovingMarkShift)) != 0u) {
             moved = texelFetch(motion, nearest_at, 0).xy;
         } else if (in_front) {
@@ -202,10 +175,9 @@ vec4 Surface(ivec2 texel, bool gathered, float nearest, ivec2 at) {
             float shapes = column.x;
             float nearness = column.y / column.x;
             if (nearest > 0.0) {
-                // A surface lies behind the shapes that are nearer than it: the part of them past
-                // its own nearness, as of shapes that lie evenly over the nearnesses their mean
-                // and spread tell, and at the middle of that part. The surface's distance is as
-                // fog_apply.frag takes it from the reversed depth.
+                // The shapes nearer than the surface count, taken as even over the nearnesses their
+                // mean and spread tell, at the middle of that part. fog_apply.frag takes the
+                // surface's distance from the reversed depth in the same way.
                 const float surface = MovingDistance * (g_apply_depth.x * (1.0 - 2.0 * nearest) +
                                                         g_apply_depth.y);
                 const float half_width = Sqrt3 * column.z / column.x;
@@ -326,7 +298,6 @@ void main() {
             surface = found;
         }
     }
-    // The depth is reversed: nearer is greater, the far plane 0.
     const uint depth = floatBitsToUint(surface.z);
     if (surface.z >= 0.0) {
         atomicMax(g_front_depth[tile], depth);

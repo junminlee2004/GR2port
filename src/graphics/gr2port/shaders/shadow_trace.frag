@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's ShadowTrace pixel program 0x1bbd8dc, the point lights' screen-space shadow: for each
-// light of the pixel's cell in LightCompute's grid that has a shadow share, ten jittered steps
-// from the pixel's view position toward the light, each weighed by how far the scene's depth lies
-// behind it; the steps' share, times 1 less the light's falloff, summed over the lights to at most
-// 1, in red and green; the target keeps red.
+// The game's ShadowTrace pixel program 0x1bbd8dc, the point lights' screen-space shadow: ten
+// jittered steps from the pixel toward each light of its grid cell that has a shadow share, each
+// weighed by how far the scene's depth lies behind it. The program writes red and green alike.
 #version 460
 #extension GL_EXT_buffer_reference : require
 #extension GL_GOOGLE_include_directive : require

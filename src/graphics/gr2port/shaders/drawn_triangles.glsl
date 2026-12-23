@@ -7,9 +7,9 @@
 
 #include "address.glsl"
 
-// As merged_draws.cpp's Piece: up to 2048 triangles of a draw, from an index of the meshes' index
-// buffer on. record is the draw's record's place in its window of 65536 records, and list_place
-// where the piece's triangles start in the list of the triangles kept.
+// As merged_draws.cpp's Piece: up to 2048 triangles of a draw, from first_index in the meshes'
+// index buffer. record is the draw's record's place in its window of 65536, and list_place where
+// the piece's triangles start in the list of those kept.
 struct Piece {
     uint first_index;
     uint triangles;
@@ -32,8 +32,8 @@ layout(buffer_reference, std430, buffer_reference_align = 4) buffer KeptTriangle
     uint triangles[];
 };
 
-// The triangles each piece keeps, and after drawn_places.comp, those of the pieces before it, with
-// the sum of all after the last.
+// The count of triangles each piece keeps; after drawn_places.comp, the sum of the counts before
+// it, with the sum of all last.
 layout(buffer_reference, std430, buffer_reference_align = 4) coherent buffer Places {
     uint places[];
 };

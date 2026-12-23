@@ -132,9 +132,7 @@ constexpr s32 PageEnter = 0;
 constexpr s32 PageInput = 2;
 constexpr s32 PageClosing = 5;
 
-// A System Menu row: its class, its kind (1, a button), its clip handle, its node list, its load
-// (1 while the clip loads, 2 once loaded), whether it is selected, whether it has a caption, and
-// its length from 0 to 1, which widens its text from 370 to 470 pixels.
+// A System Menu row. Its length, from 0 to 1, widens its text from 370 to 470 pixels.
 constexpr size_t RowBytes = 0x48;
 constexpr u64 RowKind = 0x08;
 constexpr u64 RowHandle = 0x10;
@@ -143,8 +141,7 @@ constexpr u64 RowLoad = 0x38;
 constexpr u64 RowSelected = 0x3d;
 constexpr u64 RowCaptioned = 0x3f;
 constexpr u64 RowLength = 0x44;
-// Whether a row is disabled, which FUN_01306fd0 shows with the row's disabled cover once its clip
-// loaded, by the cover node's shown flag.
+// Whether a row is disabled. FUN_01306fd0 shows it by the shown flag of the row's cover node.
 constexpr u64 RowDisabled = 0x40;
 constexpr size_t CoverNode = 5;
 constexpr u64 NodeShown = 0xc4;
@@ -159,8 +156,7 @@ constexpr u32 SlideIn = 0;
 constexpr u32 SlideOut = 1;
 constexpr u32 SlideRest = 2;
 constexpr u32 Press = 3;
-// Track 0 moves the row's control node: its slides, and its press in animation 6, which also
-// plays animation 0 of track 4.
+// Track 0 moves the row's control node. A press plays its animation 6 and track 4's animation 0.
 constexpr size_t ControlTrack = 0;
 constexpr size_t PressAnimation = 6;
 constexpr size_t PressSecondTrack = 4;
@@ -187,24 +183,23 @@ constexpr u32 UnavailableSound = 0xafefb228;
 // The System Menu has 6 rows, 5 in Raven's Choice, which lacks Photo Mode Settings.
 constexpr size_t ListRows = 6;
 
-// The page shows five rows, a caption over each value, 1.6 layout units apart from y 3.05 down.
-// The System Menu's own places 1 and 2, at y 2.10 and 1.26, give the layout's direction.
+// The page's first row and the step to the next, in layout units, and those of the System Menu's
+// own places 1 and 2.
 constexpr size_t OnScreen = 5;
 constexpr float FirstY = 3.05f;
 constexpr float RowStep = -1.6f;
 constexpr float PlaceY = 2.10f;
 constexpr float PlaceStep = -0.84f;
-// A row's first two attached texts are its value. The canvas pixels from the node a row's slide
-// moves up to where the row's text slots draw, on its plate.
+// A row's first two attached texts are its value, which draws ValueRise canvas pixels above its
+// node, on the row's plate.
 constexpr size_t ValueTexts = 2;
 constexpr float ValueRise = 56.0f;
 
 // A layout unit is 100 canvas pixels, from the canvas's middle, with y upwards.
 constexpr float UnitPixels = 100.0f;
-// The scroll bar stands beside the rows: its middle this many canvas pixels right of theirs on a
-// 16:9 screen, from above the first row's caption to below the last row's plate. Its thumb is as
-// long as the share of the settings the page shows, never shorter than MinThumb, and follows the
-// page in ThumbTime.
+// The scroll bar, in canvas pixels on a 16:9 screen: its middle BarRight right of the rows', from
+// BarAbove over the first row to BarBelow under the last. The thumb follows the page in ThumbTime
+// seconds.
 constexpr float BarRight = 330.0f;
 constexpr float BarWidth = 10.0f;
 constexpr float BarAbove = 58.0f;
@@ -213,11 +208,9 @@ constexpr float MinThumb = 48.0f;
 constexpr float ThumbTime = 0.06f;
 // The message about the next start darkens the page under it.
 constexpr float NoticeOpacity = 0.12f;
-// The tip of the setting the cursor is on stands right of the scroll bar, TipGap canvas pixels
-// from it on a 16:9 screen, from the bar's top but no higher than TipTop, below the gem counter's
-// bolt, as wide as the canvas leaves short of TipMargin from its right edge. Its caption draws at
-// TipHeadingScale of the rows' captions, no wider than the tip, TipHeadingSpace above its text,
-// which draws at TipBodyScale and wraps at the tip's width.
+// The tip, in canvas pixels on a 16:9 screen: TipGap right of the scroll bar, from the bar's top
+// but no higher than TipTop, below the gem counter's bolt, to TipMargin from the right edge. Its
+// caption and text draw at TipHeadingScale and TipBodyScale of the rows' captions.
 constexpr float TipGap = 40.0f;
 constexpr float TipTop = 220.0f;
 constexpr float TipMargin = 80.0f;
@@ -240,8 +233,7 @@ constexpr u32 Hash(std::string_view name) {
 
 constexpr u32 FirstPlace = Hash("loc_btn_1_1");
 constexpr u32 SecondPlace = Hash("loc_btn_1_2");
-// The place below the System Menu's rows, which the game leaves empty; Raven's Choice leaves the
-// sixth empty.
+// The System Menu's empty place: the seventh, and in Raven's Choice the sixth.
 constexpr u32 SeventhPlace = Hash("loc_btn_1_7");
 constexpr u32 SixthPlace = Hash("loc_btn_1_6");
 constexpr u32 HeaderText = Hash("loc_text_02");
@@ -252,12 +244,12 @@ constexpr char EntrySelectedKey[] = "gr2port_gfx_menu_2";
 constexpr char HeaderKey[] = "gr2port_gfx_header";
 constexpr char NoticeKey[] = "gr2port_gfx_restart";
 constexpr std::string_view LabelPrefix = "gr2port_gfx_l_";
-// A value in the style the System Menu's own choices bind to a row's first text slot, which the
-// selected look shows, and in the style of the second, which the plain look shows.
+// A value's style: the first for a row's first text slot, which the selected look shows, the
+// second for its second, which the plain look shows.
 constexpr std::string_view SelectedValuePrefix = "gr2port_gfx_v1_";
 constexpr std::string_view PlainValuePrefix = "gr2port_gfx_v2_";
-// The page's rows bind empty texts to their clips' text slots, which the clip lays out only
-// once; the texts that show are attached to the rows' nodes, and take new keys.
+// The rows' own text slots stay empty, since a clip lays them out only once. The texts that
+// show are attached to the rows' nodes, and take new keys.
 constexpr std::string_view BlankPrefix = "gr2port_gfx_blank_";
 // A setting's tip, in the style of the rows' captions, by the setting's caption.
 constexpr std::string_view TipPrefix = "gr2port_gfx_tip_";
@@ -293,11 +285,9 @@ using SetKeyFunction = void PS4_SYSV_ABI (*)(u64 text, const char* key);
 using AlignFunction = s32 PS4_SYSV_ABI (*)(u64 heap, u64* block, u64 alignment, u64 size);
 using FreeFunction = void PS4_SYSV_ABI (*)(u64 heap, u64 block);
 
-// A setting's effect on the GPU's time, the video memory or the CPU's time: how far apart its
-// cheapest and its costliest choice put it, measured on an RTX A2000 at the Jirga Para Lhao market
-// against the PS4 Original preset. No Effect where the setting cannot change it, Minor under 2% of
-// the preset's frame time or 32 MB, Moderate under 10% or 256 MB, Major beyond. Unrated, the
-// default, leaves the effects out of the tip.
+// A setting's effect on GPU time, video memory or CPU time between its cheapest and its costliest
+// choice: Minor under 2% of the PS4 Original preset's frame time or 32 MB, Moderate under 10% or
+// 256 MB. Unrated leaves the effects out of the tip.
 enum class Effect : u8 {
     Unrated,
     NoEffect,
@@ -310,10 +300,8 @@ constexpr std::array<const char*, 5> EffectNames{"", "No Effect", "Minor", "Mode
 constexpr std::array<const char*, 3> EffectParts{"GPU", "VRAM", "CPU"};
 using Effects = std::array<Effect, EffectParts.size()>;
 
-// A setting the page shows: its caption, the English names of its choices, the choice the values
-// hold, the values with another choice, what it does and its effects. The preset's last choice,
-// Custom, shows only when the values match no preset. A setting whose available gives false for
-// the values shows disabled and keeps its choice.
+// A setting of the page. With custom_last its last choice, Custom, only shows. If available gives
+// false for the values, the setting shows disabled and keeps its choice.
 struct Setting {
     const char* label;
     std::vector<std::string> (*names)(const Values& values);
@@ -347,9 +335,7 @@ int IndexOf(const std::array<Value, Count>& levels, Value level, int fallback) {
     return found != levels.end() ? static_cast<int>(found - levels.begin()) : fallback;
 }
 
-// As the launcher's preset: its passes, detail, texture budget and shadow and object draw
-// distances, the shape and size it sets, and no VSync for a handheld. The field of view, the
-// screen shake, the HUD, the upscaler, frame generation and low latency stay.
+// Applies a preset as the launcher does. The settings no preset holds stay.
 void ApplyPreset(Values& values, const Settings::Preset& preset) {
     Settings::Graphics graphics = Settings::FromPreset(preset);
     graphics.field_of_view = values.graphics.field_of_view;
@@ -382,8 +368,7 @@ struct UpscalerChoice {
     const char* name;
 };
 
-// The upscalers the row lists: those this build offers (Settings::Offered), DLSS on NVIDIA GPUs,
-// XeSS on Windows, SGSR 2 and FSR 1.
+// The upscalers the row lists. DLSS needs an NVIDIA GPU, and XeSS Windows.
 std::vector<UpscalerChoice> UpscalerChoices() {
     std::vector<UpscalerChoice> choices{{Settings::Upscaler::Off, "Off"}};
     if (Settings::Offered(Settings::Upscaler::Fsr3)) {
@@ -1068,8 +1053,7 @@ const auto Table = std::to_array<Setting>({
      "How strong the picture's colors are. 0% is black and white, and 100% is the game's own "
      "picture."},
 #ifdef __ANDROID__
-    // The last setting, which the page and the launcher list only where Turnip draws
-    // (ListedCount). The renderer reads it when it starts.
+    // Stays last: ListedCount leaves it out where Turnip does not draw.
     {"Max GPU Clock", &SwitchNames,
      [](const Values& values) { return values.graphics.max_gpu_clock ? 0 : 1; },
      [](Values& values, int choice) { values.graphics.max_gpu_clock = choice == 0; },
@@ -1081,8 +1065,8 @@ const auto Table = std::to_array<Setting>({
 std::atomic<bool> g_turnip{false};
 #endif
 
-// How many of the settings, from the first, the page and the launcher list: all but Android's Max
-// GPU Clock, the last, which they list only where Turnip draws.
+// How many settings, from the first, the page and the launcher list: all, or without Turnip all
+// but Android's Max GPU Clock.
 int ListedCount() {
     const int count = static_cast<int>(Table.size());
 #ifdef __ANDROID__
@@ -1092,7 +1076,7 @@ int ListedCount() {
 #endif
 }
 
-// The name of the setting's choice in values, and the count of choices to cycle through.
+// The name of the setting's choice in values.
 std::string NameOf(const Setting& setting, const Values& values) {
     const Names names = setting.names(values);
     const int choice = setting.get(values);
@@ -1108,10 +1092,9 @@ int CycleCount(const Setting& setting, const Values& values) {
     return setting.custom_last ? count - 1 : count;
 }
 
-// One more System Menu row: its object, which the game reads and writes as one of its own; the
-// keys its text slots got when it was made, which the game reads until the row loaded; the texts
-// attached to it, its value for the selected look, its value for the plain look and its caption,
-// and the keys they show; and the place it hangs from on the page.
+// One more System Menu row: its object, which the game takes as one of its own; the keys its clip
+// was made with, which the game reads until the row loaded; its attached texts and their keys: the
+// value's selected and plain look and the caption; and the node it hangs from on the page.
 struct OwnRow {
     alignas(32) std::array<u8, RowBytes> object{};
     std::array<std::string, 3> made_keys;
@@ -1176,9 +1159,8 @@ std::atomic<u64> g_saves{0};
 std::mutex g_records_mutex;
 std::map<std::string, std::vector<u8>, std::less<>> g_records;
 
-// Each setting's tip once it showed: its text wrapped to the tip's width with any effects below
-// it, which the record of the setting's TipPrefix key shows and g_records_mutex guards; the size
-// the setting's caption takes at scale 1; and the caption's scale.
+// Each setting's tip once it showed: its wrapped text with the effects below it, which
+// g_records_mutex guards, its caption's size at scale 1, and the caption's scale.
 struct TipText {
     std::string body;
     std::array<float, 2> heading_size{};
@@ -1186,8 +1168,7 @@ struct TipText {
 };
 std::array<TipText, Table.size()> g_tips;
 
-// Where the scroll bar leaves room for the tip: its left, top and width in canvas pixels, and its
-// opacity, 0 while it hides.
+// The tip's left, top and width in canvas pixels, and its opacity, 0 while it hides.
 struct TipPlace {
     float left = 0.0f;
     float top = 0.0f;
@@ -1196,9 +1177,9 @@ struct TipPlace {
 };
 TipPlace g_tip_place;
 
-// The scale of a plate's width on the canvas. Where the screen drawing keeps its 16:9 shape the fit
-// squeezes the canvas, and its texts, but not the plates, drawn in perspective with the screen's
-// shape; on a screen taller than 16:9 the texts then spread by its inverse to stay on them.
+// The scale of a plate's width on the canvas. Where the screen drawing keeps its 16:9 shape, the
+// fit squeezes the canvas but not the plates; on a taller screen the texts spread to stay on
+// them.
 float PlateScale() {
     return Ui::FitsScreen() ? std::max(1.0f, g_plate_scale) : g_plate_scale;
 }
@@ -1352,8 +1333,8 @@ void AttachTexts(OwnRow& row) {
     }
 }
 
-// After a row's frame, which draws its texts from their nodes: lifts the row's value onto its
-// plate, shows the value of the look the row has, and keeps the caption over its plate's end.
+// After a row's frame: lifts its value onto its plate, shows the value of its look, and keeps
+// the caption over the plate's end.
 void PlaceTexts(const OwnRow& row) {
     const bool selected = Selected(Object(row));
     for (size_t i = 0; i < ValueTexts; ++i) {
@@ -1578,8 +1559,8 @@ void Move(int step) {
     Sound(step > 0 ? DownSound : UpSound);
 }
 
-// Steps the cursor's setting to its next or previous choice. A fresh press wraps around, a held
-// one stops at the end; the Custom preset steps to the first or the last preset.
+// Steps the cursor's setting to its next or previous choice. If wrap is true, a step past an end
+// goes to the other one.
 void Change(int step, bool wrap) {
     const Setting& setting = Table[g_cursor];
     if (!Available(setting, g_values)) {
@@ -1631,8 +1612,8 @@ bool Differ(const Values& a, const Values& b) {
         Table, [&](const Setting& setting) { return setting.get(a) != setting.get(b); });
 }
 
-// Writes the page's settings to config.json on a thread of its own; a later save writes them all.
-// The renderer then takes those that change while the game runs.
+// Saves the page's settings on a thread of its own, unless a later save follows, and gives the
+// renderer those it takes while the game runs.
 void Save(const Values& values) {
     const u64 number = g_saves.fetch_add(1) + 1;
     std::thread([values, number] {
@@ -1649,8 +1630,7 @@ void Save(const Values& values) {
     }).detach();
 }
 
-// Whether a setting changed in this visit to a choice the renderer does not take while the game
-// runs.
+// Whether this visit changed a setting the renderer does not take while the game runs.
 bool NeedsNotice() {
     const Values live = Renderer::Live(g_started, g_values);
     return std::ranges::any_of(Table, [&](const Setting& setting) {
@@ -1720,9 +1700,8 @@ void TakeInput(u64 page, u64 system, u64 input) {
     }
 }
 
-// Moves the System Menu's selection onto the Graphics Settings row and off it ahead of the page's
-// own input code, and starts the press when the row is chosen. True when the page must not see
-// this frame's input.
+// Moves the selection onto the Graphics Settings row and off it before the page reads its input,
+// and starts the press when the row is chosen. True when the page must not see this input.
 bool Steer(u64 page, u64 system, u64 input) {
     if (Read<s32>(page + PageState) != PageInput || Read<u8>(input + InputEnabled) == 0) {
         return false;
@@ -1887,32 +1866,28 @@ void ShowBar() {
     };
 }
 
-// Whether a line may break before the character, or after it, though no space is there: a CJK
-// character, which its scripts write without spaces.
+// Whether a line may break beside the character without a space: a CJK character.
 bool BreaksLine(char32_t character) {
     return (character >= 0x3000 && character <= 0x9fff) ||
            (character >= 0xf900 && character <= 0xfaff) ||
            (character >= 0xff00 && character <= 0xffef);
 }
 
-// The CJK commas, stops, colons, marks, prolonged sound mark, closing brackets and closing quote,
-// which stay on the line of the character before them.
+// CJK closing marks, which stay on the line of the character before them.
 bool Closing(char32_t character) {
     return std::u32string_view{U"\u3001\u3002\uff0c\uff0e\uff1a\uff1b\uff1f\uff01\u30fc\uff09"
                                U"\u300d\u300f\u3011\u3015\u3009\u300b\u201d"}
                .find(character) != std::u32string_view::npos;
 }
 
-// The CJK opening brackets and the opening quote, which stay on the line of the character after
-// them.
+// CJK opening marks, which stay on the line of the character after them.
 bool Opening(char32_t character) {
     return std::u32string_view{U"\u300c\u300e\u3010\u3014\u3008\u300a\uff08\u201c"}.find(
                character) != std::u32string_view::npos;
 }
 
-// The text with a line break wherever its next word would make the line wider than width in
-// style. Words end at spaces, and each CJK character is a word, with any opening marks before it
-// and closing marks after it.
+// Breaks the text's lines at width in style. Words end at spaces; each CJK character is a word,
+// with the opening marks before it and the closing marks after it.
 std::string Wrap(TextStyle& style, std::string_view text, float width) {
     std::string wrapped;
     std::string line;
@@ -1962,8 +1937,8 @@ std::string Wrap(TextStyle& style, std::string_view text, float width) {
     return wrapped + line;
 }
 
-// The first time the cursor's setting's tip shows: wraps its text to the tip's width and sizes its
-// caption to fit, in the style of the rows' captions.
+// Once per setting, as its tip first shows: wraps its text and sizes its caption to the tip's
+// width.
 void PrepareTip() {
     if (g_tip_place.opacity <= 0.0f || g_tips[g_cursor].heading_scale > 0.0f) {
         return;
@@ -1993,8 +1968,7 @@ void PrepareTip() {
     tip.body = std::move(body);
 }
 
-// Draws the cursor's setting's tip: its caption over its text, faded with the rows as the game's
-// own texts fade.
+// Draws the cursor's setting's tip: its caption over its text.
 void DrawTip() {
     const TipText& tip = g_tips[g_cursor];
     if (g_tip_place.opacity <= 0.0f || tip.heading_scale <= 0.0f) {
@@ -2111,8 +2085,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     SetBase(module_base);
     g_started = Settings::Get();
     g_plate_scale = static_cast<float>(CanvasWidth) / CanvasHeight / GamePatches::AspectRatio();
-    // With room in the stub area for each and every entry as expected, the hooks go in all
-    // together or not at all.
+    // The hooks go in all together or not at all.
     const std::array entries{PlaceRows, SystemFrame, SlideRows, EndSystem};
     if (capacity - c.getSize() < entries.size() * Hooks::MaxStubBytes ||
         !std::ranges::all_of(

@@ -82,9 +82,8 @@ private:
 #ifdef _WIN64
     HANDLE unlocked;
 #else
-    // Bionic's condition variables enter the kernel on every notify, which std::timed_mutex does
-    // on every unlock, so Android keeps the lock in state as well. Sleeps while state is Waited,
-    // for at most timeout_us when it is not negative.
+    // Bionic's std::timed_mutex enters the kernel on every unlock, so Android uses state as well.
+    // Sleeps until an unlock, for at most timeout_us if it is not negative.
     void WaitUnlocked(s64 timeout_us);
 #endif
 #else

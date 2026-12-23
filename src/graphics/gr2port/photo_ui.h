@@ -12,14 +12,10 @@ namespace Xbyak {
 class CodeGenerator;
 }
 
-// Gravity Rush 2's photo mode draws its dark border, the viewfinder's grid and its control lists
-// in the screen drawing over the view through Kat's camera. Hide UI, L3 + R2 on a pad, hides the
-// screen drawing over the picture while the camera is out, but for the gesture window, and shows
-// it again. Putting the camera away shows it again too. While it is hidden the filter is off,
-// which shows only in the viewfinder's window, and while the pause menu, Change Costumes,
-// Collection or Picture Roll shows the screen drawing shows, until the window has gone. The left
-// control list shows Hide UI and its buttons under its Filter Effect row, in a row of the game's
-// own, and under that the buttons of Rotate Camera, PhotoTilt's roll and tilt of the camera.
+// Hide UI, L3 + R2 on a pad, hides photo mode's screen drawing over the picture, all but the
+// gesture window, until the next press or until the camera is put away. The filter is off while it
+// is hidden. The pause menu, Change Costumes, Collection and Picture Roll bring it back while they
+// show. The left control list gets a row for Hide UI and one for Rotate Camera (PhotoTilt).
 namespace Gr2Port::PhotoUi {
 
 /// The start of the keys of the added rows' texts.
@@ -32,9 +28,8 @@ void Install(VAddr module_base);
 /// FindText.
 bool AddRow(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
-/// Sends every draw item of the draw thread's walk through UiItems::RunItem, which reads it for the
-/// screen drawing and runs it; while the screen drawing is hidden, the gesture window's items keep
-/// their draws.
+/// Sends every draw item of the draw thread through UiItems::RunItem. While the screen drawing is
+/// hidden, the gesture window's items keep their draws.
 bool RouteItems(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// The record of a key that starts with KeyPrefix, made from a record that find gives, or 0.
@@ -49,14 +44,12 @@ inline constexpr u32 Filters = 5;
 /// Notes the camera each frame of photo mode, for Filter.
 bool WatchCamera(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
-/// Any thread: the filter the player picked while the camera is out, else Filters. Filters while
-/// Hide UI is on: the filter shows only in the viewfinder's window, which Hide UI hides, and stood
-/// alone as a square in the middle of the screen.
+/// Any thread: the filter the player picked while the camera is out, else Filters. Hide UI gives
+/// Filters too: the viewfinder's filter would stand alone as a square in the middle of the screen.
 u32 Filter();
 
-/// Input handling, at a press of Hide UI: while the camera is out and neither the pause menu nor
-/// Change Costumes, Collection or Picture Roll shows, hides the screen drawing over the picture or
-/// shows it again.
+/// Input handling, at a press of Hide UI: while the camera is out and neither the pause menu nor a
+/// window of the camera shows, hides the screen drawing over the picture or shows it again.
 void ToggleHidden();
 
 /// After each of the game's pad reads: shows the screen drawing again once the camera is away.
@@ -66,9 +59,8 @@ void OnPadRead();
 /// pause menu, Change Costumes, Collection or Picture Roll shows.
 bool Hidden();
 
-/// On the draw thread, once it has read the frame of a context: forgets which of the draw items
-/// of the pool with the context's number are the gesture window's, as the pool's memory is used
-/// again.
+/// On the draw thread, once it has read the frame of a context: forgets the gesture window's items
+/// in the pool with the context's number, as the pool's memory is used again.
 void ForgetItems(u32 context);
 
 } // namespace Gr2Port::PhotoUi

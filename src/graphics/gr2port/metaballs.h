@@ -13,10 +13,9 @@ class Memory;
 struct Image;
 } // namespace Gr2Port
 
-// The game's metaballs, on the render thread: G2_BG_Metaball draws spheres into the world's
-// surfaces that its vertex program pulls toward their neighbours, then SurfaceBlur blurs their
-// normals across and down, where the game's stencil marks them, so they light as one surface. A
-// mask the draws write stands for that stencil.
+// The game's metaballs, on the render thread: G2_BG_Metaball draws spheres that its vertex program
+// pulls toward their neighbours, then SurfaceBlur blurs their normals where the game's stencil
+// marks them, so they light as one surface. A mask the draws write stands for that stencil.
 namespace Gr2Port::Metaballs {
 
 /// After Textures::Start: creates the pipelines.
@@ -30,9 +29,8 @@ void DeviceGone();
 /// memory (Memory::CreateImageIn); normal is the world's normal surface.
 bool Resize(vk::Extent2D extent, vk::ImageView normal, const Image& lender);
 
-/// Between renderings of the world's surfaces, with the surfaces' attachments and the depth's set
-/// to load: draws the packet's metaballs into them at the frame's extent, in their top left
-/// (DynamicResolution), and marks their pixels.
+/// Between renderings of the world's surfaces, with the attachments set to load: draws the packet's
+/// metaballs into their top left at extent (DynamicResolution) and marks their pixels.
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
                     vk::Buffer buffer, u64 offset,
                     std::span<const vk::RenderingAttachmentInfo> colors,

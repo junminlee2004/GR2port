@@ -19,10 +19,9 @@ namespace Gr2Port::PhotoTilt {
 
 namespace {
 
-// FUN_015edda0, which blends the cameras into the camera manager's view, r15: call FUN_014cec20
-// builds the view's axes from its eye, the point it looks at and its up vector, which the
-// function wrote just before. The manager then keeps the view as the pose the next frame's blend
-// starts from, where the camera in use writes its own.
+// FUN_015edda0, which blends the cameras into the camera manager's view, r15: the call of
+// FUN_014cec20, which builds the view's axes from the eye, focus and up vector just written. The
+// next frame's blend starts from this view, unless the camera in use writes its own.
 constexpr Hooks::Entry FinishView{0x15eecfd, 5, {0xe8, 0x1e, 0xff, 0xed, 0xff}};
 constexpr VAddr FinishPose = 0x14cec20;
 constexpr u64 ViewPose = 0x10;

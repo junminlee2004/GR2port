@@ -69,7 +69,7 @@ constexpr std::array Entries{
     Entry{Item::Quit, L"Quit", 124},
 };
 
-// The timer the launcher looks at the updater's answer with, and its milliseconds.
+// The timer that looks for the updater's answer, and its milliseconds.
 constexpr UINT_PTR UpdateTimer = 1;
 constexpr UINT UpdatePoll = 100;
 
@@ -108,8 +108,7 @@ std::wstring VersionText() {
     return text;
 }
 
-// The splash fills the window from its middle and darkens under the menu; the logo sits at the
-// bottom left, and a grey line edges the window.
+// The splash, darkened under the menu, with the logo at the bottom left and a grey edge.
 HBITMAP ComposeBackground(const Art& art, int width, int height, float scale) {
     return Art::Render(width, height, [&](Gdiplus::Graphics& graphics) {
         const float edge = std::max(1.0f, std::round(scale));
@@ -527,8 +526,7 @@ bool Missing(DWORD id) {
     return handle == nullptr || handle == INVALID_HANDLE_VALUE;
 }
 
-// The link of the message that no game is found closes the message as OK does, and choose tells
-// the two apart.
+// The link closes the message as OK does; choose tells the two apart.
 HRESULT CALLBACK OnNoGameEvent(HWND dialog, UINT notice, WPARAM, LPARAM, LONG_PTR choose) {
     if (notice == TDN_HYPERLINK_CLICKED) {
         *reinterpret_cast<bool*>(choose) = true;
@@ -577,7 +575,6 @@ std::optional<std::filesystem::path> AskGameFolder(const std::string& text) {
     config.pszWindowTitle = Title;
     config.pszMainIcon = TD_ERROR_ICON;
     config.pszContent = content.c_str();
-    // The footer is the dialog's last row, under the OK button.
     config.pszFooter = link.c_str();
     config.pfCallback = &OnNoGameEvent;
     config.lpCallbackData = reinterpret_cast<LONG_PTR>(&choose);
@@ -627,7 +624,7 @@ bool Run() {
             ShowDriverNotice(window);
             ShowIntelDriverNotice(window);
             ShowFolderNotice(window);
-            // The updater's answer comes on a thread of its own; the window looks for it.
+            // Another thread asks; UpdateTimer looks for the answer.
             state.found = Updater::Check();
             SetTimer(window, UpdateTimer, UpdatePoll, nullptr);
             MSG message{};

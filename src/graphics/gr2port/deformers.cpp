@@ -48,9 +48,8 @@ constexpr u64 VertexElementInfo = 0x34;
 constexpr u32 MaxElements = 16;
 // An instance unused for this many game frames loses its copy.
 constexpr u64 RetireFrames = 600;
-// The copies share blocks of device memory: the first, which the renderer creates at its start
-// before textures fill the device's memory, then one for each time a copy finds no room, which
-// doubles the room. A copy starts at a multiple of CopyAlignment.
+// The copies share blocks of device memory: the first made at the renderer's start, before textures
+// fill the memory, then one that at least doubles the room each time a copy finds none.
 constexpr u64 FirstBlockBytes = 16_MB;
 constexpr u64 CopyAlignment = 256;
 constexpr vk::BufferUsageFlags BlockUsage =
@@ -61,14 +60,12 @@ constexpr u64 GrowRetryFrames = 600;
 // soft_body.glsl per particle.
 constexpr u64 StateHeaderBytes = 32;
 constexpr u64 ParticleStateBytes = 80;
-// The most steps the cloth takes for a packet. A longer time since the last one is a load or a
-// pause, not frames the renderer did not reach.
+// The most steps the cloth takes for a packet: a longer time since the last is a load or a pause.
 constexpr u32 MostClothSteps = 4;
 constexpr u32 GridSlices = 10;
 constexpr u64 GridBytes = u64{Scene::GridCells} * Scene::GridEntries * 4;
 constexpr u32 LoggedInstances = 4;
-// Instances come in chunks, made as the handles run out. A handle is below MostHandles, where the
-// stamps of unsupported instances start.
+// A handle is below MostHandles, where the stamps of unsupported instances start.
 constexpr u32 ChunkInstances = 4096;
 constexpr u32 MostHandles = 0x80000000u;
 
@@ -82,8 +79,8 @@ void Stamp(VAddr object, u32 value) {
     std::memcpy(reinterpret_cast<void*>(object + InstanceHandle), &value, sizeof(value));
 }
 
-// The handle field of an instance whose layout is not its shape's: at or above MostHandles and
-// derived from the shape, so that a later instance of another shape at the address is checked.
+// The handle field of an instance whose layout is not its shape's: derived from the shape, so that
+// a later instance of another shape at the address is checked.
 u32 UnsupportedStamp(VAddr shape) {
     return 0x80000000u | static_cast<u32>(shape >> 4);
 }
@@ -234,8 +231,7 @@ u64 StateBytes(const Meshes::Mesh& mesh, u64 state_bytes) {
                : Aligned(state_bytes);
 }
 
-// Gives an instance its copy at once: the frame being captured can already use it, because the
-// render thread fills the copy before it runs that frame's jobs and draws.
+// Gives an instance its copy, usable at once: the render thread fills it before the frame's jobs.
 Copy Register(VAddr object, VAddr vertex_buffer, VAddr shape, const Meshes::Mesh& mesh, u64 frame,
               u64 extra_state_bytes) {
     if (Load<u16>(object + InstanceKind) != KindDeformed ||
@@ -287,8 +283,7 @@ bool Unused(const Instance& instance, u64 game_frame) {
 }
 
 void Retire(u64 frame, u64 completed, u64 game_frame) {
-    // The packet of this frame, or the one the capture is writing, which the next frame takes at
-    // the latest, can still draw a copy.
+    // This frame's packet, or the one in capture, which the next frame takes, can still draw it.
     std::erase_if(g_live, [frame, game_frame](u32 handle) {
         Instance& instance = g_instances[handle];
         if (!Unused(instance, game_frame)) {
@@ -418,8 +413,7 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed, u64 game_frame) {
         const vk::Buffer block = g_blocks[range.block].buffer.buffer;
         g_stats.instances++;
         g_stats.resident_bytes += range.size;
-        // An instance whose mesh was unloaded since the capture has nothing to copy, and the
-        // game no longer draws it.
+        // The mesh was unloaded since the capture: there is nothing to copy or draw.
         if (!mesh.ready.load(std::memory_order_acquire) ||
             mesh.shape.load(std::memory_order_relaxed) !=
                 instance.shape.load(std::memory_order_relaxed)) {
@@ -461,8 +455,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, flo
                         header.blended_base != 0;
     const bool cloth =
         header.soft_body_jobs != 0 && header.soft_body_jobs <= header.room.soft_body_jobs;
-    // Packets taken from here on name this buffer, and the ones before it are done once this
-    // frame is.
+    // The packets before this one, which name the older buffers, are done once this frame is.
     if (header.blended_base == g_blended.address && !g_old_blended.empty() &&
         g_blended_named == 0) {
         g_blended_named = g_frame;

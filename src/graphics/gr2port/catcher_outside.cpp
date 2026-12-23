@@ -44,8 +44,8 @@ struct Shared {
     std::array<wchar_t, 520> log_folder;
 };
 
-// The outside watcher looks this often; it reads the stacks when both watchers inside have been
-// silent for WatchersSilent, or the window has not answered for WindowSilent.
+// The outside watcher looks this often, and reads the stacks once both watchers inside, or the
+// window, have been silent that long.
 constexpr DWORD LookMs = 500;
 constexpr u64 WatchersSilent = 15000;
 constexpr u64 WindowSilent = 8000;
@@ -157,8 +157,8 @@ std::vector<Module> Modules(HANDLE process) {
     return modules;
 }
 
-// The name of an address of the game's process. This process is the same executable at the same
-// place, and holds Windows's own files at the same places too, so its own names serve for those.
+// The name of an address of the game's process. This process holds the executable and Windows's
+// files at the same places, so its own names serve for those.
 std::string RemoteName(u64 address, const std::vector<Module>& modules) {
     const u64 game = g_shared->values[static_cast<u32>(Crumb::GameBase)].load();
     if (game != 0) {

@@ -9,8 +9,8 @@
 
 #include "common/types.h"
 
-// The monitors and their display modes as SDL lists them, which is how the game's window finds
-// them. SDL's video subsystem must be started.
+// The monitors and their modes from SDL, as the game's window finds them. SDL's video subsystem
+// must be started.
 namespace Gr2Port::Launcher {
 
 struct Monitor {

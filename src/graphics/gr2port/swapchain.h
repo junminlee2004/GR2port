@@ -21,12 +21,10 @@ class Swapchain {
 public:
     explicit Swapchain(const Device& device) : d{device} {}
 
-    /// Creates the swapchain at the window's size, replacing the current one. The device must
-    /// be idle.
+    /// Creates the swapchain at the window's size, in place of the current one. The device is idle.
     bool Create(u32 width, u32 height);
 
-    /// With the device idle: frees the swapchain, before its surface is made again. Create makes
-    /// the next one.
+    /// With the device idle: frees the swapchain, before its surface is made again.
     void Release();
 
     /// Acquires the next image, signalling acquired; false when the swapchain needs creating.
@@ -44,8 +42,7 @@ public:
     /// at handed and to show as soon as it can would show, by the times the last ones showed.
     std::chrono::steady_clock::time_point NextShown(std::chrono::steady_clock::time_point handed);
 
-    /// If hdr is true, Create makes an HDR10 swapchain where the surface offers one, whose
-    /// metadata tell the display's peak and the picture's paper white.
+    /// If hdr is true, Create makes an HDR10 swapchain with this metadata where the surface can.
     void SetHdr(bool hdr, float peak_nits, float paper_white_nits) {
         hdr_wanted = hdr;
         hdr_peak_nits = peak_nits;
@@ -58,8 +55,7 @@ public:
         turns_wanted = turns;
     }
 
-    /// If two is true, Create makes room for two images acquired at once, as frame generation's
-    /// two presents a frame take.
+    /// If two is true, Create makes room for two images acquired at once, for frame generation.
     void SetTwoAcquired(bool two) {
         two_wanted = two;
     }
@@ -69,11 +65,9 @@ public:
         return takes_two;
     }
 
-    /// Frame generation's presents go through the device's present queue on a thread of their own
-    /// (PresentPaced), while the next frame acquires its images: where there is a present queue and
-    /// room for the images of two frames acquired at once, without VSync or with timed presents
-    /// (Timed). With VSync and untimed, a screen of more than twice the frame rate would show the
-    /// second image a refresh after the first where the GPU makes both later than half a frame.
+    /// Frame generation's presents go through the present queue on a thread of their own, while the
+    /// next frame acquires its images: only without VSync or when Timed. With untimed VSync a fast
+    /// screen would show a late second image one refresh after the first.
     bool Paced() const {
         return paced;
     }
@@ -83,9 +77,8 @@ public:
         return immediate;
     }
 
-    /// Paced with VSync, the presents carry the time they are to show at (Device::display_timing):
-    /// the thread of the paced presents hands over a frame's two images at once, the second with
-    /// its time, so that the next frame need not wait for its images.
+    /// Paced with VSync: the thread of the paced presents hands over a frame's two images at once,
+    /// the second with the time it is to show at, so the next frame need not wait for its images.
     bool Timed() const {
         return timed;
     }
@@ -130,8 +123,7 @@ private:
                    std::chrono::steady_clock::time_point show_at = {});
 
     const Device& d;
-    // Acquires and presents, which may come from two threads, take the swapchain in turn; a paced
-    // present signals presented.
+    // Acquires and presents may come from two threads; a paced present signals presented.
     std::mutex mutex;
     std::condition_variable presented;
     bool paced = false;

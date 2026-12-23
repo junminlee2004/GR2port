@@ -23,10 +23,9 @@ enum class PathType {
 constexpr auto PORTABLE_DIR = "userdata";
 constexpr auto GLOBAL_DIR = "GR2port";
 
-/// Where GR2port keeps the user folder. The launcher's switch to Global writes a mark file in
-/// the global folder, and every copy of the executable that the account starts then uses that
-/// folder. Without the mark, a copy uses PORTABLE_DIR when it is beside the executable, and else
-/// the global folder when it exists.
+/// Where GR2port keeps the user folder. A mark file in the global folder, which the launcher's
+/// switch writes, makes every copy of the executable use that folder. Without it a copy uses
+/// PORTABLE_DIR when it is beside the executable, else the global folder when that exists.
 enum class UserFolderMode {
     /// PORTABLE_DIR, beside the executable.
     Portable,
@@ -109,8 +108,7 @@ constexpr auto LOG_FILE = "log.txt";
 
 [[nodiscard]] UserFolderSwitch GetUserFolderSwitch();
 
-/// Asks for mode's user folder. The executable moves the folder when it next starts in this
-/// run's environment, which is what RestartExecutable gives it.
+/// Asks for mode's user folder. RestartExecutable's run moves the folder as it starts.
 void RequestUserFolderMode(UserFolderMode mode);
 
 /// Starts the executable again with this run's arguments. On Linux this process becomes it, and

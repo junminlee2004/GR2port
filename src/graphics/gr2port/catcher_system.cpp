@@ -305,8 +305,7 @@ std::vector<std::string> g_gpu_names;
 std::thread g_thread;
 Nvml g_nvml;
 
-// Each GPU's 3D engines' load, through Windows's counters. Their names hold the process and the
-// GPU: pid_N_luid_A_B_phys_0_eng_E_engtype_3D.
+// Each GPU's 3D load from Windows's counters, named pid_N_luid_A_B_phys_0_eng_E_engtype_3D.
 struct Counters {
     HMODULE library = nullptr;
     decltype(&PdhOpenQueryW) open = nullptr;

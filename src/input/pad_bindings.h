@@ -49,11 +49,9 @@ Map Read(const std::filesystem::path& file);
 /// first line counts; a paddle left out presses none.
 Map ReadPaddles(const std::filesystem::path& file);
 
-/// The photo mode's functions with a pad binding of their own, by the input config's names: Hide
-/// UI, Open Collection, Open Picture Roll and Rotate Camera. Each acts only while the camera is
-/// out. The first three act on two pad buttons, the first held while the second is pressed
-/// ("l3, r2"), or on a back paddle alone; Rotate Camera on one pad button or back paddle, held
-/// while the right stick turns the camera ("l3").
+/// The photo mode's functions with a pad binding of their own, while the camera is out: Hide UI,
+/// Open Collection and Open Picture Roll take two pad buttons, the first held ("l3, r2"), or a back
+/// paddle alone; Rotate Camera takes one pad button or back paddle, held ("l3").
 std::span<const std::string_view> PhotoFunctions();
 
 /// Whether inputs, compact ("l3,r2"), is the binding of function, a photo function: two different

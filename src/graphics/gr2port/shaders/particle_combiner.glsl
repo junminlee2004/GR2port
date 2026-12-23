@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // What the game's sprite and model particle pixel programs share beside particle_pixel.glsl: the
-// four maps in the game's T0 to T3, each moved by the maps before it, the combiner that mixes them
-// by c_gpufxUsed's fields, and the end that colours and fades the result by the particle's curve.
-// Include particle_gpu_push.glsl first: the material lies at push constant slot 5. The shadow
+// four maps and the combiner that mixes them. Include particle_gpu_push.glsl first. The shadow
 // programs define PARTICLE_COMBINER_NEAREST_MAP3.
 
 #extension GL_EXT_nonuniform_qualifier : require
@@ -36,9 +34,8 @@ float MoveStrength(uint material, uint row, uint column) {
 }
 
 #ifdef PARTICLE_FLAT_MATERIAL
-// Sprites in the fog passes take the strengths from sprite.vert's material variant, which reads
-// them once a corner: map 0's of maps 1 to 3 and map 1's of map 2, then map 1's of map 3 and map
-// 2's of map 3.
+// sprite.vert's material variant gives the strengths once a corner: of map 0 on maps 1 to 3 and of
+// map 1 on map 2, then of maps 1 and 2 on map 3.
 layout(location = 11) flat in vec4 flat_moves;
 layout(location = 12) flat in vec2 flat_last_moves;
 #endif
@@ -91,8 +88,7 @@ float LuminanceAlpha(vec4 color) {
 const vec4 OperandWays[4] = vec4[4](vec4(0.0, 0.0, 1.0, 0.0), vec4(1.0, 0.0, 0.0, 0.0),
                                     vec4(1.0, 1.0, 0.0, 0.0), vec4(0.0, 1.0, 0.0, 0.0));
 
-// The way a field of c_gpufxUsed.y names. Fields 4 to 7 fall past the table, where the game's
-// programs read 0.
+// The way a field of c_gpufxUsed.y names; 0 for fields 4 to 7, past the game's table.
 vec4 OperandWay(uint field) {
     const vec4 way = OperandWays[min(field, 3u)];
     return field < 4u ? way : vec4(0.0);
@@ -146,10 +142,9 @@ Layer LayerAt(Layers layers, uint index) {
     }
 }
 
-// One stage: c_gpufxUsed.x picks the two layers from bit a and bit a - 3, c_gpufxUsed.y how each is
-// taken from bit b and bit b - 3, and from bit b - 6 how they mix: 1 the first over the second by
-// its alpha, 2 the first times its alpha plus the second, 3 their product, else white. The result,
-// clamped to 0 to 1, becomes layer `into`.
+// One stage: c_gpufxUsed.x picks two layers from bits a and a - 3, c_gpufxUsed.y how each is taken
+// from bits b and b - 3 and how they mix from bit b - 6: 1 the first over the second, 2 the first
+// times its alpha plus the second, 3 their product, else white.
 void CombinerStage(ParticleDraw draw, inout Layers layers, int a, int b, uint into) {
     const Layer first = LayerAt(layers, bitfieldExtract(draw.gpufx_used[0], a, 3));
     const Layer second = LayerAt(layers, bitfieldExtract(draw.gpufx_used[0], a - 3, 3));
@@ -172,9 +167,8 @@ void CombinerStage(ParticleDraw draw, inout Layers layers, int a, int b, uint in
     layers.luminance_alpha[into] = LuminanceAlpha(result);
 }
 
-// The layers of the particle's maps: map 0 at the first coordinates, each further map at its own
-// moved by the maps before it (2 * red and green - 1 times the material's strengths), then the
-// three stages' results.
+// The maps, each read at its coordinates moved by the maps before it (2 rg - 1 times the material's
+// strengths), then the three stages' results.
 Layers CombinerLayers(ParticleDraw draw, uint material_index, vec2 place0, vec2 place1,
                       vec2 place2, vec2 place3) {
 #ifdef PARTICLE_FLAT_MATERIAL
@@ -215,10 +209,9 @@ Layers CombinerLayers(ParticleDraw draw, uint material_index, vec2 place0, vec2 
     return layers;
 }
 
-// The particle's colour and alpha from the layers: c_gpufxUsed.x's bits 27 and 24 pick the layers
-// of the colour and the alpha (7 for white), c_gpufxUsed.z's bits 31 and 30 add the colour
-// layer's colour and its luminance times alpha, bits 29 and 28 the alpha layer's alpha and its
-// luminance times alpha.
+// The colour and alpha of the layers that c_gpufxUsed.x's bits 27 and 24 pick (7 for white).
+// c_gpufxUsed.z's bits 31 and 30 add the colour layer's colour and its luminance times alpha, bits
+// 29 and 28 the alpha layer's.
 vec4 Combined(ParticleDraw draw, Layers layers) {
     vec3 color = vec3(1.0);
     const uint color_layer = bitfieldExtract(draw.gpufx_used[0], 27, 3);

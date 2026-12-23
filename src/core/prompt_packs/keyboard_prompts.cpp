@@ -405,8 +405,7 @@ void DrawSlot(Image& image, const nlohmann::json& slot, const Label& label, cons
             }
         }
     } else if (style == "qte") {
-        // The letter face takes a colour per row; R1's tab adds an extrusion to the left in the
-        // colours of its side faces.
+        // A colour per row of the letter's face; R1's tab adds an extrusion to the left.
         const auto row_color = [](const nlohmann::json& table, u32 y) {
             return Color(table.at(std::min<size_t>(y, table.size() - 1)));
         };
@@ -493,8 +492,7 @@ std::optional<nlohmann::json> ReadSlots(const std::filesystem::path& slots_json)
     return root.at("slots");
 }
 
-// The bytes of the GNF file at offset in member, and its texture; none when there is no texture
-// that can be drawn on.
+// The GNF file at offset in member and its texture; none when it cannot be drawn on.
 std::optional<std::pair<std::span<u8>, Gnf::Texture>> FindTexture(std::vector<u8>& member,
                                                                   u64 offset) {
     u32 size;

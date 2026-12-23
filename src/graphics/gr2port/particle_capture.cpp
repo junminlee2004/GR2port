@@ -64,8 +64,7 @@ constexpr u64 ModelEntryOff = 0x10;
 constexpr u64 ModelEntryKind = 0x14;
 constexpr u32 ModelEntryKindPlaced = 3;
 // The view's list of meshes that place particles on themselves, filled while the game builds its
-// scene: world matrix by rows, vertex buffer object, object, skin entry or -1, emitter object base,
-// how many it precedes, and kind.
+// scene. A record starts with the world matrix by rows; its skin entry is -1 for none.
 constexpr u64 ViewSamples = 0xbf0;
 constexpr u64 ViewSampleCount = 0xbf8;
 constexpr u64 ViewSampleSkins = 0xbd8;
@@ -81,8 +80,7 @@ constexpr u64 SkinEntryBytes = 0x20;
 constexpr u64 SkinEntryPalette = 0x8;
 constexpr u64 SkinEntryBones = 0x10;
 constexpr u64 BoneBytes = 0x30;
-// What of a vertex buffer object the sampling reads: its stride, vertices, the element of each
-// semantic, and each element's offset, as FUN_014b3860 does.
+// A vertex buffer object, as FUN_014b3860 reads it.
 constexpr u64 VertexBufferStride = 0x18;
 constexpr u64 VertexBufferVertices = 0x20;
 constexpr u64 VertexBufferSemantics = 0x24;
@@ -186,9 +184,8 @@ constexpr u64 MapSharedTexture = 0x18;
 constexpr u64 MapOffset = 0x70;
 constexpr u64 MapRepeat = 0x68;
 constexpr u64 TextureKind = 0x64;
-// A G2_BG_Gem material, as FUN_013fc280 reads it for kind 4's gem meshes: the colour's scale and
-// colour, the normal scale, roughness, metallic and translucency, then the emissive, refraction
-// and radius.
+// A G2_BG_Gem material, as FUN_013fc280 reads it for kind 4's gem meshes. GemValues holds the
+// normal scale, roughness, metallic and translucency.
 constexpr u64 GemColorMap = 0x20;
 constexpr u64 GemColorScale = 0x2c;
 constexpr u64 GemValues = 0x38;
@@ -292,8 +289,7 @@ constexpr u64 DescriptorData = 0x10;
 // The library: what it changes when effects load, and the buffers and curves the renderer mirrors.
 constexpr u64 LibraryPending = 0x2050;
 constexpr u64 LibraryApplied = 0x3058;
-// Slots through which the game rewrites descriptions each frame, when they are on: which
-// description, and whether the slot is in use.
+// Slots through which the game rewrites descriptions each frame, when they are on.
 constexpr u64 LibraryLiveOn = 0x4600;
 constexpr u64 LibraryLiveIndex = 0x3244;
 constexpr u64 LibraryLiveUsed = 0x324c;
@@ -539,10 +535,8 @@ void WriteGemMaterial(Scene::ParticleDraw& record, VAddr material) {
     record.maps[1] = MapHandle(Load<VAddr>(material + GemNormalMap));
 }
 
-// The constants of kind 4's effect meshes, as FUN_014147a0 builds them for FUN_014bf7e0: the
-// displacement's transform and values, then the target, the material's colours, lines and
-// fresnel, the context's light and depth range, and the maps. The vertex program reads only the
-// displacement's words.
+// The constants of kind 4's effect meshes, as FUN_014147a0 builds them for FUN_014bf7e0. The
+// vertex program reads only the displacement's words.
 void WriteEffectMaterial(Scene::ParticleDraw& record, VAddr material, VAddr object, VAddr context,
                          u32 point_lights) {
     std::array<float, 104> vertex{};
@@ -621,9 +615,8 @@ Scene::ParticleShadowProgram ShadowProgram(u32 kind, s32 mesh_type, VAddr materi
     }
 }
 
-// The light's constants, as FUN_014c0960 builds them for its lit programs: its first values, its
-// direction through the rotation at ContextProjection, its last values, and how many of a cell's
-// point lights to take, none when the packet holds no grid.
+// The light's constants, as FUN_014c0960 builds them for its lit programs. Its direction turns
+// through the rotation at ContextProjection. Without a grid the packet takes no point lights.
 void WriteLight(VAddr context, u8* packet, bool has_grid) {
     std::array<float, 16> light{};
     std::memcpy(&light[0], reinterpret_cast<const void*>(context + ContextLight),
@@ -895,8 +888,7 @@ struct RunState {
     u32 cull;
 };
 
-// The copies of the packet's commands in the slot the draw thread writes, which the render thread
-// reads: the indexed ones and the others.
+// The render thread's copies of the packet's commands: the indexed ones and the others.
 Scene::Command* IndexedCopy() {
     std::vector<Scene::Command>& copy = SceneRing::SlotCommands(SceneRing::WritingSlot()).particles;
     copy.resize(g_room.particle_draws);
@@ -1217,9 +1209,8 @@ Fill g_filling;
 Fill g_filled;
 std::atomic<u32> g_filled_sequence{0};
 
-// A table of the simulation that is zeros but for the lines marked: the manager zeroed its bytes,
-// then the last fill of it wrote those lines, while the engine had freed buffers as often as freed
-// counts. Each slot of the manager's ring has its two tables.
+// A table of the simulation that is zeros but for the lines marked, as long as the engine has freed
+// as many buffers as freed counts. Each slot of the manager's ring has its two tables.
 struct ZeroedTable {
     VAddr table = 0;
     u64 bytes = 0;
@@ -1520,9 +1511,8 @@ void Write(VAddr fx, VAddr view, u8* packet, Scene::Header& header) {
         .screen = Load<std::array<float, 2>>(context + ContextScreen),
         .clip = Load<std::array<float, 2>>(context + ContextClip),
     };
-    // The camera's screen effects project with the game's own field of view: the view position's
-    // x and y scaled. Only the particles their descriptions put in their emitter's frame ride with
-    // the camera; the others are the world's. An item's object is its emitter's base less its key.
+    // The camera's screen effects project with the game's own field of view. Only the particles in
+    // their emitter's frame ride with it. An item's object is its emitter's base less its key.
     const FieldOfView::ScreenEffects screen_effects = FieldOfView::ScreenEffectsOf(view);
     Camera screen_camera = frame_camera;
     for (u32 row = 0; row < 4; row++) {
@@ -1568,8 +1558,7 @@ void Write(VAddr fx, VAddr view, u8* packet, Scene::Header& header) {
         const VAddr item = Load<VAddr>(items + u64{i} * 8);
         const VAddr resource = Load<VAddr>(item + ItemResource);
         const VAddr emitter = Load<VAddr>(item + ItemEmitter);
-        // A draw holds no more particles than the pool, which keeps a bad count from drawing
-        // billions of instances.
+        // No more than the pool holds: a bad count would draw billions of instances.
         const u32 instances = std::min(Load<u32>(item + ItemCount), Scene::ParticlePoolParticles);
         if (resource == 0 || emitter == 0 || instances == 0) {
             continue;

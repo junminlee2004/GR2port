@@ -1,10 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's particle vertex program 0x1b659e0, a GPU particle's model in the shadow pass: the
-// mesh point scaled and turned by the particle, placed at the particle (or in its emitter's
-// frame), through the view and projection; its colour from the material. Particles out of their
-// life, dropped by the model block's level of detail, or without an emitter of kind 0 or 1 give 0.
+// The game's particle vertex program 0x1b659e0, a GPU particle's model in the shadow pass: the mesh
+// point as ParticleModel places it, 0 for a particle not shown.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 

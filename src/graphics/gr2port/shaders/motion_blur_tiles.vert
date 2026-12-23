@@ -11,10 +11,8 @@ layout(location = 0) out vec4 attr0;
 // The game's 64 by 60 tiles.
 const ivec2 Tiles = ivec2(64, 60);
 
-// Motion blur Low: an instance per tile, a quad over the tiles whose neighbour maximum moves a
-// pixel or more, where the reconstruction blurs. The other tiles keep the scene as it is, so
-// their quads fall outside the target. attr0 holds the screen's texture coordinates, as
-// motion_blur.vert's do.
+// Motion blur Low: an instance per tile, a quad over it where its neighbour maximum moves a pixel
+// or more. The other quads fall outside the target, so their tiles keep the scene.
 void main() {
     const ivec2 tile = ivec2(gl_InstanceIndex % Tiles.x, gl_InstanceIndex / Tiles.x);
     const vec2 neighbor = texelFetch(sampler2D(neighbor_texture, point_sampler), tile, 0).xy;

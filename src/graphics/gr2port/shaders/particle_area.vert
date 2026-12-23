@@ -4,9 +4,8 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
-// particle_half's passes: a quad over the part of the target that the draws of some areas may land
-// in, as particle_view.comp marks it, or over all of the target. The passes write nothing where no
-// draw landed.
+// particle_half's passes: a quad over the part of the target that some areas' draws may land in, as
+// particle_view.comp marks it, or over all of it.
 
 #include "address.glsl"
 

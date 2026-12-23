@@ -41,8 +41,8 @@ constexpr qreal MarkWidth = 2.0;
 constexpr qreal MarkRadius = 3.0;
 constexpr int MarkMargin = 3;
 
-// A frame in the highlight colour around the widget the pads have focused, as a game's menu marks
-// its chosen row. The style's own focus mark is too faint to follow from a distance.
+// A frame around the widget the pads have focused: the style's own focus mark is too faint to
+// follow from a distance.
 class FocusMark : public QWidget {
 public:
     explicit FocusMark(QWidget* window) : QWidget{window} {

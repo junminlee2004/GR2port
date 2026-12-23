@@ -65,8 +65,7 @@ VKAPI_ATTR void VKAPI_CALL BeginRendering(VkCommandBuffer cmd, const VkRendering
     g_begin_rendering(cmd, info);
 }
 
-// A rendering that has an indirect draw and leaves more than Safe - Room queued ends with the
-// zero-vertex draws that take the queue to Limit, so that the driver writes it out there.
+// Pads a queue above Safe - Room to Limit with zero-vertex draws, so the driver writes it out.
 VKAPI_ATTR void VKAPI_CALL EndRendering(VkCommandBuffer cmd) {
     {
         const std::scoped_lock lock{g_mutex};

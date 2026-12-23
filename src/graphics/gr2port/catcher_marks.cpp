@@ -39,8 +39,7 @@ enum class Kind : u8 {
 // The push constants a call keeps: Vulkan promises 128 bytes and GPUs give 256 at most.
 constexpr u32 PushBytes = 256;
 
-// What a draw or dispatch runs with besides its pipeline and arguments, as the render thread last
-// set it on this thread.
+// What a draw or dispatch runs with besides its pipeline and arguments.
 struct State {
     std::array<u8, PushBytes> push{};
     u32 push_bytes = 0;
@@ -57,9 +56,8 @@ struct State {
     std::array<float, 3> depth_bias{};
 };
 
-// A draw or dispatch the render thread recorded: its pipeline, the frame and pass it belongs to,
-// its arguments and its state. A multi-draw goes to the GPU as one call per draw, so each draw
-// has marks of its own: draws counts the multi-draw's draws, and draw which this one is.
+// A recorded draw or dispatch. Max splits a multi-draw into one call per draw: draws counts them,
+// and draw says which this one is.
 struct Call {
     u32 serial = 0;
     u32 frame = 0;
@@ -72,9 +70,8 @@ struct Call {
     State state;
 };
 
-// A push constant that points at a block of records: where the address sits in the push
-// constants, where the block's array starts and its records' size; a block of no array has a
-// stride of 0.
+// A push constant that points at a block: its offset in the push constants, and the start and the
+// record size of an array in the block. A block of no array has a stride of 0.
 struct Table {
     u32 push = 0;
     u32 array = 0;
@@ -82,8 +79,8 @@ struct Table {
     bool operator==(const Table&) const = default;
 };
 
-// The marks' buffer holds Slots reached marks, then Slots finished ones; a call's marks go to the
-// slots of its serial, so no write lands where an earlier one is still on its way.
+// The buffer holds Slots reached marks, then Slots finished ones, each at its serial's slot, so no
+// write lands where an earlier one is still on its way.
 constexpr u32 Slots = 4096;
 // The calls kept for the report: several frames in flight and those before them.
 constexpr u32 KeptCalls = 65536;
@@ -150,8 +147,8 @@ u64 Sum(const u32* code, size_t bytes) {
     return sum;
 }
 
-// The push constants of a module that point at buffer_reference blocks, from the SPIR-V's types,
-// offsets and strides: each block's arrays give a table, a block of none a table of stride 0.
+// The blocks a module's push constants point at, from its SPIR-V: a table for each of a block's
+// arrays, or one of stride 0.
 std::vector<Table> Tables(const u32* code, size_t bytes) {
     constexpr u32 OpTypeArray = 28;
     constexpr u32 OpTypeRuntimeArray = 29;
@@ -435,8 +432,7 @@ VKAPI_ATTR void VKAPI_CALL SetDepthBias(VkCommandBuffer cmd, float constant, flo
     t_state[0].depth_bias = {constant, clamp, slope};
 }
 
-// The serial of the call the render thread records, after its reached mark; 0 when the call is
-// not marked.
+// Records a call and its reached mark. Returns the call's serial, or 0 when it is not marked.
 u32 Begin(VkCommandBuffer cmd, Kind kind, std::array<u64, 5> args, u32 draw = 0, u32 draws = 0) {
     if (!t_marking) {
         return 0;
@@ -506,8 +502,7 @@ VKAPI_ATTR void VKAPI_CALL DrawIndexed(VkCommandBuffer cmd, u32 indices, u32 ins
     End(cmd, serial);
 }
 
-// A multi-draw goes to the GPU as one call per draw, each between marks of its own; no shader
-// reads gl_DrawID, so the draws are the same.
+// Max sends a multi-draw as one call per draw, each with its marks; no shader reads gl_DrawID.
 template <typename Record>
 void DrawEach(VkCommandBuffer cmd, Kind kind, VkBuffer buffer, VkDeviceSize offset, u32 count,
               u32 stride, Record record) {
@@ -554,7 +549,7 @@ VKAPI_ATTR void VKAPI_CALL DispatchIndirect(VkCommandBuffer cmd, VkBuffer buffer
     End(cmd, serial);
 }
 
-// g_calls_mutex held: the serial among slots fewest calls before the newest recorded, 0 for none.
+// g_calls_mutex held: the newest serial in the slots from first_slot, 0 for none.
 u32 Latest(u32 first_slot) {
     const auto* slots = reinterpret_cast<const volatile u32*>(g_marks.mapped) + first_slot;
     u32 latest = 0;
@@ -643,8 +638,8 @@ T Get(std::span<const u8> bytes, size_t offset) {
     return value;
 }
 
-// The lines of a call's state, its command as the CPU sees it and the blocks and records its push
-// constants point at, for the report. blocks holds the blocks the report has shown, each once.
+// Logs a call's state, its command and the data its push constants point at. blocks holds the
+// blocks already shown.
 void Dump(const Call& call, std::vector<u64>& blocks) {
     const State& state = call.state;
     const bool compute = call.kind == Kind::Dispatch || call.kind == Kind::DispatchIndirect;
@@ -758,8 +753,7 @@ void Dump(const Call& call, std::vector<u64>& blocks) {
                    DeviceLost::Read(record, std::min<u64>(table.stride, RecordBytes)));
         }
     }
-    // Other values of the push constants that lie in a buffer, as a shader may read them as
-    // addresses of its own.
+    // Other push constants that hold an address in a buffer, which a shader may read as one.
     for (u32 at = 0; at + sizeof(u64) <= push.size(); at += sizeof(u64)) {
         const u64 address = Get<u64>(push, at);
         if (std::ranges::find(shown, at) != shown.end() || address == 0) {

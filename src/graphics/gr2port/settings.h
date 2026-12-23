@@ -66,27 +66,20 @@ struct Display {
     /// In Hz, 0 for the monitor's current rate.
     u32 refresh_rate{0};
     VSync vsync{VSync::Off};
-    /// HDR10 output while the window's display shows HDR: the game's white at
-    /// hdr_paper_white_nits and its highlights brighter, up to hdr_peak_nits. On Windows the game
-    /// turns the display's HDR on, and off again as it closes or HDR is turned off. 0 is
-    /// Automatic: the display's own SDR white and peak where it tells them, else
-    /// HdrPaperWhiteFallback and HdrPeakFallback.
+    /// HDR10 output while the window's display shows HDR, which on Windows the game turns on and
+    /// off. The nits of the highlights and of the game's white, 0 for Automatic: the display's own
+    /// values where it tells them, else HdrPeakFallback and HdrPaperWhiteFallback.
     bool hdr{false};
     u32 hdr_peak_nits{0};
     u32 hdr_paper_white_nits{0};
-    /// The contrast and the colour saturation of the finished picture in percent, 100 as the game
-    /// made it (ContrastLevels and SaturationLevels). The window shows them, screen drawing and
-    /// movies included; photos and screenshots keep the game's own picture.
+    /// The finished picture's contrast and colour saturation in percent, 100 as the game made it.
+    /// Photos and screenshots keep the game's own picture.
     u32 contrast{100};
     u32 saturation{100};
     /// The next start traces the GPU and watches it, the renderer and the game for a stop, for
     /// the log (Gr2Port::Catcher).
     CrashCatcher gpu_crash_catcher{CrashCatcher::Off};
-    /// The next start draws with the renderer's experimental speedups (Speedups()), made for
-    /// Android's GPUs and on by default there: vertex programs that load before they test, one
-    /// blend of a skinned vertex's bones for its position and directions, the outlines' bones
-    /// blended once and their ribbons listed before they draw, and an anti-aliased image that the
-    /// driver may keep compressed.
+    /// The next start draws with the experimental speedups (Speedups()), made for Android's GPUs.
 #ifdef __ANDROID__
     bool experimental_speedups{true};
 #else
@@ -104,8 +97,7 @@ struct Game {
     /// If render_internal is true, the game's picture takes the window's size
     /// (GamePatches::OutputPicture) and render_size is the size the scene draws at.
     bool render_internal{false};
-    /// The frame rate Dynamic Resolution keeps the GPU's time within. An internal resolution sets
-    /// the scene's size itself, so it runs only without render_internal (DynamicResolutionOn).
+    /// The frame rate Dynamic Resolution keeps the GPU's time within (DynamicResolutionOn).
     DynamicResolution dynamic_resolution{DynamicResolution::Off};
     bool dlc_entitlements{true};
     /// The Halloween photo items mod pack.
@@ -154,14 +146,12 @@ struct Mouse {
     /// percent of the game's own, at most 200. The game's Camera Sensitivity leaves both alone.
     u32 special_attack_camera{100};
     u32 panther_camera{100};
-    /// The game's Camera Sensitivity, which scales the right stick's and the mouse's turn, and its
-    /// Motion Sensitivity, which scales the motion sensor's: in percent of the game's default, 0
-    /// to 200 in steps of 2 for the 101 places of the game's sliders.
+    /// The game's Camera Sensitivity (right stick, mouse) and Motion Sensitivity (motion sensor),
+    /// in percent of the game's default: 0 to 200 in steps of 2, the 101 places of its sliders.
     u32 camera_sensitivity{100};
     u32 motion_sensitivity{100};
-    /// The scale of the mouse's movement, in percent, MouseDpiLow to MouseDpiHigh, as the mouse's
-    /// own DPI setting changes it: before the camera sensitivities, and for the stick and the gyro
-    /// that the mouse drives.
+    /// The scale of the mouse's movement in percent, MouseDpiLow to MouseDpiHigh, before the camera
+    /// sensitivities and before the stick and the gyro that the mouse drives.
     u32 dpi{100};
 };
 
@@ -179,9 +169,8 @@ struct OnScreen {
     /// The seconds without a touch after which the controls hide, at most OnScreenHideHigh; 0 keeps
     /// them shown. A touch shows them again.
     u32 hide_after{10};
-    /// Where the player put the controls, as the layout's editor writes it: each control's name,
-    /// its centre in ten thousandths of the screen's width and height and its size in percent.
-    /// Empty for the default layout, which follows the screen.
+    /// Where the player put the controls: each one's name, its centre in ten thousandths of the
+    /// screen's width and height and its size in percent. Empty for the default layout.
     std::string layout;
 };
 
@@ -212,9 +201,8 @@ inline bool ProxyOn(const Proxy& proxy) {
     return !proxy.host.empty();
 }
 
-/// A pass's quality: Original draws it as the game does, the lower ones cost less and show less.
-/// High and Max, which only the shadows offer, draw finer than the game; Lowest, which only the
-/// shadows offer too, is Low with a coarser last cascade.
+/// A pass's quality: Original draws it as the game does, the lower ones cost less. Only the shadows
+/// offer Max and High, finer than the game, and Lowest, Low with a coarser last cascade.
 enum class Quality : u32 {
     Original,
     Medium,
@@ -225,9 +213,8 @@ enum class Quality : u32 {
     Lowest,
 };
 
-/// The world's lines and the characters' contours: none, the game's, or a comic look's, as in the
-/// game's alpha builds: the city's lines also outline each silhouette and crease, stronger, and
-/// keep their strength at any distance.
+/// The world's lines and the characters' contours: none, the game's, or the stronger comic look of
+/// its alpha builds, which also outlines silhouettes and creases at any distance.
 enum class Outlines : u32 {
     Off,
     Original,
@@ -235,8 +222,7 @@ enum class Outlines : u32 {
 };
 
 /// The upscaler. With one on, the scene draws at the render size over the quality's ratio and the
-/// upscaler fills the render size. The temporal ones replace the game's antialiasing; FSR 1 scales
-/// the game's antialiased picture.
+/// upscaler fills the render size.
 enum class Upscaler : u32 {
     Off,
     Fsr3,
@@ -247,8 +233,7 @@ enum class Upscaler : u32 {
     Fsr1,
 };
 
-/// Whether the upscaler antialiases the scene in place of the game's anti-aliasing. FSR 1 scales
-/// up the scene that the game's anti-aliasing smoothed.
+/// Whether the upscaler replaces the game's antialiasing. FSR 1 scales up the antialiased picture.
 constexpr bool ReplacesAntialiasing(Upscaler upscaler) {
     return upscaler != Upscaler::Off && upscaler != Upscaler::Fsr1;
 }
@@ -272,12 +257,9 @@ enum class FrameGenerationVersion : u32 {
     Fsr316,
 };
 
-/// Whether this build offers an upscaler. The macOS and Android builds leave out FSR 4, whose
-/// shaders take derivatives in compute shaders that their GPUs' drivers lack (KosmicKrisp, the
-/// Retroid Pocket 6's Adreno driver), and DLSS, which needs NVIDIA's driver. The Android build
-/// leaves out FSR 3.1 too, for SGSR 2. The arm64 Linux build leaves out FSR 4 and DLSS as well:
-/// FSR 4 for its GPUs' drivers, as the other ARM builds do, and DLSS since NVIDIA ships NGX for
-/// x86-64 only.
+/// Whether this build offers an upscaler. The macOS and ARM builds leave out FSR 4, whose compute
+/// shaders take derivatives their GPUs' drivers lack, and DLSS, whose NGX NVIDIA ships for x86-64
+/// only. Android has SGSR 2 in place of FSR 3.1.
 constexpr bool Offered([[maybe_unused]] Upscaler upscaler) {
 #if defined(__ANDROID__)
     return upscaler != Upscaler::Fsr4 && upscaler != Upscaler::Dlss && upscaler != Upscaler::Fsr3;
@@ -296,8 +278,7 @@ inline constexpr Upscaler OfferedFallback = Upscaler::Fsr3;
 #endif
 
 /// Whether this build offers a frame generation version. The macOS build leaves out FSR 3.1.6,
-/// whose shaders take derivatives in compute shaders; a setting of it reads as FSR 3.1.4 there. The
-/// Android build offers Motion Warp alone.
+/// whose compute shaders take derivatives. The Android build offers Motion Warp alone.
 constexpr bool Offered([[maybe_unused]] FrameGenerationVersion version) {
 #if defined(__ANDROID__)
     return version == FrameGenerationVersion::MotionWarp;
@@ -401,16 +382,13 @@ inline constexpr PercentLevels SaturationLevels{0, 200, 5};
 /// What the renderer draws and how finely. A preset sets them all; "custom" is any other mix.
 struct Graphics {
     std::string preset{"ps4"};
-    /// The sun's shadow maps: Max and High 4096, 4096 and 8192 texels a side, Original 2048, 2048
-    /// and 4096, Medium 2048 for each, Low 1024, 1024 and 2048; Off draws no shadows. Medium keeps
-    /// three quarters of the game's casting distances and Low half, so smaller and farther objects
-    /// cast no shadow. Max also lets a small object cast four times as far as the others do.
+    /// The sun's three shadow maps, in texels a side: Max and High 4096, 4096, 8192; Original 2048,
+    /// 2048, 4096; Medium 2048 each; Low 1024, 1024, 2048. Medium keeps three quarters of the
+    /// casting distances and Low half. Max lets a small object cast four times as far.
     Quality shadows{Quality::Original};
-    /// How far the sun's shadows reach, in percent of the game's distances for the scene, a
-    /// ShadowDistanceLevels entry: every casting distance, and above 100 the far shadow map's end.
-    /// Above 100 the game's frame holds more casters: GamePatches gives the game room for them,
-    /// and the renderer its packets. It takes effect at the next start. The Max preset sets 200,
-    /// the others 100.
+    /// How far the sun's shadows reach, in percent of the game's distances (ShadowDistanceLevels).
+    /// Above 100 the far shadow map's end moves too and the frame holds more casters, for which
+    /// GamePatches gives the game room. It takes effect at the next start.
     u32 shadow_distance{100};
     /// The fog's grid of cells: Original 160 x 90 x 128, Medium 120 x 68 x 96, Low 80 x 45 x 64.
     Quality fog{Quality::Original};
@@ -432,30 +410,24 @@ struct Graphics {
     bool fog_shadows{true};
     /// Particles and effects draw at half the scene's size and blend into it.
     bool half_resolution_particles{false};
-    /// The smoke, steam and dust effects: chimneys, steam, fires' and machines' smoke, and the
-    /// player's landings, jumps, runs, dodges and slides. Poison clouds always show. It takes
-    /// effect at the next start.
+    /// The smoke, steam and dust effects; poison clouds always show. It takes effect at the next
+    /// start.
     bool smoke_and_dust{true};
     /// The particles' distortion passes, which bend the scene behind them. Without, their draws are
     /// left out.
     bool distortion{true};
     /// The material textures' anisotropic filtering: 0 off, else the most samples, 2 as the game.
     u32 anisotropic_filtering{2};
-    /// How far from an island of the city the game shows its detailed models in place of its low
-    /// one, in percent of the game's range, a FarDetailLevels entry. GamePatches grows the game's
-    /// own margins by it.
+    /// How far from an island of the city the game shows its detailed models, in percent of its
+    /// range (FarDetailLevels). GamePatches grows the game's own margins by it.
     u32 far_environment_detail{100};
-    /// How far from the eye the environment's and the characters' models keep their finer meshes,
-    /// in percent of the game's distances, each a DetailLevels entry. GamePatches scales the
-    /// game's own level of detail distances by them.
+    /// How far the environment's and the characters' models keep their finer meshes, in percent of
+    /// the game's distances (DetailLevels), which GamePatches scales.
     u32 near_environment_detail{100};
     u32 character_detail{100};
-    /// How far the game draws objects, in percent of the game's distances, a DetailLevels entry.
-    /// GamePatches scales two: a model is dropped once it is farther from the eye than 120 times
-    /// the radius of its box, and a prop (a bench, table, chair, box, barrel or parasol) is in the
-    /// frame only within about 40 m of the player on each axis, a reach that grows only as far as
-    /// far_environment_detail keeps the areas. Above 100 the game's frame holds more items:
-    /// GamePatches gives the game room for them. It takes effect at the next start.
+    /// How far the game draws objects, in percent of its distances (DetailLevels): models up to 120
+    /// times their box's radius, props within about 40 m of the player on each axis, and no farther
+    /// than far_environment_detail keeps the areas. It takes effect at the next start.
     u32 object_distance{100};
     /// The gameplay cameras' field of view in percent of the game's own angle, a
     /// FieldOfViewLevels entry. Presets leave it.
@@ -485,32 +457,27 @@ struct Graphics {
     bool hud_gravity_meter{true};
     bool hud_health_bar{true};
     bool hud_crosshair{true};
-    /// Texture streaming: the device memory GR2port keeps within, in MB; 0 takes the budget the
-    /// driver gives the process, or on an integrated GPU its share of RAM. With less, textures
-    /// keep fewer mip levels. The Steam Deck preset sets 4 GB, the others 0.
+    /// The device memory GR2port keeps within, in MB, with fewer texture mip levels; 0 takes the
+    /// driver's budget, or an integrated GPU's share of RAM (RamShare).
     u32 texture_streaming_mb{0};
-    /// If max_gpu_clock is true, the GPU keeps its top clock while the renderer's commands run, in
-    /// place of the clock its governor chooses: Android's Max GPU Clock, for an Adreno that Turnip
-    /// draws on. The renderer reads it when it starts. Presets leave it.
+    /// If max_gpu_clock is true, an Adreno that Turnip draws on keeps its top clock while the
+    /// renderer's commands run. The renderer reads it when it starts. Presets leave it.
     bool max_gpu_clock{false};
-    /// If pass_times is true, the renderer times each pass on the GPU and writes a line per report
-    /// in the log and a row per frame in gr2port_pass_times.csv in the log folder. The renderer
-    /// reads it when it starts. Presets leave it.
+    /// If pass_times is true, the renderer times each pass on the GPU, in the log and in the log
+    /// folder's gr2port_pass_times.csv. It reads this when it starts. Presets leave it.
     bool pass_times{false};
 };
 
-/// Whether the game's frame may hold more items than at its own settings: a level of detail
-/// setting of the environment at FourfoldDetail or finer, or shadows or objects that reach farther
-/// than the game's. GamePatches gives the game room for them.
+/// Whether the game's frame may hold more items than at its own settings, for which GamePatches
+/// gives the game room.
 constexpr bool MoreItems(const Graphics& graphics) {
     return graphics.far_environment_detail >= FourfoldDetail ||
            graphics.near_environment_detail >= FourfoldDetail || graphics.shadow_distance > 100 ||
            graphics.object_distance > 100;
 }
 
-/// An integrated GPU's share of installed RAM when texture streaming takes the budget itself: the
-/// RAM beyond what the game's process (a working set of about 4.2 GB) and the system keep, and
-/// at least LeastRamShare.
+/// An integrated GPU's share of the installed RAM: what the game's process (about 4.2 GB) and the
+/// system leave, and at least LeastRamShare.
 inline constexpr u64 RamReserve = 6_GB;
 inline constexpr u64 LeastRamShare = 2458_MB; // 2.4 GB
 constexpr u64 RamShare(u64 installed) {
@@ -585,8 +552,7 @@ inline constexpr std::array Presets{
            .half_resolution_particles = true,
            .anisotropic_filtering = 2},
 #ifdef __ANDROID__
-    // In the Steam Deck preset's place on Android: settings for a Snapdragon 8 Gen 2 handheld with
-    // a 1080p screen, such as the Retroid Pocket 6.
+    // For a Snapdragon 8 Gen 2 handheld with a 1080p screen, such as the Retroid Pocket 6.
     Preset{.key = "mobile",
            .name = "Mobile",
            .shadows = Quality::Lowest,
@@ -714,12 +680,10 @@ bool Update(const std::function<void(Values&)>& change);
 /// account is left out: the line goes to the log.
 std::string Describe();
 
-/// Any thread: whether this run draws with the experimental speedups, as the settings had them when
-/// it first asked. A change takes effect at the next start.
+/// Any thread: whether this run draws with the experimental speedups. Settled when first asked.
 bool Speedups();
 
-/// The renderer, as it makes its device, before anything asks Speedups(): this run draws without
-/// the experimental speedups, whatever the settings have.
+/// The renderer, before anything asks Speedups(): this run draws without the speedups.
 void TurnOffSpeedups();
 
 } // namespace Gr2Port::Settings

@@ -380,8 +380,7 @@ private:
     void ReaderThread();
     void WriterThread();
     bool DoConnect();
-    // GR2port: DoConnect's two halves, the TCP connection without a proxy and the ServerInfo
-    // handshake on the connected socket.
+    // GR2port: DoConnect's halves: the connection without a proxy, and the ServerInfo handshake.
     bool ConnectDirect();
     bool FinishConnect();
     void DoDisconnect();
