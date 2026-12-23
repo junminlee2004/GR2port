@@ -1005,6 +1005,9 @@ void WaitAnswered() {
 }
 
 void Enter(Call call) {
+    if (!On) {
+        return;
+    }
     Outside::Set(Outside::Crumb::RenderCall, static_cast<u64>(call));
     if (call == Call::Wait) {
         g_wait_answers.store(0, std::memory_order_relaxed);

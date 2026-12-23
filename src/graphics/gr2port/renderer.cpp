@@ -143,6 +143,9 @@ bool WaitIdle(const Device& d) {
 // after the fog's cells, the surfaces, the lines, the occlusion, the light, the forward draws, the
 // fog's apply, the meter and the bloom, and the end.
 constexpr u32 Timestamps = 13 + Scene::Cascades;
+constexpr u32 UploadsTimestamp = 1;
+constexpr u32 DeformersTimestamp = 2;
+constexpr u32 FirstCascadeTimestamp = 3;
 constexpr u32 FogTimestamp = 3 + Scene::Cascades;
 constexpr u32 SurfacesTimestamp = FogTimestamp + 1;
 constexpr u32 LinesTimestamp = SurfacesTimestamp + 1;
@@ -394,6 +397,7 @@ private:
     void RecordWindow(vk::CommandBuffer cmd, const Scene::Header& header, u32 index,
                       bool generated);
     void ReadTimes(u32 slot_index);
+    void Stamp(vk::CommandBuffer cmd, u32 slot_index, u32 index);
     void LogScene(const Scene::Header& header, const SceneRing::Packet& packet);
     void GrowSlots();
     void LogShadows(const Scene::Header& header, const SceneRing::Packet& packet);
@@ -410,6 +414,7 @@ private:
     void RecordSnapshot(vk::CommandBuffer cmd, vk::Image image);
     void SaveSnapshot();
     void Report();
+    void AddStats(const Scene::Header& header, const SceneRing::Packet& packet);
     void PublishStats();
     bool Recreate();
     bool ResizeScene(vk::Extent2D extent);
@@ -1606,6 +1611,14 @@ void Thread::RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& h
     kept_clip_frame = packet.frame;
 }
 
+// Writes the frame slot's GPU timestamp index once the GPU has done the work so far.
+void Thread::Stamp(vk::CommandBuffer cmd, u32 slot_index, u32 index) {
+    if (timestamps) {
+        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
+                            Timestamps * slot_index + index, d.dispatch);
+    }
+}
+
 // The world's passes, from the deformers to the antialias. The composite reads their picture.
 void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Header& header,
                          const SceneRing::Packet& packet, u64 offset, u64 game_frames,
@@ -1689,18 +1702,15 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                                 scene_slots[packet.slot].buffer, offset, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::SelfTranslucent);
     }
-    if (timestamps) {
-        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
-                            Timestamps * slot_index + 2, dl);
-    }
+    Stamp(cmd, slot_index, DeformersTimestamp);
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Shadows);
         Shadows::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer,
-                        offset, timestamps, Timestamps * slot_index + 3, slot_index, packet.slot);
-    } else if (timestamps) {
+                        offset, timestamps, Timestamps * slot_index + FirstCascadeTimestamp,
+                        slot_index, packet.slot);
+    } else {
         for (u32 c = 0; c < Scene::Cascades; c++) {
-            cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
-                                Timestamps * slot_index + 3 + c, dl);
+            Stamp(cmd, slot_index, FirstCascadeTimestamp + c);
         }
     }
     PassTimes::Mark(cmd, PassTimes::Pass::ShadowParticles2);
@@ -1709,10 +1719,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         Fog::RecordVolumes(cmd, header, packet.address, FrameGeneration::Warps());
     }
     PassTimes::Mark(cmd, PassTimes::Pass::FogScatter);
-    if (timestamps) {
-        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
-                            Timestamps * slot_index + FogTimestamp, dl);
-    }
+    Stamp(cmd, slot_index, FogTimestamp);
 
     const vk::PipelineStageFlags2 depth_tests = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
                                                 vk::PipelineStageFlagBits2::eLateFragmentTests;
@@ -1727,10 +1734,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Surfaces);
     World::RecordSurfaces(cmd, header, packet.data, drawn, packet.address,
                           scene_slots[packet.slot].buffer, offset, packet.slot, depth, extent);
-    if (timestamps) {
-        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
-                            Timestamps * slot_index + SurfacesTimestamp, dl);
-    }
+    Stamp(cmd, slot_index, SurfacesTimestamp);
 
     ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
                  vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
@@ -1743,10 +1747,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                            extent);
     }
     PassTimes::Mark(cmd, PassTimes::Pass::Lines);
-    if (timestamps) {
-        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
-                            Timestamps * slot_index + LinesTimestamp, dl);
-    }
+    Stamp(cmd, slot_index, LinesTimestamp);
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::CharacterDepth);
         // The last frame's occlusion sampled the characters' depth.
@@ -1818,10 +1819,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         World::RecordOcclusion(cmd, packet.address, extent, FrameGeneration::CopiesBehind(), moves);
     }
     PassTimes::Mark(cmd, PassTimes::Pass::Occlusion);
-    if (timestamps) {
-        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
-                            Timestamps * slot_index + OcclusionTimestamp, dl);
-    }
+    Stamp(cmd, slot_index, OcclusionTimestamp);
     // In a frame that draws its fog once, the draws before the panes go to the image the panes
     // refract: the fog's pass at their slot writes the scene's.
     const bool fogs_once = drawn && Glass::FogsOnce(header, packet.data);
@@ -1859,10 +1857,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     }
     cmd.endRendering(dl);
     PassTimes::Mark(cmd, PassTimes::Pass::Light);
-    if (timestamps) {
-        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
-                            Timestamps * slot_index + LightTimestamp, dl);
-    }
+    Stamp(cmd, slot_index, LightTimestamp);
 
     ImageBarrier(
         d, cmd, depth.image, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
@@ -2031,10 +2026,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                       Look::SceneView(), depth, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::Water);
     }
-    if (timestamps) {
-        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
-                            Timestamps * slot_index + ForwardTimestamp, dl);
-    }
+    Stamp(cmd, slot_index, ForwardTimestamp);
     // The effects in front test against the depth, and the fog and the bloom read it.
     ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
                  vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
@@ -2092,10 +2084,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                                depth.view, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::EffectsTopMost);
     }
-    if (timestamps) {
-        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
-                            Timestamps * slot_index + FogApplyTimestamp, dl);
-    }
+    Stamp(cmd, slot_index, FogApplyTimestamp);
 
     ImageBarrier(
         d, cmd, Look::SceneImage(), vk::ImageLayout::eColorAttachmentOptimal,
@@ -2106,10 +2095,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Meter);
     Look::RecordMeter(cmd, header.bloom, packet.address);
     PassTimes::Mark(cmd, PassTimes::Pass::Meter);
-    if (timestamps) {
-        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
-                            Timestamps * slot_index + MeterTimestamp, dl);
-    }
+    Stamp(cmd, slot_index, MeterTimestamp);
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Bloom);
     const std::array glow_sets{Textures::Set(), Shadows::Set(), SelfTranslucent::Set()};
     Look::RecordBloom(
@@ -2120,10 +2106,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         },
         copies_behind);
     PassTimes::Mark(cmd, PassTimes::Pass::Bloom);
-    if (timestamps) {
-        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
-                            Timestamps * slot_index + BloomTimestamp, dl);
-    }
+    Stamp(cmd, slot_index, BloomTimestamp);
 
     if (drawn && graphics.motion_blur != Settings::Quality::Off) {
         MotionBlur::Record(cmd, packet.address, extent);
@@ -2227,10 +2210,7 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     Textures::Refresh(cmd, frame, dynamic);
     Movies::Collect();
     PassTimes::Mark(cmd, PassTimes::Pass::Uploads);
-    if (timestamps) {
-        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
-                            Timestamps * slot_index + 1, dl);
-    }
+    Stamp(cmd, slot_index, UploadsTimestamp);
     // The ring drops the game frames the renderer does not reach.
     const u64 game_frames = recorded_frame != 0 ? packet.frame - recorded_frame : 1;
     recorded_frame = packet.frame;
@@ -2260,11 +2240,10 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
             FrameGeneration::EndHudless(cmd);
         }
         PassTimes::Mark(cmd, PassTimes::Pass::Composite);
-    } else if (timestamps) {
+    } else {
         // A frame of the screen drawing alone: its world passes take no time.
-        for (u32 t = 2; t < Timestamps - 1; t++) {
-            cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
-                                Timestamps * slot_index + t, dl);
+        for (u32 t = DeformersTimestamp; t < Timestamps - 1; t++) {
+            Stamp(cmd, slot_index, t);
         }
     }
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Ui);
@@ -2360,6 +2339,260 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
             slot.snapshot = snapshot.mapped != nullptr;
         }
     }
+    AddStats(header, packet);
+
+    ImageBarrier(d, cmd, image, vk::ImageLayout::eColorAttachmentOptimal,
+                 vk::ImageLayout::ePresentSrcKHR,
+                 vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                 vk::AccessFlagBits2::eColorAttachmentWrite, vk::PipelineStageFlagBits2::eNone,
+                 vk::AccessFlagBits2::eNone);
+    if (timestamps) {
+        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eBottomOfPipe, timestamps,
+                            Timestamps * slot_index + Timestamps - 1, dl);
+        slot.timed = true;
+    }
+    PassTimes::Mark(cmd, PassTimes::Pass::Present);
+    (void)cmd.end(dl);
+}
+
+void Thread::Frame(const SceneRing::Packet& packet) {
+    const auto& dl = d.dispatch;
+    const auto start = std::chrono::steady_clock::now();
+    // One read of the header: the packet is write-combined.
+    Scene::Header header;
+    std::memcpy(&header, packet.data, sizeof(header));
+    // While the slots can grow, a frame with items that found no room is not drawn: the last
+    // picture stays a frame longer. A kept frame is always drawn, and so is the frame after as many
+    // held back as there are slots, by when each slot was free to grow.
+    if (header.past_room != 0 && !packet.keep && !slots_capped && held_back < SceneRing::Slots) {
+        held_back++;
+        stats.held_back++;
+        SceneRing::Release(packet.slot);
+        return;
+    }
+    held_back = 0;
+    // Draws past the clip history's room grow it. The old history holds the last frame's positions,
+    // so this frame reads none.
+    if (header.past_clip_vertices != 0 &&
+        Velocity::GrowClipHistory(header.clip_vertices + header.past_clip_vertices, frame)) {
+        kept_clip_frame = 0;
+    }
+    // The catcher's line of this frame ends wherever the frame does.
+    struct Caught {
+        bool submitted = false;
+        u32 slot = 0;
+        ~Caught() {
+            if (Catcher::On) {
+                Catcher::EndFrame(submitted, slot);
+            }
+        }
+    } caught;
+    if (Catcher::On) {
+        Catcher::BeginFrame(header);
+        Catcher::Enter(Catcher::Call::Record);
+    }
+    if (g_settings_changed.exchange(false, std::memory_order_acquire)) {
+        TakeSettings();
+    }
+    const Window::Size size = Window::PixelSize();
+    if (size.width != 0 && size.height != 0 &&
+        (size.width != swapchain_size.width || size.height != swapchain_size.height)) {
+        needs_swapchain = true;
+    }
+    // The window's display turned its HDR on or off, or changed its SDR white or its peak.
+    if (hdr_shown && Window::DisplayHdr() != *hdr_shown) {
+        needs_swapchain = true;
+    }
+#ifdef __ANDROID__
+    // Presents to the old native window still succeed, so only the window tells that the app came
+    // back. Only the surface tells that it turned: the window's size may be out of date.
+    if (SurfaceReplaced(window, d) ||
+        SurfaceResized(d, swapchain->Extent(), swapchain->WindowTurn())) {
+        needs_swapchain = true;
+    }
+#endif
+    if ((needs_swapchain && !Recreate()) || !SizeScene(header, packet.data)) {
+        SceneRing::Release(packet.slot);
+        return;
+    }
+    const u32 slot_index = next;
+    Slot& slot = slots[slot_index];
+    caught.slot = slot_index;
+    Catcher::Enter(Catcher::Call::Wait);
+    const auto wait_start = std::chrono::steady_clock::now();
+    DeviceLost::Check(d, WaitFence(d, slot.done), "the wait for an earlier frame");
+    if (DeviceLost::Lost()) {
+        SceneRing::Release(packet.slot);
+        return;
+    }
+    const auto wait_end = std::chrono::steady_clock::now();
+    Velocity::FreeClipHistories(frame - FramesInFlight);
+    Contours::Free(frame - FramesInFlight);
+    Catcher::Enter(Catcher::Call::Record);
+    ReadTimes(slot_index);
+    PassTimes::Collect(slot_index);
+    Shadows::Collect(slot_index);
+    Photo::Collect(slot_index);
+    Screenshot::Collect(slot_index);
+    if (slot.snapshot) {
+        slot.snapshot = false;
+        SaveSnapshot();
+    }
+    if (slot.scene != SceneRing::Slots) {
+        SceneRing::Release(slot.scene);
+        slot.scene = SceneRing::Slots;
+    }
+
+    u32 index = 0;
+    // A generated present takes a second image. The two show in the order they were acquired: AMD's
+    // Windows driver answers a present out of that order with out of date.
+    std::optional<u32> generated;
+    const bool generating = FrameGeneration::Presents(swapchain->Hdr()) && swapchain->TakesTwo();
+    Vblank::SetTwoPresents(generating);
+    FrameGeneration::SetTimed(swapchain->Paced() && swapchain->Timed());
+    Catcher::Enter(Catcher::Call::Acquire);
+    const auto acquire_start = std::chrono::steady_clock::now();
+    bool acquired = true;
+    if (generating) {
+        u32 first = 0;
+        acquired = swapchain->Acquire(slot.acquired_generated, first);
+        if (acquired) {
+            generated = first;
+        }
+    }
+    acquired = acquired && swapchain->Acquire(slot.acquired, index);
+    const auto acquire_end = std::chrono::steady_clock::now();
+    Catcher::Enter(Catcher::Call::Record);
+    if (!acquired) {
+        if (generated) {
+            // Waits on the first acquire's semaphore, which its next use needs unsignalled.
+            const vk::SemaphoreSubmitInfo pending{
+                .semaphore = slot.acquired_generated,
+                .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
+            };
+            (void)d.queue.submit2(
+                vk::SubmitInfo2{.waitSemaphoreInfoCount = 1, .pWaitSemaphoreInfos = &pending},
+                nullptr, dl);
+        }
+        needs_swapchain = true;
+        SceneRing::Release(packet.slot);
+        return;
+    }
+    // Motion Warp's generated frame shows after the frame's own, so it takes the second image.
+    if (generated && !FrameGeneration::GeneratedFirst()) {
+        std::swap(index, *generated);
+    }
+    // The thread of the paced presents may still wait for this slot's fence from its last frame.
+    needs_swapchain = !FrameGeneration::WaitPresents(1) || needs_swapchain;
+    (void)d.device.resetFences(slot.done, dl);
+    (void)d.device.resetCommandPool(slot.pool, {}, dl);
+    Record(slot, index, generated, packet, header);
+    slot.scene = packet.slot;
+
+    const std::array waits{
+        vk::SemaphoreSubmitInfo{
+            .semaphore = slot.acquired,
+            .stageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+        },
+        vk::SemaphoreSubmitInfo{
+            .semaphore = slot.acquired_generated,
+            .stageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+        },
+    };
+    const std::array signals{
+        vk::SemaphoreSubmitInfo{
+            .semaphore = swapchain->Rendered(index),
+            .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
+        },
+        vk::SemaphoreSubmitInfo{
+            .semaphore = swapchain->Rendered(generated.value_or(index)),
+            .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
+        },
+    };
+    const u32 images = generated ? 2u : 1u;
+    const bool split = DynamicResolution::On();
+    const vk::CommandBufferSubmitInfo scene_commands{.commandBuffer = slot.commands};
+    const vk::CommandBufferSubmitInfo commands{.commandBuffer =
+                                                   split ? slot.window_commands : slot.commands};
+    // Reflex names the frame's submit and its first present by the frame's low latency number.
+    const u64 low_latency = LowLatency::FrameOf(packet.frame);
+    const bool reflex = low_latency != 0 && LowLatency::Mode() == Settings::LowLatency::Reflex;
+    const vk::LatencySubmissionPresentIdNV latency{.presentID = low_latency};
+    const vk::SubmitInfo2 submit{
+        .pNext = reflex ? &latency : nullptr,
+        .waitSemaphoreInfoCount = images,
+        .pWaitSemaphoreInfos = waits.data(),
+        .commandBufferInfoCount = 1,
+        .pCommandBufferInfos = &commands,
+        .signalSemaphoreInfoCount = images,
+        .pSignalSemaphoreInfos = signals.data(),
+    };
+    Catcher::Enter(Catcher::Call::Submit);
+    const std::array batches{
+        vk::SubmitInfo2{
+            .pNext = reflex ? &latency : nullptr,
+            .commandBufferInfoCount = 1,
+            .pCommandBufferInfos = &scene_commands,
+        },
+        submit,
+    };
+    const vk::Result submitted =
+        split ? d.queue.submit2(batches, slot.done, dl) : d.queue.submit2(submit, slot.done, dl);
+    DeviceLost::Check(d, submitted, "the frame's submit");
+    if (submitted != vk::Result::eSuccess) {
+        LOG_ERROR(Render_Vulkan, "GR2port: the frame submit failed");
+        SceneRing::Release(slot.scene);
+        slot.scene = SceneRing::Slots;
+        return;
+    }
+    DeviceLost::Submitted();
+    LowLatency::Submitted(low_latency);
+    caught.submitted = true;
+    Catcher::Enter(Catcher::Call::Present);
+    next = (next + 1) % FramesInFlight;
+    frame++;
+    using Ms = std::chrono::duration<double, std::milli>;
+    const double waited =
+        Ms(wait_end - wait_start).count() + Ms(acquire_end - acquire_start).count();
+    stats.wait_ms += waited;
+    stats.work_ms += Ms(std::chrono::steady_clock::now() - start).count() - waited;
+    static auto last_present = std::chrono::steady_clock::now();
+    const auto presenting = std::chrono::steady_clock::now();
+    stats.present_gaps[stats.frames] = static_cast<u32>(
+        std::chrono::duration_cast<std::chrono::microseconds>(presenting - last_present).count());
+    last_present = presenting;
+    stats.frames++;
+    // FSR 3.1's generated frame shows half a frame before the frame's own, Motion Warp's half a
+    // frame after it. The thread of the paced presents spaces the two. Otherwise VSync gives each a
+    // refresh of its own, and without VSync the first waits until the GPU has made both.
+    if (generated && swapchain->Paced()) {
+        FrameGeneration::HandPresents(*swapchain, slot.done, *generated, index, low_latency,
+                                      reflex);
+        return;
+    }
+    auto shown = presenting;
+    if (generated && swapchain->Immediate()) {
+        Catcher::Enter(Catcher::Call::Wait);
+        DeviceLost::Check(d, WaitFence(d, slot.done), "the wait for the generated frame");
+        Catcher::Enter(Catcher::Call::Present);
+        shown = std::chrono::steady_clock::now();
+    }
+    const bool generated_first = generated && FrameGeneration::GeneratedFirst();
+    LowLatency::BeforePresent(low_latency);
+    if (!swapchain->Present(generated_first ? *generated : index, reflex ? low_latency : 0)) {
+        needs_swapchain = true;
+    }
+    LowLatency::AfterPresent(low_latency);
+    if (generated) {
+        FrameGeneration::WaitHalfFrame(shown);
+        if (!swapchain->Present(generated_first ? index : *generated, 0)) {
+            needs_swapchain = true;
+        }
+    }
+}
+
+// Adds a recorded frame's counts to the report's.
+void Thread::AddStats(const Scene::Header& header, const SceneRing::Packet& packet) {
     stats.draws += header.draws;
     stats.materials += header.materials;
     stats.dropped_materials += header.dropped_materials;
@@ -2442,277 +2675,6 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
         stats.alpha_casters += header.caster_commands[c][2] + header.caster_commands[c][3];
         stats.caster_indices[c] += header.caster_indices[c];
     }
-
-    ImageBarrier(d, cmd, image, vk::ImageLayout::eColorAttachmentOptimal,
-                 vk::ImageLayout::ePresentSrcKHR,
-                 vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-                 vk::AccessFlagBits2::eColorAttachmentWrite, vk::PipelineStageFlagBits2::eNone,
-                 vk::AccessFlagBits2::eNone);
-    if (timestamps) {
-        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eBottomOfPipe, timestamps,
-                            Timestamps * slot_index + Timestamps - 1, dl);
-        slot.timed = true;
-    }
-    PassTimes::Mark(cmd, PassTimes::Pass::Present);
-    (void)cmd.end(dl);
-}
-
-void Thread::Frame(const SceneRing::Packet& packet) {
-    const auto& dl = d.dispatch;
-    const auto start = std::chrono::steady_clock::now();
-    // One read of the header: the packet is write-combined.
-    Scene::Header header;
-    std::memcpy(&header, packet.data, sizeof(header));
-    // While the slots can grow, a frame with items that found no room is not drawn: the last
-    // picture stays a frame longer. A kept frame is always drawn, and so is the frame after as many
-    // held back as there are slots, by when each slot was free to grow.
-    if (header.past_room != 0 && !packet.keep && !slots_capped && held_back < SceneRing::Slots) {
-        held_back++;
-        stats.held_back++;
-        SceneRing::Release(packet.slot);
-        return;
-    }
-    held_back = 0;
-    // Draws past the clip history's room grow it. The old history holds the last frame's positions,
-    // so this frame reads none.
-    if (header.past_clip_vertices != 0 &&
-        Velocity::GrowClipHistory(header.clip_vertices + header.past_clip_vertices, frame)) {
-        kept_clip_frame = 0;
-    }
-    // The catcher's line of this frame ends wherever the frame does.
-    struct Caught {
-        bool submitted = false;
-        u32 slot = 0;
-        ~Caught() {
-            if (Catcher::On) {
-                Catcher::EndFrame(submitted, slot);
-            }
-        }
-    } caught;
-    if (Catcher::On) {
-        Catcher::BeginFrame(header);
-        Catcher::Enter(Catcher::Call::Record);
-    }
-    if (g_settings_changed.exchange(false, std::memory_order_acquire)) {
-        TakeSettings();
-    }
-    const Window::Size size = Window::PixelSize();
-    if (size.width != 0 && size.height != 0 &&
-        (size.width != swapchain_size.width || size.height != swapchain_size.height)) {
-        needs_swapchain = true;
-    }
-    // The window's display turned its HDR on or off, or changed its SDR white or its peak.
-    if (hdr_shown && Window::DisplayHdr() != *hdr_shown) {
-        needs_swapchain = true;
-    }
-#ifdef __ANDROID__
-    // Presents to the old native window still succeed, so only the window tells that the app came
-    // back. Only the surface tells that it turned: the window's size may be out of date.
-    if (SurfaceReplaced(window, d) ||
-        SurfaceResized(d, swapchain->Extent(), swapchain->WindowTurn())) {
-        needs_swapchain = true;
-    }
-#endif
-    if ((needs_swapchain && !Recreate()) || !SizeScene(header, packet.data)) {
-        SceneRing::Release(packet.slot);
-        return;
-    }
-    const u32 slot_index = next;
-    Slot& slot = slots[slot_index];
-    caught.slot = slot_index;
-    if (Catcher::On) {
-        Catcher::Enter(Catcher::Call::Wait);
-    }
-    const auto wait_start = std::chrono::steady_clock::now();
-    DeviceLost::Check(d, WaitFence(d, slot.done), "the wait for an earlier frame");
-    if (DeviceLost::Lost()) {
-        SceneRing::Release(packet.slot);
-        return;
-    }
-    const auto wait_end = std::chrono::steady_clock::now();
-    Velocity::FreeClipHistories(frame - FramesInFlight);
-    Contours::Free(frame - FramesInFlight);
-    if (Catcher::On) {
-        Catcher::Enter(Catcher::Call::Record);
-    }
-    ReadTimes(slot_index);
-    PassTimes::Collect(slot_index);
-    Shadows::Collect(slot_index);
-    Photo::Collect(slot_index);
-    Screenshot::Collect(slot_index);
-    if (slot.snapshot) {
-        slot.snapshot = false;
-        SaveSnapshot();
-    }
-    if (slot.scene != SceneRing::Slots) {
-        SceneRing::Release(slot.scene);
-        slot.scene = SceneRing::Slots;
-    }
-
-    u32 index = 0;
-    // A generated present takes a second image. The two show in the order they were acquired: AMD's
-    // Windows driver answers a present out of that order with out of date.
-    std::optional<u32> generated;
-    const bool generating = FrameGeneration::Presents(swapchain->Hdr()) && swapchain->TakesTwo();
-    Vblank::SetTwoPresents(generating);
-    FrameGeneration::SetTimed(swapchain->Paced() && swapchain->Timed());
-    if (Catcher::On) {
-        Catcher::Enter(Catcher::Call::Acquire);
-    }
-    const auto acquire_start = std::chrono::steady_clock::now();
-    bool acquired = true;
-    if (generating) {
-        u32 first = 0;
-        acquired = swapchain->Acquire(slot.acquired_generated, first);
-        if (acquired) {
-            generated = first;
-        }
-    }
-    acquired = acquired && swapchain->Acquire(slot.acquired, index);
-    const auto acquire_end = std::chrono::steady_clock::now();
-    if (Catcher::On) {
-        Catcher::Enter(Catcher::Call::Record);
-    }
-    if (!acquired) {
-        if (generated) {
-            // Waits on the first acquire's semaphore, which its next use needs unsignalled.
-            const vk::SemaphoreSubmitInfo pending{
-                .semaphore = slot.acquired_generated,
-                .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
-            };
-            (void)d.queue.submit2(
-                vk::SubmitInfo2{.waitSemaphoreInfoCount = 1, .pWaitSemaphoreInfos = &pending},
-                nullptr, dl);
-        }
-        needs_swapchain = true;
-        SceneRing::Release(packet.slot);
-        return;
-    }
-    // Motion Warp's generated frame shows after the frame's own, so it takes the second image.
-    if (generated && !FrameGeneration::GeneratedFirst()) {
-        std::swap(index, *generated);
-    }
-    // The thread of the paced presents may still wait for this slot's fence from its last frame.
-    needs_swapchain = !FrameGeneration::WaitPresents(1) || needs_swapchain;
-    (void)d.device.resetFences(slot.done, dl);
-    (void)d.device.resetCommandPool(slot.pool, {}, dl);
-    Record(slot, index, generated, packet, header);
-    slot.scene = packet.slot;
-
-    const std::array waits{
-        vk::SemaphoreSubmitInfo{
-            .semaphore = slot.acquired,
-            .stageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-        },
-        vk::SemaphoreSubmitInfo{
-            .semaphore = slot.acquired_generated,
-            .stageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-        },
-    };
-    const std::array signals{
-        vk::SemaphoreSubmitInfo{
-            .semaphore = swapchain->Rendered(index),
-            .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
-        },
-        vk::SemaphoreSubmitInfo{
-            .semaphore = swapchain->Rendered(generated.value_or(index)),
-            .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
-        },
-    };
-    const u32 images = generated ? 2u : 1u;
-    const bool split = DynamicResolution::On();
-    const vk::CommandBufferSubmitInfo scene_commands{.commandBuffer = slot.commands};
-    const vk::CommandBufferSubmitInfo commands{.commandBuffer =
-                                                   split ? slot.window_commands : slot.commands};
-    // Reflex names the frame's submit and its first present by the frame's low latency number.
-    const u64 low_latency = LowLatency::FrameOf(packet.frame);
-    const bool reflex = low_latency != 0 && LowLatency::Mode() == Settings::LowLatency::Reflex;
-    const vk::LatencySubmissionPresentIdNV latency{.presentID = low_latency};
-    const vk::SubmitInfo2 submit{
-        .pNext = reflex ? &latency : nullptr,
-        .waitSemaphoreInfoCount = images,
-        .pWaitSemaphoreInfos = waits.data(),
-        .commandBufferInfoCount = 1,
-        .pCommandBufferInfos = &commands,
-        .signalSemaphoreInfoCount = images,
-        .pSignalSemaphoreInfos = signals.data(),
-    };
-    if (Catcher::On) {
-        Catcher::Enter(Catcher::Call::Submit);
-    }
-    const std::array batches{
-        vk::SubmitInfo2{
-            .pNext = reflex ? &latency : nullptr,
-            .commandBufferInfoCount = 1,
-            .pCommandBufferInfos = &scene_commands,
-        },
-        submit,
-    };
-    const vk::Result submitted =
-        split ? d.queue.submit2(batches, slot.done, dl) : d.queue.submit2(submit, slot.done, dl);
-    DeviceLost::Check(d, submitted, "the frame's submit");
-    if (submitted != vk::Result::eSuccess) {
-        LOG_ERROR(Render_Vulkan, "GR2port: the frame submit failed");
-        SceneRing::Release(slot.scene);
-        slot.scene = SceneRing::Slots;
-        return;
-    }
-    DeviceLost::Submitted();
-    LowLatency::Submitted(low_latency);
-    caught.submitted = true;
-    if (Catcher::On) {
-        Catcher::Enter(Catcher::Call::Present);
-    }
-    next = (next + 1) % FramesInFlight;
-    frame++;
-    using Ms = std::chrono::duration<double, std::milli>;
-    const double waited =
-        Ms(wait_end - wait_start).count() + Ms(acquire_end - acquire_start).count();
-    stats.wait_ms += waited;
-    stats.work_ms += Ms(std::chrono::steady_clock::now() - start).count() - waited;
-    static auto last_present = std::chrono::steady_clock::now();
-    const auto presenting = std::chrono::steady_clock::now();
-    stats.present_gaps[stats.frames] = static_cast<u32>(
-        std::chrono::duration_cast<std::chrono::microseconds>(presenting - last_present).count());
-    last_present = presenting;
-    stats.frames++;
-    // FSR 3.1's generated frame shows half a frame before the frame's own, Motion Warp's half a
-    // frame after it. The thread of the paced presents spaces the two. Otherwise VSync gives each a
-    // refresh of its own, and without VSync the first waits until the GPU has made both.
-    if (generated && swapchain->Paced()) {
-        FrameGeneration::HandPresents(*swapchain, slot.done, *generated, index, low_latency,
-                                      reflex);
-        return;
-    }
-    if (generated) {
-        auto shown = presenting;
-        if (swapchain->Immediate()) {
-            if (Catcher::On) {
-                Catcher::Enter(Catcher::Call::Wait);
-            }
-            DeviceLost::Check(d, WaitFence(d, slot.done), "the wait for the generated frame");
-            if (Catcher::On) {
-                Catcher::Enter(Catcher::Call::Present);
-            }
-            shown = std::chrono::steady_clock::now();
-        }
-        LowLatency::BeforePresent(low_latency);
-        if (!swapchain->Present(FrameGeneration::GeneratedFirst() ? *generated : index,
-                                reflex ? low_latency : 0)) {
-            needs_swapchain = true;
-        }
-        LowLatency::AfterPresent(low_latency);
-        FrameGeneration::WaitHalfFrame(shown);
-    } else {
-        LowLatency::BeforePresent(low_latency);
-    }
-    if (!swapchain->Present(generated && !FrameGeneration::GeneratedFirst() ? *generated : index,
-                            !generated && reflex ? low_latency : 0)) {
-        needs_swapchain = true;
-    }
-    if (!generated) {
-        LowLatency::AfterPresent(low_latency);
-    }
 }
 
 void Thread::Report() {
@@ -2723,6 +2685,8 @@ void Thread::Report() {
     const u64 skipped = SceneRing::Skipped();
     const double game_fps = static_cast<double>(game_frames - stats.game_frames) / seconds;
     const double frames = std::max(stats.frames, 1u);
+    const auto per_frame = [&](u64 total) { return static_cast<double>(total) / frames; };
+    const auto megabytes = [](u64 bytes) { return static_cast<double>(bytes) / (1 << 20); };
     const double timed = std::max(stats.timed, 1u);
     const double gpu_ms = stats.gpu_ms[0] / timed;
     const std::span captures = std::span{stats.captures}.first(stats.frames);
@@ -2776,29 +2740,22 @@ void Thread::Report() {
         "meshes ({} skinned) in {:.1f} "
         "MB, {} waiting, {:.1f} MB uploaded, {} not drawable ({} with indices past their "
         "vertices), {} missed unloads, {} lost handles, {:.1f} of {} million indices held",
-        static_cast<double>(stats.draws) / frames, static_cast<double>(stats.skinned) / frames,
-        static_cast<double>(stats.deformed) / frames, static_cast<double>(stats.decals) / frames,
-        static_cast<double>(stats.dropped_decals) / frames,
-        static_cast<double>(stats.materials) / frames,
-        static_cast<double>(stats.dropped_materials) / frames,
-        static_cast<double>(stats.contours) / frames,
-        static_cast<double>(stats.dropped_contours) / frames,
-        static_cast<double>(stats.contour_triangles) / frames,
-        static_cast<double>(stats.palette_rows) * 16 / 1024 / frames,
-        static_cast<double>(stats.dropped) / frames,
-        static_cast<double>(stats.deformed_waiting) / frames,
-        static_cast<double>(stats.indices) / frames, stats.max_indices,
-        static_cast<double>(stats.view_culled_indices) / frames,
-        static_cast<double>(stats.capture_ns) * 1e-6 / frames,
+        per_frame(stats.draws), per_frame(stats.skinned), per_frame(stats.deformed),
+        per_frame(stats.decals), per_frame(stats.dropped_decals), per_frame(stats.materials),
+        per_frame(stats.dropped_materials), per_frame(stats.contours),
+        per_frame(stats.dropped_contours), per_frame(stats.contour_triangles),
+        static_cast<double>(stats.palette_rows) * 16 / 1024 / frames, per_frame(stats.dropped),
+        per_frame(stats.deformed_waiting), per_frame(stats.indices), stats.max_indices,
+        per_frame(stats.view_culled_indices), static_cast<double>(stats.capture_ns) * 1e-6 / frames,
         static_cast<double>(captures[captures.size() / 2]) * 1e-6,
         static_cast<double>(*std::ranges::min_element(captures)) * 1e-6,
         capture_part(Scene::CapturePart::Constants), capture_part(Scene::CapturePart::Deformers),
         capture_part(Scene::CapturePart::Casters), capture_part(Scene::CapturePart::World),
         capture_part(Scene::CapturePart::Characters), stats.refused, stats.held_back, meshes.meshes,
-        meshes.skinned, static_cast<double>(meshes.resident_bytes) / (1 << 20), meshes.pending,
-        static_cast<double>(meshes.uploaded_bytes) / (1 << 20), meshes.skipped, meshes.bad_indices,
-        meshes.missed_unloads, meshes.lost_handles,
-        static_cast<double>(meshes.indices_held) / (1 << 20), meshes.index_capacity >> 20);
+        meshes.skinned, megabytes(meshes.resident_bytes), meshes.pending,
+        megabytes(meshes.uploaded_bytes), meshes.skipped, meshes.bad_indices, meshes.missed_unloads,
+        meshes.lost_handles, static_cast<double>(meshes.indices_held) / (1 << 20),
+        meshes.index_capacity >> 20);
     LOG_INFO(Render_Vulkan,
              "GR2port far shadow copies: {:.1f}M of the copied meshes' {:.1f}M indices kept",
              static_cast<double>(meshes.shadow_indices) / 1e6,
@@ -2816,89 +2773,69 @@ void Thread::Report() {
         "converted: {} not a single 2D image or cube map, {} tiling or format, {} larger than "
         "their data, {} no memory; {} missed destroys; {} times no texture handle was free; {} "
         "meshes without texture coordinates, {} without normals",
-        static_cast<double>(stats.untextured) / frames, textures.textures,
-        static_cast<double>(textures.resident_bytes) / (1 << 20), textures.pending,
-        static_cast<double>(textures.uploaded_bytes) / (1 << 20),
-        static_cast<double>(textures.uploaded_data_bytes) / (1 << 20), textures.not_2d,
-        textures.unsupported, textures.too_large, textures.failed, textures.missed_destroys,
-        textures.no_handle, meshes.no_texcoord, meshes.no_normal);
+        per_frame(stats.untextured), textures.textures, megabytes(textures.resident_bytes),
+        textures.pending, megabytes(textures.uploaded_bytes),
+        megabytes(textures.uploaded_data_bytes), textures.not_2d, textures.unsupported,
+        textures.too_large, textures.failed, textures.missed_destroys, textures.no_handle,
+        meshes.no_texcoord, meshes.no_normal);
     LOG_INFO(Render_Vulkan,
              "GR2port texture streaming: quality {}, budget {} MB, {:.1f} MB held, {} textures "
              "read in the last 2 s ({:.1f} MB at full size), {:.1f} MB for all at full size, {} "
              "with fewer levels; {} made smaller, {} larger ({:.1f} MB uploaded)",
-             textures.quality, textures.limit_bytes >> 20,
-             static_cast<double>(textures.allocated_bytes) / (1 << 20), textures.used_textures,
-             static_cast<double>(textures.used_bytes) / (1 << 20),
-             static_cast<double>(textures.full_bytes) / (1 << 20), textures.reduced,
-             textures.shrinks, textures.grows,
-             static_cast<double>(textures.grow_bytes) / (1 << 20));
+             textures.quality, textures.limit_bytes >> 20, megabytes(textures.allocated_bytes),
+             textures.used_textures, megabytes(textures.used_bytes), megabytes(textures.full_bytes),
+             textures.reduced, textures.shrinks, textures.grows, megabytes(textures.grow_bytes));
     LOG_INFO(
         Render_Vulkan,
         "GR2port shadows: per frame {:.0f} casters ({:.0f} skinned, {:.0f} deformed) in {:.0f} "
         "cascade draws ({:.0f} alpha-tested) of {:.0f} {:.0f} {:.0f} indices; {:.0f} not "
         "drawn",
-        static_cast<double>(stats.casters) / frames,
-        static_cast<double>(stats.skinned_casters) / frames,
-        static_cast<double>(stats.deformed_casters) / frames,
-        static_cast<double>(stats.caster_draws) / frames,
-        static_cast<double>(stats.alpha_casters) / frames,
-        static_cast<double>(stats.caster_indices[0]) / frames,
-        static_cast<double>(stats.caster_indices[1]) / frames,
-        static_cast<double>(stats.caster_indices[2]) / frames,
-        static_cast<double>(stats.dropped_casters) / frames);
+        per_frame(stats.casters), per_frame(stats.skinned_casters),
+        per_frame(stats.deformed_casters), per_frame(stats.caster_draws),
+        per_frame(stats.alpha_casters), per_frame(stats.caster_indices[0]),
+        per_frame(stats.caster_indices[1]), per_frame(stats.caster_indices[2]),
+        per_frame(stats.dropped_casters));
     LOG_INFO(Render_Vulkan,
              "GR2port vegetation: per frame {:.1f} leaf draws, {:.1f} leaf shadow draws, {:.1f} "
              "leaf items not drawn, {:.1f} grass instances, {:.1f} grass items not drawn, {:.1f} "
              "branch jobs, {:.1f} Branch records not run, {:.1f} ribbons, {:.1f} ribbon items not "
              "drawn",
-             static_cast<double>(stats.leaves) / frames,
-             static_cast<double>(stats.leaf_shadows) / frames,
-             static_cast<double>(stats.dropped_leaves) / frames,
-             static_cast<double>(stats.grass) / frames,
-             static_cast<double>(stats.dropped_grass) / frames,
-             static_cast<double>(stats.branch_jobs) / frames,
-             static_cast<double>(stats.dropped_branch_jobs) / frames,
-             static_cast<double>(stats.branches) / frames,
-             static_cast<double>(stats.dropped_branches) / frames);
+             per_frame(stats.leaves), per_frame(stats.leaf_shadows),
+             per_frame(stats.dropped_leaves), per_frame(stats.grass),
+             per_frame(stats.dropped_grass), per_frame(stats.branch_jobs),
+             per_frame(stats.dropped_branch_jobs), per_frame(stats.branches),
+             per_frame(stats.dropped_branches));
     LOG_INFO(Render_Vulkan, "GR2port world decals: per frame {:.1f} drawn, {:.1f} not drawn",
-             static_cast<double>(stats.world_decals) / frames,
-             static_cast<double>(stats.dropped_world_decals) / frames);
+             per_frame(stats.world_decals), per_frame(stats.dropped_world_decals));
     LOG_INFO(Render_Vulkan, "GR2port glass: per frame {:.1f} drawn, {:.1f} not drawn",
-             static_cast<double>(stats.glass_materials) / frames,
-             static_cast<double>(stats.dropped_glass) / frames);
+             per_frame(stats.glass_materials), per_frame(stats.dropped_glass));
     LOG_INFO(Render_Vulkan, "GR2port metaballs: per frame {:.1f} drawn, {:.1f} not drawn",
-             static_cast<double>(stats.metaballs) / frames,
-             static_cast<double>(stats.dropped_metaballs) / frames);
+             per_frame(stats.metaballs), per_frame(stats.dropped_metaballs));
     LOG_INFO(Render_Vulkan, "GR2port enemies: per frame {:.1f} drawn, {:.1f} not drawn",
-             static_cast<double>(stats.enemies) / frames,
-             static_cast<double>(stats.dropped_enemies) / frames);
+             per_frame(stats.enemies), per_frame(stats.dropped_enemies));
     LOG_INFO(Render_Vulkan, "GR2port moving world draws: per frame {:.1f}",
-             static_cast<double>(stats.moving) / frames);
+             per_frame(stats.moving));
     LOG_INFO(Render_Vulkan, "GR2port character glass: per frame {:.1f} drawn, {:.1f} not drawn",
-             static_cast<double>(stats.character_glass) / frames,
-             static_cast<double>(stats.dropped_character_glass) / frames);
+             per_frame(stats.character_glass), per_frame(stats.dropped_character_glass));
     LOG_INFO(Render_Vulkan, "GR2port point lights: per frame {:.1f}, traced in {} of {} frames",
-             static_cast<double>(stats.point_lights) / frames, stats.traced, stats.frames);
+             per_frame(stats.point_lights), stats.traced, stats.frames);
     LOG_INFO(Render_Vulkan,
              "GR2port particles: per frame {:.1f} live effects, {:.1f} draws in {:.1f} runs, "
              "{:.1f} items not ported, {:.1f} dropped, {:.3f} ms capture, {} frames refused",
-             static_cast<double>(stats.particle_live_effects) / frames,
-             static_cast<double>(stats.particle_draws) / frames,
-             static_cast<double>(stats.particle_runs) / frames,
-             static_cast<double>(stats.particle_unported) / frames,
-             static_cast<double>(stats.particle_dropped) / frames,
+             per_frame(stats.particle_live_effects), per_frame(stats.particle_draws),
+             per_frame(stats.particle_runs), per_frame(stats.particle_unported),
+             per_frame(stats.particle_dropped),
              static_cast<double>(stats.particle_capture_ns) * 1e-6 / frames,
              stats.particle_refused);
     std::string categories;
     for (u32 c = 0; c < Scene::ItemCategories; c++) {
         if (stats.category_items[c] != 0) {
-            categories +=
-                fmt::format(" {}:{:.0f}", c, static_cast<double>(stats.category_items[c]) / frames);
+            categories += fmt::format(" {}:{:.0f}", c, per_frame(stats.category_items[c]));
         }
     }
     LOG_INFO(Render_Vulkan, "GR2port categories: items per frame{}", categories);
     const auto dropped_soft_bodies = [&](Scene::SoftBodyDrop reason) {
-        return static_cast<double>(stats.dropped_soft_bodies[static_cast<u32>(reason)]) / frames;
+        return per_frame(stats.dropped_soft_bodies[static_cast<u32>(reason)]);
     };
     LOG_INFO(Render_Vulkan,
              "GR2port deformers: per frame {:.1f} skin jobs, {:.1f} Skin records not run, {:.1f} "
@@ -2907,19 +2844,15 @@ void Thread::Report() {
              "spheres; {} instance copies in {:.2f} of {:.1f} MB in {} blocks, {} without room, {} "
              "with a layout not their shape's, {} freed unused; {} meshes with cloth, {} with "
              "cloth data out of range",
-             static_cast<double>(stats.skin_jobs) / frames,
-             static_cast<double>(stats.dropped_skins) / frames,
-             static_cast<double>(stats.soft_body_jobs) / frames,
-             dropped_soft_bodies(Scene::SoftBodyDrop::Mesh),
+             per_frame(stats.skin_jobs), per_frame(stats.dropped_skins),
+             per_frame(stats.soft_body_jobs), dropped_soft_bodies(Scene::SoftBodyDrop::Mesh),
              dropped_soft_bodies(Scene::SoftBodyDrop::Copy),
              dropped_soft_bodies(Scene::SoftBodyDrop::Record),
              dropped_soft_bodies(Scene::SoftBodyDrop::Constants),
-             dropped_soft_bodies(Scene::SoftBodyDrop::JobCap),
-             static_cast<double>(stats.spheres) / frames, deformers.instances,
-             static_cast<double>(deformers.resident_bytes) / (1 << 20),
-             static_cast<double>(deformers.block_bytes) / (1 << 20), deformers.blocks,
-             deformers.pending, deformers.unsupported, deformers.retired, meshes.cloth,
-             meshes.bad_cloth);
+             dropped_soft_bodies(Scene::SoftBodyDrop::JobCap), per_frame(stats.spheres),
+             deformers.instances, megabytes(deformers.resident_bytes),
+             megabytes(deformers.block_bytes), deformers.blocks, deformers.pending,
+             deformers.unsupported, deformers.retired, meshes.cloth, meshes.bad_cloth);
     LOG_INFO(Render_Vulkan,
              "GR2port memory: device-local {} MB of a {} MB budget used by the process, {} MB by "
              "the renderer, {} MB of it in buffers and images",

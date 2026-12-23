@@ -56,7 +56,7 @@ void DeviceGone();
 /// Render thread: a frame begins.
 void BeginFrame(const Scene::Header& header);
 
-/// Render thread: what it does from here on.
+/// Render thread: what it does from here on. Does nothing with the catcher off.
 void Enter(Call call);
 
 /// The render thread waits for an earlier frame in steps of this many nanoseconds.
