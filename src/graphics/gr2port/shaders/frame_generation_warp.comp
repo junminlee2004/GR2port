@@ -461,10 +461,15 @@ bool TileList(ivec2 tile) {
     return TileLists(tile).r > 0.0;
 }
 
+// The tile of 8 by 8 texels of the near image that holds uv.
+ivec2 TileAt(vec2 uv) {
+    const ivec2 tile_count = (near_frame + 7) / 8;
+    return min(ivec2(uv * vec2(near_frame)) / 8, tile_count - 1);
+}
+
 // Whether the tiles around uv hold the Character list.
 bool CharacterTiles(vec2 uv) {
-    const ivec2 tile_count = (near_frame + 7) / 8;
-    return TileList(min(ivec2(uv * vec2(near_frame)) / 8, tile_count - 1));
+    return TileList(TileAt(uv));
 }
 
 // The marks of pixels of the picture (warp_carried.glsl) from what carried tells of the frame's
@@ -1031,12 +1036,10 @@ void main() {
     }
     const float drawn_depth = characters != 0u ? texelFetch(drawn, pixel, 0).r : 0.0;
     const vec2 uv = (vec2(pixel) + 0.5) / vec2(size);
-    const ivec2 scene_size = near_frame;
-    const vec2 texel = 1.0 / vec2(scene_size);
+    const vec2 texel = 1.0 / vec2(near_frame);
     // The nearest surface that goes on to the tiles around the pixel's, with a depth under 0 for
     // none, and in alpha whether the list's bloom reaches the tile (frame_generation_fronts.comp).
-    const ivec2 tile_count = (near_frame + 7) / 8;
-    const ivec2 tile = min(ivec2(uv * vec2(scene_size)) / 8, tile_count - 1);
+    const ivec2 tile = TileAt(uv);
     const vec4 front_around = texelFetch(tiles, tile, 0);
     const vec3 front = front_around.xyz;
     // Whether the bloom kept the list's change apart, and whether it reaches the pixel's tile.
@@ -1095,7 +1098,7 @@ void main() {
     bool alone = characters == 0u;
     if (!alone && drawn_depth <= 0.0 && list <= 0.0 &&
         (g_tile_lists.b <= 0.0 || GlowAt(uv).z <= 0.0)) {
-        const ivec2 world_tile = min(ivec2(at * vec2(scene_size)) / 8, tile_count - 1);
+        const ivec2 world_tile = TileAt(at);
         const vec3 world_lists = TileLists(world_tile);
         if ((blur_scale == 0.0 || world_lists.r <= 0.0) &&
             (world_lists.b <= 0.0 || GlowAt(at).z <= 0.0)) {
@@ -1179,7 +1182,7 @@ void main() {
     // some, the world behind the list shows, toned as the picture, with the list's bloom moved on.
     const vec4 picture_colour = textureLod(picture, world_at, 0.0);
     // Where the list's surfaces are around the world's place, which most pixels have none near.
-    const ivec2 world_tile = min(ivec2(world_at * vec2(scene_size)) / 8, tile_count - 1);
+    const ivec2 world_tile = TileAt(world_at);
     const vec3 world_lists = TileLists(world_tile);
     const vec3 from_glow = world_lists.b > 0.0 ? GlowAt(world_at) : vec3(0.0);
     const bool world_tiles = world_lists.r > 0.0;
