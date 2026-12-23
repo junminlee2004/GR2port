@@ -201,6 +201,12 @@ vec3 RibbonUp(uint mode, vec4 turn) {
     return vec3(0.0, 1.0, 0.0);
 }
 
+// A place (w the size) scaled, turned by q and moved by the emitter.
+vec4 RibbonWorldPlace(vec4 emitter_place, vec4 q, vec4 place) {
+    return vec4(fma(vec3(emitter_place.w), RibbonTurned(q, place.xyz), emitter_place.xyz),
+                emitter_place.w * place.w);
+}
+
 // The four particles in the emitter's frame where the description asks.
 RibbonPoints RibbonGather(RibbonChain chain) {
     RibbonPoints p;
@@ -230,17 +236,11 @@ RibbonPoints RibbonGather(RibbonChain chain) {
     p.nn_turn = p.nn_missing ? p.next_turn : ParticleVector(chain.next_next, 8u);
     p.prev_place = p.prev_missing ? p.this_place : ParticleVector(chain.previous, 0u);
     if (DescriptionWord(chain.description, 18u) == 1u) {
-        const float scale = chain.emitter_place.w;
         const vec4 q = EmitterVector(chain.emitter, 4u);
-        p.nn_place = vec4(fma(vec3(scale), RibbonTurned(q, p.nn_place.xyz),
-                              chain.emitter_place.xyz),
-                          scale * p.nn_place.w);
-        p.next_place = vec4(fma(vec3(scale), RibbonTurned(q, p.next_place.xyz),
-                                chain.emitter_place.xyz), scale * p.next_place.w);
-        p.this_place = vec4(fma(vec3(scale), RibbonTurned(q, p.this_place.xyz),
-                                chain.emitter_place.xyz), scale * p.this_place.w);
-        p.prev_place = vec4(fma(vec3(scale), RibbonTurned(q, p.prev_place.xyz),
-                                chain.emitter_place.xyz), scale * p.prev_place.w);
+        p.nn_place = RibbonWorldPlace(chain.emitter_place, q, p.nn_place);
+        p.next_place = RibbonWorldPlace(chain.emitter_place, q, p.next_place);
+        p.this_place = RibbonWorldPlace(chain.emitter_place, q, p.this_place);
+        p.prev_place = RibbonWorldPlace(chain.emitter_place, q, p.prev_place);
     }
     const uint mode = DescriptionWord(chain.description, 49u) & 0xffu;
     p.this_up = RibbonUp(mode, p.this_turn);
