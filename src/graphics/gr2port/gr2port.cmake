@@ -171,6 +171,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/strand_step.h
     ${CMAKE_CURRENT_LIST_DIR}/water_splashes.cpp
     ${CMAKE_CURRENT_LIST_DIR}/water_splashes.h
+    ${CMAKE_CURRENT_LIST_DIR}/slide_camera.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/slide_camera.h
     ${CMAKE_CURRENT_LIST_DIR}/smoke_and_dust.cpp
     ${CMAKE_CURRENT_LIST_DIR}/smoke_and_dust.h
     ${CMAKE_CURRENT_LIST_DIR}/smoke_effects.h

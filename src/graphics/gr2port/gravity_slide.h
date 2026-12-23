@@ -12,11 +12,11 @@ class CodeGenerator;
 }
 
 // Makes the gravity slide act as at the PS4's 30 frames a second at every frame rate: its
-// steering, the pull that holds it to the ground, its bounce off a wall and the time a panel of
-// glass takes to break under Kat. Each of them takes a step a frame in the game.
+// steering, Kat's lean, the pull that holds her to the ground, the bounce off a wall and the time a
+// panel of glass takes to break under her. Each of them takes a step a frame in the game.
 namespace Gr2Port::GravitySlide {
 
-/// Hooks the steering and, at frame rates other than 30, the ground, the bounce and the glass.
+/// Hooks the steering and, at frame rates other than 30, the rest.
 void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::GravitySlide

@@ -79,6 +79,27 @@ constexpr VAddr BounceFadeNext = 0x8b8568;
 constexpr Hooks::Entry KeepBounce{0x8b873b, 6, {0xc4, 0xc1, 0x60, 0x5c, 0x5d, 0x30}};
 constexpr VAddr KeepBounceNext = KeepBounce.address + KeepBounce.size;
 
+// The slide's steering fades out over 0.55 s after a quick turn: vmulss xmm0, xmm0, [1 / 41250]
+// makes the part of that time that is left, which multiplies the steering every frame. The game
+// has called roundf just before, so no register it saves holds a value, and calls pow like this.
+constexpr Hooks::Entry QuickTurnFade{0x8b51dd, 8, {0xc5, 0xfa, 0x59, 0x05, 0x7f, 0x27, 0x00, 0x01}};
+constexpr VAddr QuickTurnFadeNext = QuickTurnFade.address + QuickTurnFade.size;
+constexpr VAddr QuickTurnTime = 0x18b7964;
+constexpr VAddr Pow = 0x17f8440;
+
+// Without the left stick the steering goes back to its rest: vmovss xmm3, [rsi + rdx + 0x550]
+// loads the part of the way that is left after a frame, 0.97 in every style. The fps patches hold
+// that for this frame.
+constexpr Hooks::Entry SteeringRest{
+    0x8b5ff6, 9, {0xc5, 0xfa, 0x10, 0x9c, 0x16, 0x50, 0x05, 0x00, 0x00}};
+constexpr VAddr SteeringRestNext = SteeringRest.address + SteeringRest.size;
+constexpr VAddr SteeringKept = 0x1f7c8e0;
+
+// The left stick leans Kat forward or back: vpermilps xmm1, xmm0, 0 takes the angle the slide adds
+// each frame, while the ground pulls her upright by the frame's time.
+constexpr Hooks::Entry Lean{0x8b96f3, 6, {0xc4, 0xe3, 0x79, 0x04, 0xc8, 0x00}};
+constexpr VAddr LeanNext = Lean.address + Lean.size;
+
 // FUN_00bc5cb0, the job that breaks a panel of glass after Kat touches it: vmovss [rcx + 0x18],
 // xmm0 stores the job's time. The game does not read xmm0 again.
 constexpr Hooks::Entry BreakTime{0xbc5f97, 5, {0xc5, 0xfa, 0x11, 0x41, 0x18}};
@@ -93,7 +114,7 @@ constexpr float BreakFrames = 2.0f;
 constexpr u32 KeptBytes = 0xa0;
 
 // The stubs and their constants.
-constexpr size_t StubBytes = 800;
+constexpr size_t StubBytes = 900;
 
 } // namespace
 
@@ -268,6 +289,21 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.L(break_frames);
     c.dd(std::bit_cast<u32>(BreakFrames));
 
+    const void* quick_turn_fade = c.getCurr();
+    c.vmulss(xmm0, xmm0, dword[rip + code(QuickTurnTime)]);
+    c.vmovss(xmm1, dword[rip + code(FrameShare)]);
+    c.call(code(Pow));
+    c.jmp(code(QuickTurnFadeNext));
+
+    const void* steering_rest = c.getCurr();
+    c.vmovss(xmm3, dword[rip + code(SteeringKept)]);
+    c.jmp(code(SteeringRestNext));
+
+    const void* lean = c.getCurr();
+    c.vmulss(xmm0, xmm0, dword[rip + code(FrameShare)]);
+    c.vshufps(xmm1, xmm0, xmm0, 0);
+    c.jmp(code(LeanNext));
+
     if (Hooks::Replace(module_base, LookAhead, c, capacity, look_ahead) != Hooks::Result::Hooked ||
         Hooks::Replace(module_base, PullLess, c, capacity, pull_less) != Hooks::Result::Hooked ||
         Hooks::Replace(module_base, PullMore, c, capacity, pull_more) != Hooks::Result::Hooked ||
@@ -286,6 +322,14 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     }
     if (Hooks::Replace(module_base, BreakTime, c, capacity, break_time) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the glass's break time is not the expected code");
+        return;
+    }
+    if (Hooks::Replace(module_base, QuickTurnFade, c, capacity, quick_turn_fade) !=
+            Hooks::Result::Hooked ||
+        Hooks::Replace(module_base, SteeringRest, c, capacity, steering_rest) !=
+            Hooks::Result::Hooked ||
+        Hooks::Replace(module_base, Lean, c, capacity, lean) != Hooks::Result::Hooked) {
+        LOG_ERROR(Render_Vulkan, "GR2port: the gravity slide's turns are not the expected code");
     }
 }
 
