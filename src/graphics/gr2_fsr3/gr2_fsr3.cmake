@@ -212,7 +212,7 @@ if (ENABLE_GR2_FSR3)
     endfunction()
     gr2_fsr3_add_shader(fsr4_inputs.comp fsr4_inputs_comp)
     # FSR 3.1's accumulate pass that writes the picture's sRGB.
-    gr2_fsr3_add_shader(fsr3_accumulate.comp fsr3_accumulate_srgb_comp SRGB)
+    gr2_fsr3_add_shader(fsr3_accumulate.comp fsr3_accumulate_srgb_comp)
     gr2_fsr3_add_shader(fsr4_main_1080_pass0.comp fsr4_main_1080_pass0_comp)
     gr2_fsr3_add_shader(fsr4_main_1080_pass2.comp fsr4_main_1080_pass2_comp)
     gr2_fsr3_add_shader(fsr4_main_1080_pass5.comp fsr4_main_1080_pass5_comp)

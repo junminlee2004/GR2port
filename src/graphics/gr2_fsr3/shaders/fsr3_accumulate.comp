@@ -34,15 +34,12 @@
 #define FSR3UPSCALER_BIND_SRV_LUMA_INSTABILITY 7
 #define FSR3UPSCALER_BIND_SRV_INPUT_COLOR 8
 #define FSR3UPSCALER_BIND_UAV_INTERNAL_UPSCALED 9
-#ifndef SRGB
-#define FSR3UPSCALER_BIND_UAV_UPSCALED_OUTPUT 10
-#endif
 #define FSR3UPSCALER_BIND_UAV_NEW_LOCKS 11
 #define FSR3UPSCALER_BIND_CB_FSR3UPSCALER 12
 
 #include "fsr3upscaler/ffx_fsr3upscaler_callbacks_glsl.h"
 
-#ifdef SRGB
+// The output: the callbacks header declares its own only where its binding is defined.
 layout(set = 0, binding = 10, rgba8) writeonly uniform image2D rw_upscaled_output;
 
 // The encode pass's sRGB: 12.92 x below 0.0031308, else 1.055 x^(1/2.4) - 0.055.
@@ -69,7 +66,6 @@ void StoreUpscaledOutput(FfxInt32x2 iPxPos, FfxFloat32x3 fColor) {
     imageStore(rw_upscaled_output, iPxPos,
                vec4(Encode(Half(fColor.r)), Encode(Half(fColor.g)), Encode(Half(fColor.b)), 1.0));
 }
-#endif
 
 #include "fsr3upscaler/ffx_fsr3upscaler_common.h"
 #include "fsr3upscaler/ffx_fsr3upscaler_sample.h"
