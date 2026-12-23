@@ -16,6 +16,7 @@
 #include "particle_gpu_model.glsl"
 #include "particle_lit.glsl"
 #include "particle_gpu_lit.glsl"
+#include "particle_combiner_lit.glsl"
 #ifdef PARTICLE_FOG
 #include "particle_fog.glsl"
 #include "particle_gpu_fog.glsl"
@@ -53,30 +54,11 @@ void main() {
     DiscardFaint(particle_alpha);
     const float edge_fade = EdgeFade(material, curve_offset, attr6.w, attr6.z);
     DiscardFaint(edge_fade);
-    // The view normal, or where c_gpufxUsed.x's bit 21 picks a layer (below 7), the layer from -1
-    // to 1 through the tangent frame, negated.
-    const vec3 normal = attr6.xyz;
-    vec3 surface = normal;
-    const uint normal_layer = bitfieldExtract(draw.gpufx_used[0], 21, 3);
-    if (normal_layer < 7u) {
-        const vec3 map = 2.0 * LayerAt(layers, normal_layer).color.rgb + -1.0;
-        const vec3 tangent = attr7.xyz;
-        const vec3 bitangent = vec3(tangent.y * -normal.z + normal.y * tangent.z,
-                                    tangent.z * -normal.x + normal.z * tangent.x,
-                                    tangent.x * -normal.y + normal.x * tangent.y) *
-                               Handedness(attr7.w);
-        surface = -(map.z * normal + (map.y * bitangent + tangent * map.x));
-    }
-    const vec3 n =
-        (1.0 / sqrt(surface.z * surface.z + (surface.y * surface.y + surface.x * surface.x))) *
-        surface;
-
-    LightConstants light = LightConstants(light_address);
-    const float n_dot_l = light.words[6] * n.z + (light.words[5] * n.y + light.words[4] * n.x);
+    const vec3 n = ModelNormal(draw, layers, attr6.xyz, attr7.xyz, attr7.w);
+    const float n_dot_l = DirectionalDot(n);
     const vec2 shift = LightShift(material, curve_offset, attr6.w);
     const vec2 place = FramePlace(draw, position);
-    const vec3 lit = ModelPointLights(light, LightCellFirst(light, place), attr8.xyz, n,
-                                      DirectionalDiffuse(light, -n_dot_l, shift), shift);
+    const vec3 lit = ModelLight(place, attr8.xyz, n, n_dot_l, shift);
     const float fade = clamp(DepthDistance(draw, place, attr1.x) * fade_scale, 0.0, 1.0);
     const vec3 color = (attr0.rgb * combined.rgb) * lit;
 #ifdef PARTICLE_FOG

@@ -126,59 +126,6 @@ vec3 PointLightColor(PointLight light, vec2 shift) {
     return shift.y != 0.0 ? LumaShifted(light.color, clamp(shift.y, -1.0, 1.0)) : light.color;
 }
 
-// The diffuse light of a sprite's point lights: each light's direction turned into the sprite's
-// frame by the rows, its colour (shifted as the shift asks) times what is left of it past its
-// fade, times the light's side of the normal n over pi.
-vec3 SpritePointLights(LightConstants light, uint first, vec3 view_position, vec3 n, vec3 row0,
-                       vec3 row1, vec3 row2, vec3 diffuse, vec2 shift) {
-    const uint count = floatBitsToUint(light.words[12]);
-    const uint entries = CellEntries();
-    for (uint k = 0u; k < min(count, entries); k++) {
-        const uint index = CellLight(first, k, entries);
-        if (index == 0xffffffffu) {
-            break;
-        }
-        const PointLight point = ReadPointLight(index);
-        const vec3 to_light = point.position - view_position;
-        const float distance_squared =
-            to_light.z * to_light.z + (to_light.y * to_light.y + to_light.x * to_light.x);
-        const vec3 l = (1.0 / sqrt(distance_squared)) * to_light;
-        const vec3 turned = vec3(row0.z * l.z + (row0.y * l.y + row0.x * l.x),
-                                 row1.z * l.z + (row1.y * l.y + row1.x * l.x),
-                                 row2.z * l.z + (row2.y * l.y + row2.x * l.x));
-        const float faded = PointLightFaded(point, sqrt(distance_squared));
-        const float facing = max(0.0, -(turned.z * n.z + (turned.y * n.y + n.x * turned.x)));
-        const float lit = uintBitsToFloat(0x3ea2f983u) * (facing * -faded + facing);
-        diffuse = lit * PointLightColor(point, shift) + diffuse;
-    }
-    return diffuse;
-}
-
-// The diffuse light of a model's point lights: each light's colour (shifted as the shift asks)
-// times what is left of it past its fade, times the light's side of the view normal n over pi.
-vec3 ModelPointLights(LightConstants light, uint first, vec3 view_position, vec3 n, vec3 diffuse,
-                      vec2 shift) {
-    const uint count = floatBitsToUint(light.words[12]);
-    const uint entries = CellEntries();
-    for (uint k = 0u; k < min(count, entries); k++) {
-        const uint index = CellLight(first, k, entries);
-        if (index == 0xffffffffu) {
-            break;
-        }
-        const PointLight point = ReadPointLight(index);
-        const vec3 to_light = point.position - view_position;
-        const float distance_squared =
-            to_light.z * to_light.z + (to_light.y * to_light.y + to_light.x * to_light.x);
-        const float faded = PointLightFaded(point, sqrt(distance_squared));
-        const float facing =
-            max(0.0, (1.0 / sqrt(distance_squared)) *
-                         (to_light.z * n.z + (to_light.y * n.y + n.x * to_light.x)));
-        const float lit = uintBitsToFloat(0x3ea2f983u) * (facing * -faded + facing);
-        diffuse = lit * PointLightColor(point, shift) + diffuse;
-    }
-    return diffuse;
-}
-
 // The sign of the tangent's w as -1, 0 or 1.
 float Handedness(float w) {
     return float((0.0 < w ? 1 : 0) - (0.0 > w ? 1 : 0));
