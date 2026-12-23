@@ -26,8 +26,7 @@ void main() {
     const vec2 position = GamePosition(draw);
     const uint material = GpuMaterial(draw, floatBitsToUint(attr10.y), floatBitsToUint(attr10.z));
     const vec2 direction = DistortionDirection(DistortionMap(draw, attr2.xy));
-    const vec2 inverse_size =
-        vec2(1.0 / draw.constants[ScreenSize], 1.0 / draw.constants[ScreenSize + 1u]);
+    const vec2 inverse_size = InverseSize(draw);
     const vec3 color = DistortedScene(position, direction, attr0.xyz, inverse_size);
     const uint curve_offset = floatBitsToUint(attr10.x);
     const float fade_scale = FadeScale(draw, material, curve_offset, attr6.w);

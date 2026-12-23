@@ -70,8 +70,7 @@ void main() {
     LightConstants light = LightConstants(light_address);
     const float n_dot_l = light.words[6] * n.z + (light.words[5] * n.y + light.words[4] * n.x);
     const vec2 shift = LightShift(material, curve_offset, attr6.w);
-    const vec2 place = vec2(position.x * (1.0 / draw.constants[ScreenSize]),
-                            position.y * (1.0 / draw.constants[ScreenSize + 1u]));
+    const vec2 place = FramePlace(draw, position);
     // c_projMat's first three rows turn the point lights' directions into the sprite's frame.
     const vec3 lit = SpritePointLights(
         light, LightCellFirst(light, place), attr8.xyz, n,

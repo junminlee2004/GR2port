@@ -43,8 +43,7 @@ void main() {
     // The normal crossed with the tangent, x and y, fused as the game's program rounds them.
     const vec2 bitangent = vec2(fma(tangent.y, -normal.z, normal.y * tangent.z),
                                 fma(normal.z, tangent.x, tangent.z * -normal.x));
-    const vec2 inverse_size =
-        vec2(1.0 / draw.constants[ScreenSize], 1.0 / draw.constants[ScreenSize + 1u]);
+    const vec2 inverse_size = InverseSize(draw);
     vec3 sum = vec3(0.0);
     for (uint tap = 0u; tap < taps; tap++) {
         const vec3 steps = attr0.xyz * float(tap);

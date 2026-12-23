@@ -35,8 +35,7 @@ void main() {
     const uint taps = blur.x < uintBitsToFloat(0x34000000u) ? 10u : min(GameUint(blur.x), 64u);
     const vec2 map_direction = DistortionDirection(DistortionMap(draw, attr2.xy));
     const vec2 direction = blur.y >= 1.0 ? map_direction : vec2(0.0);
-    const vec2 inverse_size =
-        vec2(1.0 / draw.constants[ScreenSize], 1.0 / draw.constants[ScreenSize + 1u]);
+    const vec2 inverse_size = InverseSize(draw);
     vec3 sum = vec3(0.0);
     for (uint tap = 0u; tap < taps; tap++) {
         // Each tap's steps are products of their own, rounded before the direction scales them.

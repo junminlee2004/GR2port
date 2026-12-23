@@ -61,8 +61,7 @@ void main() {
     DiscardFaint(edge_fade);
     particle_alpha = edge_fade * particle_alpha;
 #endif
-    const vec2 place = vec2(position.x * (1.0 / draw.constants[ScreenSize]),
-                            position.y * (1.0 / draw.constants[ScreenSize + 1u]));
+    const vec2 place = FramePlace(draw, position);
     const float fade = clamp(DepthDistance(draw, place, attr1.x) * fade_scale, 0.0, 1.0);
     const vec3 color = attr0.rgb * combined.rgb;
 #ifdef PARTICLE_FOG

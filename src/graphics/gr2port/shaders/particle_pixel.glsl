@@ -48,6 +48,17 @@ vec2 GamePosition(ParticleDraw draw) {
                 gl_FragCoord.y * draw.constants[ScreenSize + 1u] / target.y);
 }
 
+// One over the game's render size.
+vec2 InverseSize(ParticleDraw draw) {
+    return vec2(1.0 / draw.constants[ScreenSize], 1.0 / draw.constants[ScreenSize + 1u]);
+}
+
+// A position in the game's render size as a place from 0 to 1 across the frame.
+vec2 FramePlace(ParticleDraw draw, vec2 position) {
+    return vec2(position.x * (1.0 / draw.constants[ScreenSize]),
+                position.y * (1.0 / draw.constants[ScreenSize + 1u]));
+}
+
 // A place from 0 to 1 across the frame as a coordinate of the scene's depth copy.
 vec2 SceneCoord(vec2 place) {
     return FrameCoord(light_address, place,

@@ -29,8 +29,7 @@ void main() {
     const vec4 combined = CombinedMaps(draw, floatBitsToUint(attr10.y), attr2.xy, attr3.xy,
                                        attr4.xy, attr5.xy);
     DiscardFaint(combined.a);
-    const vec2 place = vec2(position.x * (1.0 / draw.constants[ScreenSize]),
-                            position.y * (1.0 / draw.constants[ScreenSize + 1u]));
+    const vec2 place = FramePlace(draw, position);
     const float fade = DepthFade(draw, place, attr1.x);
     color0 = CombinedColor(draw, attr0.rgb * combined.rgb, attr0.a * combined.a, fade, attr2.zw,
                            attr3.z, floatBitsToUint(attr10.x));

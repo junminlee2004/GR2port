@@ -29,8 +29,7 @@ vec4 Tap(vec2 position, vec2 direction, float step, vec2 inverse_size) {
 void main() {
     ParticleDraw draw = Draw();
     const vec2 position = GamePosition(draw);
-    const vec2 inverse_size =
-        vec2(1.0 / draw.constants[ScreenSize], 1.0 / draw.constants[ScreenSize + 1u]);
+    const vec2 inverse_size = InverseSize(draw);
     const vec3 steps = attr0.xyz;
     const vec2 direction = attr6.xy;
     // The counter moves on before the taps, as in the game's program, and the loop stays rolled.

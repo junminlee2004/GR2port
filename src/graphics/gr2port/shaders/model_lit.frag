@@ -57,8 +57,7 @@ void main() {
 
     LightConstants light = LightConstants(light_address);
     const float n_dot_l = light.words[6] * n.z + (light.words[5] * n.y + light.words[4] * n.x);
-    const vec2 place = vec2(position.x * (1.0 / draw.constants[ScreenSize]),
-                            position.y * (1.0 / draw.constants[ScreenSize + 1u]));
+    const vec2 place = FramePlace(draw, position);
     const vec3 lit = ModelPointLights(light, LightCellFirst(light, place), attr8.xyz, n,
                                       DirectionalDiffuse(light, -n_dot_l, NoLightShift),
                                       NoLightShift);

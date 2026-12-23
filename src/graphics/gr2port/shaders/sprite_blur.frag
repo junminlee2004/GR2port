@@ -20,9 +20,7 @@ layout(location = 0) out vec4 color0;
 
 void main() {
     ParticleDraw draw = Draw();
-    const vec2 position = GamePosition(draw);
-    const vec2 place = vec2(position.x * (1.0 / draw.constants[ScreenSize]),
-                            position.y * (1.0 / draw.constants[ScreenSize + 1u]));
+    const vec2 place = FramePlace(draw, GamePosition(draw));
     const vec3 background =
         textureLod(sampler2D(background_texture, curve_sampler), BackgroundCoord(place), 0.0).rgb;
     // The game's program adds the one sample ten times and takes a tenth.
