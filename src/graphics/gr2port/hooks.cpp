@@ -16,6 +16,7 @@ namespace {
 
 constexpr u32 JmpSize = 5;
 constexpr u8 ReturnOpcode = 0xc3;
+constexpr u8 JmpOpcode = 0xe9;
 
 struct Site {
     u8* entry;
@@ -43,7 +44,7 @@ Result Prepare(VAddr module_base, const Entry& entry, Xbyak::CodeGenerator& c, s
     if (capacity - c.getSize() < MaxStubBytes) {
         return Result::NoRoom;
     }
-    site.chained = site.entry[0] == 0xe9;
+    site.chained = site.entry[0] == JmpOpcode;
     if (site.chained) {
         s32 displacement;
         std::memcpy(&displacement, site.entry + 1, sizeof(displacement));
@@ -71,7 +72,7 @@ u8* Expected(VAddr module_base, const Entry& entry) {
 void Patch(const Site& site, const Entry& entry, const u8* stub) {
     const auto displacement = static_cast<s32>(stub - (site.entry + JmpSize));
     Core::Recompiled::CheckWrite(reinterpret_cast<VAddr>(site.entry), entry.size);
-    site.entry[0] = 0xe9;
+    site.entry[0] = JmpOpcode;
     std::memcpy(site.entry + 1, &displacement, sizeof(displacement));
     if (!site.chained) {
         std::memset(site.entry + JmpSize, 0xcc, entry.size - JmpSize);
@@ -128,7 +129,7 @@ bool HookRecompiled(VAddr module_base, const Entry& entry, Core::Recompiled::Ent
                     const EntryHookData& data, const void* unhooked) {
     const u8* const site = At(module_base, entry);
     if (!Core::Recompiled::Enabled() || site == nullptr ||
-        (site[0] != 0xe9 && std::memcmp(site, entry.bytes.data(), entry.size) != 0)) {
+        (site[0] != JmpOpcode && std::memcmp(site, entry.bytes.data(), entry.size) != 0)) {
         return false;
     }
     auto* const kept = new EntryHookData{data};
@@ -191,7 +192,7 @@ Result ObserveEntry(VAddr module_base, const Entry& entry, Xbyak::CodeGenerator&
             module_base, entry, &RunEntryObserver,
             {.entry_observer = observer, .return_observer = nullptr, .target = nullptr, .id = id},
             nullptr)) {
-        return At(module_base, entry)[0] == 0xe9 ? Result::Chained : Result::Hooked;
+        return At(module_base, entry)[0] == JmpOpcode ? Result::Chained : Result::Hooked;
     }
     Site site{};
     const Result result = Prepare(module_base, entry, c, capacity, site);
@@ -234,7 +235,7 @@ Result ObserveReturn(VAddr module_base, const Entry& entry, Xbyak::CodeGenerator
             module_base, entry, &RunReturnObserver,
             {.entry_observer = nullptr, .return_observer = observer, .target = nullptr, .id = id},
             nullptr)) {
-        return At(module_base, entry)[0] == 0xe9 ? Result::Chained : Result::Hooked;
+        return At(module_base, entry)[0] == JmpOpcode ? Result::Chained : Result::Hooked;
     }
     Site site{};
     const Result result = Prepare(module_base, entry, c, capacity, site);
