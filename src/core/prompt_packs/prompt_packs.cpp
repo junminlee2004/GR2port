@@ -146,7 +146,7 @@ struct PackSet {
     // lower-case language. Empty when those prompts cannot show. Whether they show at the start.
     std::map<std::string, std::string> titles;
     bool keyboard_start{};
-    // Whether the key guides of the menus get the Back prompt (MenuText::BackIds).
+    // Whether the key guides of the menus get the Back prompt (MenuText::AddBackPrompts).
     bool back_prompts{};
     // Whether the game's texts get the icons of TextIcons, when the keyboard prompts may show.
     bool text_icons{};

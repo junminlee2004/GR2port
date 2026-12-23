@@ -263,6 +263,32 @@ constexpr std::array<TouchPadText, 28> TouchPadTexts{{
     {0xcb8cbffa, "x"},
 }};
 
+// The key guides (the prompts at the bottom of a menu) of the menus that the cancel button leaves
+// without a prompt that says so.
+constexpr std::array<std::string_view, 27> BackIds{
+    "ui_keyguide_mission_01",     "ui_keyguide_mission_02",     "ui_keyguide_mission_05",
+    "ui_keyguide_mission_06",     "ui_keyguide_mission_07",     "ui_keyguide_menu_01",
+    "ui_keyguide_system_01",      "ui_keyguide_system_03",      "ui_keyguide_system_menu_02",
+    "ui_keyguide_system_00",      "ui_keyguide_talisman_eq_01", "ui_keyguide_talisman_eq_02",
+    "ui_keyguide_talisman_eq_03", "ui_keyguide_talisman_eq_04", "ui_keyguide_powerup_02",
+    "ui_keyguide_map_01",         "ui_keyguide_map_02",         "ui_keyguide_mission_03",
+    "ui_keyguide_costume_01",     "ui_keyguide_dokan_menu_01",  "ui_keyguide_kagu_01",
+    "ui_keyguide_ranking_01",     "ui_keyguide_ranking_02",     "ui_keyguide_chosen_01",
+    "ui_keyguide_info_spec_01",   "ui_keyguide_info_spec_03",   "ui_keyguide_info_spec_04",
+};
+
+// The key guides of BackIds whose last prompt, the options button's, says Back but returns to the
+// game: it takes the words of the language's Return to Game (ui_keyguide_system_01).
+constexpr std::array<std::string_view, 5> ReturnIds{
+    "ui_keyguide_mission_01", "ui_keyguide_mission_02", "ui_keyguide_mission_05",
+    "ui_keyguide_mission_06", "ui_keyguide_mission_07",
+};
+
+// The languages whose map key guide (ui_keyguide_map_01) nearly fills the line, 1612 units at
+// most: Back does not fit in front of it.
+constexpr std::array<std::string_view, 10> FullMapLanguages{"bp", "ca", "es", "fr", "it",
+                                                            "mx", "nl", "pl", "pt", "ru"};
+
 } // namespace
 
 bool AddKeyboardTitle(std::vector<u8>& txb, std::string_view title) {
