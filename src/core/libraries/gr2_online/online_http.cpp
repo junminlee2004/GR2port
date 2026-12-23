@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <condition_variable>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -44,9 +43,8 @@ enum class Method : s32 {
     Count = 8,
 };
 
-// A request of the game. The round trip runs on a thread of its own that holds a reference, so
-// a request the game deletes in the middle of one lives until that thread is done.
-class Request : public std::enable_shared_from_this<Request> {
+// A request of the game.
+class Request {
 public:
     Request(s32 method, std::string path, u64 content_length)
         : method{static_cast<Method>(method)}, path{std::move(path)},
@@ -62,22 +60,10 @@ public:
         return content_length == 0 || body.size() >= content_length;
     }
 
-    // Sends the request and returns when the answer is in or the attempt has failed.
+    // Sends the request and returns when the answer is in or the attempt has failed. The round trip
+    // runs on a thread of its own, not on the stack of the game's thread.
     void Send() {
-        {
-            std::scoped_lock lk{mutex};
-            finished = false;
-        }
-        std::thread([self = shared_from_this()] {
-            self->RoundTrip();
-            {
-                std::scoped_lock lk{self->mutex};
-                self->finished = true;
-            }
-            self->finished_cv.notify_all();
-        }).detach();
-        std::unique_lock lk{mutex};
-        finished_cv.wait(lk, [this] { return finished; });
+        std::thread{[this] { RoundTrip(); }}.join();
     }
 
     s32 GetStatus(s32* out) {
@@ -190,8 +176,6 @@ private:
     const u64 content_length;
 
     std::mutex mutex;
-    std::condition_variable finished_cv;
-    bool finished = true;
     bool sent = false;
     std::string body;
     s32 status = -1;
