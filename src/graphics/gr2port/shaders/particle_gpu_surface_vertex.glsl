@@ -11,8 +11,6 @@ float VertexConstant(uint word) {
     return DrawFloat(116u + word);
 }
 
-#include "game_math.glsl"
-
 // The window of map 0 to 3 that its texture coordinates span. Its time is the age t through the
 // power curve, or with flag 2 the time elapsed. With flag bits 6 and 7 the window scrolls, a random
 // start plus a random speed; else it is a flipbook frame, bits 8 to 15 across and 16 to 23 down.
@@ -47,7 +45,7 @@ vec4 MapWindow(uint material, uint seed, float t, float elapsed, uint map) {
         }
         const float to_across = 1.0 / float(across);
         const float to_down = 1.0 / float(down);
-        const uint frame = GameUintOf(fma(time, MaterialFloat(material, 48u + map),
+        const uint frame = GameUint(fma(time, MaterialFloat(material, 48u + map),
                                           MaterialFloat(material, 44u + map) + first));
         const uint line = GameDivide(frame, across);
         const uint column = frame - line * across;
@@ -91,7 +89,7 @@ vec4 MapWindowOf(uint material, uint seed, float t, float elapsed, uint map, flo
         }
         const float to_across = 1.0 / float(across);
         const float to_down = 1.0 / float(down);
-        const uint frame = GameUintOf(fma(time, rate, first_frame + first));
+        const uint frame = GameUint(fma(time, rate, first_frame + first));
         const uint line = GameDivide(frame, across);
         const uint column = frame - line * across;
         const uint row = line - GameDivide(line, down) * down;

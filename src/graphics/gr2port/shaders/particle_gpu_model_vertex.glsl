@@ -89,7 +89,7 @@ ParticleModelSetup ParticleModelSetUp(uint particle, uint instance, bool placed,
         const float detail = uintBitsToFloat(ModelWords().words[0]);
         if (detail > 1.0) {
             const float hashed = float(seed) + float((instance & 0xffffu) * 256u);
-            const float spread = SeedHash(GameUintOf(hashed)) * (-1.0 + detail);
+            const float spread = SeedHash(GameUint(hashed)) * (-1.0 + detail);
             shown = !(abs(fma(uintBitsToFloat(0x3ec01c14u), -spread,
                               uintBitsToFloat(ModelWords().words[1]))) >= 0.5);
         }

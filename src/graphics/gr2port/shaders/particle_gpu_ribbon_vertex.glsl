@@ -5,16 +5,6 @@
 // each particle to the next of its ring, bent along the circles through its neighbours, its width
 // and colour splined through four particles. Include particle_gpu_sprite_vertex.glsl first.
 
-// The game's unsigned division as its program computes it: a divisor of 0 gives 0xffffffff.
-uint RibbonDivide(uint n, uint d) {
-    return d != 0u ? n / d : 0xffffffffu;
-}
-
-// The remainder that goes with RibbonDivide: n itself for a divisor of 0.
-uint RibbonModulo(uint n, uint d) {
-    return n - RibbonDivide(n, d) * d;
-}
-
 struct RibbonChain {
     // Whether the particle shows, and its record, emitter, description and raw seed (word 13).
     bool shown;
@@ -90,7 +80,7 @@ RibbonChain RibbonStart() {
     const bool parented = DescriptionWord(description, 16u) != 0xffu;
     uint parent = 0u;
     if (parented) {
-        parent = GameUintOf(links.w);
+        parent = GameUint(links.w);
         if (parent == 0u) {
             return chain;
         }
@@ -133,14 +123,14 @@ RibbonChain RibbonStart() {
     vec3 anchor = emitter_place.xyz;
     if (parented) {
         const uint parent_description = EmitterWord(parent, 8u);
-        const uint per = RibbonDivide(ring, DescriptionWord(parent_description, 6u));
-        const uint run = RibbonDivide(index, per);
+        const uint per = GameDivide(ring, DescriptionWord(parent_description, 6u));
+        const uint run = GameDivide(index, per);
         const uint base = first + per * run;
         const uint after = base + 1u;
         const uint step = particle - after;
-        chain.previous = after + RibbonModulo(per + step - 2u, per - 1u);
-        chain.next = after + RibbonModulo(step + 1u, per - 1u);
-        chain.next_next = after + RibbonModulo(step + 2u, per - 1u);
+        chain.previous = after + GameModulo(per + step - 2u, per - 1u);
+        chain.next = after + GameModulo(step + 1u, per - 1u);
+        chain.next_next = after + GameModulo(step + 2u, per - 1u);
         chain.head = after + ParticleWord(base, 13u);
         anchor = ParticleVector(base, 0u).xyz;
         if (DescriptionWord(description, 18u) == 1u &&
@@ -154,9 +144,9 @@ RibbonChain RibbonStart() {
         chain.position = ParticleFloat(base, 11u);
         chain.ribbon_seed = after;
     } else {
-        chain.previous = first + RibbonModulo(ring + index - 1u, ring);
-        chain.next = first + RibbonModulo(index + 1u, ring);
-        chain.next_next = first + RibbonModulo(index + 2u, ring);
+        chain.previous = first + GameModulo(ring + index - 1u, ring);
+        chain.next = first + GameModulo(index + 1u, ring);
+        chain.next_next = first + GameModulo(index + 2u, ring);
         chain.head = first + EmitterWord(emitter, 14u);
         chain.ribbon_seed = EmitterWord(emitter, 28u);
         chain.generation = chain.ribbon_seed % 15u + 1u;
@@ -401,10 +391,10 @@ vec4 RibbonWindow(RibbonChain chain, uint map, float position, float this_t, flo
         time = clamp(bitfieldExtract(flags, 2, 1) > 0u ? chain.held_elapsed : this_t, 0.0,
                      uintBitsToFloat(0x3f7fffefu));
     }
-    const uint frame = GameUintOf(fma(time, speed, start));
-    const uint line = RibbonDivide(frame, across);
+    const uint frame = GameUint(fma(time, speed, start));
+    const uint line = GameDivide(frame, across);
     const float column = float(frame - line * across);
-    const float row = float(RibbonModulo(line, down));
+    const float row = float(GameModulo(line, down));
     const float to_across = 1.0 / float(across);
     const float to_down = 1.0 / float(down);
     if (mode == 2u) {

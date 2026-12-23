@@ -7,6 +7,7 @@
 
 #extension GL_EXT_buffer_reference : require
 #include "address.glsl"
+#include "game_math.glsl"
 #include "game_turns.glsl"
 
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer RecordWords {
@@ -124,11 +125,6 @@ float MaterialFloat(uint material, uint word) {
 vec4 MaterialVector(uint material, uint word) {
     const uvec4 value = RecordRow(AddressAt(MaterialRecord(material), 4u * word)).row;
     return uintBitsToFloat(material < MaterialCount ? value : uvec4(0u));
-}
-
-// The game's conversion to an unsigned integer: NaN gives 0, other values are clamped.
-uint GameUintOf(float value) {
-    return isnan(value) ? 0u : uint(clamp(value, 0.0, 4294967040.0));
 }
 
 // The game's hash of a seed, from 0 to 2.66514: fract(|0.00146566 n|) times 2.66514 of n, the
