@@ -84,6 +84,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/memory.h
     ${CMAKE_CURRENT_LIST_DIR}/menu_kit.cpp
     ${CMAKE_CURRENT_LIST_DIR}/menu_kit.h
+    ${CMAKE_CURRENT_LIST_DIR}/menu_settings.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/menu_settings.h
     ${CMAKE_CURRENT_LIST_DIR}/merged_draws.cpp
     ${CMAKE_CURRENT_LIST_DIR}/merged_draws.h
     ${CMAKE_CURRENT_LIST_DIR}/meshes.cpp

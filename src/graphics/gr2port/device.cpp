@@ -38,9 +38,9 @@
 #include "graphics/gr2port/catcher_counts.h"
 #include "graphics/gr2port/catcher_marks.h"
 #include "graphics/gr2port/device.h"
-#include "graphics/gr2port/graphics_menu.h"
 #include "graphics/gr2port/intel_barriers.h"
 #include "graphics/gr2port/intel_indirect.h"
+#include "graphics/gr2port/menu_settings.h"
 #include "graphics/gr2port/overlays.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/settings.h"
@@ -1035,7 +1035,7 @@ bool MakeDevice(Device& d) {
              properties.deviceName.data(), d.queue_family, d.checkpoints, d.device_fault,
              d.dynamic_blend, d.low_latency2, d.anti_lag, d.device_clock, driver.driverName.data(),
              driver.driverInfo.data());
-    GraphicsMenu::SetGpuVendor(properties.vendorID);
+    MenuSettings::SetGpuVendor(properties.vendorID);
     // With the experimental speedups the Adreno 830 draws flickering squares of wrong colours, from
     // an unknown cause: the Adreno 8xx draw without them.
     d.adreno_model = AdrenoModel(properties.deviceName.data());
@@ -1045,7 +1045,7 @@ bool MakeDevice(Device& d) {
                  properties.deviceName.data());
     }
 #ifdef __ANDROID__
-    GraphicsMenu::SetTurnip(d.driver_id == vk::DriverId::eMesaTurnip);
+    MenuSettings::SetTurnip(d.driver_id == vk::DriverId::eMesaTurnip);
 #endif
     if (Catcher::On) {
         Catcher::LogDevice(d);

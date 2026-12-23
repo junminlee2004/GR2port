@@ -9,7 +9,6 @@
 #include <filesystem>
 #include <functional>
 #include <map>
-#include <optional>
 #include <ranges>
 #include <set>
 #include <span>
@@ -35,7 +34,7 @@
 #include "launcher/input_config.h"
 
 #include "graphics/gr2port/device.h"
-#include "graphics/gr2port/graphics_menu.h"
+#include "graphics/gr2port/menu_settings.h"
 #include "graphics/gr2port/settings.h"
 
 namespace Gr2Port::Launcher {
@@ -221,28 +220,28 @@ bool On(const std::string& value) {
 }
 
 // A row of the pause menu's page. Its On and Off choices show as a switch.
-Row MenuRow(size_t setting) {
+Row MenuRow(const MenuSettings::Setting& setting) {
     Model& m = g_model;
-    const std::string_view label = GraphicsMenu::SettingLabel(setting);
-    const std::vector<std::string> names = GraphicsMenu::SettingNames(setting, m.values);
-    const int choice = GraphicsMenu::SettingChoice(setting, m.values);
+    const std::string_view label = setting.label;
+    const std::vector<std::string> names = setting.names(m.values);
+    const int choice = setting.get(m.values);
     if (names == std::vector<std::string>{"On", "Off"}) {
-        return {Switch(label, choice == 0, GraphicsMenu::SettingAvailable(setting, m.values)),
-                [setting](const std::string& value) {
-                    if (GraphicsMenu::SettingAvailable(setting, g_model.values)) {
-                        GraphicsMenu::ChooseSetting(setting, g_model.values, On(value) ? 0 : 1);
+        return {Switch(label, choice == 0, MenuSettings::Available(setting, m.values)),
+                [&setting](const std::string& value) {
+                    if (MenuSettings::Available(setting, g_model.values)) {
+                        setting.set(g_model.values, On(value) ? 0 : 1);
                     }
                 }};
     }
-    const int picks = GraphicsMenu::SettingPicks(setting, m.values);
-    return {Choice(label, names, choice, picks, GraphicsMenu::SettingAvailable(setting, m.values)),
-            [setting, label](const std::string& value) {
+    const int picks = MenuSettings::CycleCount(setting, m.values);
+    return {Choice(label, names, choice, picks, MenuSettings::Available(setting, m.values)),
+            [&setting, label](const std::string& value) {
                 const int picked = Number(value);
-                if (picked < 0 || picked >= GraphicsMenu::SettingPicks(setting, g_model.values) ||
-                    !GraphicsMenu::SettingAvailable(setting, g_model.values)) {
+                if (picked < 0 || picked >= MenuSettings::CycleCount(setting, g_model.values) ||
+                    !MenuSettings::Available(setting, g_model.values)) {
                     return;
                 }
-                GraphicsMenu::ChooseSetting(setting, g_model.values, picked);
+                setting.set(g_model.values, picked);
                 // A handheld preset also turns the handheld's gyro switches on.
                 if (label == PresetRow && Settings::Presets[picked].handheld) {
                     (CoreSettings.*Toggles[GyroSwapToggle].set)(true, false);
@@ -251,19 +250,20 @@ Row MenuRow(size_t setting) {
             }};
 }
 
-std::optional<size_t> FindMenuRow(std::string_view label) {
-    for (size_t i = 0; i < GraphicsMenu::SettingCount(); i++) {
-        if (GraphicsMenu::SettingLabel(i) == label) {
-            return i;
+const MenuSettings::Setting* FindMenuRow(std::string_view label) {
+    for (int i = 0; i < MenuSettings::ListedCount(); i++) {
+        const MenuSettings::Setting& setting = MenuSettings::All()[i];
+        if (setting.label == label) {
+            return &setting;
         }
     }
-    return std::nullopt;
+    return nullptr;
 }
 
 Page DisplayPage() {
     Page page{"Display", {}};
     for (const std::string_view label : DisplayRows) {
-        if (const std::optional<size_t> setting = FindMenuRow(label)) {
+        if (const MenuSettings::Setting* const setting = FindMenuRow(label)) {
             page.rows.push_back(MenuRow(*setting));
         }
     }
@@ -338,14 +338,15 @@ Page GraphicsPage() {
     Page page{"Graphics", {}};
     DriverRows(page);
     page.rows.push_back({Heading("Graphics"), nullptr});
-    for (size_t i = 0; i < GraphicsMenu::SettingCount(); i++) {
-        const std::string_view label = GraphicsMenu::SettingLabel(i);
+    for (int i = 0; i < MenuSettings::ListedCount(); i++) {
+        const MenuSettings::Setting& setting = MenuSettings::All()[i];
+        const std::string_view label = setting.label;
         if (std::ranges::find(DisplayRows, label) == DisplayRows.end() &&
             std::ranges::find(WindowRows, label) == WindowRows.end() &&
             std::ranges::find(PercentRows, label, &PercentRow::label) == PercentRows.end()) {
-            page.rows.push_back(MenuRow(i));
+            page.rows.push_back(MenuRow(setting));
             if (label == ClockRow) {
-                page.rows.push_back({Note(GraphicsMenu::SettingTip(i)), nullptr});
+                page.rows.push_back({Note(setting.tip), nullptr});
             }
         }
     }
@@ -776,7 +777,7 @@ void Open() {
     CoreSettings.Load();
     UserSettings.Load();
     Core::Recompiled::Configure();
-    GraphicsMenu::SetTurnip(TurnipLoads());
+    MenuSettings::SetTurnip(TurnipLoads());
     m.values = Settings::Get();
     const std::string title =
         CoreSettings.IsUseUnifiedInputConfig() ? "default" : GameCheck::DumpTitleId();
