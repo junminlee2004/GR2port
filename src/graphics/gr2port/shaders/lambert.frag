@@ -8,9 +8,7 @@
 
 #include "scene.glsl"
 
-#include "texture_slots.glsl"
-layout(set = 0, binding = 0) uniform texture2D textures[];
-layout(set = 0, binding = 1) uniform sampler texture_sampler;
+#include "surface.glsl"
 layout(set = 1, binding = 0) uniform sampler2DArrayShadow shadow_map;
 layout(set = 1, binding = 2) uniform sampler2DShadow last_shadow_map;
 
@@ -46,11 +44,7 @@ void main() {
     const uint index = scene_draws.draws[draw_index].material - 1u;
     LambertConstants m =
         LambertConstants(AddressAt(Address(scene_characters), index, CharacterBytes));
-    const uint handle = scene_draws.draws[draw_index].texture;
-    const vec3 albedo =
-        texture(sampler2D(textures[nonuniformEXT(handle & TextureSlotMask)], texture_sampler),
-                texcoord)
-            .rgb;
+    const vec3 albedo = Sample(scene_draws.draws[draw_index].texture, texcoord).rgb;
     const float half_lambert = 0.5 - 0.5 * dot(normalize(model_normal), m.light_direction.xyz);
     color = vec4(albedo * m.color_scale.rgb * (0.7 * half_lambert * KeyShadow() + 0.2), 1.0);
 }

@@ -15,9 +15,7 @@
 #include "point_lights.glsl"
 #include "helper_branches.glsl"
 
-#include "texture_slots.glsl"
-layout(set = 0, binding = 0) uniform texture2D textures[];
-layout(set = 0, binding = 1) uniform sampler texture_sampler;
+#include "surface.glsl"
 layout(set = 0, binding = 2) uniform sampler clamp_sampler;
 layout(set = 1, binding = 0) uniform sampler2DArrayShadow shadow_map;
 layout(set = 1, binding = 2) uniform sampler2DShadow last_shadow_map;
@@ -88,11 +86,6 @@ mat4 ShadowProjection(uint cascade) {
 #define LIGHT light
 #define SHADOW_PROJECTION(cascade) light.shadow_projection[cascade]
 #endif
-
-vec4 Sample(uint handle, vec2 uv) {
-    return texture(sampler2D(textures[nonuniformEXT(handle & TextureSlotMask)], texture_sampler),
-                   uv);
-}
 
 // Reads level 0 by name: implicit derivatives are undefined in the branches around the taps, and
 // Intel's Windows driver loses the device with them.
@@ -171,10 +164,7 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
         mask = 1.0;
     }
     // A screen door fades instances in, each with its own pattern.
-    const vec2 punch = record.character.punch_through;
-    const float seed =
-        256.0 * punch.x * (0.0771356 * gl_FragCoord.x + 0.00888381 * gl_FragCoord.y) + 1e-7;
-    if (punch.y < fract(fract(abs(123456792.0 / seed)) * abs(seed))) {
+    if (CharacterDoorShut(record.character.punch_through)) {
         demote;
     }
     if (HelpersOnly()) {

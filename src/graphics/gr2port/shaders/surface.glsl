@@ -29,6 +29,13 @@ bool ScreenDoorShut(float threshold) {
     return threshold < fract(fract(abs(123456792.0 / seed)) * abs(seed));
 }
 
+// As ScreenDoorShut, for a character's punch_through: its own pattern in x and the threshold in y.
+bool CharacterDoorShut(vec2 punch) {
+    const float seed =
+        256.0 * punch.x * (0.0771356 * gl_FragCoord.x + 0.00888381 * gl_FragCoord.y) + 1e-7;
+    return punch.y < fract(fract(abs(123456792.0 / seed)) * abs(seed));
+}
+
 // Parallax occlusion mapping through the normal map's alpha: 8 to 14 steps along direction, then
 // the crossing of the last two steps' lines. dx and dy are start's derivatives, taken outside any
 // branch: inside one they are undefined, and Intel's Windows driver then loses the device.

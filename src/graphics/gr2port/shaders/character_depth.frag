@@ -11,9 +11,7 @@
 #include "frame_texel.glsl"
 #include "scene.glsl"
 
-#include "texture_slots.glsl"
-layout(set = 0, binding = 0) uniform texture2D textures[];
-layout(set = 0, binding = 1) uniform sampler texture_sampler;
+#include "surface.glsl"
 
 layout(push_constant) uniform Constants {
     Draws scene_draws;
@@ -48,11 +46,6 @@ layout(location = 0) out vec4 motion;
 #endif
 #endif
 
-vec4 Sample(uint handle, vec2 uv) {
-    return texture(sampler2D(textures[nonuniformEXT(handle & TextureSlotMask)], texture_sampler),
-                   uv);
-}
-
 // Keeps the pixels character.frag keeps, past the alpha step and the screen door. INTERIOR keeps
 // every pixel: a G2_CH_Interior draw's Character holds other constants in their place.
 void Shade(uint draw) {
@@ -84,10 +77,7 @@ void Shade(uint draw) {
     colour = vec4(textureLod(picture, shown, 0.0).rgb, showing ? 1.0 : 0.0);
 #else
 #ifndef INTERIOR
-    const vec2 punch = table.characters[index].punch_through;
-    const float seed =
-        256.0 * punch.x * (0.0771356 * gl_FragCoord.x + 0.00888381 * gl_FragCoord.y) + 1e-7;
-    if (punch.y < fract(fract(abs(123456792.0 / seed)) * abs(seed))) {
+    if (CharacterDoorShut(table.characters[index].punch_through)) {
         discard;
     }
 #endif
