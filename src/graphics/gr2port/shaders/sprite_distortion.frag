@@ -27,6 +27,6 @@ void main() {
         vec2(1.0 / draw.constants[ScreenSize], 1.0 / draw.constants[ScreenSize + 1u]);
     const vec3 scene = DistortedScene(position, direction, attr0.xyz, inverse_size);
     const float fade = DepthFade(draw, position * inverse_size, attr1.x);
-    color0 = DistortedColor(draw, scene, attr0.w, fade, attr2.zw, attr3.z,
-                            floatBitsToUint(attr10.x));
+    color0 = SceneColor(draw, scene, attr0.w, fade, attr2.zw, attr3.z,
+                        floatBitsToUint(attr10.x));
 }

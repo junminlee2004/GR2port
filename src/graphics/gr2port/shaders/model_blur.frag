@@ -6,7 +6,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
-#include "particle_blur.glsl"
+#include "particle_pixel.glsl"
 
 // The steps of red, green and blue, and alpha; distance in x; the curve's vector in z and w; the
 // curve's value in z; the blur's direction in x and y; the curve, as bits.
@@ -45,5 +45,6 @@ void main() {
               sum;
     } while (tap < 10u);
     const float fade = DepthFade(draw, position * inverse_size, attr1.x);
-    color0 = BlurredColor(draw, sum, attr0.w, fade, attr2.zw, attr3.z, floatBitsToUint(attr10.x));
+    color0 = SceneColor(draw, 0.1 * sum, attr0.w, fade, attr2.zw, attr3.z,
+                        floatBitsToUint(attr10.x));
 }

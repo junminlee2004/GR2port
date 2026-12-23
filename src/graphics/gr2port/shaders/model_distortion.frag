@@ -28,6 +28,6 @@ void main() {
     const vec3 color = FrameScene(position, DistortionMap(draw, attr2.xy), attr6.xyz, attr7.xyz,
                                   attr0.xyz, inverse_size);
     const float fade = DepthFade(draw, position * inverse_size, attr1.x);
-    color0 = DistortedColor(draw, color, attr0.w, fade, attr2.zw, attr3.z,
-                            floatBitsToUint(attr10.x));
+    color0 = SceneColor(draw, color, attr0.w, fade, attr2.zw, attr3.z,
+                        floatBitsToUint(attr10.x));
 }

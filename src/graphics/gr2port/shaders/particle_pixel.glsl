@@ -85,3 +85,67 @@ vec4 CurveColor(uint curve, float x) {
              clamp((1.0 / 1024.0) * along + 1.0 / 2048.0, 0.0, 1.0));
     return textureLod(sampler2D(curve_texture, curve_sampler), coordinates, 0.0);
 }
+
+// Colours the colour by the particle's curve and gives the alpha, coloured by it too and faded.
+// c_gpufxUsed.z holds the curve from bit 4, 0 for none, and from bit 18 what picks the place on it:
+// 0 the alpha, 1 the vector's length, 2 the fade, 3 the value in thousandths.
+float ApplyCurve(ParticleDraw draw, inout vec3 color, float particle_alpha, float fade, vec2 vector,
+                 float value, uint curve_offset) {
+    float alpha = particle_alpha * fade;
+    float fade_scale = fade;
+    const uint curve = bitfieldExtract(draw.gpufx_used[2], 4, 14);
+    if (curve != 0u) {
+        const uint pick = bitfieldExtract(draw.gpufx_used[2], 18, 4);
+        float x = clamp(max(0.0, alpha), 0.0, 1.0);
+        float alpha_scale = 1.0;
+        if (pick != 0u) {
+            alpha_scale = alpha;
+            if (pick == 1u) {
+                x = clamp(sqrt(vector.y * vector.y + vector.x * vector.x), 0.0, 1.0);
+            } else if (pick == 2u) {
+                x = fade;
+                fade_scale = 1.0;
+            } else if (pick == 3u) {
+                x = clamp(0.001 * value, 0.0, 1.0);
+            } else {
+                x = 0.0;
+            }
+        }
+        const vec4 curve_color = CurveColor(curve + curve_offset, x);
+        color = curve_color.rgb * color;
+        alpha = alpha_scale * curve_color.a;
+    }
+    return fade_scale * alpha;
+}
+
+// ApplyCurve, the alpha discarded below 2^-23 before and after c_materialAttr2.w.
+float ApplyCurveOrDiscard(ParticleDraw draw, inout vec3 color, float particle_alpha, float fade,
+                          vec2 vector, float value, uint curve_offset) {
+    float alpha = ApplyCurve(draw, color, particle_alpha, fade, vector, value, curve_offset);
+    if (uintBitsToFloat(0x34000000u) > alpha) {
+        discard;
+    }
+    alpha = draw.constants[MaterialAttr2 + 3u] * alpha;
+    if (uintBitsToFloat(0x34000000u) > alpha) {
+        discard;
+    }
+    return alpha;
+}
+
+// The colour premultiplied by the alpha, with alpha times 1 - c_materialAttr.x, as halves.
+vec4 Premultiplied(ParticleDraw draw, vec3 color, float alpha) {
+    const vec3 premultiplied = color * alpha;
+    const float coverage = clamp((1.0 - draw.constants[MaterialAttr]) * alpha, 0.0, 1.0);
+    return vec4(unpackHalf2x16(packHalf2x16(premultiplied.rg)),
+                unpackHalf2x16(packHalf2x16(vec2(premultiplied.b, coverage))));
+}
+
+// The scene's colour behind a blur or distortion particle, coloured and faded by the particle's
+// curve and alpha, premultiplied.
+vec4 SceneColor(ParticleDraw draw, vec3 color, float particle_alpha, float fade, vec2 vector,
+                float value, uint curve_offset) {
+    const float alpha =
+        ApplyCurveOrDiscard(draw, color, clamp(max(0.0, particle_alpha), 0.0, 1.0), fade, vector,
+                            value, curve_offset);
+    return Premultiplied(draw, color, alpha);
+}

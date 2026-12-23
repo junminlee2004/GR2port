@@ -235,81 +235,12 @@ vec4 CombinedMaps(ParticleDraw draw, uint material_index, vec2 place0, vec2 plac
     return Combined(draw, CombinerLayers(draw, material_index, place0, place1, place2, place3));
 }
 
-// The colour and alpha faded by the depth behind the particle and coloured by its curve, the
-// alpha discarded below 2^-23 before and after c_materialAttr2.w. c_gpufxUsed.z holds the
-// particle's curve from bit 4, 0 for none, and from bit 18 what picks the place on it: 0 the
-// alpha, 1 the vector's length, 2 the fade, 3 the value in thousandths.
+// The colour and alpha through ApplyCurveOrDiscard.
 vec4 CurvedColor(ParticleDraw draw, vec3 color, float particle_alpha, float fade, vec2 vector,
                  float value, uint curve_offset) {
-    float alpha = particle_alpha * fade;
-    float fade_scale = fade;
-    const uint curve = bitfieldExtract(draw.gpufx_used[2], 4, 14);
-    if (curve != 0u) {
-        const uint pick = bitfieldExtract(draw.gpufx_used[2], 18, 4);
-        float x = clamp(max(0.0, alpha), 0.0, 1.0);
-        float alpha_scale = 1.0;
-        if (pick != 0u) {
-            alpha_scale = alpha;
-            if (pick == 1u) {
-                x = clamp(sqrt(vector.y * vector.y + vector.x * vector.x), 0.0, 1.0);
-            } else if (pick == 2u) {
-                x = fade;
-                fade_scale = 1.0;
-            } else if (pick == 3u) {
-                x = clamp(0.001 * value, 0.0, 1.0);
-            } else {
-                x = 0.0;
-            }
-        }
-        const vec4 curve_color = CurveColor(curve + curve_offset, x);
-        color = curve_color.rgb * color;
-        alpha = alpha_scale * curve_color.a;
-    }
-    alpha = fade_scale * alpha;
-    if (uintBitsToFloat(0x34000000u) > alpha) {
-        discard;
-    }
-    alpha = draw.constants[MaterialAttr2 + 3u] * alpha;
-    if (uintBitsToFloat(0x34000000u) > alpha) {
-        discard;
-    }
+    const float alpha =
+        ApplyCurveOrDiscard(draw, color, particle_alpha, fade, vector, value, curve_offset);
     return vec4(color, alpha);
-}
-
-// The colour and alpha coloured by the particle's curve as CurvedColor does with no fade (a curve
-// picked by the fade takes it at 1), the alpha times c_materialAttr2.w, with no discard.
-vec4 UnfadedCurved(ParticleDraw draw, vec3 color, float alpha, vec2 vector, float value,
-                   uint curve_offset) {
-    const uint curve = bitfieldExtract(draw.gpufx_used[2], 4, 14);
-    if (curve != 0u) {
-        const uint pick = bitfieldExtract(draw.gpufx_used[2], 18, 4);
-        float x = clamp(max(0.0, alpha), 0.0, 1.0);
-        float alpha_scale = 1.0;
-        if (pick != 0u) {
-            alpha_scale = alpha;
-            if (pick == 1u) {
-                x = clamp(sqrt(vector.y * vector.y + vector.x * vector.x), 0.0, 1.0);
-            } else if (pick == 2u) {
-                x = 1.0;
-            } else if (pick == 3u) {
-                x = clamp(0.001 * value, 0.0, 1.0);
-            } else {
-                x = 0.0;
-            }
-        }
-        const vec4 curve_color = CurveColor(curve + curve_offset, x);
-        color = curve_color.rgb * color;
-        alpha = alpha_scale * curve_color.a;
-    }
-    return vec4(color, draw.constants[MaterialAttr2 + 3u] * alpha);
-}
-
-// The colour premultiplied by the alpha, with alpha times 1 - c_materialAttr.x, as halves.
-vec4 Premultiplied(ParticleDraw draw, vec3 color, float alpha) {
-    const vec3 premultiplied = color * alpha;
-    const float coverage = clamp((1.0 - draw.constants[MaterialAttr]) * alpha, 0.0, 1.0);
-    return vec4(unpackHalf2x16(packHalf2x16(premultiplied.rg)),
-                unpackHalf2x16(packHalf2x16(vec2(premultiplied.b, coverage))));
 }
 
 // CurvedColor premultiplied.
@@ -317,6 +248,13 @@ vec4 CombinedColor(ParticleDraw draw, vec3 color, float particle_alpha, float fa
                    float value, uint curve_offset) {
     const vec4 curved = CurvedColor(draw, color, particle_alpha, fade, vector, value, curve_offset);
     return Premultiplied(draw, curved.rgb, curved.a);
+}
+
+// The colour and alpha through ApplyCurve with no fade, the alpha times c_materialAttr2.w.
+vec4 UnfadedCurved(ParticleDraw draw, vec3 color, float alpha, vec2 vector, float value,
+                   uint curve_offset) {
+    alpha = ApplyCurve(draw, color, alpha, 1.0, vector, value, curve_offset);
+    return vec4(color, draw.constants[MaterialAttr2 + 3u] * alpha);
 }
 
 // The G-buffer's normal of the particle's normal: x and y over their length, times
