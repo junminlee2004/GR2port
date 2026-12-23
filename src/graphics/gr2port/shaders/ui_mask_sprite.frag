@@ -39,5 +39,5 @@ void UI_SHADE() {
     if (!shown) {
         discard;
     }
-    color0 = ExportUnpack(ExportPack(Premultiply(sprite.rgb, sprite.a * fade)));
+    color0 = Export(Premultiply(sprite.rgb, sprite.a * fade));
 }
