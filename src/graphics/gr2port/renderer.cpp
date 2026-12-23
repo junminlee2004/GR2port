@@ -384,6 +384,7 @@ private:
     // Makes the renderer's objects on the device d holds; first at the start, when the splash
     // shows meanwhile, else after a lost device.
     bool Make(bool first);
+    bool MakeCharacterPipelines();
     bool Rebuild();
     void Frame(const SceneRing::Packet& packet);
     void RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Header& header,
@@ -529,120 +530,8 @@ bool Thread::Init() {
     return Make(true);
 }
 
-bool Thread::Make(bool first) {
-    const auto& dl = d.dispatch;
-    for (Slot& slot : slots) {
-        slot.pool = d.device
-                        .createCommandPool({.flags = vk::CommandPoolCreateFlagBits::eTransient,
-                                            .queueFamilyIndex = d.queue_family},
-                                           nullptr, dl)
-                        .value;
-        const vk::CommandBufferAllocateInfo info{
-            .commandPool = slot.pool,
-            .level = vk::CommandBufferLevel::ePrimary,
-            .commandBufferCount = 2,
-        };
-        const std::vector<vk::CommandBuffer> buffers =
-            d.device.allocateCommandBuffers(info, dl).value;
-        slot.commands = buffers[0];
-        slot.window_commands = buffers[1];
-        slot.done =
-            d.device.createFence({.flags = vk::FenceCreateFlagBits::eSignaled}, nullptr, dl).value;
-        slot.acquired = d.device.createSemaphore({}, nullptr, dl).value;
-        slot.acquired_generated = d.device.createSemaphore({}, nullptr, dl).value;
-    }
-    if (d.timestamp_period != 0.0) {
-        const vk::QueryPoolCreateInfo info{
-            .queryType = vk::QueryType::eTimestamp,
-            .queryCount = Timestamps * FramesInFlight,
-        };
-        timestamps = d.device.createQueryPool(info, nullptr, dl).value;
-    }
-    if (graphics.pass_times || Catcher::On) {
-        PassTimes::Start(d, FramesInFlight);
-    }
-    memory = std::make_unique<Memory>(d);
-    if (!memory->Create() || !IntelIndirect::Start(*memory)) {
-        return false;
-    }
-    DeviceLost::Start(d, *memory, FramesInFlight);
-    if (Catcher::On) {
-        Catcher::Start(*memory);
-    }
-    const vk::PhysicalDeviceProperties gpu = d.gpu.getProperties(d.dispatch);
-    gpu_vendor = gpu.vendorID;
-    gpu_device = gpu.deviceID;
-    // The window shows the game's boot picture while the pipelines below are built.
-    swapchain = std::make_unique<Swapchain>(d);
-    if (first) {
-        Splash::Show(d, *memory, *swapchain, slots[0].pool, slots[0].commands, slots[0].done,
-                     slots[0].acquired);
-    }
-    // The slots start zeroed with the game's own room and grow when a frame wants more.
-    constexpr Scene::Room room = Scene::StartRoom;
-    LOG_INFO(Render_Vulkan,
-             "GR2port scene ring: {} slots of {} MB, each with room for {} draws, {} casters, {} "
-             "materials, {} layer materials, {} palette rows and {} characters, more when a "
-             "frame wants it",
-             SceneRing::Slots, SceneRing::SlotBytes(room) >> 20, room.draws, room.casters,
-             room.materials, room.layer_materials, room.palette_rows, room.characters);
-    for (Buffer& slot : scene_slots) {
-        slot = memory->CreateBuffer(SceneRing::SlotBytes(room) + SlotTail, SlotUsage,
-                                    Placement::OwnUpload);
-        if (slot.mapped == nullptr) {
-            return false;
-        }
-        std::memset(slot.mapped, 0, slot.size);
-    }
-    for (Buffer& spill : scene_spills) {
-        spill = memory->CreateBuffer(SceneRing::SpillBytes + SlotTail, SlotUsage, Placement::Host);
-        if (spill.mapped == nullptr) {
-            return false;
-        }
-        std::memset(spill.mapped, 0, spill.size);
-    }
-    const GamePatches::Picture picture = GamePatches::ChosenPicture();
-    first_extent = vk::Extent2D{picture.width, picture.height};
-    if (!Upscaler::Start(d, *memory, first_extent)) {
-        return false;
-    }
-    const Settings::Game game = Settings::Get().game;
-    DynamicResolution::Start(Settings::DynamicResolutionAvailable(game)
-                                 ? game.dynamic_resolution
-                                 : Settings::DynamicResolution::Off,
-                             Upscaler::LeastScale());
-    if (DynamicResolution::On() && timestamps) {
-        scene_ends = d.device
-                         .createQueryPool({.queryType = vk::QueryType::eTimestamp,
-                                           .queryCount = SceneEnds * FramesInFlight},
-                                          nullptr, dl)
-                         .value;
-    }
-    FrameGeneration::Start(d, *memory, Upscaler::RenderExtent(first_extent), first_extent);
-    swapchain->SetTwoAcquired(FrameGeneration::Made());
-    LowLatency::Start(d);
-    LowLatency::Choose(graphics.low_latency);
-    Meshes::HoldRounded(MergedDraws::TestsTriangles(d));
-    if (!Meshes::Start(d, *memory) || !Textures::Start(d, *memory) || !Ui::Start(d, *memory) ||
-        !ImGuiRelay::Start(d, *memory) || !Shadows::Start(d, *memory, FramesInFlight) ||
-        !Deformers::Start(d, *memory) ||
-        !World::Start(d, *memory, DepthFormat, Look::SceneFormat) || !Velocity::Start(d, *memory) ||
-        !Look::Start(d, *memory, DepthFormat) ||
-        !Contours::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
-        !Fog::Start(d, *memory, Look::SceneFormat) ||
-        !Glass::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
-        !SelfTranslucent::Start(d, *memory) ||
-        !Particles::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
-        !PointLights::Start(d, *memory, FramesInFlight) ||
-        !MergedDraws::Start(d, *memory, FramesInFlight) || !ShadowTrace::Start(d, *memory) ||
-        !MotionBlur::Start(d, *memory, Look::SceneFormat) ||
-        !Effects::Start(d, Look::SceneFormat, DepthFormat) ||
-        !Enemies::Start(d, Look::SceneFormat, DepthFormat) ||
-        !CharacterGlass::Start(d, Look::SceneFormat, DepthFormat) ||
-        !Water::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
-        !Vegetation::Start(d, *memory, World::SurfaceFormats, DepthFormat, Shadows::DepthFormat)) {
-        return false;
-    }
+// Makes the pipelines that draw the characters. False when one could not be made.
+bool Thread::MakeCharacterPipelines() {
     const std::array set_layouts{Textures::SetLayout(), Shadows::SetLayout(),
                                  SelfTranslucent::SetLayout()};
     std::span<const u32> character_fragment{CHARACTER_FRAG};
@@ -660,14 +549,11 @@ bool Thread::Make(bool first) {
         character_motion_fragment = CHARACTER_DEPTH_MOTION_CATCHER_FRAG;
     }
     // character.frag's EndHelperBranches, on AMD's proprietary driver.
-    std::vector<u32> ending;
-    if (d.driver_id == vk::DriverId::eAmdProprietary) {
-        ending = WithConstantTrue(character_fragment, 0);
-        if (ending.empty()) {
-            return false;
-        }
-        character_fragment = ending;
+    const std::vector<u32> ending = HelperBranchesEnded(d, character_fragment);
+    if (ending.empty()) {
+        return false;
     }
+    character_fragment = ending;
     std::span<const u32> character_vertex{CHARACTER_VERT};
     std::span<const u32> character_motion_vertex{CHARACTER_MOTION_VERT};
     std::span<const u32> lambert_vertex{LAMBERT_VERT};
@@ -833,6 +719,126 @@ bool Thread::Make(bool first) {
          (!character_motion_pipeline.pipeline || !interior_motion_pipeline.pipeline)) ||
         (FrameGeneration::CharacterSetLayout() && Velocity::CharacterMotion() &&
          (!character_warp_pipeline.pipeline || !interior_warp_pipeline.pipeline))) {
+        return false;
+    }
+    return true;
+}
+
+bool Thread::Make(bool first) {
+    const auto& dl = d.dispatch;
+    for (Slot& slot : slots) {
+        slot.pool = d.device
+                        .createCommandPool({.flags = vk::CommandPoolCreateFlagBits::eTransient,
+                                            .queueFamilyIndex = d.queue_family},
+                                           nullptr, dl)
+                        .value;
+        const vk::CommandBufferAllocateInfo info{
+            .commandPool = slot.pool,
+            .level = vk::CommandBufferLevel::ePrimary,
+            .commandBufferCount = 2,
+        };
+        const std::vector<vk::CommandBuffer> buffers =
+            d.device.allocateCommandBuffers(info, dl).value;
+        slot.commands = buffers[0];
+        slot.window_commands = buffers[1];
+        slot.done =
+            d.device.createFence({.flags = vk::FenceCreateFlagBits::eSignaled}, nullptr, dl).value;
+        slot.acquired = d.device.createSemaphore({}, nullptr, dl).value;
+        slot.acquired_generated = d.device.createSemaphore({}, nullptr, dl).value;
+    }
+    if (d.timestamp_period != 0.0) {
+        const vk::QueryPoolCreateInfo info{
+            .queryType = vk::QueryType::eTimestamp,
+            .queryCount = Timestamps * FramesInFlight,
+        };
+        timestamps = d.device.createQueryPool(info, nullptr, dl).value;
+    }
+    if (graphics.pass_times || Catcher::On) {
+        PassTimes::Start(d, FramesInFlight);
+    }
+    memory = std::make_unique<Memory>(d);
+    if (!memory->Create() || !IntelIndirect::Start(*memory)) {
+        return false;
+    }
+    DeviceLost::Start(d, *memory, FramesInFlight);
+    if (Catcher::On) {
+        Catcher::Start(*memory);
+    }
+    const vk::PhysicalDeviceProperties gpu = d.gpu.getProperties(d.dispatch);
+    gpu_vendor = gpu.vendorID;
+    gpu_device = gpu.deviceID;
+    // The window shows the game's boot picture while the pipelines below are built.
+    swapchain = std::make_unique<Swapchain>(d);
+    if (first) {
+        Splash::Show(d, *memory, *swapchain, slots[0].pool, slots[0].commands, slots[0].done,
+                     slots[0].acquired);
+    }
+    // The slots start zeroed with the game's own room and grow when a frame wants more.
+    constexpr Scene::Room room = Scene::StartRoom;
+    LOG_INFO(Render_Vulkan,
+             "GR2port scene ring: {} slots of {} MB, each with room for {} draws, {} casters, {} "
+             "materials, {} layer materials, {} palette rows and {} characters, more when a "
+             "frame wants it",
+             SceneRing::Slots, SceneRing::SlotBytes(room) >> 20, room.draws, room.casters,
+             room.materials, room.layer_materials, room.palette_rows, room.characters);
+    for (Buffer& slot : scene_slots) {
+        slot = memory->CreateBuffer(SceneRing::SlotBytes(room) + SlotTail, SlotUsage,
+                                    Placement::OwnUpload);
+        if (slot.mapped == nullptr) {
+            return false;
+        }
+        std::memset(slot.mapped, 0, slot.size);
+    }
+    for (Buffer& spill : scene_spills) {
+        spill = memory->CreateBuffer(SceneRing::SpillBytes + SlotTail, SlotUsage, Placement::Host);
+        if (spill.mapped == nullptr) {
+            return false;
+        }
+        std::memset(spill.mapped, 0, spill.size);
+    }
+    const GamePatches::Picture picture = GamePatches::ChosenPicture();
+    first_extent = vk::Extent2D{picture.width, picture.height};
+    if (!Upscaler::Start(d, *memory, first_extent)) {
+        return false;
+    }
+    const Settings::Game game = Settings::Get().game;
+    DynamicResolution::Start(Settings::DynamicResolutionAvailable(game)
+                                 ? game.dynamic_resolution
+                                 : Settings::DynamicResolution::Off,
+                             Upscaler::LeastScale());
+    if (DynamicResolution::On() && timestamps) {
+        scene_ends = d.device
+                         .createQueryPool({.queryType = vk::QueryType::eTimestamp,
+                                           .queryCount = SceneEnds * FramesInFlight},
+                                          nullptr, dl)
+                         .value;
+    }
+    FrameGeneration::Start(d, *memory, Upscaler::RenderExtent(first_extent), first_extent);
+    swapchain->SetTwoAcquired(FrameGeneration::Made());
+    LowLatency::Start(d);
+    LowLatency::Choose(graphics.low_latency);
+    Meshes::HoldRounded(MergedDraws::TestsTriangles(d));
+    if (!Meshes::Start(d, *memory) || !Textures::Start(d, *memory) || !Ui::Start(d, *memory) ||
+        !ImGuiRelay::Start(d, *memory) || !Shadows::Start(d, *memory, FramesInFlight) ||
+        !Deformers::Start(d, *memory) ||
+        !World::Start(d, *memory, DepthFormat, Look::SceneFormat) || !Velocity::Start(d, *memory) ||
+        !Look::Start(d, *memory, DepthFormat) ||
+        !Contours::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
+        !Fog::Start(d, *memory, Look::SceneFormat) ||
+        !Glass::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
+        !SelfTranslucent::Start(d, *memory) ||
+        !Particles::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
+        !PointLights::Start(d, *memory, FramesInFlight) ||
+        !MergedDraws::Start(d, *memory, FramesInFlight) || !ShadowTrace::Start(d, *memory) ||
+        !MotionBlur::Start(d, *memory, Look::SceneFormat) ||
+        !Effects::Start(d, Look::SceneFormat, DepthFormat) ||
+        !Enemies::Start(d, Look::SceneFormat, DepthFormat) ||
+        !CharacterGlass::Start(d, Look::SceneFormat, DepthFormat) ||
+        !Water::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
+        !Vegetation::Start(d, *memory, World::SurfaceFormats, DepthFormat, Shadows::DepthFormat)) {
+        return false;
+    }
+    if (!MakeCharacterPipelines()) {
         return false;
     }
     std::array<SceneRing::Memory, SceneRing::Slots> slot_memory;
@@ -1131,10 +1137,10 @@ bool Thread::SizeScene(const Scene::Header& header, const u8* packet) {
 // Where packet's motion pass finds the last clip positions. After a camera cut or a gap, the last
 // frame's are of no use.
 u32 Thread::LastClipMode(const SceneRing::Packet& packet) const {
-    return kept_clip_frame != 0 && kept_clip_frame + 1 == packet.frame && !Upscaler::FrameView().cut
-               ? LastClipKept
-           : FrameGeneration::Warps() ? LastClipHeld
-                                      : LastClipCamera;
+    if (kept_clip_frame != 0 && kept_clip_frame + 1 == packet.frame && !Upscaler::FrameView().cut) {
+        return LastClipKept;
+    }
+    return FrameGeneration::Warps() ? LastClipHeld : LastClipCamera;
 }
 
 // Inside a rendering at extent: draws a character list with pipeline. glow_pass is 1 for the
@@ -1673,7 +1679,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                                     packet.address);
         Particles::RecordViews(cmd, header, packet.data, SceneRing::SlotCommands(packet.slot),
                                packet.address);
-        PassTimes::Mark(cmd, PassTimes::Pass::Simulation);
+        PassTimes::Mark(cmd, PassTimes::Pass::SimSamples);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::PointLights);
         PointLights::Record(cmd, header, packet.address, frame, frame - FramesInFlight);
         Glass::Prepare(cmd);
@@ -1697,40 +1703,27 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                                 Timestamps * slot_index + 3 + c, dl);
         }
     }
-    PassTimes::Mark(cmd, PassTimes::Pass::Shadows);
+    PassTimes::Mark(cmd, PassTimes::Pass::ShadowParticles2);
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::FogVolumes);
         Fog::RecordVolumes(cmd, header, packet.address, FrameGeneration::Warps());
     }
-    PassTimes::Mark(cmd, PassTimes::Pass::FogVolumes);
+    PassTimes::Mark(cmd, PassTimes::Pass::FogScatter);
     if (timestamps) {
         cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
                             Timestamps * slot_index + FogTimestamp, dl);
     }
 
-    const auto depth_barrier = [&](vk::ImageLayout from, vk::ImageLayout to,
-                                   vk::PipelineStageFlags2 src_stage, vk::AccessFlags2 src_access,
-                                   vk::PipelineStageFlags2 dst_stage, vk::AccessFlags2 dst_access) {
-        const vk::ImageMemoryBarrier2 barrier{
-            .srcStageMask = src_stage,
-            .srcAccessMask = src_access,
-            .dstStageMask = dst_stage,
-            .dstAccessMask = dst_access,
-            .oldLayout = from,
-            .newLayout = to,
-            .image = depth.image,
-            .subresourceRange = {vk::ImageAspectFlagBits::eDepth, 0, 1, 0, 1},
-        };
-        cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, dl);
-    };
     const vk::PipelineStageFlags2 depth_tests = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
                                                 vk::PipelineStageFlagBits2::eLateFragmentTests;
     const vk::AccessFlags2 depth_writes = vk::AccessFlagBits2::eDepthStencilAttachmentRead |
                                           vk::AccessFlagBits2::eDepthStencilAttachmentWrite;
     // The last frame's bloom read the depth.
-    depth_barrier(vk::ImageLayout::eUndefined, vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                  depth_tests | vk::PipelineStageFlagBits2::eFragmentShader,
-                  vk::AccessFlagBits2::eNone, depth_tests, depth_writes);
+    ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eUndefined,
+                 vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                 depth_tests | vk::PipelineStageFlagBits2::eFragmentShader,
+                 vk::AccessFlagBits2::eNone, depth_tests, depth_writes,
+                 vk::ImageAspectFlagBits::eDepth);
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Surfaces);
     World::RecordSurfaces(cmd, header, packet.data, drawn, packet.address,
                           scene_slots[packet.slot].buffer, offset, packet.slot, depth, extent);
@@ -1739,11 +1732,11 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                             Timestamps * slot_index + SurfacesTimestamp, dl);
     }
 
-    depth_barrier(vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                  vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
-                  vk::PipelineStageFlagBits2::eFragmentShader |
-                      vk::PipelineStageFlagBits2::eComputeShader,
-                  vk::AccessFlagBits2::eShaderSampledRead);
+    ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                 vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
+                 vk::PipelineStageFlagBits2::eFragmentShader |
+                     vk::PipelineStageFlagBits2::eComputeShader,
+                 vk::AccessFlagBits2::eShaderSampledRead, vk::ImageAspectFlagBits::eDepth);
     if (drawn && graphics.outlines != Settings::Outlines::Off) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Lines);
         World::RecordLines(cmd, packet.address, graphics.outlines == Settings::Outlines::Comic,
@@ -1871,11 +1864,11 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                             Timestamps * slot_index + LightTimestamp, dl);
     }
 
-    depth_barrier(vk::ImageLayout::eDepthStencilReadOnlyOptimal,
-                  vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                  vk::PipelineStageFlagBits2::eFragmentShader |
-                      vk::PipelineStageFlagBits2::eComputeShader,
-                  vk::AccessFlagBits2::eNone, depth_tests, depth_writes);
+    ImageBarrier(
+        d, cmd, depth.image, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
+        vk::ImageLayout::eDepthStencilAttachmentOptimal,
+        vk::PipelineStageFlagBits2::eFragmentShader | vk::PipelineStageFlagBits2::eComputeShader,
+        vk::AccessFlagBits2::eNone, depth_tests, depth_writes, vk::ImageAspectFlagBits::eDepth);
     GlobalBarrier(d, cmd, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
                   vk::AccessFlagBits2::eColorAttachmentWrite,
                   vk::PipelineStageFlagBits2::eColorAttachmentOutput,
@@ -1919,12 +1912,13 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
             }
             cmd.endRendering(dl);
             // The copy reads the depth behind the list. The draws over the copy test and read it.
-            depth_barrier(vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                          vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
-                          vk::PipelineStageFlagBits2::eComputeShader | depth_tests |
-                              vk::PipelineStageFlagBits2::eFragmentShader,
-                          vk::AccessFlagBits2::eShaderSampledRead |
-                              vk::AccessFlagBits2::eDepthStencilAttachmentRead);
+            ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                         vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
+                         vk::PipelineStageFlagBits2::eComputeShader | depth_tests |
+                             vk::PipelineStageFlagBits2::eFragmentShader,
+                         vk::AccessFlagBits2::eShaderSampledRead |
+                             vk::AccessFlagBits2::eDepthStencilAttachmentRead,
+                         vk::ImageAspectFlagBits::eDepth);
             FrameGeneration::CopyBehind(cmd, fogs_once ? Glass::BehindImage() : Look::SceneImage(),
                                         fogs_once ? Glass::BehindView() : Look::SceneView(),
                                         depth.view, extent, packet.address, packet.data,
@@ -1938,11 +1932,12 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                                    scene_slots[packet.slot].buffer, offset,
                                    FrameGeneration::BehindView(), depth.view, extent, true);
             FrameGeneration::EndBehind(cmd);
-            depth_barrier(vk::ImageLayout::eDepthStencilReadOnlyOptimal,
-                          vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                          vk::PipelineStageFlagBits2::eComputeShader | depth_tests |
-                              vk::PipelineStageFlagBits2::eFragmentShader,
-                          vk::AccessFlagBits2::eNone, depth_tests, depth_writes);
+            ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
+                         vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                         vk::PipelineStageFlagBits2::eComputeShader | depth_tests |
+                             vk::PipelineStageFlagBits2::eFragmentShader,
+                         vk::AccessFlagBits2::eNone, depth_tests, depth_writes,
+                         vk::ImageAspectFlagBits::eDepth);
             cmd.beginRendering(rendering, dl);
         }
         DrawCharacters(cmd, Scene::DrawList::Character, character_pipeline, sets, header, packet,
@@ -1997,20 +1992,22 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         if (!drawn || !Particles::HasDraws(header, packet.data, group)) {
             return;
         }
-        depth_barrier(vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                      vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
-                      depth_tests | vk::PipelineStageFlagBits2::eFragmentShader |
-                          vk::PipelineStageFlagBits2::eTransfer,
-                      vk::AccessFlagBits2::eDepthStencilAttachmentRead |
-                          vk::AccessFlagBits2::eShaderSampledRead |
-                          vk::AccessFlagBits2::eTransferRead);
+        ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                     vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
+                     depth_tests | vk::PipelineStageFlagBits2::eFragmentShader |
+                         vk::PipelineStageFlagBits2::eTransfer,
+                     vk::AccessFlagBits2::eDepthStencilAttachmentRead |
+                         vk::AccessFlagBits2::eShaderSampledRead |
+                         vk::AccessFlagBits2::eTransferRead,
+                     vk::ImageAspectFlagBits::eDepth);
         Particles::RecordDraws(cmd, header, packet.data, packet.address,
                                scene_slots[packet.slot].buffer, offset, Look::SceneView(), depth,
                                extent, group);
-        depth_barrier(vk::ImageLayout::eDepthStencilReadOnlyOptimal,
-                      vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                      depth_tests | vk::PipelineStageFlagBits2::eFragmentShader,
-                      vk::AccessFlagBits2::eNone, depth_tests, depth_writes);
+        ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
+                     vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                     depth_tests | vk::PipelineStageFlagBits2::eFragmentShader,
+                     vk::AccessFlagBits2::eNone, depth_tests, depth_writes,
+                     vk::ImageAspectFlagBits::eDepth);
     };
     low_particles(Particles::Group::LowOpaque);
     PassTimes::Mark(cmd, PassTimes::Pass::LowOpaque);
@@ -2039,11 +2036,12 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                             Timestamps * slot_index + ForwardTimestamp, dl);
     }
     // The effects in front test against the depth, and the fog and the bloom read it.
-    depth_barrier(vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                  vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
-                  depth_tests | vk::PipelineStageFlagBits2::eFragmentShader,
-                  vk::AccessFlagBits2::eDepthStencilAttachmentRead |
-                      vk::AccessFlagBits2::eShaderSampledRead);
+    ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                 vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
+                 depth_tests | vk::PipelineStageFlagBits2::eFragmentShader,
+                 vk::AccessFlagBits2::eDepthStencilAttachmentRead |
+                     vk::AccessFlagBits2::eShaderSampledRead,
+                 vk::ImageAspectFlagBits::eDepth);
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::EffectsInFront);
         Effects::RecordTransparentFg(cmd, header, packet.data, packet.address,
