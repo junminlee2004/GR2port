@@ -648,12 +648,20 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
         .storeOp = vk::AttachmentStoreOp::eStore,
         .clearValue = {.depthStencil = {.depth = 0.0f}},
     };
-    cmd.beginRendering({.renderArea = {{0, 0}, extent},
-                        .layerCount = 1,
-                        .colorAttachmentCount = static_cast<u32>(colors.size()),
-                        .pColorAttachments = colors.data(),
-                        .pDepthAttachment = &depth_attachment},
-                       dl);
+    const auto begin = [&] {
+        cmd.beginRendering({.renderArea = {{0, 0}, extent},
+                            .layerCount = 1,
+                            .colorAttachmentCount = static_cast<u32>(colors.size()),
+                            .pColorAttachments = colors.data(),
+                            .pDepthAttachment = &depth_attachment},
+                           dl);
+    };
+    begin();
+    // Every rendering after this one keeps what the surfaces and the depth hold.
+    for (vk::RenderingAttachmentInfo& color : colors) {
+        color.loadOp = vk::AttachmentLoadOp::eLoad;
+    }
+    depth_attachment.loadOp = vk::AttachmentLoadOp::eLoad;
     // A negative height keeps the game's y-up clip space.
     const vk::Viewport viewport = Upscaler::SceneViewport(extent);
     cmd.setViewport(0, viewport, dl);
@@ -678,37 +686,19 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
     // The game's stencil keeps vegetation out of its decals: here, the vegetation draws after them.
     if (drawn && g_draw_decals && header.world_decals != 0) {
         cmd.endRendering(dl);
-        for (vk::RenderingAttachmentInfo& color : colors) {
-            color.loadOp = vk::AttachmentLoadOp::eLoad;
-        }
         RecordDecals(cmd, header.world_decals, SceneRing::SlotCommands(slot).decal_fronts, address,
                      depth, colors, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::WorldDecals);
-        depth_attachment.loadOp = vk::AttachmentLoadOp::eLoad;
-        cmd.beginRendering({.renderArea = {{0, 0}, extent},
-                            .layerCount = 1,
-                            .colorAttachmentCount = static_cast<u32>(colors.size()),
-                            .pColorAttachments = colors.data(),
-                            .pDepthAttachment = &depth_attachment},
-                           dl);
+        begin();
     }
     // The game draws metaballs after the other world categories and before vegetation; their
     // rendering adds the mask that stands for their stencil.
     if (drawn && header.metaballs != 0) {
         cmd.endRendering(dl);
-        for (vk::RenderingAttachmentInfo& color : colors) {
-            color.loadOp = vk::AttachmentLoadOp::eLoad;
-        }
-        depth_attachment.loadOp = vk::AttachmentLoadOp::eLoad;
         Metaballs::RecordSurfaces(cmd, header, address, buffer, offset, colors, depth_attachment,
                                   extent);
         PassTimes::Mark(cmd, PassTimes::Pass::Metaballs);
-        cmd.beginRendering({.renderArea = {{0, 0}, extent},
-                            .layerCount = 1,
-                            .colorAttachmentCount = static_cast<u32>(colors.size()),
-                            .pColorAttachments = colors.data(),
-                            .pDepthAttachment = &depth_attachment},
-                           dl);
+        begin();
     }
     if (drawn) {
         Vegetation::RecordSurfaces(cmd, header, address, buffer, offset);
@@ -716,16 +706,7 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
         // The particles collide with the world without the mesh particles and characters.
         cmd.endRendering(dl);
         Particles::RecordCollision(cmd, depth, extent);
-        for (vk::RenderingAttachmentInfo& color : colors) {
-            color.loadOp = vk::AttachmentLoadOp::eLoad;
-        }
-        depth_attachment.loadOp = vk::AttachmentLoadOp::eLoad;
-        cmd.beginRendering({.renderArea = {{0, 0}, extent},
-                            .layerCount = 1,
-                            .colorAttachmentCount = static_cast<u32>(colors.size()),
-                            .pColorAttachments = colors.data(),
-                            .pDepthAttachment = &depth_attachment},
-                           dl);
+        begin();
         Particles::RecordSurfaces(cmd, header, packet, address, buffer, offset);
         PassTimes::Mark(cmd, PassTimes::Pass::ParticleSurfaces);
     }
