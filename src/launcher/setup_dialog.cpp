@@ -3007,6 +3007,107 @@ void Build(HWND window, Dialog& dialog) {
     SetFocus(GetDlgItem(window, IDOK));
 }
 
+void SetDefaults(Dialog& dialog) {
+    ShowDisplay(dialog, Settings::Display{});
+    ShowVolume(dialog, GeneralSettings{}.volume_slider.value);
+    ShowAudioBackend(dialog, AudioSettings{}.audio_backend.value, {});
+    ShowGame(dialog, Settings::Game{});
+    ShowGraphics(dialog, Settings::Graphics{});
+    ShowUpscaler(dialog, Settings::Graphics{});
+    ShowTextureStreaming(dialog, Settings::Graphics{}.texture_streaming_mb);
+    ShowPreset(dialog);
+    for (const Toggle& toggle : Toggles) {
+        Check(dialog, toggle.id, toggle.fallback);
+    }
+    ShowGyroDeadzone(dialog, InputSettings{}.gyro_deadzone.value);
+    ShowDeadzones(dialog, DefaultDeadzones);
+    ShowMouse(dialog, Settings::Mouse{});
+    Check(dialog, IdTouchSwipe, false);
+    Check(dialog, IdTrophyPopups, !GeneralSettings{}.trophy_popup_disabled.value);
+    dialog.key_bindings = DefaultKeyBindings();
+    dialog.hotkeys = DefaultHotkeys();
+    dialog.pad_bindings = DefaultPadBindings();
+    dialog.trophy_list = {std::string(Input::TrophyListKeysDefault),
+                          std::string(Input::TrophyListButtonsDefault)};
+    ShowTrophyList(dialog);
+    ShowLanguage(dialog, GeneralSettings{}.console_language.value);
+    ShowPaths(dialog, {}, false);
+}
+
+void ChooseGameFolder(HWND window, const Dialog& dialog) {
+    const std::optional<std::filesystem::path> folder = PickFolder(
+        window, Language::Text(L"Choose the folder that holds your game and its update"));
+    if (!folder) {
+        return;
+    }
+    if (!GameCheck::HoldsGame(*folder)) {
+        Tell(window, Phrase{L"No game or update was found in\n{0}", {folder->wstring()}},
+             L"Game Folder", MB_OK | MB_ICONWARNING);
+        return;
+    }
+    SetWindowTextW(Item(dialog, IdGameFolder), folder->c_str());
+}
+
+void ChangeTrophyInputs(HWND window, Dialog& dialog, bool pad) {
+    std::string inputs = CaptureCombination(window, dialog.font, dialog.dpi,
+                                            Language::Text(L"Trophy List in Game"), pad);
+    const KeyBindings keys =
+        dialog.key_bindings ? *dialog.key_bindings : ReadKeyBindings(dialog.input_config);
+    if (const std::string_view owner =
+            pad ? std::string_view{} : InputOwner(inputs, keys, dialog.hotkeys, {}, TrophyListName);
+        !owner.empty()) {
+        Tell(
+            window,
+            Phrase{L"{0} is already used by {1}; {2} keeps its key.",
+                   {CombinationText(inputs, false, {}), Language::Text(Common::UTF8ToUTF16W(owner)),
+                    Language::Text(L"Trophy List in Game")}},
+            L"Trophies", MB_OK | MB_ICONWARNING);
+    } else if (!inputs.empty()) {
+        dialog.trophy_list[pad] = std::move(inputs);
+        ShowTrophyList(dialog);
+    }
+}
+
+// Ok saves everything the dialog shows.
+void Save(HWND window, Dialog& dialog) {
+    dialog.values.display = ReadDisplay(dialog);
+    dialog.values.game = ReadGame(dialog);
+    dialog.values.graphics = ReadGraphics(dialog);
+    dialog.values.mouse = ReadMouse(dialog);
+    dialog.values.proxy = ReadProxy(dialog);
+    Settings::Set(dialog.values);
+    // SaveController below writes what these setters change to config.json.
+    CoreSettings.SetConsoleLanguage(Language::Current());
+    CoreSettings.SetVolumeSlider(
+        static_cast<int>(SendMessageW(Item(dialog, IdVolume), TBM_GETPOS, 0, 0)));
+    const u32 audio_backend = static_cast<u32>(Selected(Item(dialog, IdAudioBackend)));
+    CoreSettings.SetAudioBackend(audio_backend);
+    AudioDevices::Set(audio_backend,
+                      {dialog.audio_devices[Selected(Item(dialog, IdAudioDevice))],
+                       dialog.audio_devices[Selected(Item(dialog, IdPadSpeakerDevice))]});
+    CoreSettings.SetTrophyPopupDisabled(!Checked(dialog, IdTrophyPopups));
+    dialog.restart = SavePaths(dialog);
+    SaveOnline(window, dialog);
+    SaveController(window, dialog);
+    if (dialog.key_bindings && !SaveKeyBindings(dialog.input_config, *dialog.key_bindings)) {
+        Tell(window, L"The key bindings could not be saved.", L"Key Bindings",
+             MB_OK | MB_ICONWARNING);
+    }
+    if (dialog.pad_bindings && !SavePadBindings(dialog.input_config, *dialog.pad_bindings)) {
+        Tell(window, L"The button bindings could not be saved.", L"Button Bindings",
+             MB_OK | MB_ICONWARNING);
+    }
+    if (dialog.hotkeys != dialog.hotkeys_saved &&
+        !SaveConfigLines(dialog.global_config, HotkeyLines(dialog.hotkeys))) {
+        Tell(window, L"The input config could not be saved.", L"Key Bindings",
+             MB_OK | MB_ICONWARNING);
+    }
+    if (dialog.trophy_list != dialog.trophy_list_saved &&
+        !SaveConfigLines(dialog.global_config, TrophyListLines(dialog.trophy_list))) {
+        Tell(window, L"The input config could not be saved.", L"Trophies", MB_OK | MB_ICONWARNING);
+    }
+}
+
 void Command(HWND window, Dialog& dialog, int id, int code) {
     switch (id) {
     case IdFullscreen:
@@ -3096,45 +3197,12 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
         break;
     case IdDefaults:
         if (code == BN_CLICKED) {
-            ShowDisplay(dialog, Settings::Display{});
-            ShowVolume(dialog, GeneralSettings{}.volume_slider.value);
-            ShowAudioBackend(dialog, AudioSettings{}.audio_backend.value, {});
-            ShowGame(dialog, Settings::Game{});
-            ShowGraphics(dialog, Settings::Graphics{});
-            ShowUpscaler(dialog, Settings::Graphics{});
-            ShowTextureStreaming(dialog, Settings::Graphics{}.texture_streaming_mb);
-            ShowPreset(dialog);
-            for (const Toggle& toggle : Toggles) {
-                Check(dialog, toggle.id, toggle.fallback);
-            }
-            ShowGyroDeadzone(dialog, InputSettings{}.gyro_deadzone.value);
-            ShowDeadzones(dialog, DefaultDeadzones);
-            ShowMouse(dialog, Settings::Mouse{});
-            Check(dialog, IdTouchSwipe, false);
-            Check(dialog, IdTrophyPopups, !GeneralSettings{}.trophy_popup_disabled.value);
-            dialog.key_bindings = DefaultKeyBindings();
-            dialog.hotkeys = DefaultHotkeys();
-            dialog.pad_bindings = DefaultPadBindings();
-            dialog.trophy_list = {std::string(Input::TrophyListKeysDefault),
-                                  std::string(Input::TrophyListButtonsDefault)};
-            ShowTrophyList(dialog);
-            ShowLanguage(dialog, GeneralSettings{}.console_language.value);
-            ShowPaths(dialog, {}, false);
+            SetDefaults(dialog);
         }
         break;
     case IdGameFolderBrowse:
         if (code == BN_CLICKED) {
-            const std::optional<std::filesystem::path> folder = PickFolder(
-                window, Language::Text(L"Choose the folder that holds your game and its update"));
-            if (!folder) {
-                break;
-            }
-            if (!GameCheck::HoldsGame(*folder)) {
-                Tell(window, Phrase{L"No game or update was found in\n{0}", {folder->wstring()}},
-                     L"Game Folder", MB_OK | MB_ICONWARNING);
-                break;
-            }
-            SetWindowTextW(Item(dialog, IdGameFolder), folder->c_str());
+            ChooseGameFolder(window, dialog);
         }
         break;
     case IdImportSave:
@@ -3231,25 +3299,7 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
     case IdTrophyKeysChange:
     case IdTrophyButtonsChange:
         if (code == BN_CLICKED) {
-            const bool pad = id == IdTrophyButtonsChange;
-            std::string inputs = CaptureCombination(window, dialog.font, dialog.dpi,
-                                                    Language::Text(L"Trophy List in Game"), pad);
-            const KeyBindings keys =
-                dialog.key_bindings ? *dialog.key_bindings : ReadKeyBindings(dialog.input_config);
-            if (const std::string_view owner =
-                    pad ? std::string_view{}
-                        : InputOwner(inputs, keys, dialog.hotkeys, {}, TrophyListName);
-                !owner.empty()) {
-                Tell(window,
-                     Phrase{L"{0} is already used by {1}; {2} keeps its key.",
-                            {CombinationText(inputs, false, {}),
-                             Language::Text(Common::UTF8ToUTF16W(owner)),
-                             Language::Text(L"Trophy List in Game")}},
-                     L"Trophies", MB_OK | MB_ICONWARNING);
-            } else if (!inputs.empty()) {
-                dialog.trophy_list[pad] = std::move(inputs);
-                ShowTrophyList(dialog);
-            }
+            ChangeTrophyInputs(window, dialog, id == IdTrophyButtonsChange);
         }
         break;
     case IdTrophyKeysClear:
@@ -3259,47 +3309,10 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
             ShowTrophyList(dialog);
         }
         break;
-    case IDOK: {
-        dialog.values.display = ReadDisplay(dialog);
-        dialog.values.game = ReadGame(dialog);
-        dialog.values.graphics = ReadGraphics(dialog);
-        dialog.values.mouse = ReadMouse(dialog);
-        dialog.values.proxy = ReadProxy(dialog);
-        Settings::Set(dialog.values);
-        // SaveController below writes what these setters change to config.json.
-        CoreSettings.SetConsoleLanguage(Language::Current());
-        CoreSettings.SetVolumeSlider(
-            static_cast<int>(SendMessageW(Item(dialog, IdVolume), TBM_GETPOS, 0, 0)));
-        const u32 audio_backend = static_cast<u32>(Selected(Item(dialog, IdAudioBackend)));
-        CoreSettings.SetAudioBackend(audio_backend);
-        AudioDevices::Set(audio_backend,
-                          {dialog.audio_devices[Selected(Item(dialog, IdAudioDevice))],
-                           dialog.audio_devices[Selected(Item(dialog, IdPadSpeakerDevice))]});
-        CoreSettings.SetTrophyPopupDisabled(!Checked(dialog, IdTrophyPopups));
-        dialog.restart = SavePaths(dialog);
-        SaveOnline(window, dialog);
-        SaveController(window, dialog);
-        if (dialog.key_bindings && !SaveKeyBindings(dialog.input_config, *dialog.key_bindings)) {
-            Tell(window, L"The key bindings could not be saved.", L"Key Bindings",
-                 MB_OK | MB_ICONWARNING);
-        }
-        if (dialog.pad_bindings && !SavePadBindings(dialog.input_config, *dialog.pad_bindings)) {
-            Tell(window, L"The button bindings could not be saved.", L"Button Bindings",
-                 MB_OK | MB_ICONWARNING);
-        }
-        if (dialog.hotkeys != dialog.hotkeys_saved &&
-            !SaveConfigLines(dialog.global_config, HotkeyLines(dialog.hotkeys))) {
-            Tell(window, L"The input config could not be saved.", L"Key Bindings",
-                 MB_OK | MB_ICONWARNING);
-        }
-        if (dialog.trophy_list != dialog.trophy_list_saved &&
-            !SaveConfigLines(dialog.global_config, TrophyListLines(dialog.trophy_list))) {
-            Tell(window, L"The input config could not be saved.", L"Trophies",
-                 MB_OK | MB_ICONWARNING);
-        }
+    case IDOK:
+        Save(window, dialog);
         EndDialog(window, IDOK);
         break;
-    }
     case IDCANCEL:
         Language::Use(CoreSettings.GetConsoleLanguage());
         EndDialog(window, IDCANCEL);
