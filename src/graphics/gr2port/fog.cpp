@@ -323,9 +323,7 @@ void Clear(vk::CommandBuffer cmd) {
             .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
         });
     }
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
-                          .pImageMemoryBarriers = barriers.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, barriers);
     const vk::ImageSubresourceRange range{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
     const auto clear = [&](const Image& image, float value, float alpha) {
         cmd.clearColorImage(image.image, vk::ImageLayout::eGeneral,
@@ -360,9 +358,7 @@ void ClearUnused(vk::CommandBuffer cmd) {
             .subresourceRange = range,
         };
     }
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
-                          .pImageMemoryBarriers = barriers.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, barriers);
     for (const vk::Image image : images) {
         cmd.clearColorImage(image, vk::ImageLayout::eGeneral,
                             vk::ClearColorValue{.float32 = std::array{0.0f, 0.0f, 0.0f, 1.0f}},

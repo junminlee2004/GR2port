@@ -601,6 +601,13 @@ void GlobalBarrier(const Device& device, vk::CommandBuffer cmd, vk::PipelineStag
     cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &barrier}, device.dispatch);
 }
 
+void ImageBarriers(const Device& device, vk::CommandBuffer cmd,
+                   std::span<const vk::ImageMemoryBarrier2> barriers) {
+    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
+                          .pImageMemoryBarriers = barriers.data()},
+                         device.dispatch);
+}
+
 #ifdef __APPLE__
 namespace {
 

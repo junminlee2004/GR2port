@@ -1145,9 +1145,7 @@ bool CopyKept(vk::CommandBuffer cmd, u32 handle, VAddr source, const Movies::Fra
             .subresourceRange = range,
         },
     }};
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
-                          .pImageMemoryBarriers = barriers.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, barriers);
     const vk::ImageCopy copy{
         .srcSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
         .dstSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
@@ -1162,9 +1160,7 @@ bool CopyKept(vk::CommandBuffer cmd, u32 handle, VAddr source, const Movies::Fra
         barrier.dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead;
         std::swap(barrier.oldLayout, barrier.newLayout);
     }
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
-                          .pImageMemoryBarriers = barriers.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, barriers);
     return true;
 }
 
@@ -1418,9 +1414,7 @@ void FinishUploads(vk::CommandBuffer cmd, u64 frame) {
             barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
             barrier.newLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
         }
-        cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
-                              .pImageMemoryBarriers = barriers.data()},
-                             dl);
+        ImageBarriers(*g_device, cmd, barriers);
     }
     for (u32 i = 0; i < count; i++) {
         Upload& upload = g_uploads[i];
@@ -1494,9 +1488,7 @@ void RecordShrinks(vk::CommandBuffer cmd, u64 frame, std::span<const Change> cha
     if (barriers.empty()) {
         return;
     }
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
-                          .pImageMemoryBarriers = barriers.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, barriers);
     std::vector<vk::ImageCopy> copies;
     for (size_t i = 0; i < changes.size(); i++) {
         if (!images[i].image) {
@@ -1532,9 +1524,7 @@ void RecordShrinks(vk::CommandBuffer cmd, u64 frame, std::span<const Change> cha
         target.oldLayout = vk::ImageLayout::eTransferDstOptimal;
         target.newLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
     }
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
-                          .pImageMemoryBarriers = barriers.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, barriers);
     for (size_t i = 0; i < changes.size(); i++) {
         if (!images[i].image) {
             continue;

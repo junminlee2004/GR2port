@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -130,6 +131,10 @@ void ImageBarrier(const Device& device, vk::CommandBuffer cmd, vk::Image image,
 void GlobalBarrier(const Device& device, vk::CommandBuffer cmd, vk::PipelineStageFlags2 src_stage,
                    vk::AccessFlags2 src_access, vk::PipelineStageFlags2 dst_stage,
                    vk::AccessFlags2 dst_access);
+
+/// Records image barriers together.
+void ImageBarriers(const Device& device, vk::CommandBuffer cmd,
+                   std::span<const vk::ImageMemoryBarrier2> barriers);
 
 /// Creates the instance, window's surface, and a device on the first discrete GPU, else the first
 /// GPU, with the features the renderer needs and a queue family that draws and presents to it.

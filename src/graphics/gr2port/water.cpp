@@ -205,9 +205,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk:
          .image = g_depth_copy.image,
          .subresourceRange = DepthRange},
     }};
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(to_copy.size()),
-                          .pImageMemoryBarriers = to_copy.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, to_copy);
     const vk::ImageCopy region{
         .srcSubresource = {vk::ImageAspectFlagBits::eDepth, 0, 0, 1},
         .dstSubresource = {vk::ImageAspectFlagBits::eDepth, 0, 0, 1},

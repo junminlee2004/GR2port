@@ -338,9 +338,7 @@ void RecordCopy(vk::CommandBuffer cmd, u64 address, const Image& depth, vk::Exte
              .image = depth.image,
              .subresourceRange = DepthRange},
         }};
-        cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(to_fog.size()),
-                              .pImageMemoryBarriers = to_fog.data()},
-                             dl);
+        ImageBarriers(*g_device, cmd, to_fog);
         const vk::RenderingAttachmentInfo behind{
             .imageView = copy.view,
             .imageLayout = ColorLayout,
@@ -379,9 +377,7 @@ void RecordCopy(vk::CommandBuffer cmd, u64 address, const Image& depth, vk::Exte
              .image = depth.image,
              .subresourceRange = DepthRange},
         }};
-        cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(to_panes.size()),
-                              .pImageMemoryBarriers = to_panes.data()},
-                             dl);
+        ImageBarriers(*g_device, cmd, to_panes);
         return;
     }
 
@@ -411,9 +407,7 @@ void RecordCopy(vk::CommandBuffer cmd, u64 address, const Image& depth, vk::Exte
          .image = depth.image,
          .subresourceRange = DepthRange},
     }};
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(to_copy.size()),
-                          .pImageMemoryBarriers = to_copy.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, to_copy);
     const vk::ImageCopy region{
         .srcSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
         .dstSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
@@ -439,9 +433,7 @@ void RecordCopy(vk::CommandBuffer cmd, u64 address, const Image& depth, vk::Exte
          .image = g_behind.image,
          .subresourceRange = ColorRange},
     }};
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(copied.size()),
-                          .pImageMemoryBarriers = copied.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, copied);
     const vk::RenderingAttachmentInfo behind{
         .imageView = g_behind.view,
         .imageLayout = ColorLayout,
@@ -474,9 +466,7 @@ void RecordCopy(vk::CommandBuffer cmd, u64 address, const Image& depth, vk::Exte
          .image = depth.image,
          .subresourceRange = DepthRange},
     }};
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(to_panes.size()),
-                          .pImageMemoryBarriers = to_panes.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, to_panes);
 }
 
 } // namespace
@@ -570,9 +560,7 @@ void RecordPaneFog(vk::CommandBuffer cmd, const Scene::Header& header, u64 addre
          .image = Look::SceneImage(),
          .subresourceRange = ColorRange},
     }};
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(to_fog.size()),
-                          .pImageMemoryBarriers = to_fog.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, to_fog);
     const vk::RenderingAttachmentInfo scene_attachment{
         .imageView = Look::SceneView(),
         .imageLayout = ColorLayout,

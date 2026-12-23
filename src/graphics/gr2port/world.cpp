@@ -365,9 +365,7 @@ void StartHistories(vk::CommandBuffer cmd) {
                 .subresourceRange = range,
             };
         }
-        cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
-                              .pImageMemoryBarriers = barriers.data()},
-                             dl);
+        ImageBarriers(*g_device, cmd, barriers);
         for (const vk::Image image : histories) {
             cmd.clearColorImage(image, vk::ImageLayout::eGeneral,
                                 vk::ClearColorValue{.float32 = std::array<float, 4>{}}, range, dl);
@@ -688,9 +686,7 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
                                    .float32 = std::array<float, 4>{0.0f, 0.0f, 0.0f, 0.0f}}},
         };
     }
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
-                          .pImageMemoryBarriers = barriers.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, barriers);
     vk::RenderingAttachmentInfo depth_attachment{
         .imageView = depth.view,
         .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
@@ -789,9 +785,7 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
         barrier.oldLayout = vk::ImageLayout::eColorAttachmentOptimal;
         barrier.newLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
     }
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
-                          .pImageMemoryBarriers = barriers.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, barriers);
     if (drawn) {
         Metaballs::RecordBlur(cmd, header, g_surfaces[1], extent);
         Particles::RecordEmitterColors(cmd, header, address);

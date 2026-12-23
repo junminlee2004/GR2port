@@ -1618,9 +1618,7 @@ void CopyDepth(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D extent) {
          .image = g_depth_copy.image,
          .subresourceRange = DepthRange},
     }};
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(before.size()),
-                          .pImageMemoryBarriers = before.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, before);
     const vk::ImageCopy region{
         .srcSubresource = {vk::ImageAspectFlagBits::eDepth, 0, 0, 1},
         .dstSubresource = {vk::ImageAspectFlagBits::eDepth, 0, 0, 1},
@@ -1645,9 +1643,7 @@ void CopyDepth(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D extent) {
          .image = g_depth_copy.image,
          .subresourceRange = DepthRange},
     }};
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(after.size()),
-                          .pImageMemoryBarriers = after.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, after);
 }
 
 // Copies the scene so far for the passes that read it, as the game's BackupColorBuffer3 does.
@@ -1679,9 +1675,7 @@ void CopyScene(vk::CommandBuffer cmd, vk::Extent2D extent) {
          .image = g_background.image,
          .subresourceRange = ColorRange},
     }};
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(before.size()),
-                          .pImageMemoryBarriers = before.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, before);
     const vk::ImageCopy region{
         .srcSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
         .dstSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
@@ -1706,9 +1700,7 @@ void CopyScene(vk::CommandBuffer cmd, vk::Extent2D extent) {
          .image = g_background.image,
          .subresourceRange = ColorRange},
     }};
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(after.size()),
-                          .pImageMemoryBarriers = after.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, after);
 }
 
 // Outside rendering: turns the scene from the attachment its draws write into the image the half
@@ -1875,9 +1867,7 @@ void DownsampleDepth(vk::CommandBuffer cmd, const Image& depth, bool attached, v
          .image = g_half_depth_copy.image,
          .subresourceRange = DepthRange},
     }};
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(copied.size()),
-                          .pImageMemoryBarriers = copied.data()},
-                         dl);
+    ImageBarriers(*g_device, cmd, copied);
 }
 
 // Outside rendering, after the half draws: moves the depth they wrote into the scene's where it is

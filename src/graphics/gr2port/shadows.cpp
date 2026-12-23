@@ -232,9 +232,7 @@ void Transition(vk::CommandBuffer cmd, vk::ImageLayout from, vk::ImageLayout to,
     std::array barriers{array_barrier, array_barrier};
     barriers[1].image = g_last_map.image;
     barriers[1].subresourceRange.layerCount = 1;
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(barriers.size()),
-                          .pImageMemoryBarriers = barriers.data()},
-                         g_device->dispatch);
+    ImageBarriers(*g_device, cmd, barriers);
 }
 
 // The timer's mark after part of cascade: opaque casters, alpha-tested casters, leaves, particles.
