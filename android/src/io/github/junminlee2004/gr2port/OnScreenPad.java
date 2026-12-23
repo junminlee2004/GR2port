@@ -418,11 +418,7 @@ final class OnScreenPad extends View {
     private int roleAt(float x, float y) {
         for (int stick = 0; stick < 2; stick++) {
             int control = LEFT_STICK + stick;
-            boolean held = false;
-            for (int role : roles) {
-                held |= role == STICK + stick;
-            }
-            if (!held && Math.hypot(x - centreX[control], y - centreY[control])
+            if (!held(stick) && Math.hypot(x - centreX[control], y - centreY[control])
                     <= STICK_RADIUS * STICK_GRAB * unit[control]) {
                 return STICK + stick;
             }
