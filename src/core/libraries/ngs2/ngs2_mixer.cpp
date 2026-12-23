@@ -24,6 +24,8 @@ namespace Libraries::Ngs2::Mixer {
 namespace {
 
 constexpr u32 MaxChannels = 8;
+// The channel of the low frequency effects.
+constexpr u32 LfeChannel = 3;
 constexpr u32 MaxPorts = 16;
 constexpr u32 MaxMatrixLevels = MaxChannels * MaxChannels;
 constexpr u32 MaxFilters = 16;
@@ -844,7 +846,7 @@ void ControlOne(Voice& voice, const void* param, Resolver resolve) {
         // One level for the low frequency effects channel, one for the others.
         const auto limit = [](float value) { return value >= 0.0f ? std::min(value, 4.0f) : 0.0f; };
         voice.mastering.gain.fill(limit(Read<float>(param, 8)));
-        voice.mastering.gain[3] = limit(Read<float>(param, 0xc));
+        voice.mastering.gain[LfeChannel] = limit(Read<float>(param, 0xc));
         break;
     }
     case ParamSubmixerUserFx:
@@ -1319,12 +1321,12 @@ void RunCompressor(System& system, Voice& voice, u32 channels) {
         const bool apart = (compressor.flags & 8) != 0;
         float loudest = 0.0f;
         for (u32 ch = 0; ch < channels; ++ch) {
-            if (!apart || ch != 3) {
+            if (!apart || ch != LfeChannel) {
                 loudest = std::max(loudest, levels[ch]);
             }
         }
         for (u32 ch = 0; ch < channels; ++ch) {
-            if (!apart || ch != 3) {
+            if (!apart || ch != LfeChannel) {
                 levels[ch] = loudest;
             }
         }
@@ -1844,7 +1846,7 @@ std::unique_ptr<Reverb> MakeReverb(u32 sample_rate, u32 size) {
     for (auto& line : reverb->stage_lines) {
         line.assign(steps, 0.0f);
     }
-    reverb->room_filter.skip_channels = 1u << 3;
+    reverb->room_filter.skip_channels = 1u << LfeChannel;
     return reverb;
 }
 
@@ -2108,7 +2110,7 @@ void RunReverb(System& system, Voice& voice) {
     if (channels == 8 || channels == 6 || channels == 2) {
         Ramp(in, mono, grain, share, share, false);
         for (u32 ch = 1; ch < channels; ++ch) {
-            if (ch != 3) {
+            if (ch != LfeChannel) {
                 Ramp(in + static_cast<size_t>(ch) * grain, mono, grain, share, share, true);
             }
         }
@@ -2174,7 +2176,7 @@ void RunReverb(System& system, Voice& voice) {
     }
     for (u32 ch = 0; ch < channels; ++ch) {
         float* plane = out + static_cast<size_t>(ch) * grain;
-        if (ch == 3) {
+        if (ch == LfeChannel) {
             std::copy_n(in + static_cast<size_t>(ch) * grain, grain, plane);
             continue;
         }
@@ -2203,7 +2205,7 @@ void RunReverb(System& system, Voice& voice) {
     RunFilter(reverb.room_filter, out, channels, grain);
     for (u32 ch = 0; ch < channels; ++ch) {
         float* plane = out + static_cast<size_t>(ch) * grain;
-        const float wet = ch == 3 ? 0.0f : reverb.wet;
+        const float wet = ch == LfeChannel ? 0.0f : reverb.wet;
         Ramp(plane, plane, grain, reverb.restart ? wet : reverb.last_wet[ch], wet, false);
         Ramp(in + static_cast<size_t>(ch) * grain, plane, grain,
              reverb.restart ? reverb.dry : reverb.last_dry[ch], reverb.dry, true);
@@ -2282,7 +2284,7 @@ void RunDelay(System& system, Voice& voice) {
         const float* in = &voice.input[static_cast<size_t>(ch) * grain];
         float* out = &system.out[static_cast<size_t>(ch) * grain];
         // The low frequency effects and the channels the game names pass untouched.
-        if (ch == 3 || (delay.skip_channels >> ch & 1) != 0) {
+        if (ch == LfeChannel || (delay.skip_channels >> ch & 1) != 0) {
             std::copy_n(in, grain, out);
             continue;
         }
@@ -2426,8 +2428,8 @@ void WriteOutput(System& system, Voice& voice, const OrbisNgs2RenderBufferInfo* 
     if (mastering.restart || !mastering.lfe_filter) {
         mastering.lfe_history = {};
     }
-    if (mastering.lfe_filter && voice.channels > 4 && channels > 3) {
-        float* samples = &system.out[static_cast<size_t>(3) * grain];
+    if (mastering.lfe_filter && voice.channels > 4 && channels > LfeChannel) {
+        float* samples = &system.out[static_cast<size_t>(LfeChannel) * grain];
         for (u32 step = 0; step < 2; ++step) {
             const auto& c = mastering.lfe_coefs[step];
             auto& history = mastering.lfe_history[step];
