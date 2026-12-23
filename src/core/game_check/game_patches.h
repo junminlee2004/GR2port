@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <string>
 #include <string_view>
@@ -80,6 +81,23 @@ inline constexpr std::array RenderSizes{
     RenderSize{"1080p", 1080, 1920}, RenderSize{"1440p", 1440, 2560}, RenderSize{"4K", 2160, 3840},
     RenderSize{"5K", 2880, 5120},    RenderSize{"8K", 4320, 7680},
 };
+
+/// The place of a frame rate, an aspect or a render size in its table. A frame rate the table
+/// lacks gives the PS4's 30 FPS, an aspect the first, a render size the game's own 1080p.
+inline int FrameRateChoice(u32 fps) {
+    const auto rate = std::ranges::find(FrameRates, fps, &FrameRate::fps);
+    return rate != FrameRates.end() ? static_cast<int>(rate - FrameRates.begin()) : Ps4FrameRate;
+}
+inline int AspectChoice(std::string_view name) {
+    const auto aspect = std::ranges::find(Aspects, name, &Aspect::name);
+    return aspect != Aspects.end() ? static_cast<int>(aspect - Aspects.begin()) : 0;
+}
+inline int RenderSizeChoice(std::string_view name) {
+    const auto size = std::ranges::find(RenderSizes, name, &RenderSize::name);
+    const auto own_size =
+        std::ranges::find(RenderSizes, std::string_view{"1080p"}, &RenderSize::name);
+    return static_cast<int>((size != RenderSizes.end() ? size : own_size) - RenderSizes.begin());
+}
 
 /// GR2 online is always on, with these servers, whatever the config files say.
 inline constexpr std::string_view ShadNetServer = "srv.shadps4.net:31313";

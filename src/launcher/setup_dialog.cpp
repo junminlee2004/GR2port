@@ -1877,25 +1877,11 @@ void UpdateEnabled(const Dialog& dialog) {
 }
 
 void ShowGame(const Dialog& dialog, const Settings::Game& game) {
-    const auto rate =
-        std::ranges::find(GamePatches::FrameRates, game.frame_rate, &GamePatches::FrameRate::fps);
-    Select(Item(dialog, IdFrameRate), rate != GamePatches::FrameRates.end()
-                                          ? static_cast<int>(rate - GamePatches::FrameRates.begin())
-                                          : GamePatches::Ps4FrameRate);
-    const auto aspect = std::ranges::find(GamePatches::Aspects, std::string_view{game.aspect},
-                                          &GamePatches::Aspect::name);
-    Select(Item(dialog, IdAspect), aspect != GamePatches::Aspects.end()
-                                       ? static_cast<int>(aspect - GamePatches::Aspects.begin())
-                                       : 0);
-    const auto size =
-        std::ranges::find(GamePatches::RenderSizes, std::string_view{game.render_size},
-                          &GamePatches::RenderSize::name);
-    const auto own_size = std::ranges::find(GamePatches::RenderSizes, std::string_view{"1080p"},
-                                            &GamePatches::RenderSize::name);
+    Select(Item(dialog, IdFrameRate), GamePatches::FrameRateChoice(game.frame_rate));
+    Select(Item(dialog, IdAspect), GamePatches::AspectChoice(game.aspect));
     // The internal choices follow the sizes.
     Select(Item(dialog, IdRenderSize),
-           static_cast<int>((size != GamePatches::RenderSizes.end() ? size : own_size) -
-                            GamePatches::RenderSizes.begin()) +
+           GamePatches::RenderSizeChoice(game.render_size) +
                (game.render_internal ? static_cast<int>(GamePatches::RenderSizes.size()) : 0));
     Select(Item(dialog, IdDynamicResolution), static_cast<int>(game.dynamic_resolution));
     Check(dialog, IdDlc, game.dlc_entitlements);

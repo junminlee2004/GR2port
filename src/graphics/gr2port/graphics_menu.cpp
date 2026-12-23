@@ -815,12 +815,7 @@ const auto Table = std::to_array<Setting>({
          }
          return names;
      },
-     [](const Values& values) {
-         const auto& aspects = GamePatches::Aspects;
-         const auto found = std::ranges::find(aspects, std::string_view{values.game.aspect},
-                                              &GamePatches::Aspect::name);
-         return found != aspects.end() ? static_cast<int>(found - aspects.begin()) : 0;
-     },
+     [](const Values& values) { return GamePatches::AspectChoice(values.game.aspect); },
      [](Values& values, int choice) {
          values.game.aspect = std::string(GamePatches::Aspects[choice].name);
      },
@@ -845,13 +840,10 @@ const auto Table = std::to_array<Setting>({
          return names;
      },
      [](const Values& values) {
-         const auto& sizes = GamePatches::RenderSizes;
-         const auto found = std::ranges::find(sizes, std::string_view{values.game.render_size},
-                                              &GamePatches::RenderSize::name);
-         const auto own =
-             std::ranges::find(sizes, std::string_view{"1080p"}, &GamePatches::RenderSize::name);
-         const int size = static_cast<int>((found != sizes.end() ? found : own) - sizes.begin());
-         return values.game.render_internal ? size + static_cast<int>(sizes.size()) : size;
+         const int size = GamePatches::RenderSizeChoice(values.game.render_size);
+         return values.game.render_internal
+                    ? size + static_cast<int>(GamePatches::RenderSizes.size())
+                    : size;
      },
      [](Values& values, int choice) {
          const size_t count = GamePatches::RenderSizes.size();
@@ -947,13 +939,7 @@ const auto Table = std::to_array<Setting>({
          }
          return names;
      },
-     [](const Values& values) {
-         const auto& rates = GamePatches::FrameRates;
-         const auto found =
-             std::ranges::find(rates, values.game.frame_rate, &GamePatches::FrameRate::fps);
-         return found != rates.end() ? static_cast<int>(found - rates.begin())
-                                     : GamePatches::Ps4FrameRate;
-     },
+     [](const Values& values) { return GamePatches::FrameRateChoice(values.game.frame_rate); },
      [](Values& values, int choice) {
          values.game.frame_rate = GamePatches::FrameRates[choice].fps;
      },
