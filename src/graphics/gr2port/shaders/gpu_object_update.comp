@@ -55,6 +55,85 @@ vec4 DescriptionCurve(uint curve, float s) {
                       vec2(CurveU(curve & 0x7ffu), CurveV(float((curve >> 11) << 6), s)), 0.0);
 }
 
+// The turn from up (y) to the direction of a move, whose inverse length is given.
+vec4 UpOnto(vec3 move, float inverse) {
+    const float up = inverse * move.y;
+    vec4 q = vec4(0.0, 0.0, 0.0, 1.0);
+    if (!(up >= uintBitsToFloat(0x3f7fff58u))) {
+        q = vec4(1.0, 0.0, 0.0, 0.0);
+        if (!(up <= uintBitsToFloat(0xbf7fff58u))) {
+            const float z = inverse * move.z;
+            const float w = sqrt(0.5 * up + 0.5);
+            const float x = -inverse * move.x + 0.0;
+            const float across = x * x + z * z;
+            const float inverse_across = 1.0 / sqrt(across);
+            const float k = sqrt(across) * (1.0 / (2.0 * w));
+            q = vec4((inverse_across * z) * k, 0.0, (x * inverse_across) * k, w);
+        }
+    }
+    return q;
+}
+
+// A turn curve at s: the offset in its own column, and the turn in the column after it, whose two
+// rows around s are blended, the second negated where they point apart, at unit length.
+void ReadTurnCurve(uint curve, float s, out vec4 curve_turn, out vec4 offset) {
+    const float along = clamp(max(0.0, s), 0.0, 1.0);
+    const float row_base = float((curve >> 11) << 6);
+    const float middle = 0.5 + floor(63.0 * along);
+    const float column = float(curve & 0x7ffu);
+    const float row = row_base + middle;
+    const float blend = 63.0 * along + -middle;
+    const vec2 at = vec2(clamp((1.0 / 2048.0) * column + uintBitsToFloat(0x3a400000u), 0.0, 1.0),
+                         clamp((1.0 / 1024.0) * row, 0.0, 1.0));
+    const vec4 a = textureLod(sampler2D(curve_texture, curve_sampler), at, 0.0);
+    offset = DescriptionCurve(curve, s);
+    const vec4 b =
+        textureLod(sampler2D(curve_texture, curve_sampler),
+                   vec2(at.x, clamp((1.0 / 1024.0) * row + (1.0 / 1024.0), 0.0, 1.0)), 0.0);
+    const float dot_ab = b.w * a.w + (b.z * a.z + (b.y * a.y + b.x * a.x));
+    vec4 mixed;
+    if (0.0 < dot_ab) {
+        mixed = vec4((b.x - a.x) * blend + a.x, blend * (b.y - a.y) + a.y,
+                     (b.z - a.z) * blend + a.z, (b.w - a.w) * blend + a.w);
+    } else {
+        mixed = vec4((-b.x + -a.x) * blend + a.x, blend * (-b.y + -a.y) + a.y,
+                     (-b.z + -a.z) * blend + a.z, (-b.w + -a.w) * blend + a.w);
+    }
+    const float length_square =
+        mixed.w * mixed.w + (mixed.z * mixed.z + (mixed.y * mixed.y + mixed.x * mixed.x));
+    const float inverse = 1.0 / sqrt(length_square);
+    curve_turn = vec4(inverse * mixed.x, inverse * mixed.y, inverse * mixed.z, inverse * mixed.w);
+}
+
+// The point p turned by q, in the game's order of steps.
+vec3 ObjectTurned(vec4 q, vec3 p) {
+    const float ty = p.y * q.w + (p.z * -q.x + q.z * p.x);
+    const float tz = p.z * q.w + (p.x * -q.y + q.x * p.y);
+    const float tx = p.x * q.w + (p.y * -q.z + q.y * p.z);
+    const float d = p.z * q.z + (p.y * q.y + q.x * p.x);
+    const float rx = q.x * d + (tx * q.w + (tz * q.y + -q.z * ty));
+    const float ry = q.y * d + (ty * q.w + (tx * q.z + -q.x * tz));
+    const float rz = q.z * d + (q.w * tz + (ty * q.x + -q.y * tx));
+    return vec3(rx, ry, rz);
+}
+
+// The turn a, then the turn q.
+vec4 TurnTimes(vec4 q, vec4 a) {
+    return vec4(a.w * q.x + (a.x * q.w + (a.y * -q.z + q.y * a.z)),
+                q.y * a.w + (a.y * q.w + (a.z * -q.x + q.z * a.x)),
+                a.w * q.z + (q.w * a.z + (a.x * -q.y + q.x * a.y)),
+                q.w * a.w + -(q.z * a.z + (q.y * a.y + q.x * a.x)));
+}
+
+// A description's curve `curve` at s, or its own words from `word` on without the curve.
+vec4 CurveOr(uint description, uint curve, uint set, float s, uint word) {
+    vec4 value = DescriptionVector(description, word);
+    if (curve != 0u) {
+        value = DescriptionCurve(curve + set, s);
+    }
+    return value;
+}
+
 void main() {
     uint object = gl_GlobalInvocationID.x;
     if (!IsNull(active_address)) {
@@ -155,27 +234,14 @@ void main() {
                 const float dz = (place_b.z - place_a.z) * sign;
                 const float square = dz * dz + (dy * dy + dx * dx);
                 const float inverse = 1.0 / sqrt(square);
-                const float up = inverse * dy;
-                q = vec4(0.0, 0.0, 0.0, 1.0);
-                if (!(up >= uintBitsToFloat(0x3f7fff58u))) {
-                    q = vec4(1.0, 0.0, 0.0, 0.0);
-                    if (!(up <= uintBitsToFloat(0xbf7fff58u))) {
-                        const float z = inverse * dz;
-                        const float w = sqrt(0.5 * up + 0.5);
-                        const float x = -inverse * dx + 0.0;
-                        const float across = x * x + z * z;
-                        const float inverse_across = 1.0 / sqrt(across);
-                        const float k = sqrt(across) * (1.0 / (2.0 * w));
-                        q = vec4((inverse_across * z) * k, 0.0, (x * inverse_across) * k, w);
-                    }
-                }
+                q = UpOnto(vec3(dx, dy, dz), inverse);
                 // The game leaves the scale from before in the tint's y (outside mode 1 the curves
                 // below replace it).
                 tint.y = scale;
                 scale = max(uintBitsToFloat(0x3c23d70au), sqrt(square));
             }
-            // The time through the description's range, then the turn curve (word 45: two rows
-            // blended, negated where they point apart, unit length) and the offset curve.
+            // The time through the description's range, then the turn curve (word 45) and the offset
+            // curve.
             const float s =
                 (time - range.x) * (1.0 / (uintBitsToFloat(0x3727c5acu) + (range.y - range.x)));
             const uint set = EffectWord(effect, 45u) << 6;
@@ -183,81 +249,22 @@ void main() {
             vec4 curve_turn = vec4(0.0, 0.0, 0.0, 1.0);
             vec4 offset = vec4(0.0, 0.0, 0.0, 1.0);
             if (turn_curve != 0u) {
-                const uint curve = turn_curve + set;
-                const float along = clamp(max(0.0, s), 0.0, 1.0);
-                const float row_base = float((curve >> 11) << 6);
-                const float middle = 0.5 + floor(63.0 * along);
-                const float column = float(curve & 0x7ffu);
-                const float row = row_base + middle;
-                const float blend = 63.0 * along + -middle;
-                const float exact = along * 63.0 + row_base;
-                const vec2 at = vec2(clamp((1.0 / 2048.0) * column + uintBitsToFloat(0x3a400000u),
-                                           0.0, 1.0),
-                                     clamp((1.0 / 1024.0) * row, 0.0, 1.0));
-                const vec4 a = textureLod(sampler2D(curve_texture, curve_sampler), at, 0.0);
-                offset = textureLod(sampler2D(curve_texture, curve_sampler),
-                                    vec2(clamp((1.0 / 2048.0) * column + (1.0 / 4096.0), 0.0, 1.0),
-                                         clamp((1.0 / 1024.0) * exact + (1.0 / 2048.0), 0.0, 1.0)),
-                                    0.0);
-                const vec4 b = textureLod(sampler2D(curve_texture, curve_sampler),
-                                          vec2(at.x, clamp((1.0 / 1024.0) * row + (1.0 / 1024.0),
-                                                           0.0, 1.0)),
-                                          0.0);
-                const float dot_ab = b.w * a.w + (b.z * a.z + (b.y * a.y + b.x * a.x));
-                vec4 mixed;
-                if (0.0 < dot_ab) {
-                    mixed = vec4((b.x - a.x) * blend + a.x, blend * (b.y - a.y) + a.y,
-                                 (b.z - a.z) * blend + a.z, (b.w - a.w) * blend + a.w);
-                } else {
-                    mixed = vec4((-b.x + -a.x) * blend + a.x, blend * (-b.y + -a.y) + a.y,
-                                 (-b.z + -a.z) * blend + a.z, (-b.w + -a.w) * blend + a.w);
-                }
-                const float length_square =
-                    mixed.w * mixed.w +
-                    (mixed.z * mixed.z + (mixed.y * mixed.y + mixed.x * mixed.x));
-                const float inverse = 1.0 / sqrt(length_square);
-                curve_turn = vec4(inverse * mixed.x, inverse * mixed.y, inverse * mixed.z,
-                                  inverse * mixed.w);
+                ReadTurnCurve(turn_curve + set, s, curve_turn, offset);
             }
             // The place: the key's place (with flag 1) plus the offset turned by q and scaled;
             // the scale times the offset's w; the turn q times the curve's turn.
             const vec3 key_place = second ? place_b.xyz : place_a.xyz;
             const vec3 base = (flags & 0x1u) != 0u ? key_place : vec3(0.0);
-            const float ty = offset.y * q.w + (offset.z * -q.x + q.z * offset.x);
-            const float tz = offset.z * q.w + (offset.x * -q.y + q.x * offset.y);
-            const float tx = offset.x * q.w + (offset.y * -q.z + q.y * offset.z);
-            const float d = offset.z * q.z + (offset.y * q.y + q.x * offset.x);
-            const float rx = q.x * d + (tx * q.w + (tz * q.y + -q.z * ty));
-            const float ry = q.y * d + (ty * q.w + (tx * q.z + -q.x * tz));
-            const float rz = q.z * d + (q.w * tz + (ty * q.x + -q.y * tx));
-            place = vec4(rx * scale + base.x, ry * scale + base.y, rz * scale + base.z,
-                         scale * offset.w);
-            turn = vec4(curve_turn.w * q.x +
-                            (curve_turn.x * q.w + (curve_turn.y * -q.z + q.y * curve_turn.z)),
-                        q.y * curve_turn.w +
-                            (curve_turn.y * q.w + (curve_turn.z * -q.x + q.z * curve_turn.x)),
-                        curve_turn.w * q.z +
-                            (q.w * curve_turn.z + (curve_turn.x * -q.y + q.x * curve_turn.y)),
-                        q.w * curve_turn.w +
-                            -(q.z * curve_turn.z + (q.y * curve_turn.y + q.x * curve_turn.x)));
+            const vec3 turned = ObjectTurned(q, offset.xyz);
+            place = vec4(turned.x * scale + base.x, turned.y * scale + base.y,
+                         turned.z * scale + base.z, scale * offset.w);
+            turn = TurnTimes(q, curve_turn);
             if (mode != 1u) {
                 // The description's three more curves (words 46, 48 and 47), or its words 20,
                 // 28 and 32 without them.
-                const uint curve_a = DescriptionWord(description, 46u);
-                past_place = DescriptionVector(description, 20u);
-                if (curve_a != 0u) {
-                    past_place = DescriptionCurve(curve_a + set, s);
-                }
-                const uint curve_b = DescriptionWord(description, 48u);
-                past_turn = DescriptionVector(description, 28u);
-                if (curve_b != 0u) {
-                    past_turn = DescriptionCurve(curve_b + set, s);
-                }
-                const uint curve_c = DescriptionWord(description, 47u);
-                tint = DescriptionVector(description, 32u);
-                if (curve_c != 0u) {
-                    tint = DescriptionCurve(curve_c + set, s);
-                }
+                past_place = CurveOr(description, DescriptionWord(description, 46u), set, s, 20u);
+                past_turn = CurveOr(description, DescriptionWord(description, 48u), set, s, 28u);
+                tint = CurveOr(description, DescriptionWord(description, 47u), set, s, 32u);
             } else {
                 past_place = place;
                 past_turn = turn;
