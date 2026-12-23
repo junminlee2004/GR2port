@@ -2401,6 +2401,133 @@ void SetDefaults(Dialog& dialog) {
     ShowPaths(dialog, {}, false);
 }
 
+void FillLists(Dialog& dialog) {
+    dialog.monitors = ListMonitors();
+    for (const Monitor& monitor : dialog.monitors) {
+        AddText(dialog, dialog.monitor, monitor.label);
+    }
+    AddTexts(dialog, dialog.vsync, VSyncNames);
+    AddTexts(dialog, dialog.hdr, SwitchChoices);
+    for (const std::string_view name : AudioDevices::Backends) {
+        AddText(dialog, dialog.audio_backend, Phrase{"{0}", {std::string{name}}});
+    }
+    for (const GamePatches::FrameRate& rate : GamePatches::FrameRates) {
+        AddText(dialog, dialog.frame_rate, std::to_string(rate.fps) + " FPS");
+    }
+    for (const GamePatches::Aspect& aspect : GamePatches::Aspects) {
+        AddText(dialog, dialog.aspect, aspect.name);
+    }
+    for (const GamePatches::RenderSize& size : GamePatches::RenderSizes) {
+        AddText(dialog, dialog.render_size, size.name);
+    }
+    for (const GamePatches::RenderSize& size : GamePatches::RenderSizes) {
+        AddText(dialog, dialog.render_size, Phrase{"{0} - internal", {std::string(size.name)}});
+    }
+    AddText(dialog, dialog.dynamic_resolution, "Off");
+    for (const std::string_view fps : DynamicResolutionTargets) {
+        AddText(dialog, dialog.dynamic_resolution, Phrase{"{0} FPS Target", {std::string(fps)}});
+    }
+    for (const Settings::Upscaler upscaler : ListedUpscalers()) {
+        AddText(dialog, dialog.upscaler, UpscalerChoices[static_cast<std::size_t>(upscaler)]);
+    }
+    AddTexts(dialog, dialog.upscale_quality, UpscaleQualityChoices);
+    // Off, then the versions this build offers. Only the last can be left out, so each row's index
+    // stays 1 more than its version.
+    for (std::size_t i = 0; i < FrameGenerationChoices.size(); ++i) {
+        if (i == 0 || Settings::Offered(static_cast<Settings::FrameGenerationVersion>(i - 1))) {
+            AddText(dialog, dialog.frame_generation, FrameGenerationChoices[i]);
+        }
+    }
+    AddTexts(dialog, dialog.low_latency, LowLatencyChoices);
+    AddTexts(dialog, dialog.crash_catcher, CrashCatcherChoices);
+    // Each language is listed by its own name.
+    for (const int language : Language::Listed()) {
+        AddText(dialog, dialog.language, Phrase{"{0}", {Language::Name(language)}});
+    }
+}
+
+void ShowSaved(Dialog& dialog) {
+    ShowLanguage(dialog, Language::Current());
+    ShowDisplay(dialog, dialog.values.display);
+    dialog.volume->setValue(CoreSettings.GetVolumeSlider());
+    const u32 audio_backend = AudioDevices::Backend();
+    ShowAudioBackend(dialog, audio_backend, AudioDevices::Get(audio_backend));
+    ShowGame(dialog, dialog.values.game);
+    ShowGraphics(dialog, dialog.values.graphics);
+    ShowUpscaler(dialog, dialog.values.graphics);
+    ShowUpscaleSizes(dialog);
+    ShowTextureStreaming(dialog, dialog.values.graphics.texture_streaming_mb);
+    ShowPreset(dialog);
+    ShowController(dialog);
+    ShowMouse(dialog, dialog.values.mouse);
+    ShowTrophyList(dialog);
+    ShowOnline(dialog);
+    ShowProxy(dialog, dialog.values.proxy);
+}
+
+void ConnectControls(Dialog& dialog) {
+    QDialog* const window = dialog.window;
+    QObject::connect(dialog.tab, &QTabBar::currentChanged, window, [&dialog](int shown) {
+        if (shown == ControllerPage) {
+            ShowPads(dialog);
+        }
+        if (shown == ControllerPage || shown == MousePage) {
+            ShowAutomaticPrompts(dialog);
+        }
+        for (size_t i = 0; i < PageCount; ++i) {
+            dialog.pages[i]->setVisible(static_cast<int>(i) == shown);
+        }
+    });
+    for (QCheckBox* const check : {dialog.fullscreen, dialog.exclusive}) {
+        QObject::connect(check, &QCheckBox::clicked, window, [&dialog] { UpdateEnabled(dialog); });
+    }
+    QObject::connect(dialog.hdr, &QComboBox::activated, window,
+                     [&dialog] { UpdateEnabled(dialog); });
+    QObject::connect(dialog.audio_backend, &QComboBox::activated, window, [&dialog](int chosen) {
+        const u32 backend = static_cast<u32>(chosen);
+        ShowAudioBackend(dialog, backend, AudioDevices::Get(backend));
+    });
+    QObject::connect(dialog.monitor, &QComboBox::activated, window, [&dialog](int monitor) {
+        const Settings::Display shown = ReadDisplay(dialog);
+        if (monitor >= 0 && monitor < static_cast<int>(dialog.monitors.size())) {
+            dialog.modes = ListModes(dialog.monitors[monitor].id);
+        }
+        FillResolutions(dialog, shown);
+        FillRates(dialog, shown.refresh_rate);
+    });
+    QObject::connect(dialog.resolution, &QComboBox::activated, window,
+                     [&dialog] { FillRates(dialog, ShownRate(dialog)); });
+    QObject::connect(dialog.language, &QComboBox::activated, window, [&dialog](int chosen) {
+        const auto listed = Language::Listed();
+        if (chosen >= 0 && chosen < static_cast<int>(listed.size())) {
+            ShowLanguage(dialog, listed[chosen]);
+        }
+    });
+    QObject::connect(dialog.preset, &QComboBox::activated, window, [&dialog](int index) {
+        ApplyPreset(dialog, index);
+        ShowPreset(dialog);
+        ShowUpscaleSizes(dialog);
+    });
+    for (QComboBox* const combo :
+         {dialog.aspect, dialog.render_size, dialog.dynamic_resolution, dialog.upscaler}) {
+        QObject::connect(combo, &QComboBox::activated, window,
+                         [&dialog] { ShowUpscaleSizes(dialog); });
+    }
+    for (QCheckBox* const check :
+         {dialog.fog_shadows, dialog.antialias, dialog.bloom, dialog.decals,
+          dialog.glass_refraction, dialog.smoke, dialog.distortion}) {
+        QObject::connect(check, &QCheckBox::clicked, window, [&dialog] { ShowPreset(dialog); });
+    }
+    for (QComboBox* const combo :
+         {dialog.shadows, dialog.fog, dialog.occlusion, dialog.motion_blur, dialog.outlines,
+          dialog.particles, dialog.anisotropy, dialog.aspect, dialog.render_size,
+          dialog.dynamic_resolution, dialog.texture_streaming_list, dialog.far_detail,
+          dialog.near_detail, dialog.character_detail, dialog.shadow_distance,
+          dialog.object_distance}) {
+        QObject::connect(combo, &QComboBox::activated, window, [&dialog] { ShowPreset(dialog); });
+    }
+}
+
 void Build(Dialog& dialog) {
     QDialog* const window = dialog.window;
     // The window stretches down, up to the height that shows the longest page whole.
@@ -2491,124 +2618,9 @@ void Build(Dialog& dialog) {
             }
         }});
 
-    dialog.monitors = ListMonitors();
-    for (const Monitor& monitor : dialog.monitors) {
-        AddText(dialog, dialog.monitor, monitor.label);
-    }
-    AddTexts(dialog, dialog.vsync, VSyncNames);
-    AddTexts(dialog, dialog.hdr, SwitchChoices);
-    for (const std::string_view name : AudioDevices::Backends) {
-        AddText(dialog, dialog.audio_backend, Phrase{"{0}", {std::string{name}}});
-    }
-    for (const GamePatches::FrameRate& rate : GamePatches::FrameRates) {
-        AddText(dialog, dialog.frame_rate, std::to_string(rate.fps) + " FPS");
-    }
-    for (const GamePatches::Aspect& aspect : GamePatches::Aspects) {
-        AddText(dialog, dialog.aspect, aspect.name);
-    }
-    for (const GamePatches::RenderSize& size : GamePatches::RenderSizes) {
-        AddText(dialog, dialog.render_size, size.name);
-    }
-    for (const GamePatches::RenderSize& size : GamePatches::RenderSizes) {
-        AddText(dialog, dialog.render_size, Phrase{"{0} - internal", {std::string(size.name)}});
-    }
-    AddText(dialog, dialog.dynamic_resolution, "Off");
-    for (const std::string_view fps : DynamicResolutionTargets) {
-        AddText(dialog, dialog.dynamic_resolution, Phrase{"{0} FPS Target", {std::string(fps)}});
-    }
-    for (const Settings::Upscaler upscaler : ListedUpscalers()) {
-        AddText(dialog, dialog.upscaler, UpscalerChoices[static_cast<std::size_t>(upscaler)]);
-    }
-    AddTexts(dialog, dialog.upscale_quality, UpscaleQualityChoices);
-    // Off, then the versions this build offers. Only the last can be left out, so each row's index
-    // stays 1 more than its version.
-    for (std::size_t i = 0; i < FrameGenerationChoices.size(); ++i) {
-        if (i == 0 || Settings::Offered(static_cast<Settings::FrameGenerationVersion>(i - 1))) {
-            AddText(dialog, dialog.frame_generation, FrameGenerationChoices[i]);
-        }
-    }
-    AddTexts(dialog, dialog.low_latency, LowLatencyChoices);
-    AddTexts(dialog, dialog.crash_catcher, CrashCatcherChoices);
-    // Each language is listed by its own name.
-    for (const int language : Language::Listed()) {
-        AddText(dialog, dialog.language, Phrase{"{0}", {Language::Name(language)}});
-    }
-    ShowLanguage(dialog, Language::Current());
-    ShowDisplay(dialog, dialog.values.display);
-    dialog.volume->setValue(CoreSettings.GetVolumeSlider());
-    const u32 audio_backend = AudioDevices::Backend();
-    ShowAudioBackend(dialog, audio_backend, AudioDevices::Get(audio_backend));
-    ShowGame(dialog, dialog.values.game);
-    ShowGraphics(dialog, dialog.values.graphics);
-    ShowUpscaler(dialog, dialog.values.graphics);
-    ShowUpscaleSizes(dialog);
-    ShowTextureStreaming(dialog, dialog.values.graphics.texture_streaming_mb);
-    ShowPreset(dialog);
-    ShowController(dialog);
-    ShowMouse(dialog, dialog.values.mouse);
-    ShowTrophyList(dialog);
-    ShowOnline(dialog);
-    ShowProxy(dialog, dialog.values.proxy);
-
-    QObject::connect(dialog.tab, &QTabBar::currentChanged, window, [&dialog](int shown) {
-        if (shown == ControllerPage) {
-            ShowPads(dialog);
-        }
-        if (shown == ControllerPage || shown == MousePage) {
-            ShowAutomaticPrompts(dialog);
-        }
-        for (size_t i = 0; i < PageCount; ++i) {
-            dialog.pages[i]->setVisible(static_cast<int>(i) == shown);
-        }
-    });
-    for (QCheckBox* const check : {dialog.fullscreen, dialog.exclusive}) {
-        QObject::connect(check, &QCheckBox::clicked, window, [&dialog] { UpdateEnabled(dialog); });
-    }
-    QObject::connect(dialog.hdr, &QComboBox::activated, window,
-                     [&dialog] { UpdateEnabled(dialog); });
-    QObject::connect(dialog.audio_backend, &QComboBox::activated, window, [&dialog](int chosen) {
-        const u32 backend = static_cast<u32>(chosen);
-        ShowAudioBackend(dialog, backend, AudioDevices::Get(backend));
-    });
-    QObject::connect(dialog.monitor, &QComboBox::activated, window, [&dialog](int monitor) {
-        const Settings::Display shown = ReadDisplay(dialog);
-        if (monitor >= 0 && monitor < static_cast<int>(dialog.monitors.size())) {
-            dialog.modes = ListModes(dialog.monitors[monitor].id);
-        }
-        FillResolutions(dialog, shown);
-        FillRates(dialog, shown.refresh_rate);
-    });
-    QObject::connect(dialog.resolution, &QComboBox::activated, window,
-                     [&dialog] { FillRates(dialog, ShownRate(dialog)); });
-    QObject::connect(dialog.language, &QComboBox::activated, window, [&dialog](int chosen) {
-        const auto listed = Language::Listed();
-        if (chosen >= 0 && chosen < static_cast<int>(listed.size())) {
-            ShowLanguage(dialog, listed[chosen]);
-        }
-    });
-    QObject::connect(dialog.preset, &QComboBox::activated, window, [&dialog](int index) {
-        ApplyPreset(dialog, index);
-        ShowPreset(dialog);
-        ShowUpscaleSizes(dialog);
-    });
-    for (QComboBox* const combo :
-         {dialog.aspect, dialog.render_size, dialog.dynamic_resolution, dialog.upscaler}) {
-        QObject::connect(combo, &QComboBox::activated, window,
-                         [&dialog] { ShowUpscaleSizes(dialog); });
-    }
-    for (QCheckBox* const check :
-         {dialog.fog_shadows, dialog.antialias, dialog.bloom, dialog.decals,
-          dialog.glass_refraction, dialog.smoke, dialog.distortion}) {
-        QObject::connect(check, &QCheckBox::clicked, window, [&dialog] { ShowPreset(dialog); });
-    }
-    for (QComboBox* const combo :
-         {dialog.shadows, dialog.fog, dialog.occlusion, dialog.motion_blur, dialog.outlines,
-          dialog.particles, dialog.anisotropy, dialog.aspect, dialog.render_size,
-          dialog.dynamic_resolution, dialog.texture_streaming_list, dialog.far_detail,
-          dialog.near_detail, dialog.character_detail, dialog.shadow_distance,
-          dialog.object_distance}) {
-        QObject::connect(combo, &QComboBox::activated, window, [&dialog] { ShowPreset(dialog); });
-    }
+    FillLists(dialog);
+    ShowSaved(dialog);
+    ConnectControls(dialog);
     QObject::connect(defaults, &QPushButton::clicked, window, [&dialog] { SetDefaults(dialog); });
     QObject::connect(ok, &QPushButton::clicked, window, [&dialog] {
         Save(dialog);
