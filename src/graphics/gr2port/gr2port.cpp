@@ -207,6 +207,7 @@ void Install(VAddr module_base) {
     PoolChunks::Install(module_base, c, StubAreaSize);
     ViewSplit::Install(module_base, c, StubAreaSize);
     TreeWalk::Install(module_base, c, StubAreaSize);
+    UpkeepRate::Install(module_base, c, StubAreaSize);
     // At the game's own 30 fps these keep the stock code.
     if (Settings::Get().game.frame_rate != 30) {
         MotionEnds::Install(module_base, c, StubAreaSize);
@@ -221,7 +222,6 @@ void Install(VAddr module_base) {
         FrameWindows::Install(module_base, c, StubAreaSize);
         ScriptTimers::InstallFrameCounts(module_base, c, StubAreaSize);
         SoundDelay::Install(module_base, c, StubAreaSize);
-        UpkeepRate::Install(module_base, c, StubAreaSize);
         StandIns::Install(module_base, c, StubAreaSize);
     }
     FieldOfView::Install(module_base, c, StubAreaSize);

@@ -30,6 +30,8 @@ constexpr u32 Step = 5;
 constexpr u64 GlobalState = 0x18;
 constexpr u64 TotalBytes = 0x10;
 constexpr u64 Debt = 0x18;
+// The longest a state rests between two collections.
+constexpr Clock::duration Rest = std::chrono::seconds{1};
 
 using CollectorFunction = u64 PS4_SYSV_ABI (*)(u64 state, u32 what, s32 data);
 
@@ -50,6 +52,8 @@ struct Schedule {
 struct State {
     Schedule schedule;
     u64 bytes = 0;
+    // When the rest after a finished collection ends.
+    Clock::time_point rest_end{};
 };
 
 CollectorFunction g_collector = nullptr;
@@ -69,6 +73,11 @@ u64 BytesInUse(u64 global) {
     return Read<u64>(global + TotalBytes) + Read<u64>(global + Debt);
 }
 
+// Whether a step ended its collection.
+bool Finished(u64 result) {
+    return static_cast<u32>(result) == 1;
+}
+
 u64 PS4_SYSV_ABI Collect(u64 lua, u32 what, s32 data) {
     if (what != Step) {
         return Core::Recompiled::Call(g_collector, lua, what, data);
@@ -79,13 +88,14 @@ u64 PS4_SYSV_ABI Collect(u64 lua, u32 what, s32 data) {
         std::scoped_lock lk{g_mutex};
         State& state = g_states[global];
         const u64 allocated = bytes > state.bytes ? bytes - state.bytes : 0;
-        if (!state.schedule.Take(Clock::now()) &&
+        const auto now = Clock::now();
+        if ((now < state.rest_end || !state.schedule.Take(now)) &&
             allocated < static_cast<u64>(std::max(data, 0)) * 1024) {
             return 0;
         }
     }
     u64 result = Core::Recompiled::Call(g_collector, lua, what, data);
-    if (g_two_steps) {
+    if (g_two_steps && !Finished(result)) {
         bool again;
         {
             std::scoped_lock lk{g_mutex};
@@ -96,10 +106,12 @@ u64 PS4_SYSV_ABI Collect(u64 lua, u32 what, s32 data) {
         }
     }
     std::scoped_lock lk{g_mutex};
-    g_states[global].bytes = BytesInUse(global);
-    // A closed state stops stepping; its entry goes once it is a second overdue.
+    State& state = g_states[global];
+    state.bytes = BytesInUse(global);
+    state.rest_end = Finished(result) ? Clock::now() + Rest : Clock::time_point{};
+    // A closed state stops stepping; its entry goes once it is two rests overdue.
     if (++g_steps % 4096 == 0) {
-        const Clock::time_point old = Clock::now() - std::chrono::seconds{1};
+        const Clock::time_point old = Clock::now() - 2 * Rest;
         std::erase_if(g_states, [&](const auto& entry) { return entry.second.schedule.due < old; });
     }
     return result;
@@ -111,7 +123,6 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_two_steps = Settings::Get().game.frame_rate < 30;
     if (!Hooks::Replace(module_base, Collector, c, capacity, &Collect, g_collector)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the script collector is not the expected code");
-        return;
     }
 }
 
