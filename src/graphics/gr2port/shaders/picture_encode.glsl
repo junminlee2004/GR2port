@@ -10,3 +10,7 @@ float Encode(float x) {
                         uintBitsToFloat(0xbd6147aeu);
     return uintBitsToFloat(0x3b4d2e1cu) > x ? uintBitsToFloat(0x414eb852u) * x : curve;
 }
+
+vec3 Encode(vec3 color) {
+    return vec3(Encode(color.r), Encode(color.g), Encode(color.b));
+}

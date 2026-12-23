@@ -29,6 +29,5 @@ void main() {
     // Past a smaller frame, its last texels again, as the images' edge reads.
     const ivec2 source = any(lessThan(frame, image)) ? min(pixel, frame - 1) : pixel;
     const vec4 color = texelFetch(sampler2D(toned, toned_sampler), source, 0);
-    imageStore(picture, pixel,
-               vec4(Encode(color.r), Encode(color.g), Encode(color.b), color.a));
+    imageStore(picture, pixel, vec4(Encode(color.rgb), color.a));
 }

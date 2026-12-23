@@ -27,7 +27,7 @@ const float Smallest = 1.0 / 65536.0;
 #include "picture_encode.glsl"
 
 vec3 Encoded(vec3 color) {
-    return clamp(vec3(Encode(color.r), Encode(color.g), Encode(color.b)), 0.0, 1.0);
+    return clamp(Encode(color), 0.0, 1.0);
 }
 
 vec3 Neighbour(ivec2 pixel, ivec2 last) {

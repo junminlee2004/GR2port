@@ -74,8 +74,7 @@ void main() {
 #ifdef DOWN
     // The lobes can overshoot.
     const vec4 picture = clamp(color, 0.0, 1.0);
-    imageStore(target, pixel,
-               vec4(Encode(picture.r), Encode(picture.g), Encode(picture.b), picture.a));
+    imageStore(target, pixel, vec4(Encode(picture.rgb), picture.a));
 #else
     imageStore(target, pixel, color);
 #endif
