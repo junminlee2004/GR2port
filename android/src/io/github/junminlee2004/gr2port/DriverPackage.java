@@ -29,7 +29,7 @@ final class DriverPackage {
     static String install(Context context, Uri zip) throws IOException {
         File drivers = new File(context.getFilesDir(), "drivers");
         File unpacked = new File(drivers, ".new");
-        delete(unpacked);
+        UserFolder.delete(unpacked);
         if (!unpacked.mkdirs()) {
             throw new IOException("The driver could not be installed.");
         }
@@ -56,7 +56,7 @@ final class DriverPackage {
             }
             return folder.getName();
         } finally {
-            delete(unpacked);
+            UserFolder.delete(unpacked);
         }
     }
 
@@ -108,15 +108,5 @@ final class DriverPackage {
         return header[0] == 0x7f && header[1] == 'E' && header[2] == 'L' && header[3] == 'F'
             && header[4] == 2 && header[5] == 1 && header[16] == 3 && header[17] == 0
             && (header[18] & 0xff) == 183 && header[19] == 0;
-    }
-
-    private static void delete(File file) {
-        File[] inside = file.listFiles();
-        if (inside != null) {
-            for (File each : inside) {
-                delete(each);
-            }
-        }
-        file.delete();
     }
 }

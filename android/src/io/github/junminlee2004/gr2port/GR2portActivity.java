@@ -104,16 +104,6 @@ public class GR2portActivity extends SDLActivity {
         }
     }
 
-    private static void delete(File file) {
-        File[] inside = file.listFiles();
-        if (inside != null) {
-            for (File each : inside) {
-                delete(each);
-            }
-        }
-        file.delete();
-    }
-
     // Unpacks the generator, on libmain.so's thread, unless digest.txt, which is written last,
     // shows that this APK's is there. The links are made each time, since an update of the app
     // moves its native libraries. Returns whether the tree is there.
@@ -132,7 +122,7 @@ public class GR2portActivity extends SDLActivity {
                 }
             }
             if (!unpacked) {
-                delete(tree);
+                UserFolder.delete(tree);
                 try (ZipInputStream zip = new ZipInputStream(getAssets().open(GENERATOR))) {
                     for (ZipEntry entry; (entry = zip.getNextEntry()) != null;) {
                         File file = new File(tree, entry.getName());

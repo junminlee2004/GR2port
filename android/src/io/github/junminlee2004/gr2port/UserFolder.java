@@ -120,7 +120,8 @@ final class UserFolder {
         Files.setLastModifiedTime(to, Files.getLastModifiedTime(from));
     }
 
-    private static void delete(File file) {
+    // Deletes a file, or a folder with all in it.
+    static void delete(File file) {
         File[] inside = file.listFiles();
         if (inside != null) {
             for (File each : inside) {
