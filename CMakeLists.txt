@@ -331,6 +331,7 @@ set(AUDIO_LIB src/core/libraries/audio/audioin.cpp
               src/core/libraries/audio/sdl_audio_out.cpp
               src/core/libraries/audio/openal_audio_out.cpp
               src/core/libraries/audio/openal_manager.h
+              src/core/libraries/audio/android_sound.h
               src/core/libraries/ngs2/ngs2.cpp
               src/core/libraries/ngs2/ngs2.h
               src/core/libraries/audio3d/audio3d.cpp
@@ -1191,7 +1192,7 @@ if (ANDROID)
     endif()
     add_subdirectory("${GR2PORT_ANDROID_ADRENOTOOLS}" adrenotools EXCLUDE_FROM_ALL)
     target_link_libraries(gr2port PRIVATE adrenotools)
-    # The game's sound goes to Android's AAudio from the SDL audio backend (sdl_audio_out.cpp).
+    # The game's sound goes to Android's AAudio from the SDL audio backend (android_sound.h).
     target_link_libraries(gr2port PRIVATE aaudio)
     add_dependencies(gr2port hook_impl main_hook)
     # The renderer makes its surface itself (device.cpp), from Vulkan's Android declarations.
