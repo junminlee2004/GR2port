@@ -58,9 +58,6 @@ constexpr VAddr LastPageResult = 0x17783a2;
 // The fewest 30 fps frames a step's time is taken as.
 constexpr float ShortestStep = 1.0f / 64.0f;
 
-// The stack bytes a stub moves down by first: the red zone.
-constexpr s32 RedZone = 128;
-
 // The stubs and their constants.
 constexpr size_t StubBytes = 1024;
 
@@ -104,38 +101,15 @@ float PS4_SYSV_ABI StepFraction(float fraction, float* rest) {
 const void* FractionStub(Xbyak::CodeGenerator& c, const Xbyak::Xmm& from, const Xbyak::Xmm& to,
                          float* rest, const u8* next) {
     using namespace Xbyak::util;
-    const std::array<Xbyak::Reg64, 9> saved{rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11};
-    constexpr u32 VectorRegisters = 16;
-    constexpr u32 VectorBytes = 32;
     const void* stub = c.getCurr();
-    c.lea(rsp, ptr[rsp - RedZone]);
-    c.pushfq();
-    for (const auto& reg : saved) {
-        c.push(reg);
-    }
-    c.push(rbp);
-    c.mov(rbp, rsp);
-    c.sub(rsp, VectorRegisters * VectorBytes);
-    c.and_(rsp, ~u32{VectorBytes - 1});
-    for (u32 i = 0; i < VectorRegisters; i++) {
-        c.vmovdqu(ptr[rsp + i * VectorBytes], Xbyak::Ymm(static_cast<int>(i)));
-    }
+    Hooks::SaveRegisters(c);
     c.vmovaps(xmm0, from);
     c.mov(rdi, reinterpret_cast<u64>(rest));
     c.mov(rax, reinterpret_cast<u64>(&StepFraction));
     c.call(rax);
     c.vshufps(xmm0, xmm0, xmm0, 0);
-    c.vmovdqu(ptr[rsp + to.getIdx() * VectorBytes], ymm0);
-    for (u32 i = 0; i < VectorRegisters; i++) {
-        c.vmovdqu(Xbyak::Ymm(static_cast<int>(i)), ptr[rsp + i * VectorBytes]);
-    }
-    c.mov(rsp, rbp);
-    c.pop(rbp);
-    for (auto reg = saved.rbegin(); reg != saved.rend(); ++reg) {
-        c.pop(*reg);
-    }
-    c.popfq();
-    c.lea(rsp, ptr[rsp + RedZone]);
+    c.vmovdqu(ptr[rsp + to.getIdx() * Hooks::SavedVectorBytes], ymm0);
+    Hooks::RestoreRegisters(c);
     c.jmp(next);
     return stub;
 }

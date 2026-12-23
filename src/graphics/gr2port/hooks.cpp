@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <array>
 #include <cstring>
 
 #include <xbyak/xbyak.h>
@@ -17,6 +18,9 @@ namespace {
 constexpr u32 JmpSize = 5;
 constexpr u8 ReturnOpcode = 0xc3;
 constexpr u8 JmpOpcode = 0xe9;
+// The stack bytes a stub moves down by first: the red zone.
+constexpr s32 RedZone = 128;
+constexpr u32 VectorRegisters = 16;
 
 struct Site {
     u8* entry;
@@ -179,6 +183,38 @@ void ThreadBlock(Xbyak::CodeGenerator& c, const Xbyak::Reg64& block) {
     // The gs base is the block.
     load(Gs, 0);
 #endif
+}
+
+void SaveRegisters(Xbyak::CodeGenerator& c) {
+    using namespace Xbyak::util;
+    const std::array<Xbyak::Reg64, 9> saved{rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11};
+    c.lea(rsp, ptr[rsp - RedZone]);
+    c.pushfq();
+    for (const auto& reg : saved) {
+        c.push(reg);
+    }
+    c.push(rbp);
+    c.mov(rbp, rsp);
+    c.sub(rsp, VectorRegisters * SavedVectorBytes);
+    c.and_(rsp, ~u32{SavedVectorBytes - 1});
+    for (u32 i = 0; i < VectorRegisters; i++) {
+        c.vmovdqu(ptr[rsp + i * SavedVectorBytes], Xbyak::Ymm(static_cast<int>(i)));
+    }
+}
+
+void RestoreRegisters(Xbyak::CodeGenerator& c) {
+    using namespace Xbyak::util;
+    const std::array<Xbyak::Reg64, 9> saved{rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11};
+    for (u32 i = 0; i < VectorRegisters; i++) {
+        c.vmovdqu(Xbyak::Ymm(static_cast<int>(i)), ptr[rsp + i * SavedVectorBytes]);
+    }
+    c.mov(rsp, rbp);
+    c.pop(rbp);
+    for (auto reg = saved.rbegin(); reg != saved.rend(); ++reg) {
+        c.pop(*reg);
+    }
+    c.popfq();
+    c.lea(rsp, ptr[rsp + RedZone]);
 }
 
 bool Holds(VAddr module_base, const Entry& entry) {

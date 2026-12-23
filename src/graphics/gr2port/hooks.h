@@ -92,6 +92,17 @@ inline bool Hooked(Result result) {
 /// the game's code reads at fs:[0].
 void ThreadBlock(Xbyak::CodeGenerator& c, const Xbyak::Reg64& block);
 
+/// The stack bytes of each vector register between SaveRegisters and RestoreRegisters: register i
+/// is at [rsp + i * SavedVectorBytes].
+inline constexpr u32 SavedVectorBytes = 32;
+
+/// Writes code that steps over the red zone, saves the flags, rax, rcx, rdx, rsi, rdi, r8 to r11,
+/// rbp and the 16 vector registers, and leaves the stack aligned for a call.
+void SaveRegisters(Xbyak::CodeGenerator& c);
+
+/// Writes code that puts back what SaveRegisters saved.
+void RestoreRegisters(Xbyak::CodeGenerator& c);
+
 /// Whether the function at entry holds the instructions the entry expects.
 bool Holds(VAddr module_base, const Entry& entry);
 
