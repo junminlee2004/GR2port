@@ -21,6 +21,7 @@ if (WIN32)
         ${CMAKE_CURRENT_LIST_DIR}/launcher.h
         ${CMAKE_CURRENT_LIST_DIR}/pad_commands.cpp
         ${CMAKE_CURRENT_LIST_DIR}/pad_commands.h
+        ${CMAKE_CURRENT_LIST_DIR}/pad_inputs.h
         ${CMAKE_CURRENT_LIST_DIR}/pad_navigation.cpp
         ${CMAKE_CURRENT_LIST_DIR}/pad_navigation.h
         ${CMAKE_CURRENT_LIST_DIR}/pad_test.cpp
@@ -64,6 +65,7 @@ elseif (UNIX AND NOT ANDROID)
         ${CMAKE_CURRENT_LIST_DIR}/launcher.h
         ${CMAKE_CURRENT_LIST_DIR}/pad_commands.cpp
         ${CMAKE_CURRENT_LIST_DIR}/pad_commands.h
+        ${CMAKE_CURRENT_LIST_DIR}/pad_inputs.h
         ${CMAKE_CURRENT_LIST_DIR}/pad_test.cpp
         ${CMAKE_CURRENT_LIST_DIR}/pad_test.h
         ${CMAKE_CURRENT_LIST_DIR}/qt/art.cpp
