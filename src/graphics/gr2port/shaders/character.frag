@@ -141,15 +141,15 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
         CharacterRecord(AddressAt(Address(scene_characters), words.x - 1u, CharacterBytes));
     const uint color_handle = words.y;
     // Loaded together: on the Adreno 740 a load of four words takes no longer than one of a word.
-    const uvec4 maps =
-        uvec4(record.character.normal_map, record.character.reflection, record.character.detail,
-              floatBitsToUint(record.character.glow));
+    const uint normal_handle = record.character.normal_map;
+    const uint reflection_map = record.character.reflection;
+    const uint detail_map = record.character.detail;
+    const float glow_scale = record.character.glow;
     const uvec4 detail_words =
         uvec4(floatBitsToUint(vec3(record.character.detail_blend, record.character.detail_repeat,
                                    record.character.detail_mask)),
               record.character.alpha_step);
     const vec3 details = uintBitsToFloat(detail_words.xyz);
-    const uint normal_handle = maps.x;
     const vec2 uv = texcoord;
     const vec4 color_map = Sample(color_handle, uv);
     float mask = color_map.a;
@@ -170,7 +170,7 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
         return;
     }
 
-    const vec3 detail = Sample(maps.z, details.y * uv).rgb;
+    const vec3 detail = Sample(detail_map, details.y * uv).rgb;
     const float detail_value = (detail.r + detail.g + detail.b) / 3.0;
     const float detail_mask = max(1.0 - details.z * detail_value, 0.0);
     const float shadow = KeyShadow();
@@ -245,9 +245,11 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
         record.character.shadow_border + record.character.shadow_smooth,
         half_lambert + record.character.shadow_fresnel * n.z * n.z);
     vec3 result = light_scale * mix(in_shadow, albedo * toon, lit_share);
-    const vec4 ambient_rim = vec4(record.character.ibl_blend, record.character.vertex_shadow,
-                                  record.character.rim_lighting, record.character.rim_intensity);
-    result += ambient_rim.x * albedo *
+    const float ibl_blend = record.character.ibl_blend;
+    const float vertex_shadow = record.character.vertex_shadow;
+    const float rim_lighting = record.character.rim_lighting;
+    const float rim_intensity = record.character.rim_intensity;
+    result += ibl_blend * albedo *
               AmbientOn(normalize(mat3(record.character.view_inverse) * n));
 
     // Point lights from the pixel's cell of the grid, weaker where the key light is shadowed or
@@ -296,25 +298,23 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
     result = max(result, vec3(0.0));
 
     // The reflection map, on the model or on the screen.
-    const vec3 reflected =
-        vec3(record.character.reflection_blend, record.character.reflection_repeat,
-             record.character.reflection_distortion);
+    const float reflection_blend = record.character.reflection_blend;
+    const float reflection_repeat = record.character.reflection_repeat;
+    const float reflection_distortion = record.character.reflection_distortion;
     const ivec3 rim_mode =
         ivec3(floatBitsToInt(vec2(record.character.rim_smooth, record.character.rim_border)),
               record.character.reflection_mode);
     const vec2 rim_edge = intBitsToFloat(rim_mode.xy);
-    const vec2 distortion = reflected.z * n.xy;
+    const vec2 distortion = reflection_distortion * n.xy;
     const int reflection_mode = rim_mode.z;
-    const float repeat = reflected.y;
     const vec2 reflection_uv =
         reflection_mode == 0
-            ? record.character.reflection_offset + repeat * (model_xy + distortion)
-            : repeat * (distortion + gl_FragCoord.xy * target_inverse);
+            ? record.character.reflection_offset + reflection_repeat * (model_xy + distortion)
+            : reflection_repeat * (distortion + gl_FragCoord.xy * target_inverse);
     // A material without a reflection map holds a black constant texture.
-    const uint reflection_map = maps.y;
     const vec3 reflection =
         reflection_map != 0u ? Sample(reflection_map, reflection_uv).rgb : vec3(0.0);
-    const float reflection_share = light_scale * reflected.x * mask * detail_mask;
+    const float reflection_share = light_scale * reflection_blend * mask * detail_mask;
     if (reflection_mode == 1) {
         result += reflection_share * (2.0 * reflection * result - result);
     } else {
@@ -336,13 +336,13 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
         highlight_value);
     const vec3 specular_color = record.character.specular_color.rgb * diffuse;
     result += min(result, specular_color) * diffuse * specular * detail_mask * vertex_color.x;
-    const float rim_light = min(ambient_rim.z * max(travel.z, 0.0), 1.0) * normal.w;
+    const float rim_light = min(rim_lighting * max(travel.z, 0.0), 1.0) * normal.w;
     const float rim =
         SoftStep(rim_edge.y - rim_edge.x, rim_edge.y + rim_edge.x,
                  rim_light * max(1.0 - n.z, 0.0));
-    result += (1.8 * result + 0.2) * light_color * ambient_rim.w * rim;
+    result += (1.8 * result + 0.2) * light_color * rim_intensity * rim;
     if (words.w != 0u) {
-        result = mix(shadow_color * ambient_rim.y, result, vertex_color.y);
+        result = mix(shadow_color * vertex_shadow, result, vertex_color.y);
     }
 
     // The colour or alpha of a glow. The alpha is the colour map's, which picks the bloom blur's
@@ -391,7 +391,7 @@ void Shade(uvec4 words, vec2 decal_dx, vec2 decal_dy) {
     color = vec4(result, 0.0);
     // A glow draw takes the game's blend constant.
     if (glow_pass != 0u) {
-        color = vec4(result * uintBitsToFloat(maps.w), glow_alpha);
+        color = vec4(result * glow_scale, glow_alpha);
         // The sign marks the texel as the characters' (bloom_extract.frag's ListLeast).
         if (glow_pass == 2u) {
             color.a = -max(glow_alpha, 1.0 / 16384.0);
