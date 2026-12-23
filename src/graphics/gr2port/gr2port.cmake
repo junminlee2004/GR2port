@@ -154,6 +154,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/frame_windows.h
     ${CMAKE_CURRENT_LIST_DIR}/hair_flutter.cpp
     ${CMAKE_CURRENT_LIST_DIR}/hair_flutter.h
+    ${CMAKE_CURRENT_LIST_DIR}/strand_step.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/strand_step.h
     ${CMAKE_CURRENT_LIST_DIR}/water_splashes.cpp
     ${CMAKE_CURRENT_LIST_DIR}/water_splashes.h
     ${CMAKE_CURRENT_LIST_DIR}/smoke_and_dust.cpp
