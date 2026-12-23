@@ -560,12 +560,10 @@ struct Dialog {
     QSlider* upscale_sharpening = nullptr;
     QSlider* volume = nullptr;
     QComboBox* hdr = nullptr;
-    QLabel* hdr_peak_label = nullptr;
     QSlider* hdr_peak = nullptr;
-    QLabel* hdr_peak_value = nullptr;
-    QLabel* hdr_white_label = nullptr;
     QSlider* hdr_white = nullptr;
-    QLabel* hdr_white_value = nullptr;
+    // The HDR sliders with their labels and values, off while HDR is off.
+    std::vector<QWidget*> hdr_controls;
     QSlider* contrast = nullptr;
     QSlider* saturation = nullptr;
     QComboBox* crash_catcher = nullptr;
@@ -1066,12 +1064,9 @@ void UpdateEnabled(const Dialog& dialog) {
     dialog.refresh_label->setEnabled(exclusive);
     dialog.refresh->setEnabled(exclusive);
     const bool hdr = dialog.hdr->currentIndex() == 0;
-    dialog.hdr_peak_label->setEnabled(hdr);
-    dialog.hdr_peak->setEnabled(hdr);
-    dialog.hdr_peak_value->setEnabled(hdr);
-    dialog.hdr_white_label->setEnabled(hdr);
-    dialog.hdr_white->setEnabled(hdr);
-    dialog.hdr_white_value->setEnabled(hdr);
+    for (QWidget* const control : dialog.hdr_controls) {
+        control->setEnabled(hdr);
+    }
 }
 
 // A switch with others under it is on, with all of them, while its patch is on, and otherwise
@@ -1572,23 +1567,26 @@ QSlider* MakeSlider(Dialog& dialog, QWidget* page, const Phrase& text, int left,
 
 // A Display tab slider of HDR nits: Automatic at its left end, then levels' choices.
 QSlider* MakeNitSlider(Dialog& dialog, QWidget* page, const Phrase& text, int top,
-                       const Settings::NitLevels& levels, QLabel** label, QLabel** value) {
+                       const Settings::NitLevels& levels) {
     const int right = ComboLeft + ComboWidth;
-    *label = MakeLabel(dialog, page, text, Qt::AlignLeft | Qt::AlignTop,
-                       Place(page, LabelLeft, top, right - NitValueWidth - LabelLeft, InfoHeight));
-    *value = MakeLabel(dialog, page, "", Qt::AlignRight | Qt::AlignTop,
-                       Place(page, right - NitValueWidth, top, NitValueWidth, InfoHeight));
+    QLabel* const label =
+        MakeLabel(dialog, page, text, Qt::AlignLeft | Qt::AlignTop,
+                  Place(page, LabelLeft, top, right - NitValueWidth - LabelLeft, InfoHeight));
+    QLabel* const value =
+        MakeLabel(dialog, page, "", Qt::AlignRight | Qt::AlignTop,
+                  Place(page, right - NitValueWidth, top, NitValueWidth, InfoHeight));
     auto* const bar = new QSlider{Qt::Horizontal, page};
     bar->setGeometry(Place(page, LabelLeft - SliderOverhang, top + SliderTop,
                            right - LabelLeft + 2 * SliderOverhang, SliderHeight));
     bar->setRange(0, levels.Count() - 1);
-    const auto show = [&dialog, shown = *value, levels](int choice) {
-        SetText(dialog, shown,
+    const auto show = [&dialog, value, levels](int choice) {
+        SetText(dialog, value,
                 choice == 0 ? Phrase{"Automatic"}
                             : Phrase{std::to_string(levels.Nits(choice)) + " nits"});
     };
-    QObject::connect(bar, &QSlider::valueChanged, *value, show);
+    QObject::connect(bar, &QSlider::valueChanged, value, show);
     show(bar->value());
+    dialog.hdr_controls.insert(dialog.hdr_controls.end(), {label, value, bar});
     return bar;
 }
 
@@ -1680,11 +1678,9 @@ void BuildDisplay(Dialog& dialog, QWidget* page) {
     dialog.audio_backend = MakeRow(dialog, page, "Audio Backend", AudioBackendTop);
     dialog.hdr = MakeRow(dialog, page, "HDR", HdrTop);
     dialog.hdr_peak =
-        MakeNitSlider(dialog, page, "HDR Peak Brightness", HdrPeakTop, Settings::HdrPeakLevels,
-                      &dialog.hdr_peak_label, &dialog.hdr_peak_value);
+        MakeNitSlider(dialog, page, "HDR Peak Brightness", HdrPeakTop, Settings::HdrPeakLevels);
     dialog.hdr_white =
-        MakeNitSlider(dialog, page, "HDR Paper White", HdrWhiteTop, Settings::HdrPaperWhiteLevels,
-                      &dialog.hdr_white_label, &dialog.hdr_white_value);
+        MakeNitSlider(dialog, page, "HDR Paper White", HdrWhiteTop, Settings::HdrPaperWhiteLevels);
     dialog.contrast =
         MakePercentSlider(dialog, page, "Contrast", ContrastTop, Settings::ContrastLevels);
     dialog.saturation =
