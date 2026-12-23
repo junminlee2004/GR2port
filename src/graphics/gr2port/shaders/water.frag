@@ -31,6 +31,7 @@ layout(push_constant) uniform Push {
     Address light_grid_address;
 };
 
+#include "game_math.glsl"
 #include "particle_lit.glsl"
 
 // The vertex colour; the tangent, and its w; the three shadow cascades' places (x, y, depth, w);
@@ -399,7 +400,7 @@ void main() {
     // The scene behind: its view depth at the pixel, and where the refraction asks the place the
     // view refracted through the surface (eta 0.75) reaches, kept where the scene there lies
     // below the water.
-    const float scene = WaterSceneDepth(ivec2(int(LightUint(place.x)), int(LightUint(place.y))),
+    const float scene = WaterSceneDepth(ivec2(int(GameUint(place.x)), int(GameUint(place.y))),
                                         fetch_scale);
     const vec2 screen = vec2(WaterConstant(6u) * place.x, WaterConstant(7u) * place.y);
     vec2 behind = screen;
@@ -439,8 +440,8 @@ void main() {
         if (1.0 >= max(max(abs(nx), abs(ny)), abs(nz))) {
             const vec2 moved = vec2(0.5 * nx + 0.5, -0.5 * ny + 0.5);
             const float there = WaterSceneDepth(
-                ivec2(int(LightUint(WaterConstant(4u) * moved.x)),
-                      int(LightUint(WaterConstant(5u) * moved.y))),
+                ivec2(int(GameUint(WaterConstant(4u) * moved.x)),
+                      int(GameUint(WaterConstant(5u) * moved.y))),
                 fetch_scale);
             const float height = (WaterConstant(65u) * p.x + WaterConstant(69u) * p.y) *
                                      ((1.0 / p.z) * there) +
@@ -491,9 +492,9 @@ void main() {
     const float ndc_depth = 2.0 * depth + -1.0;
     const float view_depth = 1.0 / (WaterConstant(48u) * ndc_depth + WaterConstant(49u)) -
                              1.0 / (WaterConstant(49u) - WaterConstant(48u));
-    const uint slice = uint(clamp(int(LightUint(floor(log2(view_depth)))), 0, 7));
-    const uint row = LightUint(36.0 * screen.y);
-    const uint column = LightUint(60.0 * screen.x);
+    const uint slice = uint(clamp(int(GameUint(floor(log2(view_depth)))), 0, 7));
+    const uint row = GameUint(36.0 * screen.y);
+    const uint column = GameUint(60.0 * screen.x);
     const uint entries = CellEntries();
     const uint first = LightGridHeader + entries * (column + 60u * row + 2160u * slice);
     const uint count = floatBitsToUint(WaterConstant(63u));
