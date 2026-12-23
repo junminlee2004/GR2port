@@ -12,9 +12,9 @@
 #include <httplib.h>
 #include "common/logging/log.h"
 #include "core/libraries/error_codes.h"
+#include "core/libraries/gr2_online/gr2_online.h"
 #include "core/libraries/gr2_online/online_client.h"
 #include "core/libraries/gr2_online/online_host.h"
-#include "core/libraries/gr2_online/online_np_web_api.h"
 #include "core/libraries/libs.h"
 #include "core/libraries/np/np_error.h"
 #include "core/libraries/np/np_types.h"

@@ -3,7 +3,7 @@
 
 #include "common/types.h"
 #include "core/libraries/error_codes.h"
-#include "core/libraries/gr2_online/online_secure.h"
+#include "core/libraries/gr2_online/gr2_online.h"
 #include "core/libraries/libs.h"
 
 namespace Libraries::Gr2Online::Secure {

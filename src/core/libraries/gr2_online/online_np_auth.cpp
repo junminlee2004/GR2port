@@ -4,7 +4,7 @@
 #include <cstring>
 #include "common/logging/log.h"
 #include "core/libraries/error_codes.h"
-#include "core/libraries/gr2_online/online_np_auth.h"
+#include "core/libraries/gr2_online/gr2_online.h"
 #include "core/libraries/libs.h"
 #include "core/libraries/np/np_auth/np_auth.h"
 

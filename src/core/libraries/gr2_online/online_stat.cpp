@@ -4,7 +4,7 @@
 #include <mutex>
 #include "common/logging/log.h"
 #include "common/singleton.h"
-#include "core/libraries/gr2_online/online_stat.h"
+#include "core/libraries/gr2_online/gr2_online.h"
 #include "core/libraries/kernel/file_system.h"
 #include "core/libraries/libs.h"
 #include "core/linker.h"

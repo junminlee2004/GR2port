@@ -4,13 +4,7 @@
 #include "common/logging/log.h"
 #include "core/libraries/gr2_online/gr2_online.h"
 #include "core/libraries/gr2_online/online_host.h"
-#include "core/libraries/gr2_online/online_http.h"
-#include "core/libraries/gr2_online/online_np_auth.h"
-#include "core/libraries/gr2_online/online_np_manager.h"
-#include "core/libraries/gr2_online/online_np_web_api.h"
-#include "core/libraries/gr2_online/online_secure.h"
 #include "core/libraries/gr2_online/online_session.h"
-#include "core/libraries/gr2_online/online_stat.h"
 
 namespace Libraries::Gr2Online {
 
