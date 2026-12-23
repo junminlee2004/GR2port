@@ -17,6 +17,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Gla
     float constants[28];
 };
 #include "enemy_mesh.glsl"
+#include "surface_math.glsl"
 const uint GlassDrawBytes = 560u;
 const uint GlassPixelOffset = 320u;
 const uint GlassMeshOffset = 432u;
@@ -112,11 +113,6 @@ float LastCascade(vec4 place) {
     return textureLod(last_shadow_map, place.xyz * inverse_w, 0.0);
 }
 
-// The vector over its length, in the order of operations of the game's programs.
-vec3 Normalized(vec3 v) {
-    return v * (1.0 / sqrt(v.z * v.z + (v.y * v.y + v.x * v.x)));
-}
-
 void main() {
     const Address draw = AddressAt(draws_address, draw_index, GlassDrawBytes);
     GlassConstants pixel = GlassConstants(AddressAt(draw, GlassPixelOffset));
@@ -132,19 +128,14 @@ void main() {
         shadow = LastCascade(attr3);
     }
 
-    // The normal map turned by the tangent frame, the bitangent the normal crossed with the
-    // tangent, times the tangent's sign.
+    // The normal map turned by the tangent frame.
     const vec2 texcoord = attr5.zw;
     const vec4 normal_map = texture(
         sampler2D(textures[nonuniformEXT(mesh.maps[NormalMap] & TextureSlotMask)], texture_sampler),
         texcoord);
     const vec3 tangent = Normalized(attr0.xyz);
     const vec3 normal = Normalized(attr4.xyz);
-    const float handedness = float((0.0 < attr0.w ? 1 : 0) - (0.0 > attr0.w ? 1 : 0));
-    const vec3 bitangent = vec3(tangent.y * -normal.z + normal.y * tangent.z,
-                                tangent.z * -normal.x + normal.z * tangent.x,
-                                tangent.x * -normal.y + normal.x * tangent.y) *
-                           handedness;
+    const vec3 bitangent = Crossed(normal, tangent) * Handedness(attr0.w);
     const float scale = pixel.constants[NormalScale];
     const vec3 bent = Normalized(vec3(scale * (2.0 * normal_map.x + -1.0),
                                       scale * (2.0 * normal_map.y + -1.0), normal_map.z));
@@ -162,7 +153,7 @@ void main() {
     const float low = -pixel.constants[HighlightSmooth] * normal_map.w + centre;
     const float high = pixel.constants[HighlightSmooth] * normal_map.w + centre;
     const float t = clamp((1.0 / (high - low)) * (0.5 + (0.5 * lit + -low)), 0.0, 1.0);
-    const float highlight = -2.0 * (t * (t * t)) + 3.0 * (t * t);
+    const float highlight = SmoothStep(t);
 
     // The reflection map at the texture coordinates through ReflectionTecoord, moved by the
     // surface's x and y.

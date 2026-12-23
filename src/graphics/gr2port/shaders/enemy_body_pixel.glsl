@@ -12,6 +12,8 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Bod
     float constants[124];
 };
 #include "enemy_mesh.glsl"
+#include "game_math.glsl"
+#include "surface_math.glsl"
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer LightWords {
     uint words[];
 };
@@ -118,21 +120,6 @@ vec4 Quad(BodyConstants body, uint first) {
                 body.constants[first + 3u]);
 }
 
-// The vector over its length, in the order of operations of the game's programs.
-vec3 Normalized(vec3 v) {
-    return v * (1.0 / sqrt(v.z * v.z + (v.y * v.y + v.x * v.x)));
-}
-
-// The game's programs clear the lowest bit of a texture coordinate's x before some reads.
-float LowBitCleared(float x) {
-    return uintBitsToFloat(floatBitsToUint(x) & ~1u);
-}
-
-// The sign of the tangent's w as -1, 0 or 1.
-float Handedness(float w) {
-    return float((0.0 < w ? 1 : 0) - (0.0 > w ? 1 : 0));
-}
-
 // The game's arc cosine: a polynomial of 1 + x times its root, from pi, for x up to 0, and of
 // 1 - x times its negated root above.
 float GameAcos(float x) {
@@ -231,9 +218,7 @@ InnerLayer Inner(BodyConstants body, uint handle, vec3 normal, vec3 position, ve
                 offset.z * offset.z + (offset.y * offset.y + offset.x * offset.x);
             const vec3 tangent = Normalized(tangent_in.xyz);
             const vec3 direction = (1.0 / sqrt(length_squared)) * offset;
-            const vec3 bitangent = vec3(tangent.y * -normal.z + normal.y * tangent.z,
-                                        tangent.z * -normal.x + normal.z * tangent.x,
-                                        tangent.x * -normal.y + normal.x * tangent.y);
+            const vec3 bitangent = Crossed(normal, tangent);
             const float along_tangent =
                 direction.x * tangent.x + (direction.y * tangent.y + tangent.z * direction.z);
             const float along_bitangent =
@@ -252,10 +237,8 @@ InnerLayer Inner(BodyConstants body, uint handle, vec3 normal, vec3 position, ve
                 uintBitsToFloat(0x3c8efa35u) * -body.constants[SmoothAngle] + clip;
             const float inverse = 1.0 / (clip - smooth_start);
             const float t = clamp(inverse * -smooth_start + angle * inverse, 0.0, 1.0);
-            const float square = t * t;
-            const float smooth_step = -2.0 * (t * square) + 3.0 * square;
             inner.share =
-                body.constants[AlphaScaleInner] * (smooth_step * -vertex_alpha + vertex_alpha);
+                body.constants[AlphaScaleInner] * (SmoothStep(t) * -vertex_alpha + vertex_alpha);
             const float inner_scale = body.constants[ColorScaleInner] * (1.0 - depth);
             inner.color = Triple(body, BaseColor) * depth + inner_scale * map.rgb;
             inner.alpha = map.a;
@@ -269,11 +252,7 @@ InnerLayer Inner(BodyConstants body, uint handle, vec3 normal, vec3 position, ve
 vec3 ViewSurface(float scale, vec3 normal_map, vec4 view_tangent_in, vec3 view_normal_in) {
     const vec3 view_tangent = Normalized(view_tangent_in.xyz);
     const vec3 view_normal = Normalized(view_normal_in);
-    const vec3 view_bitangent =
-        vec3(view_tangent.y * -view_normal.z + view_normal.y * view_tangent.z,
-             view_tangent.z * -view_normal.x + view_normal.z * view_tangent.x,
-             view_tangent.x * -view_normal.y + view_normal.x * view_tangent.y) *
-        Handedness(view_tangent_in.w);
+    const vec3 view_bitangent = Crossed(view_normal, view_tangent) * Handedness(view_tangent_in.w);
     const vec3 map = 2.0 * normal_map + -1.0;
     const vec3 bent = (scale * (1.0 / sqrt(map.z * map.z + (map.y * map.y + map.x * map.x)))) * map;
     return view_normal * bent.z + (bent.y * view_bitangent + bent.x * view_tangent);
@@ -293,8 +272,7 @@ vec3 SurfaceColor(BodyConstants body, vec3 world_normal, float surface_z) {
     const float border = body.constants[FresnelBorderL];
     const float inverse_border = 1.0 / (body.constants[FresnelBorderH] - border);
     const float t = clamp(-border * inverse_border + abs(surface_z) * inverse_border, 0.0, 1.0);
-    const float square = t * t;
-    const float edge = -2.0 * (t * square) + 3.0 * square;
+    const float edge = SmoothStep(t);
     const float rate = body.constants[FresnelAmbientRate];
     const vec3 fresnel = Triple(body, FresnelColor);
     const vec3 fresnel_ambient = fresnel + (-rate * fresnel + rate * ambient);
@@ -354,12 +332,6 @@ vec3 FinalColor(BodyConstants body, vec3 color, AddLayer added, InnerLayer inner
         color = share * (behind.rgb - color) + color;
     }
     return color;
-}
-
-// The game's conversion to an unsigned integer: NaN gives 0, other values are clamped to the
-// uint range.
-uint GameUint(float value) {
-    return isnan(value) ? 0u : uint(clamp(value, 0.0, 4294967040.0));
 }
 
 // A word of the point lights, 0 past their 24576 words.

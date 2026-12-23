@@ -12,6 +12,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Cor
     float constants[28];
 };
 #include "enemy_mesh.glsl"
+#include "surface_math.glsl"
 const uint CorePixelOffset = 272u;
 const uint ColorMap = 0u;
 const uint NormalMap = 1u;
@@ -46,21 +47,12 @@ vec3 CoreColor(CoreConstants constants, uint first) {
                 constants.constants[first + 2u]);
 }
 
-// The vector over its length, in the order of operations of the game's programs.
-vec3 Normalized(vec3 v) {
-    return v * (1.0 / sqrt(v.z * v.z + (v.y * v.y + v.x * v.x)));
-}
-
 // The surface's normal, not of unit length: the unit normal map, its x and y times NormalScale,
 // turned by the tangent frame.
 vec3 CoreSurface(CoreConstants constants, vec4 tangent_in, vec3 normal_in, vec3 normal_map) {
     const vec3 tangent = Normalized(tangent_in.xyz);
     const vec3 normal = Normalized(normal_in);
-    const float handedness = float((0.0 < tangent_in.w ? 1 : 0) - (0.0 > tangent_in.w ? 1 : 0));
-    const vec3 bitangent = vec3(tangent.y * -normal.z + normal.y * tangent.z,
-                                tangent.z * -normal.x + normal.z * tangent.x,
-                                tangent.x * -normal.y + normal.x * tangent.y) *
-                           handedness;
+    const vec3 bitangent = Crossed(normal, tangent) * Handedness(tangent_in.w);
     const vec3 map = 2.0 * normal_map + -1.0;
     const float inverse = 1.0 / sqrt(map.z * map.z + (map.y * map.y + map.x * map.x));
     const float scale = constants.constants[NormalScale] * inverse;
@@ -80,13 +72,13 @@ vec3 CoreRamp(CoreConstants constants, float x) {
     } else if (pos1 > x) {
         const float inverse = 1.0 / (pos1 - pos0);
         const float t = clamp(-pos0 * inverse + inverse * x, 0.0, 1.0);
-        const float step = -2.0 * (t * (t * t)) + 3.0 * (t * t);
+        const float step = SmoothStep(t);
         const vec3 from = CoreColor(constants, CoreColor0);
         ramp = (CoreColor(constants, CoreColor1) - from) * step + from;
     } else if (pos2 > x) {
         const float inverse = 1.0 / (pos2 - pos1);
         const float t = clamp(-pos1 * inverse + inverse * x, 0.0, 1.0);
-        const float step = exp2(0.4 * log2(abs(-2.0 * (t * (t * t)) + 3.0 * (t * t))));
+        const float step = exp2(0.4 * log2(abs(SmoothStep(t))));
         const vec3 from = CoreColor(constants, CoreColor1);
         ramp = step * (CoreColor(constants, CoreColor2) - from) + from;
     } else {
