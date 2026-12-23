@@ -16,7 +16,6 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Mat
 
 // A material (140 words; particle_gpu_material_values.glsl names most of them): the blur's count
 // of taps and its step, and the curve that replaces them where it is above 0.
-const uint MaterialWordsEach = 140u;
 const uint MaterialBlur = 20u;
 const uint MaterialBlurCurve = 125u;
 

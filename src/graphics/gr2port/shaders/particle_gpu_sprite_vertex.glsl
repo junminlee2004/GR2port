@@ -55,14 +55,6 @@ vec3 ScreenDirection(vec2 from, vec2 to) {
     return vec3(inverse * d.x, inverse * d.y, square);
 }
 
-// A row of c_viewMat applied to a target point (x, y, z, w): x, y and z, then the translation
-// times w.
-float TargetRow(uint word, vec4 p) {
-    return fma(DrawFloat(word + 3u), p.w,
-               fma(DrawFloat(word + 2u), p.z,
-                   fma(DrawFloat(word + 1u), p.y, DrawFloat(word) * p.x)));
-}
-
 // The quaternion's turn of up (0, 1, 0), in the order of steps of the euler mode.
 vec3 EulerUp(vec4 q) {
     const float minus_2z = -q.z + -q.z;
@@ -112,8 +104,8 @@ vec2[4] SpriteCorners(vec4 windows[4], bool turned[4], bool far_u, bool far_v, f
                    SpriteCorner(windows[3], far_u, far_v, turned[3], angle));
 }
 
-// A row of c_viewMat or c_projMat applied to p, as MatrixRow with the row's translation, and
-// TargetRow, of rows loaded beforehand.
+// A row of c_viewMat or c_projMat, loaded beforehand, applied to p, as MatrixRow with the row's
+// translation, and to a target point (x, y, z, w), the translation times w.
 float SpriteRow(vec4 row, vec3 p) {
     return fma(row.z, p.z, fma(row.y, p.y, fma(row.x, p.x, row.w)));
 }
