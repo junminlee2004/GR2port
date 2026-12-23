@@ -403,25 +403,71 @@ struct Category {
     bool glow = false;
     bool rooms = false;
 };
-constexpr Category MainCategory{15, 0x60, 0x38, 0x68, 0x00, 0x20, None, true}; // G2_BG_Main
+// G2_BG_Main
+constexpr Category MainCategory{.index = 15,
+                                .constants = 0x60,
+                                .texture = 0x38,
+                                .material = 0x68,
+                                .color_scale = 0x00,
+                                .texcoord_transform = 0x20,
+                                .main_material = true};
 // The world's other opaque categories, drawn into the surfaces after G2_BG_Main.
 constexpr std::array<Category, 6> WorldCategories{{
-    {16, 0x38, 0x48, 0x40, 0x80, 0x00, None, false, false, false, true}, // BG layer
-    {17, 0x38, 0x48, 0x40, 0x00, None},                                  // BG single
-    {19, 0x38, 0x48, 0x40, None, None, None, false, false, false, false, false, false,
-     true}, // BG gem
+    // BG layer
+    {.index = 16,
+     .constants = 0x38,
+     .texture = 0x48,
+     .material = 0x40,
+     .color_scale = 0x80,
+     .texcoord_transform = 0x00,
+     .layers = true},
+    // BG single
+    {.index = 17,
+     .constants = 0x38,
+     .texture = 0x48,
+     .material = 0x40,
+     .color_scale = 0x00,
+     .texcoord_transform = None},
+    // BG gem
+    {.index = 19,
+     .constants = 0x38,
+     .texture = 0x48,
+     .material = 0x40,
+     .color_scale = None,
+     .texcoord_transform = None,
+     .gem = true},
+    // BG interior
     {.index = 21,
      .constants = 0x38,
      .texture = 0x48,
      .material = 0x40,
      .color_scale = 0x00,
      .texcoord_transform = None,
-     .rooms = true},                    // BG interior
-    {22, 0x38, 0x48, 0x40, 0x30, 0x00}, // BG vein
-    {23, 0x30, None, None, None, None}, // Far: untextured
+     .rooms = true},
+    // BG vein
+    {.index = 22,
+     .constants = 0x38,
+     .texture = 0x48,
+     .material = 0x40,
+     .color_scale = 0x30,
+     .texcoord_transform = 0x00},
+    // Far: untextured
+    {.index = 23,
+     .constants = 0x30,
+     .texture = None,
+     .material = None,
+     .color_scale = None,
+     .texcoord_transform = None},
 }};
 // G2_CH_Main: colour texture t1, decal texture t6.
-constexpr Category CharacterCategory{8, 0x68, 0x30, 0x70, 0xa0, None, 0x50, false, true};
+constexpr Category CharacterCategory{.index = 8,
+                                     .constants = 0x68,
+                                     .texture = 0x30,
+                                     .material = 0x70,
+                                     .color_scale = 0xa0,
+                                     .texcoord_transform = None,
+                                     .decal = 0x50,
+                                     .character = true};
 // The characters' glow, which the bloom adds: a G2_CH_Main item whose glow at +0x78, sRGB, is the
 // blend constant for red, green and blue.
 constexpr Category CharacterGlowCategory{.index = 9,
@@ -435,7 +481,13 @@ constexpr Category CharacterGlowCategory{.index = 9,
                                          .glow = true};
 constexpr u64 CharacterGlow = 0x78;
 // G2_CH_Interior: its vertex constants are World and WorldViewProj. It has two cube maps.
-constexpr Category InteriorCategory{13, 0x40, None, 0x48, None, None, None, false, false, true};
+constexpr Category InteriorCategory{.index = 13,
+                                    .constants = 0x40,
+                                    .texture = None,
+                                    .material = 0x48,
+                                    .color_scale = None,
+                                    .texcoord_transform = None,
+                                    .interior = true};
 constexpr u64 InteriorCube0 = 0x30;
 constexpr u64 InteriorCube1 = 0x38;
 constexpr u64 InteriorPixelBytes = 0xb0;
@@ -524,12 +576,22 @@ constexpr u64 RoomsEye = 0xc0;
 // G2_CH_Contour: the constants of its vertex, geometry and pixel programs. The submesh holds the
 // range of its adjacency indices at +0x50, when it has more than 2 ranges.
 // G2_BG_Glass: normal map, and the pixel constants whole.
-constexpr Category GlassCategory{18,   0x38,  0x48,  0x40,  None,  None,
-                                 None, false, false, false, false, true};
+constexpr Category GlassCategory{.index = 18,
+                                 .constants = 0x38,
+                                 .texture = 0x48,
+                                 .material = 0x40,
+                                 .color_scale = None,
+                                 .texcoord_transform = None,
+                                 .glass = true};
 // SelfTranslucent: its vertex constants are WorldViewProj and the distance to move the skin along
 // its normal; its pixel constants are one colour.
-constexpr Category SelfTranslucentCategory{10,    0x38,  None,  0x40,  0x00,  None, None,
-                                           false, false, false, false, false, true};
+constexpr Category SelfTranslucentCategory{.index = 10,
+                                           .constants = 0x38,
+                                           .texture = None,
+                                           .material = 0x40,
+                                           .color_scale = 0x00,
+                                           .texcoord_transform = None,
+                                           .self_translucent = true};
 constexpr u64 SelfTranslucentStencil = 0x30;
 // G2_EF_Main: the game draws these items from sorted lists of the view, whose entries hold the
 // item's key, a group at +4, an id at +6 and a depth at +8. An item's depth mode is the top bits of
@@ -577,12 +639,6 @@ constexpr u64 WaterBarrierBytes = 0x20;
 constexpr u32 WaterMaxBarriers = 2;
 constexpr u64 ViewWaterBarrierCount = 0x1088;
 constexpr u64 ViewWaterBarriers = 0x1090;
-// The view's reflection probes: the program takes the cube of the heaviest.
-constexpr u64 ViewReflections = 0xc80;
-constexpr u64 ViewReflectionCount = 0xc88;
-constexpr u64 ReflectionBytes = 0x70;
-constexpr u64 ReflectionCube = 0x40;
-constexpr u64 ReflectionWeight = 0x58;
 // G2_BG_Metaball. A sphere is centre and radius. An item's draw writes into its vertex constants up
 // to six spheres of the category's other items closer than the two radii plus 4, each as its centre
 // and 1 / (radius + 4), and their count.
@@ -835,6 +891,15 @@ bool ByMesh(const ClipUnit& a, const ClipUnit& b) {
     return std::pair{a.mesh, a.part} < std::pair{b.mesh, b.part};
 }
 
+// The square of the distance between two positions.
+float DistanceSquared(const std::array<float, 3>& a, const std::array<float, 3>& b) {
+    float distance = 0.0f;
+    for (u32 j = 0; j < 3; j++) {
+        distance += (a[j] - b[j]) * (a[j] - b[j]);
+    }
+    return distance;
+}
+
 // A world draw, for AddMovingDraws to find those that moved on their own. constants are the game's
 // WorldView then WorldViewProj. AddMovingDraws fills place, its origin and the directions of its x
 // and y axes in the world, and world_view_projection, with reversed depth.
@@ -989,38 +1054,24 @@ std::vector<VAddr> g_grass_records;
 // Sizes the arrays above for packets with room: a list of draw commands holds at most two per draw,
 // and a cascade's list of caster commands at most two per caster.
 void HoldCommands(const Scene::Room& room) {
-    const size_t draws = size_t{2} * room.draws;
-    if (g_command_order.size() < draws) {
-        for (auto& list : g_commands) {
-            list.resize(draws);
-        }
-        for (auto& steps : g_command_steps) {
-            steps.resize(draws);
-        }
-        g_command_order.resize(draws);
-    }
-    const size_t casters = Scene::CasterCommands(room);
-    if (g_caster_commands[0].size() < casters) {
-        for (auto& list : g_caster_commands) {
-            list.resize(casters);
-        }
-    }
-    if (g_clip_units[0].size() < size_t{room.characters} + room.enemy_draws) {
-        for (auto& units : g_clip_units) {
-            units.resize(size_t{room.characters} + room.enemy_draws);
-        }
-    }
-    if (g_world_units[0].size() < room.draws) {
-        for (u32 side = 0; side < 2; side++) {
-            g_world_units[side].resize(room.draws);
-            g_world_keys[side].resize(room.draws);
-        }
-    }
     const auto hold = [](auto& list, size_t count) {
         if (list.size() < count) {
             list.resize(count);
         }
     };
+    const auto hold_each = [&hold](auto& lists, size_t count) {
+        for (auto& list : lists) {
+            hold(list, count);
+        }
+    };
+    const size_t draws = size_t{2} * room.draws;
+    hold_each(g_commands, draws);
+    hold_each(g_command_steps, draws);
+    hold(g_command_order, draws);
+    hold_each(g_caster_commands, Scene::CasterCommands(room));
+    hold_each(g_clip_units, size_t{room.characters} + room.enemy_draws);
+    hold_each(g_world_units, room.draws);
+    hold_each(g_world_keys, room.draws);
     hold(g_contour_commands, room.contours);
     hold(g_leaf_commands, room.leaves);
     hold(g_leaf_shadow_commands, size_t{Scene::Cascades} * room.leaves);
@@ -1028,12 +1079,8 @@ void HoldCommands(const Scene::Room& room) {
     hold(g_effect_commands, room.effect_draws);
     hold(g_effect_runs, room.effect_draws);
     hold(g_water_commands, room.water_draws);
-    for (auto& list : g_metaball_commands) {
-        hold(list, room.metaballs);
-    }
-    for (auto& list : g_enemy_commands) {
-        hold(list, room.enemy_draws);
-    }
+    hold_each(g_metaball_commands, room.metaballs);
+    hold_each(g_enemy_commands, room.enemy_draws);
     hold(g_character_glass_commands, room.character_glass_draws);
     hold(g_character_glass_states, room.character_glass_draws);
     hold(g_dynamic_textures, room.dynamic_textures);
@@ -1135,8 +1182,8 @@ u32 PointLightCount(VAddr view) {
                : 0;
 }
 
-// Writes the draws of a packet. The packet's memory is write-combined, where reads are slow:
-// the writer only stores to it, and counts in its own members.
+// Writes the draws of a packet. The packet's memory is write-combined, where reads are slow: the
+// writer only stores to it, each record's fields in order, and counts in its own members.
 class Writer {
 public:
     /// packet is at address on the GPU, with room; frame is the capture's, which began at start.
@@ -1233,11 +1280,7 @@ public:
             const auto [first, past] = std::equal_range(begin, end, unit, ByMesh);
             const bool alike = past - first > 1;
             for (auto other = first; other != past; other++) {
-                float distance = 0.0f;
-                for (u32 j = 0; j < 3; j++) {
-                    distance += (other->position[j] - unit.position[j]) *
-                                (other->position[j] - unit.position[j]);
-                }
+                const float distance = DistanceSquared(other->position, unit.position);
                 if (!alike || distance <= AlikeFarthest * AlikeFarthest) {
                     g_clip_pairs.push_back({distance, i, static_cast<u32>(other - begin)});
                 }
@@ -1277,11 +1320,7 @@ public:
             float nearest_distance = std::numeric_limits<float>::infinity();
             for (u32 j = 0; j < g_clip_unit_count[last]; j++) {
                 ClipUnit& other = g_clip_units[last][j];
-                float distance = 0.0f;
-                for (u32 k = 0; k < 3; k++) {
-                    distance += (other.position[k] - unit.position[k]) *
-                                (other.position[k] - unit.position[k]);
-                }
+                const float distance = DistanceSquared(other.position, unit.position);
                 if (!other.taken && other.part == unit.part && other.bones == unit.bones &&
                     other.character != NoClipCharacter && distance < nearest_distance) {
                     nearest = &other;
@@ -1312,13 +1351,17 @@ public:
         }
     }
 
+    // Copies count records of list to the packet at offset.
+    template <typename T>
+    void Copy(u64 offset, const T* list, u64 count) {
+        std::memcpy(packet + offset, list, count * sizeof(T));
+    }
+
     // Writes the frame's commands to the packet.
     void CopyCommands() {
-        constexpr u64 Bytes = sizeof(Scene::Command);
-        std::memcpy(packet + Scene::WaterCommandsOffset(room), g_water_commands.data(),
-                    header.effects.water_draws * Bytes);
-        std::memcpy(packet + Scene::DynamicTexturesOffset(room), g_dynamic_textures.data(),
-                    header.dynamic_textures * sizeof(u32));
+        Copy(Scene::WaterCommandsOffset(room), g_water_commands.data(), header.effects.water_draws);
+        Copy(Scene::DynamicTexturesOffset(room), g_dynamic_textures.data(),
+             header.dynamic_textures);
         // The draw and caster commands go to the slot's copy, which the render thread reads, then
         // to the packet, a block at a time.
         SceneRing::Commands& copy = SceneRing::SlotCommands(SceneRing::WritingSlot());
@@ -1347,8 +1390,8 @@ public:
             }
             out += count;
         }
-        std::memcpy(packet + Scene::CommandsOffset(room), copy.draws.data(),
-                    static_cast<u64>(out - copy.draws.data()) * Bytes);
+        Copy(Scene::CommandsOffset(room), copy.draws.data(),
+             static_cast<u64>(out - copy.draws.data()));
         copy.casters.resize(u64{Scene::Cascades} * Scene::CasterCommands(room));
         for (u32 c = 0; c < Scene::Cascades; c++) {
             for (u32 list = 0; list < Scene::CasterLists; list++) {
@@ -1358,40 +1401,36 @@ public:
             }
             const u32 first = Scene::FirstCasterCommand(header, c, 0);
             const u32 end = Scene::FirstCasterCommand(header, c, Scene::CasterLists);
-            std::memcpy(packet + Scene::CasterCommandsOffset(room) + first * Bytes,
-                        copy.casters.data() + first, (end - first) * Bytes);
+            Copy(Scene::CasterCommandsOffset(room) + first * sizeof(Scene::Command),
+                 copy.casters.data() + first, end - first);
         }
-        constexpr u64 VertexBytes = sizeof(Scene::VertexCommand);
-        std::memcpy(packet + Scene::ContourCommandsOffset(room), g_contour_commands.data(),
-                    header.contours * VertexBytes);
-        std::memcpy(packet + Scene::LeafCommandsOffset(room), g_leaf_commands.data(),
-                    header.leaf_commands * VertexBytes);
+        Copy(Scene::ContourCommandsOffset(room), g_contour_commands.data(), header.contours);
+        Copy(Scene::LeafCommandsOffset(room), g_leaf_commands.data(), header.leaf_commands);
         for (u32 c = 0; c < Scene::Cascades; c++) {
-            std::memcpy(packet + Scene::LeafShadowCommandsOffset(room) +
-                            u64{c} * room.leaves * VertexBytes,
-                        g_leaf_shadow_commands.data() + u64{c} * room.leaves,
-                        header.leaf_shadow_commands[c] * VertexBytes);
+            Copy(Scene::LeafShadowCommandsOffset(room) +
+                     u64{c} * room.leaves * sizeof(Scene::VertexCommand),
+                 g_leaf_shadow_commands.data() + u64{c} * room.leaves,
+                 header.leaf_shadow_commands[c]);
         }
         if (header.grass != 0) {
             const Scene::VertexCommand grass_command{.instance_count = 1};
-            std::memcpy(packet + Scene::GrassCommandOffset, &grass_command, sizeof(grass_command));
+            Copy(Scene::GrassCommandOffset, &grass_command, 1);
         }
-        std::memcpy(packet + Scene::BranchCommandsOffset(room), g_branch_commands.data(),
-                    header.branches * VertexBytes);
+        Copy(Scene::BranchCommandsOffset(room), g_branch_commands.data(), header.branches);
         for (u32 list = 0; list < g_metaball_commands.size(); list++) {
-            std::memcpy(packet + Scene::MetaballCommandsOffset(room) +
-                            u64{list} * room.metaballs * Bytes,
-                        g_metaball_commands[list].data(), header.metaball_commands[list] * Bytes);
+            Copy(Scene::MetaballCommandsOffset(room) +
+                     u64{list} * room.metaballs * sizeof(Scene::Command),
+                 g_metaball_commands[list].data(), header.metaball_commands[list]);
         }
         for (u32 list = 0; list < Scene::EnemyLists; list++) {
-            std::memcpy(packet + Scene::EnemyCommandsOffset(room) +
-                            u64{list} * room.enemy_draws * Bytes,
-                        g_enemy_commands[list].data(), header.enemy_commands[list] * Bytes);
+            Copy(Scene::EnemyCommandsOffset(room) +
+                     u64{list} * room.enemy_draws * sizeof(Scene::Command),
+                 g_enemy_commands[list].data(), header.enemy_commands[list]);
         }
-        std::memcpy(packet + Scene::CharacterGlassCommandsOffset(room),
-                    g_character_glass_commands.data(), header.character_glass * Bytes);
-        std::memcpy(packet + Scene::CharacterGlassStatesOffset(room),
-                    g_character_glass_states.data(), header.character_glass * sizeof(u32));
+        Copy(Scene::CharacterGlassCommandsOffset(room), g_character_glass_commands.data(),
+             header.character_glass);
+        Copy(Scene::CharacterGlassStatesOffset(room), g_character_glass_states.data(),
+             header.character_glass);
     }
 
     void SetCascades(u32 mask) {
@@ -1611,7 +1650,6 @@ public:
             : alpha_tested ? (culled ? Scene::DrawList::AlphaCulled : Scene::DrawList::Alpha)
                            : (culled ? Scene::DrawList::OpaqueCulled : Scene::DrawList::Opaque);
         const u32 i = header.draws++;
-        // The fields are written in order: the packet is write-combined.
         Scene::Draw& draw = draws[i];
         // Lambert's vertex constants start with WorldViewProj, which fills both matrices.
         Matrix projected = Load<Matrix>(constants + (category.lambert ? 0 : MatrixBytes));
@@ -1626,9 +1664,8 @@ public:
         draw.vertices = vertices;
         // With the experimental speedups, world.vert reads the vertices of a world draw of its
         // mesh's own vertex data whole (Scene::WholeVertexStride).
-        const bool whole = Settings::Speedups() &&
-                           static_cast<u32>(list) <= static_cast<u32>(Scene::DrawList::Alpha) &&
-                           vertices == mesh->vertices && WholeLayout(*mesh);
+        const bool whole =
+            Settings::Speedups() && world && vertices == mesh->vertices && WholeLayout(*mesh);
         draw.stride = mesh->stride | (whole ? Scene::WholeVertexStride : 0u);
         draw.position = mesh->position;
         draw.texcoord = mesh->texcoord;
@@ -1677,11 +1714,12 @@ public:
     // step is the depth step of a world draw's command, and rounded its vertex_offset.
     void AddDrawCommand(Scene::DrawList list, u32 first_index, u32 count, u32 draw, u32 step,
                         u32 rounded) {
-        u32& commands = header.draw_commands[static_cast<u32>(list)];
-        if (static_cast<u32>(list) < WorldLists) {
-            g_command_steps[static_cast<u32>(list)][commands] = static_cast<u16>(step);
+        const u32 index = static_cast<u32>(list);
+        u32& commands = header.draw_commands[index];
+        if (index < WorldLists) {
+            g_command_steps[index][commands] = static_cast<u16>(step);
         }
-        g_commands[static_cast<u32>(list)][commands++] = {
+        g_commands[index][commands++] = {
             .index_count = count,
             .instance_count = 1,
             .first_index = first_index,
@@ -1868,7 +1906,6 @@ public:
             return;
         }
         const u32 i = header.contours++;
-        // The fields are written in order: the packet is write-combined.
         Scene::Contour& contour = contours[i];
         std::memcpy(contour.vertex_constants, reinterpret_cast<const void*>(vertex_constants),
                     sizeof(contour.vertex_constants));
@@ -1966,20 +2003,20 @@ public:
                     header.effects.runs * sizeof(Scene::EffectRun));
     }
 
-    // The cube of the view's heaviest reflection probe, or 0.
+    // The cube of the heaviest of the view's skies, which the program reflects, or 0.
     static u32 ReflectionCubeOf(VAddr view) {
-        const VAddr probes = Load<VAddr>(view + ViewReflections);
-        const s32 count = Load<s32>(view + ViewReflectionCount);
+        const VAddr probes = Load<VAddr>(view + ViewSkies);
+        const s32 count = Load<s32>(view + ViewSkyCount);
         VAddr heaviest = 0;
         for (s32 i = 0; i < count; i++) {
-            const VAddr probe = probes + i * ReflectionBytes;
-            if (Load<VAddr>(probe + ReflectionCube) != 0 &&
-                (heaviest == 0 || Load<float>(probe + ReflectionWeight) >
-                                      Load<float>(heaviest + ReflectionWeight))) {
+            const VAddr probe = probes + i * SkyBytes;
+            if (Load<VAddr>(probe + SkyCube) != 0 &&
+                (heaviest == 0 ||
+                 Load<float>(probe + SkyWeight) > Load<float>(heaviest + SkyWeight))) {
                 heaviest = probe;
             }
         }
-        return heaviest != 0 ? Textures::GetCube(Load<VAddr>(heaviest + ReflectionCube)) : 0;
+        return heaviest != 0 ? Textures::GetCube(Load<VAddr>(heaviest + SkyCube)) : 0;
     }
 
     // A G2_BG_Water item.
@@ -2018,7 +2055,6 @@ public:
             return;
         }
         const u32 i = effects.water_draws++;
-        // The fields are written in order: the packet is write-combined.
         Scene::WaterDraw& out =
             reinterpret_cast<Scene::WaterDraw*>(packet + Scene::WaterDrawsOffset(room))[i];
         std::memcpy(out.vertex_constants, reinterpret_cast<const void*>(vertex_constants),
@@ -2123,7 +2159,6 @@ public:
         }
         constants[MetaballNeighbourCountWord] = neighbours;
         const u32 i = header.metaballs++;
-        // The fields are written in order: the packet is write-combined.
         Scene::MetaballDraw& out =
             reinterpret_cast<Scene::MetaballDraw*>(packet + Scene::MetaballDrawsOffset(room))[i];
         std::memcpy(out.vertex_constants, constants.data(), sizeof(out.vertex_constants));
@@ -2230,7 +2265,6 @@ public:
             return found;
         };
         const u32 i = header.enemies++;
-        // The fields are written in order: the packet is write-combined.
         Scene::EnemyDraw& out =
             reinterpret_cast<Scene::EnemyDraw*>(packet + Scene::EnemyDrawsOffset(room))[i];
         std::memcpy(out.vertex_constants, reinterpret_cast<const void*>(vertex_constants),
@@ -2348,7 +2382,6 @@ public:
             return;
         }
         const u32 i = header.character_glass++;
-        // The fields are written in order: the packet is write-combined.
         Scene::CharacterGlassDraw& out = reinterpret_cast<Scene::CharacterGlassDraw*>(
             packet + Scene::CharacterGlassDrawsOffset(room))[i];
         std::memcpy(out.vertex_constants, reinterpret_cast<const void*>(vertex_constants),
@@ -2422,7 +2455,6 @@ public:
             return;
         }
         const u32 i = effects.draws++;
-        // The fields are written in order: the packet is write-combined.
         Scene::EffectDraw& out =
             reinterpret_cast<Scene::EffectDraw*>(packet + Scene::EffectDrawsOffset(room))[i];
         std::memcpy(out.vertex_constants, reinterpret_cast<const void*>(vertex_constants),
@@ -2497,7 +2529,6 @@ public:
         const Matrix view_to_decal = Multiply(Multiply(view.inverse_view, Invert(box)), BoxToDecal);
         const float axis = std::sqrt(world_view[8] * world_view[8] + world_view[9] * world_view[9] +
                                      world_view[10] * world_view[10]);
-        // The fields are written in order: the packet is write-combined.
         Scene::WorldDecal& out = world_decals[header.world_decals++];
         std::memcpy(out.world_view, world_view.data(), MatrixBytes);
         std::memcpy(out.world_view_projection, world_view_projection.data(), MatrixBytes);
@@ -2557,7 +2588,6 @@ public:
             header.dropped_branch_jobs++;
             return;
         }
-        // The fields are written in order: the packet is write-combined.
         Scene::BranchJob& job = branch_jobs[header.branch_jobs++];
         std::memcpy(job.world, reinterpret_cast<const void*>(constants), 3 * MatrixBytes);
         job.source = mesh->vertices;
@@ -2592,7 +2622,6 @@ public:
         }
         const u32 segments = std::max(static_cast<u32>(std::ceil(Load<float>(hull))), 1u);
         const u32 i = header.branches++;
-        // The fields are written in order: the packet is write-combined.
         Scene::Branch& branch = branches[i];
         std::memcpy(branch.world_view_projection, reinterpret_cast<const void*>(domain),
                     MatrixBytes);
@@ -2635,7 +2664,6 @@ public:
             return;
         }
         const u32 i = header.leaves++;
-        // The fields are written in order: the packet is write-combined.
         Scene::Leaf& leaf = leaves[i];
         std::memcpy(leaf.world_view_projection, reinterpret_cast<const void*>(domain), MatrixBytes);
         std::memcpy(leaf.world, reinterpret_cast<const void*>(domain + LeafWorld), 2 * MatrixBytes);
@@ -2751,7 +2779,6 @@ public:
             grass_advance = std::max(grass_advance, 2.0f * speed * view.time_step);
         }
         const u32 tufts = vertices / 2;
-        // The fields are written in order: the packet is write-combined.
         Scene::Grass& out = grass[header.grass];
         std::memcpy(out.world, reinterpret_cast<const void*>(constants), 2 * MatrixBytes);
         std::memcpy(out.world_view, world_view.data(), MatrixBytes);
@@ -3083,8 +3110,8 @@ public:
             return;
         }
         const u64 output = Deformers::Get(vertex_buffer, shape, *mesh, frame).vertices;
-        u64 palette_address = 0;
-        if (output == 0 || !CopyPalette(palette, bones, palette_address)) {
+        const u64 palette_address = output != 0 ? CopyPalette(palette, bones) : 0;
+        if (palette_address == 0) {
             header.dropped_skins++;
             return;
         }
@@ -3274,7 +3301,6 @@ public:
                 continue;
             }
             const u32 i = header.draws++;
-            // The fields are written in order: the packet is write-combined.
             Scene::Draw& draw = draws[i];
             std::memcpy(draw.world_view, nearest->world_view_projection.data(), MatrixBytes);
             std::memcpy(draw.world_view_projection, unit.world_view_projection.data(), MatrixBytes);
@@ -3649,11 +3675,7 @@ private:
                 std::equal_range(begin, begin + g_clip_unit_count[last], unit, ByMesh);
             float nearest_distance = std::numeric_limits<float>::infinity();
             for (auto other = first; other != past; other++) {
-                float distance = 0.0f;
-                for (u32 j = 0; j < 3; j++) {
-                    distance += (other->position[j] - unit.position[j]) *
-                                (other->position[j] - unit.position[j]);
-                }
+                const float distance = DistanceSquared(other->position, unit.position);
                 if (!other->taken && distance < nearest_distance) {
                     nearest = &*other;
                     nearest_distance = distance;
@@ -3808,8 +3830,9 @@ private:
         return ++header.characters;
     }
 
-    // Copies a palette into the packet once for the users that share it.
-    bool CopyPalette(VAddr palette, u32 bones, u64& address) {
+    // Copies a palette into the packet once for the users that share it. Returns its address there,
+    // 0 when the packet has no room for it.
+    u64 CopyPalette(VAddr palette, u32 bones) {
         KnownPalette& known = g_known_palettes[((palette ^ bones) * 0x9e3779b97f4a7c15ull) >>
                                                (64 - KnownPaletteBits)];
         if (known.palette != palette || known.bones != bones || known.frame != g_known_frame) {
@@ -3819,7 +3842,7 @@ private:
                 // first add nothing to the room the frame wants.
                 past_room.palette_rows += rows;
                 known = {palette, bones, g_known_frame, 0};
-                return false;
+                return 0;
             }
             std::memcpy(palettes + u64{header.palette_rows} * 16,
                         reinterpret_cast<const void*>(palette), bones * BoneBytes);
@@ -3827,8 +3850,7 @@ private:
                      palettes_address + u64{header.palette_rows} * 16};
             header.palette_rows += rows;
         }
-        address = known.address;
-        return address != 0;
+        return known.address;
     }
 
     // The device address of a skinned instance's blended vertices, which its outlines share: the
@@ -3884,8 +3906,8 @@ private:
             bones == 0 || palette == 0) {
             return false;
         }
-        u64 address = 0;
-        if (!CopyPalette(palette, bones, address)) {
+        const u64 address = CopyPalette(palette, bones);
+        if (address == 0) {
             return false;
         }
         skin = {.stream = mesh.skin, .palette = address, .bones = bones, .source = palette};
@@ -5080,10 +5102,6 @@ void OnFrame(VAddr frame_graph, VAddr view) {
     g_pending.world_target = Load<VAddr>(view + ViewWorldTarget);
     g_pending.frame = frame;
     g_pending.header = header;
-}
-
-void OnParticleSetup(VAddr fx) {
-    ParticleCapture::OnSetup(fx);
 }
 
 void OnParticleList(VAddr fx) {

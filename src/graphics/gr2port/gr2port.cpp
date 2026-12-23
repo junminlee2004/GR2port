@@ -103,7 +103,7 @@ constexpr Hooks::Entry ParticleSetup{0x14a31c0, 6, Hooks::FramePrologue};
 constexpr Hooks::Entry ParticleList{0x14a3ba0, 6, Hooks::FramePrologue};
 
 void PS4_SYSV_ABI OnParticleSetup(u32, const Hooks::Registers* registers, u64) {
-    Capture::OnParticleSetup(registers->rdi);
+    ParticleCapture::OnSetup(registers->rdi);
 }
 
 void PS4_SYSV_ABI OnParticleList(u32, const Hooks::Arguments* arguments, u64) {
