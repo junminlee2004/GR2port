@@ -25,6 +25,7 @@
 #include "graphics/gr2port/meshes.h"
 #include "graphics/gr2port/scene_ring.h"
 #include "graphics/gr2port/settings.h"
+#include "graphics/gr2port/shape_layout.h"
 #include "graphics/gr2port/textures.h"
 
 namespace Gr2Port::Meshes {
@@ -42,31 +43,14 @@ constexpr u64 ModelBlock = 0xb0;
 constexpr u64 ModelShapeCount = 0xb8;
 constexpr u64 ModelShapeOffset = 0xbc;
 constexpr u64 ShapeEntrySize = 0x50;
-// Shape: SObj kind at +0xa, vertex buffer object at +0x60, index buffer object at +0x188, skin
-// object at +0x1a8.
+// Shape: SObj kind at +0xa.
 constexpr u64 ShapeKind = 0xa;
 constexpr u16 KindShape = 6;
-constexpr u64 ShapeVertexBuffer = 0x60;
 constexpr u64 ShapeHandle = 0x184;
-constexpr u64 ShapeIndexBuffer = 0x188;
-constexpr u64 ShapeSkin = 0x1a8;
-constexpr u64 ShapeSoftBody = 0x1b0;
-// SoftBody object: particle count +0x30, the buffer objects of the particle records +0x88, the
-// constraints +0xa0 and the vertex to particle map +0xb8, each a MemBlock* then a V#.
+// SoftBody object: particle count +0x30.
 constexpr u64 SoftBodyParticleCount = 0x30;
-constexpr u64 SoftBodyParticles = 0x88;
-constexpr u64 SoftBodyConstraints = 0xa0;
-constexpr u64 SoftBodyMap = 0xb8;
 constexpr u32 ParticleBytes = 8;
-// Skin object: the vertex buffer object of the skin stream at +0x68.
-constexpr u64 SkinVertexBuffer = 0x68;
 constexpr u32 SkinStride = 16;
-// Vertex buffer object: MemBlock* at +0, stride +0x18, element count +0x1c, vertex count +0x20,
-// element of each semantic at +0x24, elements {format, stride, offset, semantic} at +0x34.
-constexpr u64 VertexStride = 0x18;
-constexpr u64 VertexElements = 0x1c;
-constexpr u64 VertexSemanticElement = 0x24;
-constexpr u64 VertexElementInfo = 0x34;
 constexpr u32 SemanticPosition = 0;
 constexpr u32 SemanticNormal = 2;
 constexpr u32 SemanticVertexColor = 3;
@@ -413,9 +397,9 @@ void ReadSoftBody(VAddr shape, Source& source) {
         data = memory != 0 ? Load<VAddr>(memory) : 0;
         bytes = memory != 0 ? Load<u32>(memory + BlockSize) : 0;
     };
-    block(SoftBodyParticles, source.particles, source.particle_bytes);
-    block(SoftBodyConstraints, source.constraints, source.constraint_bytes);
-    block(SoftBodyMap, source.particle_map, source.map_bytes);
+    block(ObjectParticles, source.particles, source.particle_bytes);
+    block(ObjectConstraints, source.constraints, source.constraint_bytes);
+    block(ObjectMap, source.particle_map, source.map_bytes);
     source.particle_count = Load<u32>(soft_body + SoftBodyParticleCount);
 }
 

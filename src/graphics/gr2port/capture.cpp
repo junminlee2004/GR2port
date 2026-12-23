@@ -37,6 +37,7 @@
 #include "graphics/gr2port/scene_ring.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/shadow_distance.h"
+#include "graphics/gr2port/shape_layout.h"
 #include "graphics/gr2port/textures.h"
 #include "graphics/gr2port/ui_capture.h"
 #include "graphics/gr2port/upscaler.h"
@@ -94,10 +95,6 @@ constexpr u64 SoftBodyMap = 0x50;
 constexpr u64 SoftBodyReset = 0x60;
 constexpr u64 SoftBodySimulate = 0x68;
 constexpr u64 SoftBodyWrite = 0x70;
-constexpr u64 ShapeSoftBody = 0x1b0;
-constexpr u64 ObjectParticles = 0x88;
-constexpr u64 ObjectConstraints = 0xa0;
-constexpr u64 ObjectMap = 0xb8;
 // Constant words. The depth fade is two words, SimulateFade and the next.
 constexpr u32 SimulateWords = 60;
 constexpr u32 ResetWords = 20;
@@ -377,10 +374,6 @@ constexpr u64 ItemVertexBuffer = 0x10;
 constexpr u64 ItemSkin = 0x18;
 constexpr u64 ItemIndexBuffer = 0x20;
 constexpr u64 ItemPalette = 0x28;
-constexpr u64 ShapeVertexBuffer = 0x60;
-constexpr u64 ShapeIndexBuffer = 0x188;
-constexpr u64 ShapeSkin = 0x1a8;
-constexpr u64 SkinVertexBuffer = 0x68;
 constexpr u64 BoneBytes = 48;
 // Submesh: first index in the shape's indices +0x20, range count +0x1e, first range +0x40.
 constexpr u64 SubmeshFirstIndex = 0x20;
@@ -635,11 +628,6 @@ constexpr u32 EnemySelfTranslucentCoreCategory = 35;
 constexpr u32 EnemyCoreAlphaCategory = 34;
 constexpr u64 EnemyCoreAlpha = 0x58;
 constexpr u64 EnemyCoreAlphaBytes = 0x10;
-// Vertex buffer object: element count +0x1c, the element of each semantic +0x24, elements
-// {format, stride, offset, semantic} +0x34.
-constexpr u64 VertexElementCount = 0x1c;
-constexpr u64 VertexSemanticElement = 0x24;
-constexpr u64 VertexElementInfo = 0x34;
 constexpr u32 LoggedEnemyItems = 2;
 // G_CH_Glass: the maps are its pixel program's t0, t1 and t2.
 constexpr u32 CharacterGlassCategory = 12;
@@ -1095,7 +1083,7 @@ struct GrassView {
 // The element of each of the engine's semantics in a vertex buffer object, for EnemyMesh: its
 // offset, with its format from bit 8; 0 for a semantic it lacks or an offset off a word.
 std::array<u32, 16> MeshElements(VAddr vertex_buffer) {
-    const u32 element_count = Load<u16>(vertex_buffer + VertexElementCount);
+    const u32 element_count = Load<u16>(vertex_buffer + VertexElements);
     std::array<u32, 16> elements{};
     for (u32 semantic = 0; semantic < elements.size(); semantic++) {
         const u32 element = Load<u8>(vertex_buffer + VertexSemanticElement + semantic);
@@ -2232,7 +2220,7 @@ public:
             }
         }
         const VAddr vb = shape + ShapeVertexBuffer;
-        const u32 element_count = Load<u16>(vb + VertexElementCount);
+        const u32 element_count = Load<u16>(vb + VertexElements);
         const std::array<u32, 16> elements = MeshElements(vb);
         // A texture object's handle, by its T# when the texture hooks never saw the object.
         u32 by_sharp = 0;

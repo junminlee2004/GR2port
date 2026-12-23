@@ -24,6 +24,7 @@
 #include "graphics/gr2port/shaders/skin_comp.h"
 #include "graphics/gr2port/shaders/soft_body_comp.h"
 #include "graphics/gr2port/shaders/soft_body_write_comp.h"
+#include "graphics/gr2port/shape_layout.h"
 
 namespace Gr2Port::Deformers {
 
@@ -36,15 +37,6 @@ constexpr u16 KindDeformed = 0x19;
 constexpr u64 InstanceShape = 0x10;
 constexpr u64 InstanceVertexBuffer = 0x18;
 constexpr u64 InstanceHandle = 0x13c;
-// Shape: vertex buffer object at +0x60.
-constexpr u64 ShapeVertexBuffer = 0x60;
-// Vertex buffer object: stride +0x18, element count +0x1c, vertex count +0x20, the element of
-// each semantic from +0x24, and the elements, 4 bytes each, from +0x34.
-constexpr u64 VertexStride = 0x18;
-constexpr u64 VertexElements = 0x1c;
-constexpr u64 VertexCount = 0x20;
-constexpr u64 VertexLayout = 0x24;
-constexpr u64 VertexElementInfo = 0x34;
 constexpr u32 MaxElements = 16;
 // An instance unused for this many game frames loses its copy.
 constexpr u64 RetireFrames = 600;
@@ -214,9 +206,9 @@ bool SameLayout(VAddr vertex_buffer, VAddr shape, const Meshes::Mesh& mesh) {
         u64{vertices} * mesh.stride > mesh.vertex_bytes) {
         return false;
     }
-    return std::memcmp(reinterpret_cast<const void*>(vertex_buffer + VertexLayout),
-                       reinterpret_cast<const void*>(own + VertexLayout),
-                       VertexElementInfo - VertexLayout + 4 * elements) == 0;
+    return std::memcmp(reinterpret_cast<const void*>(vertex_buffer + VertexSemanticElement),
+                       reinterpret_cast<const void*>(own + VertexSemanticElement),
+                       VertexElementInfo - VertexSemanticElement + 4 * elements) == 0;
 }
 
 u64 VertexBytes(const Meshes::Mesh& mesh) {

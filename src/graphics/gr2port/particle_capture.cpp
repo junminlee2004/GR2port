@@ -21,6 +21,7 @@
 #include "graphics/gr2port/particle_capture.h"
 #include "graphics/gr2port/particles.h"
 #include "graphics/gr2port/scene_ring.h"
+#include "graphics/gr2port/shape_layout.h"
 #include "graphics/gr2port/textures.h"
 
 namespace Gr2Port::ParticleCapture {
@@ -79,17 +80,12 @@ constexpr u64 SkinEntryBytes = 0x20;
 constexpr u64 SkinEntryPalette = 0x8;
 constexpr u64 SkinEntryBones = 0x10;
 constexpr u64 BoneBytes = 0x30;
-// A vertex buffer object, as FUN_014b3860 reads it.
-constexpr u64 VertexBufferStride = 0x18;
-constexpr u64 VertexBufferVertices = 0x20;
-constexpr u64 VertexBufferSemantics = 0x24;
-constexpr u64 VertexBufferOffsets = 0x36;
+// A vertex buffer object's element for a semantic it lacks, as FUN_014b3860 reads it.
 constexpr u32 VertexBufferNoElement = 0x10;
 constexpr u32 SemanticPosition = 0;
 constexpr u32 SemanticWeights = 1;
 constexpr u32 SemanticNormal = 2;
 constexpr u32 SemanticBones = 7;
-constexpr u64 ShapeVertexBufferObject = 0x60;
 constexpr u64 ObjectIdentity = 0xb8;
 
 // The renderer: the frame's items, the block of camera values and the engine's manager.
@@ -738,9 +734,9 @@ void WriteDraw(Scene::ParticleDraw& record, const Camera& camera, VAddr material
 
 // The offset of a semantic's element in a vertex buffer object, or 0 when it has none.
 u32 ElementOffset(VAddr vertex_buffer, u32 semantic) {
-    const u32 element = Load<u8>(vertex_buffer + VertexBufferSemantics + semantic);
+    const u32 element = Load<u8>(vertex_buffer + VertexSemanticElement + semantic);
     return element < VertexBufferNoElement
-               ? Load<u8>(vertex_buffer + VertexBufferOffsets + u64{element} * 4)
+               ? Load<u8>(vertex_buffer + VertexElementInfo + 2 + u64{element} * 4)
                : 0;
 }
 
@@ -748,17 +744,17 @@ u32 ElementOffset(VAddr vertex_buffer, u32 semantic) {
 void AddSample(u8* packet, Scene::ParticleHeader& out, u64& palette_bytes,
                const std::array<float, 12>& matrix, VAddr vertex_buffer, VAddr object, u32 emitter,
                u32 kind, VAddr skin_buffer, VAddr palette, u32 bones) {
-    const u32 vertices = Load<u32>(vertex_buffer + VertexBufferVertices);
+    const u32 vertices = Load<u32>(vertex_buffer + VertexCount);
     // The game's buffers read 0 past their ends, which leaves the program with nothing to do. The
     // renderer's are plain memory.
     if (vertices == 0 || emitter >= out.objects) {
         return;
     }
-    const u32 stride = Load<u16>(vertex_buffer + VertexBufferStride);
-    const Meshes::Mesh* mesh = Meshes::Get(vertex_buffer - ShapeVertexBufferObject);
+    const u32 stride = Load<u16>(vertex_buffer + VertexStride);
+    const Meshes::Mesh* mesh = Meshes::Get(vertex_buffer - ShapeVertexBuffer);
     const bool skinned = skin_buffer != 0 && palette != 0 && bones != 0;
     const u64 skin_bytes = skinned ? u64{bones} * BoneBytes : 0;
-    const u32 skin_stride = skinned ? Load<u16>(skin_buffer + VertexBufferStride) : 0;
+    const u32 skin_stride = skinned ? Load<u16>(skin_buffer + VertexStride) : 0;
     // The program reads each sampled vertex's skin, so the skin stream covers them all.
     if (mesh == nullptr || u64{vertices} * stride > mesh->vertex_bytes ||
         (skinned && (mesh->skin == 0 || u64{vertices} * skin_stride > mesh->skin_bytes))) {
@@ -870,8 +866,8 @@ void WriteSamples(VAddr fx, VAddr view, u8* packet, Scene::ParticleHeader& out) 
             if (shape != 0) {
                 const u32 base =
                     Load<u32>(emitter + EmitterObjectBase) - Load<u32>(entry + ModelEntryKey);
-                AddSample(packet, out, palette_bytes, Identity, shape + ShapeVertexBufferObject,
-                          object, base, kind, 0, 0, 0);
+                AddSample(packet, out, palette_bytes, Identity, shape + ShapeVertexBuffer, object,
+                          base, kind, 0, 0, 0);
             }
         }
     }
