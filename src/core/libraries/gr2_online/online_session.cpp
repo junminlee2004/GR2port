@@ -118,7 +118,7 @@ std::string Describe(const Gate& gate) {
 }
 
 // At boot the answer is a message box, and an outdated build ends there. Once the game runs it is
-// a notice and nothing quits: the server turns an outdated build away on every request anyway.
+// only logged and nothing quits: the server turns an outdated build away on every request anyway.
 void Show(const Gate& gate, bool at_boot) {
     if (gate.verdict == Verdict::Allowed) {
         return;
@@ -126,7 +126,6 @@ void Show(const Gate& gate, bool at_boot) {
     const std::string text = Describe(gate);
     LOG_WARNING(Lib_Http, "Gravity Rush 2: {}", text);
     if (!at_boot) {
-        Host::Notify(text);
         return;
     }
     switch (gate.verdict) {
@@ -287,7 +286,6 @@ void OnRequest() {
     if (!Host::HasIdentity()) {
         if (!notice_shown.exchange(true)) {
             LOG_WARNING(Lib_Http, "Gravity Rush 2: online play needs a shadNet sign-in");
-            Host::Notify("Gravity Rush 2 online play needs a shadNet sign-in.");
         }
         return;
     }

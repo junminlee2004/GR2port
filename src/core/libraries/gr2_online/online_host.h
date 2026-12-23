@@ -12,7 +12,7 @@
 #include "common/types.h"
 
 // What the online play of Gravity Rush 2 takes from the emulator: the running title, the local
-// user, NpHandler's shadNet session, the settings and the on-screen notices.
+// user, NpHandler's shadNet session and the settings.
 namespace Libraries::Gr2Online::Host {
 
 /// Version of the online protocol, sent as X-GR2-Version. The server turns away a client whose
@@ -28,8 +28,8 @@ std::string_view Serial();
 /// The user the game plays as, player 1. -1 when there is none.
 s32 UserId();
 
-/// Online play is on: the "connected to network" setting is set and a server is configured. Read
-/// on each call. While it is false no request leaves this folder.
+/// Online play is on: the "connected to network" setting, read on each call. While it is false no
+/// request leaves this folder.
 bool Connected();
 
 /// The user has a shadNet session right now. This is what the game is told.
@@ -62,8 +62,5 @@ const Server& GetServer();
 /// Calls cb after every sign-in and sign-out of a user, on the thread that changed the state.
 /// May be called before the session exists.
 void OnSignInChange(std::function<void(s32 user_id, bool signed_in)> cb);
-
-/// Shows a notice in the shadNet notification layer.
-void Notify(std::string text);
 
 } // namespace Libraries::Gr2Online::Host

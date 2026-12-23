@@ -16,7 +16,6 @@
 #include "core/libraries/gr2_online/online_host.h"
 #include "core/libraries/np/np_handler/np_handler.h"
 #include "core/user_settings.h"
-#include "imgui/shadnet_notifications_layer.h"
 
 namespace Libraries::Gr2Online::Host {
 
@@ -127,7 +126,7 @@ s32 UserId() {
 }
 
 bool Connected() {
-    return CoreSettings.IsConnectedToNetwork() && !GetServer().host.empty();
+    return CoreSettings.IsConnectedToNetwork();
 }
 
 bool SignedIn() {
@@ -208,10 +207,6 @@ void OnSignInChange(std::function<void(s32 user_id, bool signed_in)> cb) {
     std::call_once(subscribed, [] {
         Np::NpHandler::GetInstance().RegisterStateCallback(OnSessionState, nullptr);
     });
-}
-
-void Notify(std::string text) {
-    ImGui::ShadNetNotify::Push(ImGui::ShadNetNotify::Kind::Info, std::move(text));
 }
 
 } // namespace Libraries::Gr2Online::Host
