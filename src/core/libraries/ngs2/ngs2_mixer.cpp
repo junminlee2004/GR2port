@@ -33,6 +33,8 @@ constexpr u32 MaxEnvelopePoints = 8;
 // Decoded frames a sampler voice holds: more than one grain at the highest pitch plus one codec
 // frame.
 constexpr u32 FifoFrames = 8192;
+// Frames in one decoded piece: the size of a plane of System::decode.
+constexpr int DecodeFrames = 256;
 // The pitch converter steps in 2.14 fixed point and weighs four frames for each sample, with one
 // of 512 sets of weights by the fraction of its position.
 constexpr u32 PitchOne = 1u << 14;
@@ -903,7 +905,8 @@ void PushFrames(System& system, Voice& voice, u32 count) {
     for (u32 ch = 0; ch < voice.channels; ++ch) {
         float* plane = &sampler.fifo[static_cast<size_t>(ch) * FifoFrames];
         std::memcpy(plane + sampler.fifo_read + sampler.fifo_count,
-                    &system.decode[static_cast<size_t>(ch) * 256 + first], keep * sizeof(float));
+                    &system.decode[static_cast<size_t>(ch) * DecodeFrames + first],
+                    keep * sizeof(float));
     }
     sampler.fifo_count += keep;
 }
@@ -946,7 +949,7 @@ bool DecodeSome(System& system, Voice& voice) {
     if (sampler.format.waveformType == WaveformAtrac9) {
         const Atrac9CodecInfo& info = sampler.at9_info;
         int used = 0;
-        if (info.frameSamples <= 0 || info.frameSamples > 256 ||
+        if (info.frameSamples <= 0 || info.frameSamples > DecodeFrames ||
             static_cast<u32>(info.channels) != channels ||
             Atrac9DecodeF32(sampler.at9, src, static_cast<int>(left), decode, &used, 1) != 0 ||
             used <= 0) {
@@ -959,10 +962,11 @@ bool DecodeSome(System& system, Voice& voice) {
         for (u32 i = 0; i < total; ++i) {
             decode[i] *= 32767.0f / 32768.0f;
         }
-        if (static_cast<u32>(info.frameSamples) != 256) {
-            // The planes of the decoder are a frame apart, those of PushFrames 256 samples.
+        if (static_cast<u32>(info.frameSamples) != DecodeFrames) {
+            // The planes of the decoder are a frame apart, those of PushFrames DecodeFrames
+            // samples.
             for (u32 ch = channels; ch-- > 1;) {
-                std::memmove(decode + ch * 256, decode + ch * info.frameSamples,
+                std::memmove(decode + ch * DecodeFrames, decode + ch * info.frameSamples,
                              info.frameSamples * sizeof(float));
             }
         }
@@ -1007,7 +1011,7 @@ bool DecodeSome(System& system, Voice& voice) {
                     }
                 }
                 history = {sample, history[0], history[1], history[2]};
-                decode[ch * 256 + i] = sample;
+                decode[ch * DecodeFrames + i] = sample;
             }
         }
         sampler.offset += 16 * channels;
@@ -1015,14 +1019,14 @@ bool DecodeSome(System& system, Voice& voice) {
         PushFrames(system, voice, 28);
     } else if (IsPcm(sampler.format.waveformType)) {
         const u32 bytes = PcmBytes(sampler.format.waveformType);
-        const u32 frames = std::min<u32>(left / (bytes * channels), 256);
+        const u32 frames = std::min<u32>(left / (bytes * channels), DecodeFrames);
         if (frames == 0) {
             sampler.offset = block.dataSize;
             return true;
         }
         for (u32 i = 0; i < frames; ++i) {
             for (u32 ch = 0; ch < channels; ++ch) {
-                decode[ch * 256 + i] =
+                decode[ch * DecodeFrames + i] =
                     PcmSample(sampler.format.waveformType, src + (i * channels + ch) * bytes);
             }
         }
@@ -2493,7 +2497,7 @@ System* CreateSystem(u32 sample_rate, u32 grain_samples) {
     system->grain = grain_samples;
     system->out.assign(static_cast<size_t>(MaxChannels) * grain_samples, 0.0f);
     system->gain.assign(grain_samples, 1.0f);
-    system->decode.assign(MaxChannels * 256, 0.0f);
+    system->decode.assign(MaxChannels * DecodeFrames, 0.0f);
     return system;
 }
 
