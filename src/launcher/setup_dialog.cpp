@@ -2253,7 +2253,7 @@ void ShowTextureStreaming(const Dialog& dialog, u32 megabytes) {
                : 0);
 }
 
-void Show(Dialog& dialog, const Settings::Display& display) {
+void ShowDisplay(Dialog& dialog, const Settings::Display& display) {
     Check(dialog, IdFullscreen, display.fullscreen);
     Check(dialog, IdExclusive, display.exclusive);
     int monitor = 0;
@@ -2287,7 +2287,7 @@ void Show(Dialog& dialog, const Settings::Display& display) {
 }
 
 // The primary monitor is stored as none, so it follows the primary monitor when that changes.
-Settings::Display Read(const Dialog& dialog) {
+Settings::Display ReadDisplay(const Dialog& dialog) {
     Settings::Display display = dialog.values.display;
     display.fullscreen = Checked(dialog, IdFullscreen);
     display.exclusive = Checked(dialog, IdExclusive);
@@ -3081,7 +3081,7 @@ void Build(HWND window, Dialog& dialog) {
         AddText(Item(dialog, IdLanguage), Phrase{L"{0}", {Language::WideName(language)}});
     }
     ShowLanguage(dialog, Language::Current());
-    Show(dialog, dialog.values.display);
+    ShowDisplay(dialog, dialog.values.display);
     ShowVolume(dialog, CoreSettings.GetVolumeSlider());
     const u32 audio_backend = AudioDevices::Backend();
     ShowAudioBackend(dialog, audio_backend, AudioDevices::Get(audio_backend));
@@ -3120,7 +3120,7 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
         break;
     case IdMonitor:
         if (code == CBN_SELCHANGE) {
-            const Settings::Display shown = Read(dialog);
+            const Settings::Display shown = ReadDisplay(dialog);
             const int monitor = Selected(Item(dialog, IdMonitor));
             if (monitor >= 0 && monitor < static_cast<int>(dialog.monitors.size())) {
                 dialog.modes = ListModes(dialog.monitors[monitor].device);
@@ -3188,7 +3188,7 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
         break;
     case IdDefaults:
         if (code == BN_CLICKED) {
-            Show(dialog, Settings::Display{});
+            ShowDisplay(dialog, Settings::Display{});
             ShowVolume(dialog, GeneralSettings{}.volume_slider.value);
             ShowAudioBackend(dialog, AudioSettings{}.audio_backend.value, {});
             ShowGame(dialog, Settings::Game{});
@@ -3359,7 +3359,7 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
         }
         break;
     case IDOK: {
-        dialog.values.display = Read(dialog);
+        dialog.values.display = ReadDisplay(dialog);
         dialog.values.game = ReadGame(dialog);
         dialog.values.graphics = ReadGraphics(dialog);
         dialog.values.mouse = ReadMouse(dialog);

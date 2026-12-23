@@ -1408,7 +1408,7 @@ void ShowTextureStreaming(const Dialog& dialog, u32 megabytes) {
             : 0);
 }
 
-void Show(Dialog& dialog, const Settings::Display& display) {
+void ShowDisplay(Dialog& dialog, const Settings::Display& display) {
     dialog.fullscreen->setChecked(display.fullscreen);
     dialog.exclusive->setChecked(display.exclusive);
     int monitor = 0;
@@ -1458,7 +1458,7 @@ void ShowAudioBackend(Dialog& dialog, u32 backend, const AudioDevices::Chosen& c
 }
 
 // The primary monitor is stored as none, so it follows the primary monitor when that changes.
-Settings::Display Read(const Dialog& dialog) {
+Settings::Display ReadDisplay(const Dialog& dialog) {
     Settings::Display display = dialog.values.display;
     display.fullscreen = dialog.fullscreen->isChecked();
     display.exclusive = dialog.exclusive->isChecked();
@@ -2392,7 +2392,7 @@ bool SavePaths(const Dialog& dialog) {
 
 // Ok saves everything the dialog shows.
 void Save(Dialog& dialog) {
-    dialog.values.display = Read(dialog);
+    dialog.values.display = ReadDisplay(dialog);
     dialog.values.game = ReadGame(dialog);
     dialog.values.graphics = ReadGraphics(dialog);
     dialog.values.mouse = ReadMouse(dialog);
@@ -2427,7 +2427,7 @@ void Save(Dialog& dialog) {
 }
 
 void SetDefaults(Dialog& dialog) {
-    Show(dialog, Settings::Display{});
+    ShowDisplay(dialog, Settings::Display{});
     dialog.volume->setValue(GeneralSettings{}.volume_slider.value);
     ShowAudioBackend(dialog, AudioSettings{}.audio_backend.value, {});
     ShowGame(dialog, Settings::Game{});
@@ -2597,7 +2597,7 @@ void Build(Dialog& dialog) {
         AddText(dialog, dialog.language, Phrase{"{0}", {Language::Name(language)}});
     }
     ShowLanguage(dialog, Language::Current());
-    Show(dialog, dialog.values.display);
+    ShowDisplay(dialog, dialog.values.display);
     dialog.volume->setValue(CoreSettings.GetVolumeSlider());
     const u32 audio_backend = AudioDevices::Backend();
     ShowAudioBackend(dialog, audio_backend, AudioDevices::Get(audio_backend));
@@ -2634,7 +2634,7 @@ void Build(Dialog& dialog) {
         ShowAudioBackend(dialog, backend, AudioDevices::Get(backend));
     });
     QObject::connect(dialog.monitor, &QComboBox::activated, window, [&dialog](int monitor) {
-        const Settings::Display shown = Read(dialog);
+        const Settings::Display shown = ReadDisplay(dialog);
         if (monitor >= 0 && monitor < static_cast<int>(dialog.monitors.size())) {
             dialog.modes = ListModes(dialog.monitors[monitor].id);
         }
