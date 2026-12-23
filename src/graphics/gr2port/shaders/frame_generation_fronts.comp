@@ -34,19 +34,15 @@ layout(push_constant) uniform Constants {
     int list_reach;
 };
 
-#ifndef VOTE
-// Whether each cell of a group's tiles has the list within list_reach cells.
-shared float g_list_around[16];
-#endif
-
-// A search that ends within this many texels of the surface found it.
-const float Found = 1.0;
-
 // The way a surface at uv with clip_motion goes on, as the frame's edges let it
 // (frame_generation_warp.comp's AheadAt).
 vec2 AheadAt(vec2 uv, vec2 clip_motion) {
     return AheadFromEdge(0.5 * share * vec2(-clip_motion.x, clip_motion.y), uv, 1.0 - uv);
 }
+
+#ifdef VOTE
+// A search that ends within this many texels of the surface found it.
+const float Found = 1.0;
 
 // The motion ahead of the nearest surface at uv (frame_generation_warp.comp's MotionAhead).
 vec2 MotionAhead(vec2 uv) {
@@ -57,7 +53,45 @@ vec2 MotionAhead(vec2 uv) {
 void main() {
     const ivec2 tile = ivec2(gl_GlobalInvocationID.xy);
     const ivec2 tile_count = (near_frame + 7) / 8;
-#ifndef VOTE
+    if (any(greaterThanEqual(tile, tile_count))) {
+        return;
+    }
+    const vec4 front = texelFetch(tiles, tile, 0);
+    const int place = int(front.w);
+    const vec2 texels = vec2(near_frame);
+    const vec2 uv = (vec2(tile * 8 + ivec2(place & 7, place >> 3)) + 0.5) / texels;
+    const vec2 ahead = AheadAt(uv, front.xy);
+    const vec2 landed = uv + ahead;
+    const ivec2 landed_tile = ivec2(floor(landed * texels / 8.0));
+    if (any(lessThan(landed_tile, ivec2(0))) || any(greaterThanEqual(landed_tile, tile_count))) {
+        return;
+    }
+    // The warp's search from the pixel's own motion: Find's 3 steps.
+    vec2 at = landed - MotionAhead(landed);
+    at = landed - MotionAhead(at);
+    at = landed - MotionAhead(at);
+    if (all(lessThanEqual(abs(at - uv) * texels, vec2(Found)))) {
+        return;
+    }
+    // Nearer is greater. The fourth root spreads the far depths over the number's 16 bits.
+    const uint key = (uint(sqrt(sqrt(clamp(front.z, 0.0, 1.0))) * 65535.0) << 16) |
+                     uint(tile.y * tile_count.x + tile.x + 1);
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            const ivec2 to = landed_tile + ivec2(x, y);
+            if (all(greaterThanEqual(to, ivec2(0))) && all(lessThan(to, tile_count))) {
+                imageAtomicMax(votes, to, key);
+            }
+        }
+    }
+}
+#else
+// Whether each cell of a group's tiles has the list within list_reach cells.
+shared float g_list_around[16];
+
+void main() {
+    const ivec2 tile = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 tile_count = (near_frame + 7) / 8;
     // A cell's first tile finds the list's motion around the cell: each cell counts by its
     // surfaces, and less the farther from the cell its motion takes it.
     if ((tile.x & 1) == 0 && (tile.y & 1) == 0) {
@@ -91,40 +125,9 @@ void main() {
     barrier();
     const ivec2 local_cell = ivec2(gl_LocalInvocationID.xy) / 2;
     const float list_around = g_list_around[local_cell.y * 4 + local_cell.x];
-#endif
     if (any(greaterThanEqual(tile, tile_count))) {
         return;
     }
-#ifdef VOTE
-    const vec4 front = texelFetch(tiles, tile, 0);
-    const int place = int(front.w);
-    const vec2 texels = vec2(near_frame);
-    const vec2 uv = (vec2(tile * 8 + ivec2(place & 7, place >> 3)) + 0.5) / texels;
-    const vec2 ahead = AheadAt(uv, front.xy);
-    const vec2 landed = uv + ahead;
-    const ivec2 landed_tile = ivec2(floor(landed * texels / 8.0));
-    if (any(lessThan(landed_tile, ivec2(0))) || any(greaterThanEqual(landed_tile, tile_count))) {
-        return;
-    }
-    // The warp's search from the pixel's own motion: Find's 3 steps.
-    vec2 at = landed - MotionAhead(landed);
-    at = landed - MotionAhead(at);
-    at = landed - MotionAhead(at);
-    if (all(lessThanEqual(abs(at - uv) * texels, vec2(Found)))) {
-        return;
-    }
-    // Nearer is greater. The fourth root spreads the far depths over the number's 16 bits.
-    const uint key = (uint(sqrt(sqrt(clamp(front.z, 0.0, 1.0))) * 65535.0) << 16) |
-                     uint(tile.y * tile_count.x + tile.x + 1);
-    for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-            const ivec2 to = landed_tile + ivec2(x, y);
-            if (all(greaterThanEqual(to, ivec2(0))) && all(lessThan(to, tile_count))) {
-                imageAtomicMax(votes, to, key);
-            }
-        }
-    }
-#else
     const uint key = imageLoad(votes, tile).r;
     vec4 front = vec4(0.0, 0.0, -1.0, list_around);
     if (key != 0u) {
@@ -132,5 +135,5 @@ void main() {
         front.xyz = texelFetch(tiles, ivec2(from % tile_count.x, from / tile_count.x), 0).xyz;
     }
     imageStore(fronts, tile, front);
-#endif
 }
+#endif
