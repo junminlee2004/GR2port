@@ -1,0 +1,201 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_GOOGLE_include_directive : require
+#extension GL_KHR_shader_subgroup_ballot : require
+
+#include "drawn_triangles.glsl"
+#include "scene.glsl"
+
+// A workgroup to a piece of a draw, in one subgroup: lists the piece's triangles that can cover a
+// pixel's centre, in their order. The others draw nothing, yet each costs the GPU's fixed units as
+// much as one that does.
+layout(local_size_x = 64) in;
+
+layout(buffer_reference, std430, buffer_reference_align = 2) readonly buffer ShortIndices {
+    uint16_t indices[];
+};
+
+// As Meshes::Rounded: a position is low + step * its three steps, to within half a step.
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Rounded {
+    vec3 low;
+    // The greatest magnitude of a coordinate; 0 keeps all the triangles.
+    float reach;
+    vec3 step;
+};
+const uint RoundedHeader = 32u;
+const uint RoundedStride = 6u;
+
+layout(buffer_reference, std430, buffer_reference_align = 2) readonly buffer Steps {
+    uint16_t steps[];
+};
+
+layout(push_constant) uniform Constants {
+    ShortIndices mesh_indices;
+    Pieces pieces;
+    KeptTriangles kept;
+    Places places;
+    Draws scene_draws;
+    // The view's half size in pixels, y negative, its middle with the viewport's jitter, and the
+    // greatest magnitude of those.
+    vec2 view_scale;
+    vec2 view_middle;
+    float greatest_scale;
+};
+
+// How far apart a clip coordinate of the vertex program and this one's can be, over the sum of its
+// terms' magnitudes, but for the positions' rounding: together they take fewer than 32 roundings of
+// 2^-24. Twice that.
+const float Rounding = 1.0 / 262144.0;
+// The rasterizer's own rounding of a place, in pixels: it keeps 1/256.
+const float Snap = 1.0 / 128.0;
+
+// What a piece's triangles are tested against.
+struct Test {
+    // The low word of the address of the mesh's steps, and the high word.
+    uint steps;
+    uint steps_high;
+    // The rows that take steps to a place in pixels times w, and to w.
+    vec4 row_x;
+    vec4 row_y;
+    vec4 row_w;
+    // How far those can be from the vertex program's.
+    float error_xy;
+    float error_w;
+    vec2 size;
+    // The greatest 1 / w that the errors cannot turn, and the scale of a facing's slack: where back
+    // faces draw, so great that none faces away.
+    float nearest;
+    float slack_scale;
+};
+
+float Lowest(vec3 v) {
+    return min(min(v.x, v.y), v.z);
+}
+
+float Highest(vec3 v) {
+    return max(max(v.x, v.y), v.z);
+}
+
+// row * (p, 1), as three multiply-adds.
+float Along(vec4 row, vec3 p) {
+    return ((row.w + row.x * p.x) + row.y * p.y) + row.z * p.z;
+}
+
+vec3 Along(vec4 row, vec3 a, vec3 b, vec3 c) {
+    return vec3(Along(row, a), Along(row, b), Along(row, c));
+}
+
+vec3 StepsAt(Test test, uint vertex) {
+    Steps at = Steps(Address(test.steps + vertex * RoundedStride, test.steps_high));
+    return vec3(uvec3(at.steps[0], at.steps[1], at.steps[2]));
+}
+
+// Whether the triangle whose indices start at index first can cover a pixel's centre.
+bool Covers(Test test, uint first) {
+    const uvec3 corners =
+        uvec3(mesh_indices.indices[first], mesh_indices.indices[first + 1u],
+              mesh_indices.indices[first + 2u]);
+    const vec3 p0 = StepsAt(test, corners.x);
+    const vec3 p1 = StepsAt(test, corners.y);
+    const vec3 p2 = StepsAt(test, corners.z);
+    const vec3 inverse = 1.0 / Along(test.row_w, p0, p1, p2);
+    const vec3 x = Along(test.row_x, p0, p1, p2) * inverse;
+    const vec3 y = Along(test.row_y, p0, p1, p2) * inverse;
+    const vec2 low = vec2(Lowest(x), Lowest(y));
+    const vec2 high = vec2(Highest(x), Highest(y));
+    const float least = Lowest(inverse);
+    const float greatest = Highest(inverse);
+    // How far the triangle's places can be from the rasterizer's, in pixels.
+    const float farthest = max(max(high.x, high.y), max(-low.x, -low.y));
+    const float margin = Snap + (test.error_xy + farthest * test.error_w) * greatest;
+    // Above 0 when no pixel's centre lies between the triangle's sides in x, or in y, in the view.
+    const vec2 between =
+        (max(low, vec2(0.0)) - (0.5 + margin)) - floor(min(high, test.size) + (margin - 0.5));
+    // Above 0 when the triangle faces away, by more than its corners' errors can turn it.
+    const vec2 e1 = vec2(x.y, y.y) - vec2(x.x, y.x);
+    const vec2 e2 = vec2(x.z, y.z) - vec2(x.x, y.x);
+    const float slack = test.slack_scale * margin;
+    const float away =
+        (e1.x * e2.y - e2.x * e1.y) -
+        slack * (abs(e1.x) + abs(e1.y) + abs(e2.x) + abs(e2.y) + 2.0 * slack);
+    // Above 0 when the triangle's corners all lie ahead of the eye's plane, by more than their
+    // errors.
+    const float ahead = min(least, test.nearest - greatest);
+    return min(ahead, max(max(between.x, between.y), away)) <= 0.0;
+}
+
+// Lists the piece's triangles kept: those that Covers if tested is true, else all.
+void List(Piece piece, Test test, bool tested) {
+    const uint lane = gl_LocalInvocationID.x;
+    const uvec2 lanes_below = lane < 32u ? uvec2((1u << lane) - 1u, 0u)
+                                         : uvec2(~0u, (1u << (lane - 32u)) - 1u);
+    const uint last = piece.first_index + 3u * (piece.triangles - 1u);
+    uint index = piece.first_index + 3u * lane;
+    uint list_place = piece.list_place;
+    for (uint first = 0u; first < piece.triangles; first += gl_WorkGroupSize.x) {
+        const uint triangle = first + lane;
+        bool draws = triangle < piece.triangles;
+        if (tested) {
+            // A lane past the piece's triangles tests its last.
+            draws = Covers(test, min(index, last)) && draws;
+        }
+        const uvec2 drawn = subgroupBallot(draws).xy;
+        if (draws) {
+            const uint below =
+                bitCount(drawn.x & lanes_below.x) + bitCount(drawn.y & lanes_below.y);
+            kept.triangles[list_place + below] = triangle;
+        }
+        list_place += bitCount(drawn.x) + bitCount(drawn.y);
+        index += 3u * gl_WorkGroupSize.x;
+    }
+    if (lane == 0u) {
+        places.places[gl_WorkGroupID.x] = list_place - piece.list_place;
+    }
+}
+
+// The row of steps from the row of positions.
+vec4 StepRow(vec4 row, vec3 low, vec3 step) {
+    return vec4(row.xyz * step, row.w + dot(row.xyz, low));
+}
+
+void main() {
+    const Piece piece = pieces.pieces[gl_WorkGroupID.x];
+    Test test;
+    if (piece.rounded == 0u) {
+        List(piece, test, false);
+        return;
+    }
+    const uint r = piece.window + piece.record;
+    const mat4 clip = scene_draws.draws[r].world_view_projection;
+    const Address place = AddressAt(scene_draws.draws[r].vertices, piece.rounded);
+    const vec3 low = Rounded(place).low;
+    const float reach = Rounded(place).reach;
+    const vec3 step = Rounded(place).step;
+    const Address steps = AddressAt(place, RoundedHeader);
+    test.steps = steps.x;
+    test.steps_high = steps.y;
+    // The viewport's y points up.
+    const vec4 row_w = vec4(clip[0].w, clip[1].w, clip[2].w, clip[3].w);
+    test.row_w = StepRow(row_w, low, step);
+    test.row_x = StepRow(view_scale.x * vec4(clip[0].x, clip[1].x, clip[2].x, clip[3].x) +
+                             view_middle.x * row_w,
+                         low, step);
+    test.row_y = StepRow(view_scale.y * vec4(clip[0].y, clip[1].y, clip[2].y, clip[3].y) +
+                             view_middle.y * row_w,
+                         low, step);
+    // How far each of clip's rows can be off: by its roundings, for coordinates up to reach, and by
+    // half a step on each axis.
+    const vec4 off =
+        Rounding * ((abs(clip[0]) + abs(clip[1]) + abs(clip[2])) * reach + abs(clip[3])) +
+        0.5 * (abs(clip[0]) * step.x + abs(clip[1]) * step.y + abs(clip[2]) * step.z);
+    test.error_w = off.w;
+    test.error_xy = greatest_scale * (max(off.x, off.y) + off.w);
+    test.size = 2.0 * abs(view_scale);
+    test.nearest = 0.25 / test.error_w;
+    test.slack_scale = piece.culled != 0u ? 2.0 : 1.0e12;
+    // Vertices' offsets are added to the low word of the steps' address alone.
+    List(piece, test, reach != 0.0 && test.steps < 0xffffffffu - 0x10000u * RoundedStride);
+}

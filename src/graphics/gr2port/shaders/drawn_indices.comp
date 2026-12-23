@@ -1,0 +1,41 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+#extension GL_GOOGLE_include_directive : require
+
+#include "drawn_triangles.glsl"
+
+// A workgroup to a piece: writes the indices of the triangles the piece keeps into the merged list,
+// after those of the pieces before it, as merged_draws.comp writes them.
+layout(local_size_x = 64) in;
+
+layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer MergedIndices {
+    uint indices[];
+};
+
+layout(push_constant) uniform Constants {
+    MeshIndices mesh_indices;
+    Pieces pieces;
+    KeptTriangles kept;
+    Places places;
+    MergedIndices merged;
+    // Where the kept triangles' indices start in the merged list.
+    uint merged_place;
+};
+
+void main() {
+    const uint start = places.places[gl_WorkGroupID.x];
+    const uint count = places.places[gl_WorkGroupID.x + 1u] - start;
+    const Piece piece = pieces.pieces[gl_WorkGroupID.x];
+    const uint record = piece.record << 16;
+    for (uint i = gl_LocalInvocationID.x; i < count; i += gl_WorkGroupSize.x) {
+        const uint triangle = kept.triangles[piece.list_place + i];
+        const uvec3 corners =
+            record | TriangleAt(mesh_indices, piece.first_index + 3u * triangle);
+        const uint place = merged_place + 3u * (start + i);
+        merged.indices[place] = corners.x;
+        merged.indices[place + 1u] = corners.y;
+        merged.indices[place + 2u] = corners.z;
+    }
+}

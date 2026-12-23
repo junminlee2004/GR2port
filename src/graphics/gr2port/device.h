@@ -72,6 +72,8 @@ struct Device {
     vk::Queue present_queue;
     u32 present_family = 0;
     vk::DriverId driver_id{};
+    /// The model of an Adreno, as 650; 0 for another GPU.
+    u32 adreno_model = 0;
     /// Nanoseconds per timestamp tick, or 0 when the queue has no timestamps.
     double timestamp_period = 0.0;
     /// The device reports the process's memory use and budget (VK_EXT_memory_budget).

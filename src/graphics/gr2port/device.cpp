@@ -765,17 +765,16 @@ void HookObjects(Device& d) {
     Hook(dl.vkCreatePipelineCache, dl.vkDestroyPipelineCache);
 }
 
-// Whether the GPU is an Adreno 8xx, as the Snapdragon 8 Elite's "Turnip Adreno (TM) 830", which
-// Qualcomm's driver names "Adreno (TM) 830".
-bool IsAdreno8xx(std::string_view name) {
+// The model of an Adreno, as 830 for the Snapdragon 8 Elite's "Turnip Adreno (TM) 830", which
+// Qualcomm's driver names "Adreno (TM) 830"; 0 for another GPU.
+u32 AdrenoModel(std::string_view name) {
     const size_t adreno = name.find("Adreno");
     const size_t digits = name.find_first_of("0123456789", adreno);
-    if (adreno == std::string_view::npos || digits == std::string_view::npos) {
-        return false;
-    }
     u32 model = 0;
-    std::from_chars(name.data() + digits, name.data() + name.size(), model);
-    return model >= 800 && model <= 899;
+    if (adreno != std::string_view::npos && digits != std::string_view::npos) {
+        std::from_chars(name.data() + digits, name.data() + name.size(), model);
+    }
+    return model;
 }
 
 // Makes the device on the GPU picked, with its queues, the hooks into its calls and the
@@ -1030,8 +1029,8 @@ bool MakeDevice(Device& d) {
     // With the experimental speedups the Adreno 830 draws flickering squares of wrong colours on
     // the world and the characters, which the Adreno 7xx do not. The Adreno 8xx draw without
     // them until the speedup behind the squares is found.
-    if (IsAdreno8xx(properties.deviceName.data()) &&
-        Settings::Get().display.experimental_speedups) {
+    d.adreno_model = AdrenoModel(properties.deviceName.data());
+    if (d.adreno_model / 100 == 8 && Settings::Get().display.experimental_speedups) {
         Settings::TurnOffSpeedups();
         LOG_INFO(Render_Vulkan, "GR2port: Experimental Speedups are off on the {}",
                  properties.deviceName.data());

@@ -14,6 +14,7 @@ namespace Gr2Port::PassTimes {
 enum class Pass : u32 {
     Uploads,
     Deformers,
+    DrawnTriangles,
     Kernels,
     SimCopies,
     SimUpdate,

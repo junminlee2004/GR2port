@@ -1,0 +1,90 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+#extension GL_GOOGLE_include_directive : require
+
+#include "drawn_triangles.glsl"
+
+// One workgroup: turns the pieces' counts into the sums of the counts before them, then writes the
+// draw of each run of pieces.
+layout(local_size_x = 64) in;
+
+// As merged_draws.cpp's Run: the pieces from first to end, whose records share the window.
+struct Run {
+    uint first;
+    uint end;
+    uint window;
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Runs {
+    Run runs[];
+};
+
+// As VkDrawIndexedIndirectCommand.
+struct IndexedDraw {
+    uint index_count;
+    uint instance_count;
+    uint first_index;
+    int vertex_offset;
+    uint first_instance;
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer IndexedDraws {
+    IndexedDraw draws[];
+};
+
+layout(push_constant) uniform Constants {
+    Places places;
+    Runs runs;
+    IndexedDraws draws;
+    uint piece_count;
+    uint run_count;
+    // Where the kept triangles' indices start in the merged list.
+    uint first_index;
+};
+
+shared uint block_sums[gl_WorkGroupSize.x];
+
+void main() {
+    // Each lane sums a block of the pieces' counts, and of the place after them, which counts none,
+    // four at a time.
+    const uint lane = gl_LocalInvocationID.x;
+    const uint block = ((piece_count + gl_WorkGroupSize.x) / gl_WorkGroupSize.x + 3u) & ~3u;
+    const uint first = lane * block;
+    const uint end = min(first + block, piece_count + 1u);
+    uint sum = 0u;
+    for (uint i = first; i < end; i += 4u) {
+        const uvec4 counts = uvec4(places.places[i], places.places[i + 1u], places.places[i + 2u],
+                                   places.places[i + 3u]);
+        const uvec4 within = uvec4(lessThan(uvec4(i, i + 1u, i + 2u, i + 3u), uvec4(piece_count)));
+        sum += counts.x * within.x + counts.y * within.y + counts.z * within.z +
+               counts.w * within.w;
+    }
+    block_sums[lane] = sum;
+    barrier();
+    uint place = 0u;
+    for (uint i = 0u; i < lane; i++) {
+        place += block_sums[i];
+    }
+    for (uint i = first; i < end; i += 4u) {
+        const uvec4 counts = uvec4(places.places[i], places.places[i + 1u], places.places[i + 2u],
+                                   places.places[i + 3u]);
+        places.places[i] = place;
+        place += counts.x;
+        places.places[i + 1u] = place;
+        place += counts.y;
+        places.places[i + 2u] = place;
+        place += counts.z;
+        places.places[i + 3u] = place;
+        place += counts.w;
+    }
+    memoryBarrierBuffer();
+    barrier();
+    for (uint i = lane; i < run_count; i += gl_WorkGroupSize.x) {
+        const Run run = runs.runs[i];
+        const uint start = places.places[run.first];
+        draws.draws[i] = IndexedDraw(3u * (places.places[run.end] - start), 1u,
+                                     first_index + 3u * start, 0, run.window);
+    }
+}
