@@ -69,14 +69,6 @@ static VkResult SetImageState(Gr2Fsr4Context* context, const Gr2Fsr4Image* image
     return ffxFsr4VkSetExternalImageState(&context->iface, &state);
 }
 
-const char* Gr2Fsr4PresetName(uint32_t preset) {
-    return ffxFsr4ModelPresetName((FfxFsr4ModelPreset)preset);
-}
-
-const char* Gr2Fsr4TierName(uint32_t output_width, uint32_t output_height) {
-    return ffxFsr4V07SelectAssetTier(output_width, output_height);
-}
-
 bool Gr2Fsr4GetAssetNames(uint32_t preset, uint32_t output_width, uint32_t output_height,
                           Gr2Fsr4AssetNames* names) {
     FfxFsr4V07AssetSet set;

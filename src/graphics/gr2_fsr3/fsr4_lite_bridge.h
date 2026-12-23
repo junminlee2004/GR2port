@@ -29,7 +29,6 @@ extern "C" {
 #define GR2_FSR4_PRESET_PERFORMANCE 3u
 #define GR2_FSR4_PRESET_ULTRA_PERFORMANCE 4u
 #define GR2_FSR4_PRESET_DRS 5u
-#define GR2_FSR4_PRESET_COUNT 6u
 
 // Stage of a failed call.
 #define GR2_FSR4_STAGE_NONE 0u
@@ -39,7 +38,6 @@ extern "C" {
 #define GR2_FSR4_STAGE_BEGIN_FRAME 4u
 #define GR2_FSR4_STAGE_IMAGE_STATE 5u
 #define GR2_FSR4_STAGE_DISPATCH 6u
-#define GR2_FSR4_STAGE_COUNT 7u
 
 /// Provider result code of a rejected parameter.
 #define GR2_FSR4_API_ERROR_PARAMETER 6u
@@ -112,12 +110,6 @@ typedef struct Gr2Fsr4Status {
     int32_t vk_result;
     uint32_t api_result;
 } Gr2Fsr4Status;
-
-/// Name of a GR2_FSR4_PRESET_* value, as the file names use it.
-const char* Gr2Fsr4PresetName(uint32_t preset);
-
-/// Resolution tier of the model set for an output extent, or NULL above 7680x4320.
-const char* Gr2Fsr4TierName(uint32_t output_width, uint32_t output_height);
 
 /// Fills the file names of a model set. Returns false above 7680x4320.
 bool Gr2Fsr4GetAssetNames(uint32_t preset, uint32_t output_width, uint32_t output_height,
