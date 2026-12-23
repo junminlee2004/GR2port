@@ -2164,10 +2164,6 @@ void BuildExtras(Dialog& dialog, QWidget* page) {
     }
 }
 
-QString Shown(const std::filesystem::path& path) {
-    return QString::fromStdString(Common::FS::PathToUTF8String(path));
-}
-
 void ShowPaths(const Dialog& dialog, const std::filesystem::path& game, bool global) {
     dialog.game_folder->setText(Shown(game.empty() ? Common::FS::GetExecutableDirectory() : game));
     (global ? dialog.global_folder : dialog.portable_folder)->setChecked(true);

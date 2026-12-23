@@ -46,10 +46,6 @@ QString Title() {
     return Tr("Gravity Rush 2");
 }
 
-QString Shown(const std::filesystem::path& path) {
-    return QString::fromStdString(Common::FS::PathToUTF8String(path));
-}
-
 // Whether a program exits with 0, within ten seconds. On Linux it runs as the build does, with
 // LD_LIBRARY_PATH cleared of what the AppImage's AppRun puts there.
 bool Runs(const QString& program, const QStringList& arguments, QString* output = nullptr) {

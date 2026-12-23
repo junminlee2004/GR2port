@@ -96,10 +96,6 @@ constexpr std::array Entries{
     Entry{Item::Quit, "Quit", 124},
 };
 
-QString Shown(const std::filesystem::path& path) {
-    return QString::fromStdString(Common::FS::PathToUTF8String(path));
-}
-
 // Tells what became of the request for the other user folder mode that this run started with.
 void ShowFolderNotice(QWidget* owner) {
     const bool global = Common::FS::GetUserFolderMode() == Common::FS::UserFolderMode::Global;

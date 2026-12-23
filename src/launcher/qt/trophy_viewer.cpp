@@ -16,7 +16,6 @@
 #include <QTableWidget>
 #include <cmrc/cmrc.hpp>
 
-#include "common/path_util.h"
 #include "core/game_check/trophy_list.h"
 #include "core/language/language.h"
 #include "launcher/qt/text.h"
@@ -108,7 +107,7 @@ void FillList(const Viewer& viewer) {
     for (size_t i = 0; i < viewer.trophies.size(); ++i) {
         const Trophies::Trophy& trophy = viewer.trophies[i];
         const int row = static_cast<int>(i);
-        QPixmap icon{QString::fromStdString(Common::FS::PathToUTF8String(trophy.icon))};
+        QPixmap icon{Shown(trophy.icon)};
         if (!icon.isNull()) {
             icon = icon.scaled(IconSize, IconSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
         }
