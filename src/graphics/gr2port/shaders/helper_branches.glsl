@@ -3,7 +3,8 @@
 
 // What the pixel programs that demote share: with EndHelperBranches set, a wave whose pixels are
 // all helpers after a demote returns there. AMD's proprietary compiler runs the rest of such a
-// program with no lane on, and a texture read by a per-pixel handle there takes a stale handle.
+// program with no lane on, and a texture read by a per-pixel handle there takes a stale handle, or
+// the GPU hangs.
 
 #extension GL_KHR_shader_subgroup_basic : require
 #extension GL_KHR_shader_subgroup_vote : require

@@ -13,6 +13,7 @@
 #include "catcher.glsl"
 #include "scene.glsl"
 #include "point_lights.glsl"
+#include "helper_branches.glsl"
 
 #include "texture_slots.glsl"
 layout(set = 0, binding = 0) uniform texture2D textures[];
@@ -54,15 +55,6 @@ layout(location = 7) flat in uint draw_index;
 layout(location = 10) flat in uvec4 draw_words;
 
 layout(location = 0) out vec4 color;
-
-// With it set, a branch whose pixels are all helpers after a demote returns there: AMD's
-// proprietary compiler runs the rest of such a branch with no lane on, and the GPU hangs in it.
-layout(constant_id = 0) const bool EndHelperBranches = false;
-
-// A vote, whose test AMD's proprietary compiler makes in scalar code, which runs with no lane on.
-bool HelpersOnly() {
-    return EndHelperBranches && subgroupAll(helperInvocationEXT());
-}
 
 const vec2 FirstCascadeTaps[9] = vec2[9](vec2(6.7226e-4, 7.6843e-4), vec2(3.3259e-4, 3.0164e-4),
                                          vec2(-2.7996e-4, 8.6433e-4), vec2(-2.1857e-4, 1.2991e-4),
