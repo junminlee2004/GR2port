@@ -33,9 +33,9 @@
 #include "launcher/android/jni_text.h"
 #include "launcher/input_config.h"
 
-#include "graphics/gr2port/device.h"
 #include "graphics/gr2port/menu_settings.h"
 #include "graphics/gr2port/settings.h"
+#include "graphics/gr2port/vulkan_driver.h"
 
 namespace Gr2Port::Launcher {
 

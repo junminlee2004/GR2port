@@ -4,9 +4,6 @@
 #pragma once
 
 #include <span>
-#include <string>
-#include <string_view>
-#include <vector>
 
 #include "common/arch.h"
 #include "common/types.h"
@@ -16,37 +13,6 @@
 struct SDL_Window;
 
 namespace Gr2Port {
-
-#ifdef __ANDROID__
-/// Whether Mesa's Turnip is the driver of a GPU the renderer's loader lists, for the launcher,
-/// which shows Max GPU Clock before a device is made: found once, on an instance of its own.
-bool TurnipLoads();
-
-/// A driver the player installed from a package as libadrenotools' come, a ZIP of meta.json and the
-/// library: its folder in the app's drivers folder, its name and its library's.
-struct InstalledDriver {
-    std::string folder;
-    std::string name;
-    std::string library;
-};
-
-/// The chosen driver that names the system's own.
-inline constexpr std::string_view SystemDriver = "system";
-
-/// The drivers the player installed, in the order they were installed.
-std::vector<InstalledDriver> InstalledDrivers();
-
-/// The name of GR2port's own driver for the device's GPU.
-std::string_view BundledDriver();
-
-/// The driver the renderer opens: empty for GR2port's own, SystemDriver, or an installed driver's
-/// folder. The renderer's loader opens once, so a change takes effect when the app starts again.
-std::string ChosenDriver();
-bool ChooseDriver(std::string_view driver);
-
-/// Deletes an installed driver; GR2port's own is chosen again in its place.
-void DeleteDriver(std::string_view folder);
-#endif
 
 #if defined(__linux__) && defined(ARCH_ARM64)
 /// Puts the options of Mesa's drivers for ARM GPUs (Turnip, PanVK, RADV for Samsung Xclipse) in
