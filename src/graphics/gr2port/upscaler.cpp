@@ -42,6 +42,7 @@
 #include "graphics/gr2_fsr3/xess_vulkan.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/pipeline.h"
+#include "graphics/gr2port/portable_image.h"
 #include "graphics/gr2port/scene.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/sgsr2.h"
@@ -342,22 +343,6 @@ Gr2Fsr3::XessQuality XessQualityOf(Settings::UpscaleQuality quality) {
     default:
         return Gr2Fsr3::XessQuality::UltraQuality;
     }
-}
-
-FfxVkPortableImage PortableImage(vk::Image image, vk::Format format, vk::Extent2D extent,
-                                 vk::ImageUsageFlags usage, vk::ImageAspectFlags aspect,
-                                 FfxVkPortableResourceState state) {
-    return {
-        .structSize = sizeof(FfxVkPortableImage),
-        .image = static_cast<VkImage>(image),
-        .format = static_cast<VkFormat>(format),
-        .extent = {extent.width, extent.height},
-        .mipCount = 1,
-        .arrayLayers = 1,
-        .usage = static_cast<VkImageUsageFlags>(usage),
-        .aspect = static_cast<VkImageAspectFlags>(aspect),
-        .state = state,
-    };
 }
 
 void WriteInput(u32 binding, vk::DescriptorType type, vk::ImageView view, vk::ImageLayout layout) {

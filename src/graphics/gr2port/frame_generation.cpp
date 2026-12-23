@@ -25,6 +25,7 @@
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/motion_blur.h"
 #include "graphics/gr2port/pipeline.h"
+#include "graphics/gr2port/portable_image.h"
 #include "graphics/gr2port/scene.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/shaders/frame_generation_behind_comp.h"
@@ -355,22 +356,6 @@ void PlanPresents() {
     g_offset = refresh * refreshes;
     g_share =
         std::min(static_cast<float>(g_offset.count()) / static_cast<float>(interval.count()), 1.0f);
-}
-
-FfxVkPortableImage PortableImage(vk::Image image, vk::Format format, vk::Extent2D extent,
-                                 vk::ImageUsageFlags usage, vk::ImageAspectFlags aspect,
-                                 FfxVkPortableResourceState state) {
-    return {
-        .structSize = sizeof(FfxVkPortableImage),
-        .image = static_cast<VkImage>(image),
-        .format = static_cast<VkFormat>(format),
-        .extent = {extent.width, extent.height},
-        .mipCount = 1,
-        .arrayLayers = 1,
-        .usage = static_cast<VkImageUsageFlags>(usage),
-        .aspect = static_cast<VkImageAspectFlags>(aspect),
-        .state = state,
-    };
 }
 
 // With the GPU idle: frees the context and the images.
