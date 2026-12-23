@@ -10,11 +10,8 @@
 #include <string_view>
 #include <vector>
 
-#include "common/elf_info.h"
-#include "core/core_settings.h"
 #include "core/prompt_packs/keyboard_prompts.h"
 #include "input/game_functions.h"
-#include "input/input_handler.h"
 
 #include "graphics/gr2port/settings.h"
 
@@ -239,16 +236,13 @@ Label MoveLabel(const std::array<std::optional<Label>, 4>& keys) {
 
 } // namespace
 
-std::map<std::string, Label> BoundLabels() {
-    const std::string serial{Common::ElfInfo::Instance().GameSerial()};
-    const auto path =
-        Input::GetInputConfigFile(CoreSettings.IsUseUnifiedInputConfig() ? "default" : serial);
+std::map<std::string, Label> BoundLabels(const std::filesystem::path& input_config) {
     const u32 type = Gr2Port::Settings::Get().mouse.control_type;
     std::map<std::string, Label> labels;
     std::map<std::string, Label> outputs;
     // Evade's and the styles' keys label only the pad inputs that no other line has a key for.
     std::map<std::string, Label> typed;
-    std::ifstream in{path};
+    std::ifstream in{input_config};
     for (std::string line; std::getline(in, line);) {
         line = line.substr(0, line.find('#'));
         std::erase_if(line, [](unsigned char c) { return std::isspace(c) != 0; });

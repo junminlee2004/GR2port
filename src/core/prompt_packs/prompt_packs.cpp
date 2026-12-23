@@ -1692,8 +1692,8 @@ Composed ComposeMembers(const PackSet& set, std::map<std::string, Archive>& arch
                         order.push_back(key);
                     }
                 }
-                Keyboard::Compose(pack.dir / "slots.json", *font, Keyboard::BoundLabels(), members,
-                                  threads);
+                Keyboard::Compose(pack.dir / "slots.json", *font,
+                                  Keyboard::BoundLabels(PlayerInputConfig()), members, threads);
             }
         }
     }

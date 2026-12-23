@@ -29,8 +29,8 @@ struct Label {
 };
 
 /// The label of each slot button ("cross", "R2", "Lstick", ...) and slot function ("gr2_evade",
-/// "text_R2", ...) from the player's input config.
-std::map<std::string, Label> BoundLabels();
+/// "text_R2", ...) from input_config, the player's input config.
+std::map<std::string, Label> BoundLabels(const std::filesystem::path& input_config);
 
 /// The members the slots draw into, by lower-case archive and path. If keyboard is false, without
 /// the slots marked keyboard_only.
