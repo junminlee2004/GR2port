@@ -17,6 +17,7 @@
 #include <string_view>
 #include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <fmt/format.h>
@@ -220,6 +221,29 @@ vk::DescriptorSetLayout CreatePushSetLayout(
              .pBindings = bindings.data()},
             nullptr, d.dispatch)
         .value;
+}
+
+vk::DescriptorPool CreateSetPool(const Device& d, u32 sets,
+                                 std::span<const vk::DescriptorPoolSize> sizes) {
+    return d.device
+        .createDescriptorPool({.maxSets = sets,
+                               .poolSizeCount = static_cast<u32>(sizes.size()),
+                               .pPoolSizes = sizes.data()},
+                              nullptr, d.dispatch)
+        .value;
+}
+
+std::vector<vk::DescriptorSet> AllocateSets(const Device& d, vk::DescriptorPool pool,
+                                            std::span<const vk::DescriptorSetLayout> layouts) {
+    auto allocated =
+        d.device.allocateDescriptorSets({.descriptorPool = pool,
+                                         .descriptorSetCount = static_cast<u32>(layouts.size()),
+                                         .pSetLayouts = layouts.data()},
+                                        d.dispatch);
+    if (allocated.result != vk::Result::eSuccess) {
+        return {};
+    }
+    return std::move(allocated.value);
 }
 
 vk::Sampler CreateSampler(const Device& d, vk::Filter filter, vk::SamplerAddressMode xy,

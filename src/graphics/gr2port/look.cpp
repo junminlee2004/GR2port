@@ -307,7 +307,6 @@ u32 g_meter_frame = 0;
 bool g_meter_in_bloom = false;
 
 bool CreateSceneSet(const Device& d) {
-    const auto& dl = d.dispatch;
     g_scene_sampler = CreateSampler(d, vk::Filter::eLinear);
     g_depth_sampler = CreateSampler(d, vk::Filter::eNearest);
     const vk::DescriptorSetLayoutBinding binding{
@@ -341,13 +340,7 @@ bool CreateSceneSet(const Device& d) {
         {vk::DescriptorType::eSampler, AntialiasSets * AntialiasImages},
         {vk::DescriptorType::eStorageImage, AntialiasSets * AntialiasImages},
     }};
-    g_pool =
-        d.device
-            .createDescriptorPool({.maxSets = Sets + BloomImages + AntialiasSets * AntialiasImages,
-                                   .poolSizeCount = static_cast<u32>(sizes.size()),
-                                   .pPoolSizes = sizes.data()},
-                                  nullptr, dl)
-            .value;
+    g_pool = CreateSetPool(d, Sets + BloomImages + AntialiasSets * AntialiasImages, sizes);
     if (!g_scene_sampler || !g_depth_sampler || !g_scene_layout || !g_pair_layout ||
         !g_fused_layout || !g_antialias_layout || !g_pool) {
         return false;
@@ -355,9 +348,8 @@ bool CreateSceneSet(const Device& d) {
     std::array<vk::DescriptorSetLayout, Sets> layouts;
     layouts.fill(g_pair_layout);
     layouts[0] = g_scene_layout;
-    const auto [result, sets] = d.device.allocateDescriptorSets(
-        {.descriptorPool = g_pool, .descriptorSetCount = Sets, .pSetLayouts = layouts.data()}, dl);
-    if (result != vk::Result::eSuccess) {
+    const auto sets = AllocateSets(d, g_pool, layouts);
+    if (sets.empty()) {
         return false;
     }
     g_scene_set = sets[0];
@@ -369,12 +361,8 @@ bool CreateSceneSet(const Device& d) {
     g_extract_set = sets[1 + 3 * BloomImages];
     std::array<vk::DescriptorSetLayout, AntialiasSets * AntialiasImages> antialias_layouts;
     antialias_layouts.fill(g_antialias_layout);
-    const auto [antialias_result, antialias_sets] =
-        d.device.allocateDescriptorSets({.descriptorPool = g_pool,
-                                         .descriptorSetCount = AntialiasSets * AntialiasImages,
-                                         .pSetLayouts = antialias_layouts.data()},
-                                        dl);
-    if (antialias_result != vk::Result::eSuccess) {
+    const auto antialias_sets = AllocateSets(d, g_pool, antialias_layouts);
+    if (antialias_sets.empty()) {
         return false;
     }
     for (u32 i = 0; i < AntialiasImages; i++) {
@@ -389,12 +377,8 @@ bool CreateSceneSet(const Device& d) {
     }
     std::array<vk::DescriptorSetLayout, BloomImages> fused_layouts;
     fused_layouts.fill(g_fused_layout);
-    const auto [fused_result, fused_sets] =
-        d.device.allocateDescriptorSets({.descriptorPool = g_pool,
-                                         .descriptorSetCount = BloomImages,
-                                         .pSetLayouts = fused_layouts.data()},
-                                        dl);
-    if (fused_result != vk::Result::eSuccess) {
+    const auto fused_sets = AllocateSets(d, g_pool, fused_layouts);
+    if (fused_sets.empty()) {
         return false;
     }
     std::copy(fused_sets.begin(), fused_sets.end(), g_fused_sets.begin());

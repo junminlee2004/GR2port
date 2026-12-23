@@ -169,16 +169,12 @@ bool CreateSet(const Device& d) {
     g_set_layout = CreateSetLayout(d, bindings);
     const vk::DescriptorPoolSize size{vk::DescriptorType::eCombinedImageSampler,
                                       static_cast<u32>(bindings.size())};
-    g_pool = d.device
-                 .createDescriptorPool({.maxSets = 1, .poolSizeCount = 1, .pPoolSizes = &size},
-                                       nullptr, dl)
-                 .value;
+    g_pool = CreateSetPool(d, 1, std::span{&size, 1});
     if (!g_sampler || !g_depth_sampler || !g_set_layout || !g_pool) {
         return false;
     }
-    const auto [result, sets] = d.device.allocateDescriptorSets(
-        {.descriptorPool = g_pool, .descriptorSetCount = 1, .pSetLayouts = &g_set_layout}, dl);
-    if (result != vk::Result::eSuccess) {
+    const auto sets = AllocateSets(d, g_pool, std::span{&g_set_layout, 1});
+    if (sets.empty()) {
         return false;
     }
     g_set = sets.front();

@@ -1491,7 +1491,6 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture) {
         graphics.upscaler != Settings::Upscaler::Sgsr2 &&
         graphics.upscaler != Settings::Upscaler::Fsr1) {
         // The inputs pass: the toned colour, the velocity and the depth in; their copies out.
-        const auto& dl = device.dispatch;
         const std::array<vk::DescriptorSetLayoutBinding, 6> bindings{{
             {0, vk::DescriptorType::eSampledImage, 1, vk::ShaderStageFlagBits::eCompute},
             {1, vk::DescriptorType::eSampledImage, 1, vk::ShaderStageFlagBits::eCompute},
@@ -1505,21 +1504,12 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture) {
             {vk::DescriptorType::eSampledImage, 3},
             {vk::DescriptorType::eStorageImage, 3},
         }};
-        g_inputs_pool = device.device
-                            .createDescriptorPool({.maxSets = 1,
-                                                   .poolSizeCount = static_cast<u32>(sizes.size()),
-                                                   .pPoolSizes = sizes.data()},
-                                                  nullptr, dl)
-                            .value;
+        g_inputs_pool = CreateSetPool(device, 1, sizes);
         if (!g_inputs_layout || !g_inputs_pool) {
             return false;
         }
-        const auto [result, sets] =
-            device.device.allocateDescriptorSets({.descriptorPool = g_inputs_pool,
-                                                  .descriptorSetCount = 1,
-                                                  .pSetLayouts = &g_inputs_layout},
-                                                 dl);
-        if (result != vk::Result::eSuccess) {
+        const auto sets = AllocateSets(device, g_inputs_pool, std::span{&g_inputs_layout, 1});
+        if (sets.empty()) {
             return false;
         }
         g_inputs_set = sets[0];

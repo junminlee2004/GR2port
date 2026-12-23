@@ -41,22 +41,17 @@ bool g_cleared = false;
 bool Start(const Device& device, Memory& memory) {
     g_device = &device;
     g_memory = &memory;
-    const auto& dl = device.dispatch;
     g_sampler = CreateSampler(device, vk::Filter::eNearest);
     const vk::DescriptorSetLayoutBinding binding{0, vk::DescriptorType::eCombinedImageSampler, 1,
                                                  vk::ShaderStageFlagBits::eFragment, &g_sampler};
     g_layout = CreateSetLayout(device, std::span{&binding, 1});
     const vk::DescriptorPoolSize size{vk::DescriptorType::eCombinedImageSampler, 1};
-    g_pool = device.device
-                 .createDescriptorPool({.maxSets = 1, .poolSizeCount = 1, .pPoolSizes = &size},
-                                       nullptr, dl)
-                 .value;
+    g_pool = CreateSetPool(device, 1, std::span{&size, 1});
     if (!g_sampler || !g_layout || !g_pool) {
         return false;
     }
-    const auto [result, sets] = device.device.allocateDescriptorSets(
-        {.descriptorPool = g_pool, .descriptorSetCount = 1, .pSetLayouts = &g_layout}, dl);
-    if (result != vk::Result::eSuccess) {
+    const auto sets = AllocateSets(device, g_pool, std::span{&g_layout, 1});
+    if (sets.empty()) {
         return false;
     }
     g_set = sets[0];

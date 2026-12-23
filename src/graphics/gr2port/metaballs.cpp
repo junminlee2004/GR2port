@@ -99,7 +99,6 @@ void BlurPass(vk::CommandBuffer cmd, vk::ImageView target, vk::DescriptorSet set
 bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
     g_device = &device;
     g_memory = &memory;
-    const auto& dl = device.dispatch;
     const std::array<vk::Format, 4> colors{World::SurfaceFormats[0], World::SurfaceFormats[1],
                                            World::SurfaceFormats[2], MaskFormat};
     const std::array draw_sets{Textures::SetLayout()};
@@ -130,22 +129,13 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
         {vk::DescriptorType::eSampledImage, 4},
         {vk::DescriptorType::eSampler, 2},
     }};
-    g_pool = device.device
-                 .createDescriptorPool({.maxSets = 2,
-                                        .poolSizeCount = static_cast<u32>(sizes.size()),
-                                        .pPoolSizes = sizes.data()},
-                                       nullptr, dl)
-                 .value;
+    g_pool = CreateSetPool(device, 2, sizes);
     if (!g_sampler || !g_blur_layout || !g_pool) {
         return false;
     }
     const std::array layouts{g_blur_layout, g_blur_layout};
-    const auto [result, sets] = device.device.allocateDescriptorSets(
-        {.descriptorPool = g_pool,
-         .descriptorSetCount = static_cast<u32>(layouts.size()),
-         .pSetLayouts = layouts.data()},
-        dl);
-    if (result != vk::Result::eSuccess) {
+    const auto sets = AllocateSets(device, g_pool, layouts);
+    if (sets.empty()) {
         return false;
     }
     g_blur_sets = {sets[0], sets[1]};

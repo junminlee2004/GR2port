@@ -47,7 +47,6 @@ void WriteImage(u32 binding, vk::ImageView view, vk::ImageLayout layout) {
 bool Start(const Device& device, Memory& memory) {
     g_device = &device;
     g_memory = &memory;
-    const auto& dl = device.dispatch;
     constexpr auto Sampled = vk::DescriptorType::eSampledImage;
     constexpr auto Fragment = vk::ShaderStageFlagBits::eFragment;
     const std::array<vk::DescriptorSetLayoutBinding, 2> bindings{{
@@ -56,16 +55,12 @@ bool Start(const Device& device, Memory& memory) {
     }};
     g_set_layout = CreateSetLayout(device, bindings);
     const vk::DescriptorPoolSize size{Sampled, 2};
-    g_pool = device.device
-                 .createDescriptorPool({.maxSets = 1, .poolSizeCount = 1, .pPoolSizes = &size},
-                                       nullptr, dl)
-                 .value;
+    g_pool = CreateSetPool(device, 1, std::span{&size, 1});
     if (!g_set_layout || !g_pool) {
         return false;
     }
-    const auto [result, sets] = device.device.allocateDescriptorSets(
-        {.descriptorPool = g_pool, .descriptorSetCount = 1, .pSetLayouts = &g_set_layout}, dl);
-    if (result != vk::Result::eSuccess) {
+    const auto sets = AllocateSets(device, g_pool, std::span{&g_set_layout, 1});
+    if (sets.empty()) {
         return false;
     }
     g_set = sets[0];

@@ -1068,9 +1068,8 @@ bool CreateSet(const Device& d) {
     if (!g_set_layout || !g_pool) {
         return false;
     }
-    const auto [result, sets] = d.device.allocateDescriptorSets(
-        {.descriptorPool = g_pool, .descriptorSetCount = 1, .pSetLayouts = &g_set_layout}, dl);
-    if (result != vk::Result::eSuccess) {
+    const auto sets = AllocateSets(d, g_pool, std::span{&g_set_layout, 1});
+    if (sets.empty()) {
         return false;
     }
     g_set = sets.front();

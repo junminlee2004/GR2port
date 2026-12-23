@@ -271,7 +271,6 @@ bool Start(const Device& device, vk::Format scene_format, vk::Format depth_forma
     g_device = &device;
     g_scene_format = scene_format;
     g_depth_format = depth_format;
-    const auto& dl = device.dispatch;
     g_depth_sampler = CreateSampler(device, vk::Filter::eNearest);
     g_background_sampler = CreateSampler(device, vk::Filter::eLinear);
     constexpr auto Sampled = vk::DescriptorType::eSampledImage;
@@ -288,18 +287,12 @@ bool Start(const Device& device, vk::Format scene_format, vk::Format depth_forma
         {Sampled, 2},
         {Sampler, 2},
     }};
-    g_pool = device.device
-                 .createDescriptorPool({.maxSets = 1,
-                                        .poolSizeCount = static_cast<u32>(sizes.size()),
-                                        .pPoolSizes = sizes.data()},
-                                       nullptr, dl)
-                 .value;
+    g_pool = CreateSetPool(device, 1, sizes);
     if (!g_depth_sampler || !g_background_sampler || !g_set_layout || !g_pool) {
         return false;
     }
-    const auto [result, sets] = device.device.allocateDescriptorSets(
-        {.descriptorPool = g_pool, .descriptorSetCount = 1, .pSetLayouts = &g_set_layout}, dl);
-    if (result != vk::Result::eSuccess) {
+    const auto sets = AllocateSets(device, g_pool, std::span{&g_set_layout, 1});
+    if (sets.empty()) {
         return false;
     }
     g_set = sets[0];

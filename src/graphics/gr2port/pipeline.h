@@ -82,6 +82,14 @@ vk::DescriptorSetLayout CreateSetLayout(const Device& device,
 vk::DescriptorSetLayout CreatePushSetLayout(
     const Device& device, std::span<const vk::DescriptorSetLayoutBinding> bindings);
 
+/// A descriptor pool for sets sets with the descriptors of sizes.
+vk::DescriptorPool CreateSetPool(const Device& device, u32 sets,
+                                 std::span<const vk::DescriptorPoolSize> sizes);
+
+/// A set of each of layouts from pool, in their order. Empty when the allocation fails.
+std::vector<vk::DescriptorSet> AllocateSets(const Device& device, vk::DescriptorPool pool,
+                                            std::span<const vk::DescriptorSetLayout> layouts);
+
 /// A sampler without mipmaps, clamped to the edge unless xy and z say otherwise.
 vk::Sampler CreateSampler(const Device& device, vk::Filter filter,
                           vk::SamplerAddressMode xy = vk::SamplerAddressMode::eClampToEdge,

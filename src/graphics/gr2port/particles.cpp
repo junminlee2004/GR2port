@@ -2025,7 +2025,6 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
     g_memory = &memory;
     g_scene_format = scene_format;
     g_depth_format = depth_format;
-    const auto& dl = device.dispatch;
     g_curve_sampler = CreateSampler(device, vk::Filter::eLinear);
     g_depth_sampler = CreateSampler(device, vk::Filter::eNearest);
     constexpr auto Sampled = vk::DescriptorType::eSampledImage;
@@ -2058,24 +2057,15 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
         {Sampler, 9},
         {vk::DescriptorType::eStorageImage, 2},
     }};
-    g_pool = device.device
-                 .createDescriptorPool({.maxSets = 7,
-                                        .poolSizeCount = static_cast<u32>(sizes.size()),
-                                        .pPoolSizes = sizes.data()},
-                                       nullptr, dl)
-                 .value;
+    g_pool = CreateSetPool(device, 7, sizes);
     if (!g_curve_sampler || !g_depth_sampler || !g_compute_layout || !g_draw_layout ||
         !g_backup_layout || !g_pool) {
         return false;
     }
     const std::array layouts{g_compute_layout, g_compute_layout, g_draw_layout,  g_draw_layout,
                              g_compute_layout, g_backup_layout,  g_backup_layout};
-    const auto [result, sets] = device.device.allocateDescriptorSets(
-        {.descriptorPool = g_pool,
-         .descriptorSetCount = static_cast<u32>(layouts.size()),
-         .pSetLayouts = layouts.data()},
-        dl);
-    if (result != vk::Result::eSuccess) {
+    const auto sets = AllocateSets(device, g_pool, layouts);
+    if (sets.empty()) {
         return false;
     }
     g_compute_curve_set = sets[0];
@@ -2117,24 +2107,14 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
             {Sampler, 2},
             {vk::DescriptorType::eCombinedImageSampler, 4},
         }};
-        g_half_pool =
-            device.device
-                .createDescriptorPool({.maxSets = 5,
-                                       .poolSizeCount = static_cast<u32>(half_sizes.size()),
-                                       .pPoolSizes = half_sizes.data()},
-                                      nullptr, dl)
-                .value;
+        g_half_pool = CreateSetPool(device, 5, half_sizes);
         if (!g_half_layout || !g_half_pool) {
             return false;
         }
         const std::array half_layouts{g_draw_layout, g_half_layout, g_half_layout, g_half_layout,
                                       g_half_layout};
-        const auto [half_result, half_sets] = device.device.allocateDescriptorSets(
-            {.descriptorPool = g_half_pool,
-             .descriptorSetCount = static_cast<u32>(half_layouts.size()),
-             .pSetLayouts = half_layouts.data()},
-            dl);
-        if (half_result != vk::Result::eSuccess) {
+        const auto half_sets = AllocateSets(device, g_half_pool, half_layouts);
+        if (half_sets.empty()) {
             return false;
         }
         g_half_set = half_sets[0];

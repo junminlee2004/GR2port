@@ -224,12 +224,7 @@ bool CreateSets() {
         {Combined, 2 + 2 + 2 * 5 + 2 + 4 * 3 + 2 * 3},
         {Storage, 2 + 2 + 2 + 2 + 4 * 2},
     }};
-    g_pool = d.device
-                 .createDescriptorPool({.maxSets = Sets,
-                                        .poolSizeCount = static_cast<u32>(sizes.size()),
-                                        .pPoolSizes = sizes.data()},
-                                       nullptr, d.dispatch)
-                 .value;
+    g_pool = CreateSetPool(d, Sets, sizes);
     if (!g_bake_layout || !g_darkness_layout || !g_cell_layout || !g_shadow_layout ||
         !g_scatter_layout || !g_apply_layout || !g_pool) {
         return false;
@@ -239,10 +234,8 @@ bool CreateSets() {
         g_cell_layout,    g_shadow_layout,  g_shadow_layout,   g_scatter_layout,  g_scatter_layout,
         g_scatter_layout, g_scatter_layout, g_apply_layout,    g_apply_layout,
     };
-    const auto [result, sets] = d.device.allocateDescriptorSets(
-        {.descriptorPool = g_pool, .descriptorSetCount = Sets, .pSetLayouts = layouts.data()},
-        d.dispatch);
-    if (result != vk::Result::eSuccess) {
+    const auto sets = AllocateSets(d, g_pool, layouts);
+    if (sets.empty()) {
         return false;
     }
     for (u32 i = 0; i < 2; i++) {

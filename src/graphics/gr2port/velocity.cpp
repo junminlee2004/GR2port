@@ -86,7 +86,6 @@ constexpr u64 ClipBytes = 4 * sizeof(float);
 bool Start(const Device& device, Memory& memory) {
     g_device = &device;
     g_memory = &memory;
-    const auto& dl = device.dispatch;
     g_sampler = CreateSampler(device, vk::Filter::eNearest);
     const std::array<vk::DescriptorSetLayoutBinding, 7> bindings{{
         {0, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eCompute,
@@ -113,22 +112,13 @@ bool Start(const Device& device, Memory& memory) {
         {vk::DescriptorType::eCombinedImageSampler, 5},
         {vk::DescriptorType::eStorageImage, 5},
     }};
-    g_pool = device.device
-                 .createDescriptorPool({.maxSets = 2,
-                                        .poolSizeCount = static_cast<u32>(sizes.size()),
-                                        .pPoolSizes = sizes.data()},
-                                       nullptr, dl)
-                 .value;
+    g_pool = CreateSetPool(device, 2, sizes);
     if (!g_sampler || !g_layout || !g_moving_layout || !g_pool) {
         return false;
     }
     const std::array layouts{g_layout, g_moving_layout};
-    const auto [result, sets] = device.device.allocateDescriptorSets(
-        {.descriptorPool = g_pool,
-         .descriptorSetCount = static_cast<u32>(layouts.size()),
-         .pSetLayouts = layouts.data()},
-        dl);
-    if (result != vk::Result::eSuccess) {
+    const auto sets = AllocateSets(device, g_pool, layouts);
+    if (sets.empty()) {
         return false;
     }
     g_set = sets[0];

@@ -116,24 +116,19 @@ std::vector<u32> Specialized(std::span<const u32> code, u32 value) {
 bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Format depth_format) {
     g_device = &device;
     g_memory = &memory;
-    const auto& dl = device.dispatch;
     constexpr auto Combined = vk::DescriptorType::eCombinedImageSampler;
     g_sampler = CreateSampler(device, vk::Filter::eLinear);
     const vk::DescriptorSetLayoutBinding binding{0, Combined, 1, vk::ShaderStageFlagBits::eFragment,
                                                  &g_sampler};
     g_layout = CreateSetLayout(device, std::span{&binding, 1});
     const vk::DescriptorPoolSize size{Combined, 2};
-    g_pool = device.device
-                 .createDescriptorPool({.maxSets = 2, .poolSizeCount = 1, .pPoolSizes = &size},
-                                       nullptr, dl)
-                 .value;
+    g_pool = CreateSetPool(device, 2, std::span{&size, 1});
     if (!g_sampler || !g_layout || !g_pool) {
         return false;
     }
     const std::array layouts{g_layout, g_layout};
-    const auto [result, sets] = device.device.allocateDescriptorSets(
-        {.descriptorPool = g_pool, .descriptorSetCount = 2, .pSetLayouts = layouts.data()}, dl);
-    if (result != vk::Result::eSuccess) {
+    const auto sets = AllocateSets(device, g_pool, layouts);
+    if (sets.empty()) {
         return false;
     }
     g_set = sets[0];

@@ -659,7 +659,6 @@ void LogFailureOnce(const char* what, s32 result) {
 
 // Makes the pass that writes FSR 3.1.6's depth from the scene's.
 bool MakeDepthPass(const Device& device) {
-    const auto& dl = device.dispatch;
     g_sampler = CreateSampler(device, vk::Filter::eNearest);
     const std::array<vk::DescriptorSetLayoutBinding, 2> bindings{{
         {0, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eCompute,
@@ -671,18 +670,12 @@ bool MakeDepthPass(const Device& device) {
         {vk::DescriptorType::eCombinedImageSampler, 1},
         {vk::DescriptorType::eStorageImage, 1},
     }};
-    g_pool = device.device
-                 .createDescriptorPool({.maxSets = 1,
-                                        .poolSizeCount = static_cast<u32>(sizes.size()),
-                                        .pPoolSizes = sizes.data()},
-                                       nullptr, dl)
-                 .value;
+    g_pool = CreateSetPool(device, 1, sizes);
     if (!g_sampler || !g_layout || !g_pool) {
         return false;
     }
-    const auto [result, sets] = device.device.allocateDescriptorSets(
-        {.descriptorPool = g_pool, .descriptorSetCount = 1, .pSetLayouts = &g_layout}, dl);
-    if (result != vk::Result::eSuccess) {
+    const auto sets = AllocateSets(device, g_pool, std::span{&g_layout, 1});
+    if (sets.empty()) {
         return false;
     }
     g_set = sets[0];
@@ -713,7 +706,6 @@ WarpPasses MakeWarpDraws(const Device& device, vk::Format format, Turn turn) {
 // Makes Motion Warp's passes: the scene's depth and motion, the nearest surfaces and the frame's
 // picture read texel by texel, and the picture without the HUD filtered.
 bool MakeWarpPasses(const Device& device) {
-    const auto& dl = device.dispatch;
     g_nearest = CreateSampler(device, vk::Filter::eNearest);
     g_linear = CreateSampler(device, vk::Filter::eLinear);
     constexpr auto Compute = vk::ShaderStageFlagBits::eCompute;
@@ -813,12 +805,7 @@ bool MakeWarpPasses(const Device& device) {
         {Sampled, 25},
         {Storage, 13},
     }};
-    g_warp_pool = device.device
-                      .createDescriptorPool({.maxSets = 5,
-                                             .poolSizeCount = static_cast<u32>(sizes.size()),
-                                             .pPoolSizes = sizes.data()},
-                                            nullptr, dl)
-                      .value;
+    g_warp_pool = CreateSetPool(device, 5, sizes);
     if (!g_nearest || !g_linear || !g_near_layout || !g_tiles_layout || !g_fronts_layout ||
         !g_marks_layout || !g_warp_layout || !g_shown_layout || !g_smear_layout ||
         !g_character_layout || !g_warp_pool) {
@@ -826,12 +813,8 @@ bool MakeWarpPasses(const Device& device) {
     }
     const std::array layouts{g_near_layout, g_tiles_layout, g_warp_layout, g_fronts_layout,
                              g_marks_layout};
-    const auto [result, sets] = device.device.allocateDescriptorSets(
-        {.descriptorPool = g_warp_pool,
-         .descriptorSetCount = static_cast<u32>(layouts.size()),
-         .pSetLayouts = layouts.data()},
-        dl);
-    if (result != vk::Result::eSuccess) {
+    const auto sets = AllocateSets(device, g_warp_pool, layouts);
+    if (sets.empty()) {
         return false;
     }
     g_near_set = sets[0];

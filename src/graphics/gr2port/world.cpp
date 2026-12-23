@@ -164,7 +164,6 @@ bool AllocateSets(const Device& d, vk::DescriptorSetLayout layout,
 }
 
 bool CreateSet(const Device& d) {
-    const auto& dl = d.dispatch;
     g_sampler = CreateSampler(d, vk::Filter::eNearest);
     g_linear_sampler = CreateSampler(d, vk::Filter::eLinear);
     constexpr auto Combined = vk::DescriptorType::eCombinedImageSampler;
@@ -205,12 +204,7 @@ bool CreateSet(const Device& d) {
         {Combined, LineImages * static_cast<u32>(bindings.size() + 3 + 5) + 2},
         {Storage, 2 * LineImages + DepthLevels},
     }};
-    g_pool = d.device
-                 .createDescriptorPool({.maxSets = 3 * LineImages + 1,
-                                        .poolSizeCount = static_cast<u32>(sizes.size()),
-                                        .pPoolSizes = sizes.data()},
-                                       nullptr, dl)
-                 .value;
+    g_pool = CreateSetPool(d, 3 * LineImages + 1, sizes);
     if (!g_sampler || !g_linear_sampler || !g_set_layout || !g_lines_layout ||
         !g_occlusion_layout || !g_depth_level_layout || !g_pool) {
         return false;

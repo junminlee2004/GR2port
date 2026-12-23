@@ -1033,16 +1033,12 @@ bool Start(const Device& device, Memory& memory) {
                                                  vk::ShaderStageFlagBits::eFragment};
     g_sampler_layout = CreateSetLayout(device, std::span{&binding, 1});
     const vk::DescriptorPoolSize size{vk::DescriptorType::eSampler, Samplers};
-    g_pool = device.device
-                 .createDescriptorPool({.maxSets = 1, .poolSizeCount = 1, .pPoolSizes = &size},
-                                       nullptr, dl)
-                 .value;
+    g_pool = CreateSetPool(device, 1, std::span{&size, 1});
     if (!g_sampler_layout || !g_pool) {
         return false;
     }
-    const auto [result, sets] = device.device.allocateDescriptorSets(
-        {.descriptorPool = g_pool, .descriptorSetCount = 1, .pSetLayouts = &g_sampler_layout}, dl);
-    if (result != vk::Result::eSuccess) {
+    const auto sets = AllocateSets(device, g_pool, std::span{&g_sampler_layout, 1});
+    if (sets.empty()) {
         return false;
     }
     g_sampler_set = sets.front();

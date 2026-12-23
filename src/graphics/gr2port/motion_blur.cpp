@@ -103,7 +103,6 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format) {
     g_device = &device;
     g_memory = &memory;
     g_scene_format = scene_format;
-    const auto& dl = device.dispatch;
     g_point = CreateSampler(device, vk::Filter::eNearest);
     g_linear = CreateSampler(device, vk::Filter::eLinear);
     constexpr auto Compute = vk::ShaderStageFlagBits::eCompute;
@@ -138,23 +137,14 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format) {
         {Combined, 2},
         {Storage, 3},
     }};
-    g_pool = device.device
-                 .createDescriptorPool({.maxSets = 6,
-                                        .poolSizeCount = static_cast<u32>(sizes.size()),
-                                        .pPoolSizes = sizes.data()},
-                                       nullptr, dl)
-                 .value;
+    g_pool = CreateSetPool(device, 6, sizes);
     if (!g_point || !g_linear || !g_compress_layout || !g_max_layout || !g_blur_layout || !g_pool) {
         return false;
     }
     const std::array layouts{g_compress_layout, g_max_layout,  g_max_layout,
                              g_blur_layout,     g_blur_layout, g_blur_layout};
-    const auto [result, sets] = device.device.allocateDescriptorSets(
-        {.descriptorPool = g_pool,
-         .descriptorSetCount = static_cast<u32>(layouts.size()),
-         .pSetLayouts = layouts.data()},
-        dl);
-    if (result != vk::Result::eSuccess) {
+    const auto sets = AllocateSets(device, g_pool, layouts);
+    if (sets.empty()) {
         return false;
     }
     g_compress_set = sets[0];
