@@ -67,11 +67,9 @@ void main() {
     const vec4 clip_x = uintBitsToFloat(RecordRow(AddressAt(draw, 64u)).row);
     const vec4 clip_y = uintBitsToFloat(RecordRow(AddressAt(draw, 80u)).row);
     const vec4 clip_w = uintBitsToFloat(RecordRow(AddressAt(draw, 112u)).row);
-    const vec3 now_view = vec3(SpriteRow(view_x, now), SpriteRow(view_y, now), SpriteRow(view_z, now));
-    const vec3 before_view =
-        vec3(SpriteRow(view_x, before), SpriteRow(view_y, before), SpriteRow(view_z, before));
-    const vec3 now_clip = vec3(SpriteRow(clip_x, now_view), SpriteRow(clip_y, now_view),
-                               SpriteRow(clip_w, now_view));
+    const vec3 now_view = SpriteRows(view_x, view_y, view_z, now);
+    const vec3 before_view = SpriteRows(view_x, view_y, view_z, before);
+    const vec3 now_clip = SpriteRows(clip_x, clip_y, clip_w, now_view);
     ViewToPrevious m = ViewToPrevious(view_to_previous_address);
     const mat4 view_to_previous =
         mat4(m.values[0], m.values[1], m.values[2], m.values[3], m.values[4], m.values[5],

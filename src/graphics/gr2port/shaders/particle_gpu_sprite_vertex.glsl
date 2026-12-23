@@ -127,6 +127,11 @@ float SpriteTargetRow(vec4 row, vec4 p) {
     return fma(row.w, p.w, fma(row.z, p.z, fma(row.y, p.y, row.x * p.x)));
 }
 
+// Three rows applied to p.
+vec3 SpriteRows(vec4 x, vec4 y, vec4 z, vec3 p) {
+    return vec3(SpriteRow(x, p), SpriteRow(y, p), SpriteRow(z, p));
+}
+
 #ifdef PARTICLE_LISTS
 // Sets draw_index and gives the instance. The base instance of a draw of a list is odd: half of it
 // is the list's first word, and a word holds the draw over the instance (particle_list.comp).
@@ -292,8 +297,7 @@ vec4 ParticleSpriteVertex() {
             if (billboard == 0u) {
                 // Spun by degrees: curve 126, or a random start (words 32 and 33) plus a random
                 // speed (34 and 35) times the time elapsed; plus the turn's angle in mode 2.
-                a = vec3(SpriteRow(view_x, place.xyz), SpriteRow(view_y, place.xyz),
-                         SpriteRow(view_z, place.xyz));
+                a = SpriteRows(view_x, view_y, view_z, place.xyz);
                 float degrees;
                 if (spin_curve != 0u) {
                     degrees = spin_sample.x;
@@ -338,8 +342,7 @@ vec4 ParticleSpriteVertex() {
             } else if (billboard == 2u) {
                 // Towards a target: the emitter's place, or in the rotation mode 4 the turn
                 // (plus the emitter's place in its frame) with the turn's w.
-                b = vec3(SpriteRow(view_x, place.xyz), SpriteRow(view_y, place.xyz),
-                         SpriteRow(view_z, place.xyz));
+                b = SpriteRows(view_x, view_y, view_z, place.xyz);
                 const vec4 target =
                     vec4((mode == 4u ? turn.xyz : emitter_place.xyz) +
                              (mode == 4u && emitter_frame ? emitter_place.xyz : vec3(0.0)),
