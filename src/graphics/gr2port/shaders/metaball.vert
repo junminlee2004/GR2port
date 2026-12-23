@@ -4,13 +4,45 @@
 // The game's metaball vertex program 0x1b25e74: the mesh's position moved along its world normal
 // by the displacement map, through World, pulled toward each neighbour and the normal bent away
 // from it, then through ViewProj; for the pixel program the normal and the clip positions of the
-// mesh's position through the two velocity matrices.
+// mesh's position through the two velocity matrices. With SKINNED its skinned one, 0x1b265d0, whose
+// mesh position and normal are first moved and turned by the vertex's four bones.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_control_flow_attributes : require
+#extension GL_EXT_nonuniform_qualifier : require
 
-#include "metaball_vertex.glsl"
+#include "effect_mesh.glsl"
+#include "vertex_matrices.glsl"
+#ifdef SKINNED
+#include "skin_palette.glsl"
+#endif
 
+#include "texture_slots.glsl"
+layout(set = 0, binding = 0) uniform texture2D textures[];
+layout(set = 0, binding = 1) uniform sampler texture_sampler;
+
+// Scene::MetaballDraw: the vertex constants with the neighbours its draw writes, the pixel
+// constants, then the mesh.
+layout(push_constant) uniform Push {
+    Address draws_address;
+};
+const uint MetaballDrawBytes = 512u;
+const uint MetaballMeshOffset = 432u;
+
+// The vertex constants: ViewProj, World, the two matrices whose clip positions the game's pixel
+// program turns into velocity, the displacement map's offset and scale, the neighbours (centre
+// and 1 / (radius + 4) each), their count and the displacement's intensity.
+const uint ViewProj = 0u;
+const uint World = 16u;
+const uint VelocityFrom = 32u;
+const uint VelocityTo = 48u;
+const uint DisplacementOffset = 64u;
+const uint DisplacementScale = 66u;
+const uint Neighbours = 68u;
+const uint NeighbourCount = 92u;
+const uint DisplacementIntensity = 93u;
+
+layout(location = 15) flat out uint draw_index;
 // The normal and the first row through VelocityTo; that matrix's other two rows and two rows
 // through VelocityFrom; its third row.
 layout(location = 0) out vec4 attr0;
@@ -18,8 +50,9 @@ layout(location = 1) out vec4 attr1;
 layout(location = 2) out vec4 attr2;
 
 void main() {
-    const Address draw = DrawAddress();
-    MetaballConstants constants = MetaballConstants(draw);
+    draw_index = uint(gl_BaseInstance);
+    const Address draw = AddressAt(draws_address, draw_index, MetaballDrawBytes);
+    VertexConstants constants = VertexConstants(draw);
     MeshWords words = MeshWords(draw);
     EffectMesh mesh = EffectMesh(AddressAt(draw, MetaballMeshOffset));
     gl_Position = vec4(0.0);
@@ -27,9 +60,19 @@ void main() {
     if (IsNull(mesh.vertices)) {
         return;
     }
-    const vec3 position = MeshPosition(mesh);
-    const vec3 normal = 2.0 * MeshNormal(mesh) + -1.0;
+    vec3 position = MeshPosition(mesh);
+    vec3 normal = 2.0 * MeshNormal(mesh) + -1.0;
     const ivec2 texcoord = MeshTexcoord(mesh, mesh.texcoord);
+#ifdef SKINNED
+    const vec4 weights = SkinWeights(mesh.skin);
+    const uvec4 bones = SkinBones(mesh.skin);
+    const mat3x4 rows =
+        mat3x4(BlendedRow(mesh.palette, mesh.stride >> 16, weights, bones, 0u),
+               BlendedRow(mesh.palette, mesh.stride >> 16, weights, bones, 1u),
+               BlendedRow(mesh.palette, mesh.stride >> 16, weights, bones, 2u));
+    position = SkinnedPoint(rows, position);
+    normal = SkinnedVector(rows, normal);
+#endif
 
     // The displacement map at the texture coordinates times the scale over 1024, plus the offset.
     const vec2 place = vec2((1.0 / 1024.0) * (constants.constants[DisplacementScale] *
@@ -62,12 +105,11 @@ void main() {
         bent = toward * -bend + bent;
         world = toward * pull + world;
     }
-    const vec3 unit = (1.0 / sqrt(bent.z * bent.z + (bent.y * bent.y + bent.x * bent.x))) * bent;
 
     gl_Position = ClipPosition(constants, ViewProj, world);
     const vec3 from = TransformPoint(constants, VelocityFrom, position);
     const vec3 to = TransformPoint(constants, VelocityTo, position);
-    attr0 = vec4(unit, to.x);
+    attr0 = vec4(UnitVector(bent), to.x);
     attr1 = vec4(to.yz, from.xy);
     attr2 = vec4(from.z, 0.0, 0.0, 0.0);
 }

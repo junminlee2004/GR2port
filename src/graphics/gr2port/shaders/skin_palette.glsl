@@ -56,3 +56,13 @@ float SkinnedRow(vec4 row, vec3 point) {
 float SkinnedDirection(vec4 row, vec3 direction) {
     return row.z * direction.z + (row.y * direction.y + row.x * direction.x);
 }
+
+// Three blended rows times the point, and times the direction.
+vec3 SkinnedPoint(mat3x4 rows, vec3 point) {
+    return vec3(SkinnedRow(rows[0], point), SkinnedRow(rows[1], point), SkinnedRow(rows[2], point));
+}
+
+vec3 SkinnedVector(mat3x4 rows, vec3 direction) {
+    return vec3(SkinnedDirection(rows[0], direction), SkinnedDirection(rows[1], direction),
+                SkinnedDirection(rows[2], direction));
+}

@@ -43,6 +43,13 @@ vec3 TransformDirection(VertexConstants constants, uint first, vec3 direction) {
                 DirectionRow(constants, first, 2u, direction));
 }
 
+// The clip position through the matrix at constant `first`, OpenGL depth (-w near to w far) turned
+// to reverse depth (1 near to 0 far).
+vec4 ClipPosition(VertexConstants constants, uint first, vec3 point) {
+    const vec4 clip = TransformPoint4(constants, first, point);
+    return vec4(clip.xy, 0.5 * (clip.w - clip.z), clip.w);
+}
+
 // The vector over its length, in the order of operations of the game's programs.
 vec3 UnitVector(vec3 v) {
     return (1.0 / sqrt(v.z * v.z + (v.y * v.y + v.x * v.x))) * v;
