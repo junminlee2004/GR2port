@@ -155,15 +155,9 @@ void Write(vk::DescriptorSet set, u32 binding, u32 element, vk::DescriptorType t
 
 void ComputeBarrier(vk::CommandBuffer cmd, vk::PipelineStageFlags2 src_stage,
                     vk::AccessFlags2 src_access, vk::PipelineStageFlags2 dst_stage) {
-    const vk::MemoryBarrier2 barrier{
-        .srcStageMask = src_stage,
-        .srcAccessMask = src_access,
-        .dstStageMask = dst_stage,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eShaderSampledRead | vk::AccessFlagBits2::eShaderStorageWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &barrier},
-                         g_device->dispatch);
+    GlobalBarrier(*g_device, cmd, src_stage, src_access, dst_stage,
+                  vk::AccessFlagBits2::eShaderSampledRead |
+                      vk::AccessFlagBits2::eShaderStorageWrite);
 }
 
 bool CreateVolumes() {
@@ -381,14 +375,11 @@ void ClearUnused(vk::CommandBuffer cmd) {
 // Leaves the sun's shadow of every cell clear: all sunlit.
 void ClearShadow(vk::CommandBuffer cmd) {
     const auto& dl = g_device->dispatch;
-    const vk::MemoryBarrier2 read{
-        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader |
-                        vk::PipelineStageFlagBits2::eFragmentShader,
-        .srcAccessMask = vk::AccessFlagBits2::eNone,
-        .dstStageMask = vk::PipelineStageFlagBits2::eClear,
-        .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &read}, dl);
+    GlobalBarrier(*g_device, cmd,
+                  vk::PipelineStageFlagBits2::eComputeShader |
+                      vk::PipelineStageFlagBits2::eFragmentShader,
+                  vk::AccessFlagBits2::eNone, vk::PipelineStageFlagBits2::eClear,
+                  vk::AccessFlagBits2::eTransferWrite);
     const vk::ImageSubresourceRange range{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
     for (const Image& image : g_shadow) {
         cmd.clearColorImage(image.image, vk::ImageLayout::eGeneral,

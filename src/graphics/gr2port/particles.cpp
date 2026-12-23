@@ -1065,13 +1065,9 @@ bool CreatePool(vk::CommandBuffer cmd, u32 particles, u32 objects) {
         std::memcpy(instances.mapped + u64{i} * sizeof(u32), &i, sizeof(u32));
     }
     // Earlier frames wrote the outgrown buffers, and the frames still drawing read the records.
-    const vk::MemoryBarrier2 before{
-        .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
-        .srcAccessMask = vk::AccessFlagBits2::eMemoryWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eAllTransfer,
-        .dstAccessMask = vk::AccessFlagBits2::eTransferRead | vk::AccessFlagBits2::eTransferWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &before}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eAllCommands,
+                  vk::AccessFlagBits2::eMemoryWrite, vk::PipelineStageFlagBits2::eAllTransfer,
+                  vk::AccessFlagBits2::eTransferRead | vk::AccessFlagBits2::eTransferWrite);
     const auto keep = [&](Buffer& buffer, Buffer& grown, u64 kept, u64 bytes, u32 fill) {
         if (kept != 0) {
             cmd.copyBuffer(buffer.buffer, grown.buffer, vk::BufferCopy{.size = kept}, dl);
@@ -1147,13 +1143,9 @@ void CheckAlive(vk::CommandBuffer cmd, const Scene::ParticleHeader& frame, const
     const auto& dl = g_device->dispatch;
     cmd.copyBuffer(pool.buffer, g_alive_copy.buffer,
                    vk::BufferCopy{.size = u64{g_alive_pool} * Scene::ParticleBytes}, dl);
-    const vk::MemoryBarrier2 to_host{
-        .srcStageMask = vk::PipelineStageFlagBits2::eAllTransfer,
-        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eHost,
-        .dstAccessMask = vk::AccessFlagBits2::eHostRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &to_host}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eAllTransfer,
+                  vk::AccessFlagBits2::eTransferWrite, vk::PipelineStageFlagBits2::eHost,
+                  vk::AccessFlagBits2::eHostRead);
 }
 
 // Copies what the game changed in its library, when the staging buffer is free.
@@ -1209,22 +1201,15 @@ void CopyLibrary(vk::CommandBuffer cmd, const Scene::ParticleHeader& frame) {
     cmd.copyBuffer(g_staging.buffer, g_description.buffer, vk::BufferCopy{.size = DescriptionBytes},
                    dl);
     // The frames still drawing read the table that the copy rewrites in another order.
-    const vk::MemoryBarrier2 after_reads{
-        .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
-        .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &after_reads}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eAllCommands, {},
+                  vk::PipelineStageFlagBits2::eCopy, {});
     cmd.copyBuffer(
         g_staging.buffer, g_material.buffer,
         vk::BufferCopy{.srcOffset = DescriptionBytes, .size = MaterialTableBytes(records)}, dl);
     // CopyLiveDescriptions overwrites some of these descriptions next.
-    const vk::MemoryBarrier2 before_live{
-        .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
-        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
-        .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &before_live}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eCopy,
+                  vk::AccessFlagBits2::eTransferWrite, vk::PipelineStageFlagBits2::eCopy,
+                  vk::AccessFlagBits2::eTransferWrite);
     if (frame.curve_source != 0) {
         const u64 at = DescriptionBytes + MaterialTableBytes(MaterialRecords);
         std::memcpy(g_staging.mapped + at, reinterpret_cast<const void*>(frame.curve_source),
@@ -1331,14 +1316,9 @@ void CopyCurves(vk::CommandBuffer cmd) {
 
 // Orders all later work after all earlier work.
 void FullBarrier(vk::CommandBuffer cmd) {
-    const vk::MemoryBarrier2 barrier{
-        .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
-        .srcAccessMask = vk::AccessFlagBits2::eMemoryWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eAllCommands,
-        .dstAccessMask = vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &barrier},
-                         g_device->dispatch);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eAllCommands,
+                  vk::AccessFlagBits2::eMemoryWrite, vk::PipelineStageFlagBits2::eAllCommands,
+                  vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite);
 }
 
 u32 Groups(u32 threads) {
@@ -2658,18 +2638,14 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
     std::memcpy(compaction.jobs.mapped + job_bytes, refs.data(), refs.size() * sizeof(CompactRef));
     // The simulation wrote the particles, and the earlier frames' draws and merges are done with
     // the lists.
-    const vk::MemoryBarrier2 simulated{
-        .srcStageMask =
-            vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eDrawIndirect |
+    GlobalBarrier(
+        *g_device, cmd,
+        vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eDrawIndirect |
             vk::PipelineStageFlagBits2::eIndexInput | vk::PipelineStageFlagBits2::eVertexShader,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask =
-            vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eClear,
-        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead |
-                         vk::AccessFlagBits2::eShaderStorageWrite |
-                         vk::AccessFlagBits2::eTransferWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &simulated}, dl);
+        vk::AccessFlagBits2::eShaderStorageWrite,
+        vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eClear,
+        vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite |
+            vk::AccessFlagBits2::eTransferWrite);
     const CompactPush push{
         .draw = MakePush(header.room, address),
         .jobs = compaction.jobs.address,
@@ -2760,16 +2736,13 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
         }
         g_merged_frame = g_frames;
     }
-    const vk::MemoryBarrier2 compacted{
-        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eDrawIndirect |
-                        vk::PipelineStageFlagBits2::eIndexInput |
-                        vk::PipelineStageFlagBits2::eVertexShader,
-        .dstAccessMask = vk::AccessFlagBits2::eIndirectCommandRead |
-                         vk::AccessFlagBits2::eIndexRead | vk::AccessFlagBits2::eShaderStorageRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &compacted}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
+                  vk::AccessFlagBits2::eShaderStorageWrite,
+                  vk::PipelineStageFlagBits2::eDrawIndirect |
+                      vk::PipelineStageFlagBits2::eIndexInput |
+                      vk::PipelineStageFlagBits2::eVertexShader,
+                  vk::AccessFlagBits2::eIndirectCommandRead | vk::AccessFlagBits2::eIndexRead |
+                      vk::AccessFlagBits2::eShaderStorageRead);
     g_compacted_frame = g_frames;
 }
 
@@ -2868,26 +2841,18 @@ void RecordViews(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
     std::memcpy(compaction.views.mapped + sprite_bytes, jobs[1].data(), model_bytes);
     std::memcpy(compaction.views.mapped + sprite_bytes + model_bytes, lists.data(), list_bytes);
     // The simulation wrote the particles, and the last frame's draws are done with the views.
-    const vk::MemoryBarrier2 simulated{
-        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader |
-                        vk::PipelineStageFlagBits2::eDrawIndirect |
-                        vk::PipelineStageFlagBits2::eVertexShader,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask =
-            vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eClear,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eTransferWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &simulated}, dl);
+    GlobalBarrier(*g_device, cmd,
+                  vk::PipelineStageFlagBits2::eComputeShader |
+                      vk::PipelineStageFlagBits2::eDrawIndirect |
+                      vk::PipelineStageFlagBits2::eVertexShader,
+                  vk::AccessFlagBits2::eShaderStorageWrite,
+                  vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eClear,
+                  vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eTransferWrite);
     cmd.fillBuffer(g_lists.views.buffer, 0, bytes, 0, dl);
-    const vk::MemoryBarrier2 cleared{
-        .srcStageMask = vk::PipelineStageFlagBits2::eClear,
-        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &cleared}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eClear,
+                  vk::AccessFlagBits2::eTransferWrite, vk::PipelineStageFlagBits2::eComputeShader,
+                  vk::AccessFlagBits2::eShaderStorageRead |
+                      vk::AccessFlagBits2::eShaderStorageWrite);
     ViewPush push{
         .draw = MakePush(header.room, address),
         .jobs = compaction.views.address,
@@ -2907,13 +2872,10 @@ void RecordViews(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
         cmd.dispatch(static_cast<u32>(jobs[shape].size()), 1, 1, dl);
     }
     if (!lists.empty()) {
-        const vk::MemoryBarrier2 counted{
-            .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-            .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-            .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-            .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead,
-        };
-        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &counted}, dl);
+        GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
+                      vk::AccessFlagBits2::eShaderStorageWrite,
+                      vk::PipelineStageFlagBits2::eComputeShader,
+                      vk::AccessFlagBits2::eShaderStorageRead);
         const ListPush list{
             .runs = compaction.views.address + sprite_bytes + model_bytes,
             .commands = g_lists.views.address + starts[0],
@@ -2925,15 +2887,11 @@ void RecordViews(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
                           dl);
         cmd.dispatch(static_cast<u32>(lists.size()), 1, 1, dl);
     }
-    const vk::MemoryBarrier2 viewed{
-        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask =
-            vk::PipelineStageFlagBits2::eDrawIndirect | vk::PipelineStageFlagBits2::eVertexShader,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eIndirectCommandRead | vk::AccessFlagBits2::eShaderStorageRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &viewed}, dl);
+    GlobalBarrier(
+        *g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
+        vk::AccessFlagBits2::eShaderStorageWrite,
+        vk::PipelineStageFlagBits2::eDrawIndirect | vk::PipelineStageFlagBits2::eVertexShader,
+        vk::AccessFlagBits2::eIndirectCommandRead | vk::AccessFlagBits2::eShaderStorageRead);
     g_view_commands = starts;
     g_listed_commands = listed;
     g_lists_start = lists_start;
@@ -3426,14 +3384,11 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
     }
     if (half_used) {
         // The memory's next users wait for MotionBlur::BorrowerStages, which leave out the tests.
-        const vk::MemoryBarrier2 returned{
-            .srcStageMask = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
-                            vk::PipelineStageFlagBits2::eLateFragmentTests,
-            .srcAccessMask = vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
-            .dstStageMask = MotionBlur::BorrowerStages,
-            .dstAccessMask = MotionBlur::BorrowerWrites,
-        };
-        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &returned}, dl);
+        GlobalBarrier(*g_device, cmd,
+                      vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                          vk::PipelineStageFlagBits2::eLateFragmentTests,
+                      vk::AccessFlagBits2::eDepthStencilAttachmentWrite, MotionBlur::BorrowerStages,
+                      MotionBlur::BorrowerWrites);
     }
     if (attached) {
         constexpr auto Tests = vk::PipelineStageFlagBits2::eEarlyFragmentTests |

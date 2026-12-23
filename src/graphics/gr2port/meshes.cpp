@@ -255,26 +255,18 @@ bool GrowIndices(vk::CommandBuffer cmd, u64 frame, u32 count) {
     }
     const auto& dl = g_device->dispatch;
     // Copies into the old buffer, of this frame and the frames before, land first.
-    const vk::MemoryBarrier2 written{
-        .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
-        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
-        .dstAccessMask = vk::AccessFlagBits2::eTransferRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &written}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eCopy,
+                  vk::AccessFlagBits2::eTransferWrite, vk::PipelineStageFlagBits2::eCopy,
+                  vk::AccessFlagBits2::eTransferRead);
     const vk::BufferCopy copy{.size = 2 * old_capacity};
     cmd.copyBuffer(g_index_buffer.buffer, grown.buffer, copy, dl);
     // The copy lands before later uploads write into the new buffer and before draws read it.
-    const vk::MemoryBarrier2 copied{
-        .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
-        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .dstStageMask =
-            vk::PipelineStageFlagBits2::eCopy | vk::PipelineStageFlagBits2::eIndexInput |
+    GlobalBarrier(
+        *g_device, cmd, vk::PipelineStageFlagBits2::eCopy, vk::AccessFlagBits2::eTransferWrite,
+        vk::PipelineStageFlagBits2::eCopy | vk::PipelineStageFlagBits2::eIndexInput |
             vk::PipelineStageFlagBits2::eVertexShader | vk::PipelineStageFlagBits2::eComputeShader,
-        .dstAccessMask = vk::AccessFlagBits2::eTransferWrite | vk::AccessFlagBits2::eIndexRead |
-                         vk::AccessFlagBits2::eShaderStorageRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &copied}, dl);
+        vk::AccessFlagBits2::eTransferWrite | vk::AccessFlagBits2::eIndexRead |
+            vk::AccessFlagBits2::eShaderStorageRead);
     g_staging.push_back({.buffer = g_index_buffer, .frame = frame});
     g_index_buffer = grown;
     // The new end joins the free ranges as a freed range does.
@@ -1104,44 +1096,29 @@ void Compact(vk::CommandBuffer cmd, u64 frame) {
     if (bytes == 0) {
         return;
     }
-    const vk::MemoryBarrier2 barrier{
-        .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
-        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eVertexShader |
-                        vk::PipelineStageFlagBits2::eComputeShader |
-                        vk::PipelineStageFlagBits2::eCopy,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eTransferRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &barrier},
-                         g_device->dispatch);
+    GlobalBarrier(
+        *g_device, cmd, vk::PipelineStageFlagBits2::eCopy, vk::AccessFlagBits2::eTransferWrite,
+        vk::PipelineStageFlagBits2::eVertexShader | vk::PipelineStageFlagBits2::eComputeShader |
+            vk::PipelineStageFlagBits2::eCopy,
+        vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eTransferRead);
 }
 
 // The copies into the shared index buffer, of this frame and the frames before, land before a
 // copy reads or writes it.
 void IndexCopiesLand(vk::CommandBuffer cmd) {
-    const vk::MemoryBarrier2 written{
-        .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
-        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
-        .dstAccessMask = vk::AccessFlagBits2::eTransferRead | vk::AccessFlagBits2::eTransferWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &written},
-                         g_device->dispatch);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eCopy,
+                  vk::AccessFlagBits2::eTransferWrite, vk::PipelineStageFlagBits2::eCopy,
+                  vk::AccessFlagBits2::eTransferRead | vk::AccessFlagBits2::eTransferWrite);
 }
 
 // A copy into the shared index buffer lands before later copies, draws and programs read it.
 void IndexCopyLands(vk::CommandBuffer cmd) {
-    const vk::MemoryBarrier2 copied{
-        .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
-        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .dstStageMask =
-            vk::PipelineStageFlagBits2::eCopy | vk::PipelineStageFlagBits2::eIndexInput |
+    GlobalBarrier(
+        *g_device, cmd, vk::PipelineStageFlagBits2::eCopy, vk::AccessFlagBits2::eTransferWrite,
+        vk::PipelineStageFlagBits2::eCopy | vk::PipelineStageFlagBits2::eIndexInput |
             vk::PipelineStageFlagBits2::eVertexShader | vk::PipelineStageFlagBits2::eComputeShader,
-        .dstAccessMask = vk::AccessFlagBits2::eTransferWrite | vk::AccessFlagBits2::eIndexRead |
-                         vk::AccessFlagBits2::eShaderStorageRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &copied}, g_device->dispatch);
+        vk::AccessFlagBits2::eTransferWrite | vk::AccessFlagBits2::eIndexRead |
+            vk::AccessFlagBits2::eShaderStorageRead);
 }
 
 // Moves the indices of the meshes held above where the held indices would end packed into the
@@ -1467,16 +1444,11 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
     if (uploaded.empty()) {
         return;
     }
-    const vk::MemoryBarrier2 barrier{
-        .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
-        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eVertexShader |
-                        vk::PipelineStageFlagBits2::eIndexInput |
-                        vk::PipelineStageFlagBits2::eComputeShader,
-        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eIndexRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &barrier},
-                         g_device->dispatch);
+    GlobalBarrier(
+        *g_device, cmd, vk::PipelineStageFlagBits2::eCopy, vk::AccessFlagBits2::eTransferWrite,
+        vk::PipelineStageFlagBits2::eVertexShader | vk::PipelineStageFlagBits2::eIndexInput |
+            vk::PipelineStageFlagBits2::eComputeShader,
+        vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eIndexRead);
     for (const u32 handle : uploaded) {
         g_meshes[handle].ready.store(true, std::memory_order_release);
     }

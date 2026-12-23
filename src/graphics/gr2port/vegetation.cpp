@@ -155,15 +155,11 @@ void RecordKernels(vk::CommandBuffer cmd, const Scene::Header& header, u64 addre
     }
     const auto& dl = g_device->dispatch;
     // The grid was just computed, and earlier frames wrote and drew the blades and the branches.
-    const vk::MemoryBarrier2 before{
-        .srcStageMask =
-            vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eVertexShader,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &before}, dl);
+    GlobalBarrier(
+        *g_device, cmd,
+        vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eVertexShader,
+        vk::AccessFlagBits2::eShaderStorageWrite, vk::PipelineStageFlagBits2::eComputeShader,
+        vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite);
     if (header.branch_jobs != 0) {
         LogTiming(header.branch_timing);
         const BranchKernelPush push{
@@ -191,15 +187,11 @@ void RecordKernels(vk::CommandBuffer cmd, const Scene::Header& header, u64 addre
                           &push, dl);
         cmd.dispatch(header.grass_groups, header.grass, 1, dl);
     }
-    const vk::MemoryBarrier2 after{
-        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask =
-            vk::PipelineStageFlagBits2::eDrawIndirect | vk::PipelineStageFlagBits2::eVertexShader,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eIndirectCommandRead | vk::AccessFlagBits2::eShaderStorageRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &after}, dl);
+    GlobalBarrier(
+        *g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
+        vk::AccessFlagBits2::eShaderStorageWrite,
+        vk::PipelineStageFlagBits2::eDrawIndirect | vk::PipelineStageFlagBits2::eVertexShader,
+        vk::AccessFlagBits2::eIndirectCommandRead | vk::AccessFlagBits2::eShaderStorageRead);
 }
 
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,

@@ -495,13 +495,9 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk:
         RecordCopy(cmd, address, depth, extent, fogs_once);
     } else {
         // The panes blend over the scene's colour and test its depth.
-        const vk::MemoryBarrier2 written{
-            .srcStageMask = Output | DepthTests,
-            .srcAccessMask = ColorWrite | vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
-            .dstStageMask = Output | DepthTests,
-            .dstAccessMask = ColorAccess | DepthAccess,
-        };
-        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &written}, dl);
+        GlobalBarrier(*g_device, cmd, Output | DepthTests,
+                      ColorWrite | vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+                      Output | DepthTests, ColorAccess | DepthAccess);
     }
     if (count == 0) {
         return;

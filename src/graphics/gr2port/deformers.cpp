@@ -389,13 +389,9 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed, u64 game_frame) {
         return;
     }
     // The mesh's own upload can be in this command buffer.
-    const vk::MemoryBarrier2 uploaded{
-        .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
-        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
-        .dstAccessMask = vk::AccessFlagBits2::eTransferRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &uploaded}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eCopy,
+                  vk::AccessFlagBits2::eTransferWrite, vk::PipelineStageFlagBits2::eCopy,
+                  vk::AccessFlagBits2::eTransferRead);
     for (const u32 handle : created) {
         Instance& instance = g_instances[handle];
         const Meshes::Mesh& mesh = *instance.mesh;
@@ -428,15 +424,11 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed, u64 game_frame) {
         }
         g_live.push_back(handle);
     }
-    const vk::MemoryBarrier2 copied{
-        .srcStageMask = vk::PipelineStageFlagBits2::eCopy | vk::PipelineStageFlagBits2::eClear,
-        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .dstStageMask =
-            vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eVertexShader,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &copied}, dl);
+    GlobalBarrier(
+        *g_device, cmd, vk::PipelineStageFlagBits2::eCopy | vk::PipelineStageFlagBits2::eClear,
+        vk::AccessFlagBits2::eTransferWrite,
+        vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eVertexShader,
+        vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite);
 }
 
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, float game_step) {
@@ -457,14 +449,11 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, flo
     const auto& dl = g_device->dispatch;
     // The vertex shaders of earlier frames read the copies the jobs write; the passes of earlier
     // frames read the grid and wrote the states.
-    const vk::MemoryBarrier2 drawn{
-        .srcStageMask =
-            vk::PipelineStageFlagBits2::eVertexShader | vk::PipelineStageFlagBits2::eComputeShader,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
-    };
+    GlobalBarrier(
+        *g_device, cmd,
+        vk::PipelineStageFlagBits2::eVertexShader | vk::PipelineStageFlagBits2::eComputeShader,
+        vk::AccessFlagBits2::eShaderStorageWrite, vk::PipelineStageFlagBits2::eComputeShader,
+        vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite);
     const vk::MemoryBarrier2 computed{
         .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
         .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
@@ -472,7 +461,6 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, flo
         .dstAccessMask =
             vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
     };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &drawn}, dl);
     const double whole_time = std::floor(header.game_time);
     ClothPush cloth_push{
         .jobs = address + Scene::SoftBodyJobsOffset(header.room),
@@ -529,13 +517,10 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, flo
         bind(g_soft_body_write);
         cmd.dispatch(header.write_groups, header.soft_body_jobs, 1, dl);
     }
-    const vk::MemoryBarrier2 skinned{
-        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eVertexShader,
-        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &skinned}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
+                  vk::AccessFlagBits2::eShaderStorageWrite,
+                  vk::PipelineStageFlagBits2::eVertexShader,
+                  vk::AccessFlagBits2::eShaderStorageRead);
 }
 
 u64 GridAddress() {

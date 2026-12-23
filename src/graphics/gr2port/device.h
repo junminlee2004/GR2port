@@ -126,6 +126,11 @@ void ImageBarrier(const Device& device, vk::CommandBuffer cmd, vk::Image image,
                   vk::AccessFlags2 dst_access,
                   vk::ImageAspectFlags aspect = vk::ImageAspectFlagBits::eColor);
 
+/// Records a barrier on all memory: the src stages' accesses finish before the dst stages'.
+void GlobalBarrier(const Device& device, vk::CommandBuffer cmd, vk::PipelineStageFlags2 src_stage,
+                   vk::AccessFlags2 src_access, vk::PipelineStageFlags2 dst_stage,
+                   vk::AccessFlags2 dst_access);
+
 /// Creates the instance, window's surface, and a device on the first discrete GPU, else the first
 /// GPU, with the features the renderer needs and a queue family that draws and presents to it.
 bool CreateDevice(SDL_Window* window, Device& device);

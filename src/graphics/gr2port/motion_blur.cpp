@@ -312,13 +312,8 @@ void Record(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent) {
     constexpr auto AttachmentWrite = vk::AccessFlagBits2::eColorAttachmentWrite;
     // Low's draws load the targets, keeping the tiles they leave.
     constexpr auto Drawn = AttachmentWrite | vk::AccessFlagBits2::eColorAttachmentRead;
-    const vk::MemoryBarrier2 lent{
-        .srcStageMask = BorrowerStages,
-        .srcAccessMask = BorrowerWrites,
-        .dstStageMask = Reads | Compute | Output,
-        .dstAccessMask = Write | Drawn,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &lent}, dl);
+    GlobalBarrier(*g_device, cmd, BorrowerStages, BorrowerWrites, Reads | Compute | Output,
+                  Write | Drawn);
     constexpr auto General = vk::ImageLayout::eGeneral;
     constexpr auto ShaderRead = vk::ImageLayout::eShaderReadOnlyOptimal;
     constexpr auto Attachment = vk::ImageLayout::eColorAttachmentOptimal;
@@ -357,13 +352,7 @@ void Record(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent) {
     }
     if (low) {
         // Low's reconstruction reads the motion, which Velocity left for compute reads.
-        const vk::MemoryBarrier2 motion{
-            .srcStageMask = Compute,
-            .srcAccessMask = Write,
-            .dstStageMask = Fragment,
-            .dstAccessMask = Read,
-        };
-        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &motion}, dl);
+        GlobalBarrier(*g_device, cmd, Compute, Write, Fragment, Read);
     }
     // The reconstruction into the second image.
     ImageBarrier(*g_device, cmd, g_second.image, vk::ImageLayout::eUndefined, Attachment, Fragment,
@@ -379,13 +368,8 @@ void Record(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent) {
     ImageBarrier(*g_device, cmd, g_scene, Attachment, ShaderRead, Output, AttachmentWrite,
                  Fragment | Compute, Read);
     // The next images in the lenders' memory start after the blur.
-    const vk::MemoryBarrier2 returned{
-        .srcStageMask = Compute | Fragment | Output,
-        .srcAccessMask = Write | AttachmentWrite,
-        .dstStageMask = BorrowerStages,
-        .dstAccessMask = BorrowerWrites,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &returned}, dl);
+    GlobalBarrier(*g_device, cmd, Compute | Fragment | Output, Write | AttachmentWrite,
+                  BorrowerStages, BorrowerWrites);
 }
 
 } // namespace Gr2Port::MotionBlur

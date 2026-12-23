@@ -589,6 +589,18 @@ void ImageBarrier(const Device& device, vk::CommandBuffer cmd, vk::Image image,
                          device.dispatch);
 }
 
+void GlobalBarrier(const Device& device, vk::CommandBuffer cmd, vk::PipelineStageFlags2 src_stage,
+                   vk::AccessFlags2 src_access, vk::PipelineStageFlags2 dst_stage,
+                   vk::AccessFlags2 dst_access) {
+    const vk::MemoryBarrier2 barrier{
+        .srcStageMask = src_stage,
+        .srcAccessMask = src_access,
+        .dstStageMask = dst_stage,
+        .dstAccessMask = dst_access,
+    };
+    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &barrier}, device.dispatch);
+}
+
 #ifdef __APPLE__
 namespace {
 

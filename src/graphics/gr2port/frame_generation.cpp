@@ -1424,16 +1424,11 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, boo
                                     GroupPixels);
     // From here to the warp the passes run in steps, side by side between two barriers: none reads
     // what another of its step writes.
-    const vk::MemoryBarrier2 written{
-        .srcStageMask = Compute,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask = warp_reads,
-        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead |
-                         vk::AccessFlagBits2::eShaderSampledRead |
-                         vk::AccessFlagBits2::eShaderStorageWrite,
-    };
     const auto end_step = [&] {
-        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &written}, dl);
+        GlobalBarrier(*g_device, cmd, Compute, vk::AccessFlagBits2::eShaderStorageWrite, warp_reads,
+                      vk::AccessFlagBits2::eShaderStorageRead |
+                          vk::AccessFlagBits2::eShaderSampledRead |
+                          vk::AccessFlagBits2::eShaderStorageWrite);
     };
     // What the frame's motion blur spread of the list and its lines into the ground beside them:
     // the pass runs twice, and its second run reads the first one's marks.
@@ -2035,15 +2030,11 @@ std::optional<float> BeginCharacters(vk::CommandBuffer cmd, vk::PipelineLayout l
     constexpr auto DepthWrites = vk::AccessFlagBits2::eDepthStencilAttachmentRead |
                                  vk::AccessFlagBits2::eDepthStencilAttachmentWrite;
     // The scene's depth passes, the copy and the screen drawing wrote what the characters read.
-    const vk::MemoryBarrier2 written{
-        .srcStageMask = Tests | Output | vk::PipelineStageFlagBits2::eCopy,
-        .srcAccessMask = vk::AccessFlagBits2::eDepthStencilAttachmentWrite |
-                         vk::AccessFlagBits2::eColorAttachmentWrite |
-                         vk::AccessFlagBits2::eTransferWrite,
-        .dstStageMask = Fragment,
-        .dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &written}, dl);
+    GlobalBarrier(*g_device, cmd, Tests | Output | vk::PipelineStageFlagBits2::eCopy,
+                  vk::AccessFlagBits2::eDepthStencilAttachmentWrite |
+                      vk::AccessFlagBits2::eColorAttachmentWrite |
+                      vk::AccessFlagBits2::eTransferWrite,
+                  Fragment, vk::AccessFlagBits2::eShaderSampledRead);
     // The last frame's warp read the characters' colour and depth.
     ImageBarrier(*g_device, cmd, g_drawn_colour.image, vk::ImageLayout::eUndefined,
                  vk::ImageLayout::eColorAttachmentOptimal, Fragment, vk::AccessFlagBits2::eNone,

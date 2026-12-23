@@ -1570,14 +1570,9 @@ void Thread::RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& h
     ImageBarrier(d, cmd, Velocity::CharacterMotionImage(), vk::ImageLayout::eUndefined,
                  vk::ImageLayout::eColorAttachmentOptimal, Compute, vk::AccessFlagBits2::eNone,
                  Output, vk::AccessFlagBits2::eColorAttachmentWrite);
-    const vk::MemoryBarrier2 history{
-        .srcStageMask = Vertex,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask = Vertex,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &history}, dl);
+    GlobalBarrier(d, cmd, Vertex, vk::AccessFlagBits2::eShaderStorageWrite, Vertex,
+                  vk::AccessFlagBits2::eShaderStorageRead |
+                      vk::AccessFlagBits2::eShaderStorageWrite);
     const vk::RenderingAttachmentInfo motion{
         .imageView = Velocity::CharacterMotionView(),
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
@@ -1894,13 +1889,10 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                   vk::PipelineStageFlagBits2::eFragmentShader |
                       vk::PipelineStageFlagBits2::eComputeShader,
                   vk::AccessFlagBits2::eNone, depth_tests, depth_writes);
-    const vk::MemoryBarrier2 lit_barrier{
-        .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-        .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-        .dstAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &lit_barrier}, dl);
+    GlobalBarrier(d, cmd, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                  vk::AccessFlagBits2::eColorAttachmentWrite,
+                  vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                  vk::AccessFlagBits2::eColorAttachmentWrite);
     const vk::RenderingAttachmentInfo forward{
         .imageView = first_view,
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
@@ -1990,22 +1982,19 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                 // Under Turnip on the Adreno 740, outlines that start while the characters they
                 // trace still draw are very slow. A render pass of their own waits for those.
                 cmd.endRendering(dl);
-                const vk::MemoryBarrier2 characters_drawn{
-                    .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput |
-                                    vk::PipelineStageFlagBits2::eEarlyFragmentTests |
-                                    vk::PipelineStageFlagBits2::eLateFragmentTests,
-                    .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite |
-                                     vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
-                    .dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput |
-                                    vk::PipelineStageFlagBits2::eEarlyFragmentTests |
-                                    vk::PipelineStageFlagBits2::eLateFragmentTests,
-                    .dstAccessMask = vk::AccessFlagBits2::eColorAttachmentRead |
-                                     vk::AccessFlagBits2::eColorAttachmentWrite |
-                                     vk::AccessFlagBits2::eDepthStencilAttachmentRead |
-                                     vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
-                };
-                cmd.pipelineBarrier2(
-                    {.memoryBarrierCount = 1, .pMemoryBarriers = &characters_drawn}, dl);
+                GlobalBarrier(d, cmd,
+                              vk::PipelineStageFlagBits2::eColorAttachmentOutput |
+                                  vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                                  vk::PipelineStageFlagBits2::eLateFragmentTests,
+                              vk::AccessFlagBits2::eColorAttachmentWrite |
+                                  vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+                              vk::PipelineStageFlagBits2::eColorAttachmentOutput |
+                                  vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                                  vk::PipelineStageFlagBits2::eLateFragmentTests,
+                              vk::AccessFlagBits2::eColorAttachmentRead |
+                                  vk::AccessFlagBits2::eColorAttachmentWrite |
+                                  vk::AccessFlagBits2::eDepthStencilAttachmentRead |
+                                  vk::AccessFlagBits2::eDepthStencilAttachmentWrite);
                 cmd.beginRendering(rendering, dl);
             }
             Contours::Record(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
@@ -2081,15 +2070,11 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                                  offset, extent);
         } else {
             // The fog blends over the forward draws' colour.
-            const vk::MemoryBarrier2 forward_barrier{
-                .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-                .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
-                .dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-                .dstAccessMask = vk::AccessFlagBits2::eColorAttachmentRead |
-                                 vk::AccessFlagBits2::eColorAttachmentWrite,
-            };
-            cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &forward_barrier},
-                                 dl);
+            GlobalBarrier(d, cmd, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                          vk::AccessFlagBits2::eColorAttachmentWrite,
+                          vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                          vk::AccessFlagBits2::eColorAttachmentRead |
+                              vk::AccessFlagBits2::eColorAttachmentWrite);
             const vk::RenderingAttachmentInfo fogged{
                 .imageView = Look::SceneView(),
                 .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
@@ -2322,14 +2307,10 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
         // Motion Warp draws the Character list and the enemies from this frame's motion pass.
         if (world && kept_clip_frame == packet.frame && character_warp_pipeline.pipeline) {
             // The characters read the clip positions that the frame's motion pass kept.
-            const vk::MemoryBarrier2 history{
-                .srcStageMask = vk::PipelineStageFlagBits2::eVertexShader,
-                .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-                .dstStageMask = vk::PipelineStageFlagBits2::eVertexShader,
-                .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead,
-            };
-            cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &history},
-                                 d.dispatch);
+            GlobalBarrier(d, cmd, vk::PipelineStageFlagBits2::eVertexShader,
+                          vk::AccessFlagBits2::eShaderStorageWrite,
+                          vk::PipelineStageFlagBits2::eVertexShader,
+                          vk::AccessFlagBits2::eShaderStorageRead);
             if (const std::optional<float> share = FrameGeneration::BeginCharacters(
                     cmd, character_warp_pipeline.layout, picture)) {
                 const std::array warp_sets{Textures::Set()};

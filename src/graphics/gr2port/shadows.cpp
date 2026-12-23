@@ -407,13 +407,10 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
         cmd.dispatch(1, 1, 1, dl);
         cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eComputeShader, g_budget_queries, 2 * slot,
                             dl);
-        const vk::MemoryBarrier2 written{
-            .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-            .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-            .dstStageMask = vk::PipelineStageFlagBits2::eVertexShader,
-            .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead,
-        };
-        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &written}, dl);
+        GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
+                      vk::AccessFlagBits2::eShaderStorageWrite,
+                      vk::PipelineStageFlagBits2::eVertexShader,
+                      vk::AccessFlagBits2::eShaderStorageRead);
     }
     Transition(cmd, vk::ImageLayout::eUndefined, vk::ImageLayout::eDepthStencilAttachmentOptimal,
                vk::PipelineStageFlagBits2::eFragmentShader |

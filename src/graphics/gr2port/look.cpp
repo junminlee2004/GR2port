@@ -577,19 +577,6 @@ u64 WriteAntialiasConstants(u32 history) {
     return g_antialias_constants.address + offset;
 }
 
-void MeterBarrier(vk::CommandBuffer cmd, vk::PipelineStageFlags2 src_stage,
-                  vk::AccessFlags2 src_access, vk::PipelineStageFlags2 dst_stage,
-                  vk::AccessFlags2 dst_access) {
-    const vk::MemoryBarrier2 barrier{
-        .srcStageMask = src_stage,
-        .srcAccessMask = src_access,
-        .dstStageMask = dst_stage,
-        .dstAccessMask = dst_access,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &barrier},
-                         g_device->dispatch);
-}
-
 // The pixel of each tile the meter takes this frame.
 std::array<u32, 2> MeterOffset() {
     return {TileOffsets[g_meter_frame % TileOffsets.size()],
@@ -599,10 +586,10 @@ std::array<u32, 2> MeterOffset() {
 // Sets the exposure by the meter's sum, which stage wrote, and clears the sum.
 void RecordExposure(vk::CommandBuffer cmd, u64 packet_address, vk::PipelineStageFlags2 stage) {
     const auto& dl = g_device->dispatch;
-    MeterBarrier(cmd, stage, vk::AccessFlagBits2::eShaderStorageWrite,
-                 vk::PipelineStageFlagBits2::eComputeShader,
-                 vk::AccessFlagBits2::eShaderStorageRead |
-                     vk::AccessFlagBits2::eShaderStorageWrite);
+    GlobalBarrier(*g_device, cmd, stage, vk::AccessFlagBits2::eShaderStorageWrite,
+                  vk::PipelineStageFlagBits2::eComputeShader,
+                  vk::AccessFlagBits2::eShaderStorageRead |
+                      vk::AccessFlagBits2::eShaderStorageWrite);
     const u32 tiles = ((g_frame.width + TilePixels - 1) / TilePixels) *
                       ((g_frame.height + TilePixels - 1) / TilePixels);
     const ExposurePush exposure{
@@ -615,8 +602,9 @@ void RecordExposure(vk::CommandBuffer cmd, u64 packet_address, vk::PipelineStage
                       &exposure, dl);
     cmd.dispatch(1, 1, 1, dl);
     // Also covers the next frame's measure of the sum this program clears.
-    MeterBarrier(
-        cmd, vk::PipelineStageFlagBits2::eComputeShader, vk::AccessFlagBits2::eShaderStorageWrite,
+    GlobalBarrier(
+        *g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
+        vk::AccessFlagBits2::eShaderStorageWrite,
         vk::PipelineStageFlagBits2::eFragmentShader | vk::PipelineStageFlagBits2::eComputeShader,
         vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite);
 }
@@ -1278,11 +1266,11 @@ void RecordMeter(vk::CommandBuffer cmd, u32 bloom, u64 packet_address) {
     if (!g_meter_cleared) {
         g_meter_cleared = true;
         cmd.fillBuffer(g_meter.buffer, 0, sizeof(MeterState), 0, dl);
-        MeterBarrier(cmd, vk::PipelineStageFlagBits2::eClear, vk::AccessFlagBits2::eTransferWrite,
-                     vk::PipelineStageFlagBits2::eFragmentShader |
-                         vk::PipelineStageFlagBits2::eComputeShader,
-                     vk::AccessFlagBits2::eShaderStorageRead |
-                         vk::AccessFlagBits2::eShaderStorageWrite);
+        GlobalBarrier(
+            *g_device, cmd, vk::PipelineStageFlagBits2::eClear, vk::AccessFlagBits2::eTransferWrite,
+            vk::PipelineStageFlagBits2::eFragmentShader |
+                vk::PipelineStageFlagBits2::eComputeShader,
+            vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite);
     }
     g_meter_frame = (g_meter_frame + 1) % TileOffsetFrames;
     // The bright pass reads every pixel of a frame that its texels cover.
@@ -1884,9 +1872,9 @@ void LogAndReadMeter(vk::CommandBuffer cmd, const u8* packet) {
     if (!g_meter_cleared) {
         return;
     }
-    MeterBarrier(cmd, vk::PipelineStageFlagBits2::eComputeShader,
-                 vk::AccessFlagBits2::eShaderStorageWrite, vk::PipelineStageFlagBits2::eCopy,
-                 vk::AccessFlagBits2::eTransferRead);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
+                  vk::AccessFlagBits2::eShaderStorageWrite, vk::PipelineStageFlagBits2::eCopy,
+                  vk::AccessFlagBits2::eTransferRead);
     const vk::BufferCopy region{.size = sizeof(MeterState)};
     cmd.copyBuffer(g_meter.buffer, g_meter_read.buffer, region, dl);
 }

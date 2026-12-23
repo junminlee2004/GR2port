@@ -124,17 +124,14 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, u64
         const std::array<u32, Scene::LightGridHeader> grid_header{g_entries, 0, 0, 0};
         cmd.updateBuffer(g_grid.buffer, 0, sizeof(grid_header), grid_header.data(), dl);
         cmd.fillBuffer(g_grid.buffer, sizeof(grid_header), VK_WHOLE_SIZE, ~0u, dl);
-        const vk::MemoryBarrier2 cleared{
-            .srcStageMask = vk::PipelineStageFlagBits2::eAllTransfer,
-            .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-            .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader |
-                            vk::PipelineStageFlagBits2::eComputeShader |
-                            vk::PipelineStageFlagBits2::eAllTransfer,
-            .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead |
-                             vk::AccessFlagBits2::eShaderStorageWrite |
-                             vk::AccessFlagBits2::eTransferWrite,
-        };
-        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &cleared}, dl);
+        GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eAllTransfer,
+                      vk::AccessFlagBits2::eTransferWrite,
+                      vk::PipelineStageFlagBits2::eFragmentShader |
+                          vk::PipelineStageFlagBits2::eComputeShader |
+                          vk::PipelineStageFlagBits2::eAllTransfer,
+                      vk::AccessFlagBits2::eShaderStorageRead |
+                          vk::AccessFlagBits2::eShaderStorageWrite |
+                          vk::AccessFlagBits2::eTransferWrite);
     }
     if (header.point_lights == 0) {
         return;
@@ -145,25 +142,17 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, u64
         .grid = g_grid.address,
     };
     // The last frame's passes read the grid, and its copy read the count this clears.
-    const vk::MemoryBarrier2 before{
-        .srcStageMask = vk::PipelineStageFlagBits2::eFragmentShader |
-                        vk::PipelineStageFlagBits2::eComputeShader |
-                        vk::PipelineStageFlagBits2::eAllTransfer,
-        .srcAccessMask =
-            vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eTransferRead,
-        .dstStageMask = vk::PipelineStageFlagBits2::eAllTransfer,
-        .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &before}, dl);
+    GlobalBarrier(*g_device, cmd,
+                  vk::PipelineStageFlagBits2::eFragmentShader |
+                      vk::PipelineStageFlagBits2::eComputeShader |
+                      vk::PipelineStageFlagBits2::eAllTransfer,
+                  vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eTransferRead,
+                  vk::PipelineStageFlagBits2::eAllTransfer, vk::AccessFlagBits2::eTransferWrite);
     cmd.fillBuffer(g_grid.buffer, sizeof(u32), sizeof(u32), 0, dl);
-    const vk::MemoryBarrier2 reset{
-        .srcStageMask = vk::PipelineStageFlagBits2::eAllTransfer,
-        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &reset}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eAllTransfer,
+                  vk::AccessFlagBits2::eTransferWrite, vk::PipelineStageFlagBits2::eComputeShader,
+                  vk::AccessFlagBits2::eShaderStorageRead |
+                      vk::AccessFlagBits2::eShaderStorageWrite);
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_pipeline.pipeline, dl);
     cmd.pushConstants(g_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
                       dl);
@@ -174,29 +163,21 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, u64
     } else {
         cmd.dispatch(Scene::LightGridColumns, Scene::LightGridRows, Scene::LightGridSlices, dl);
     }
-    const vk::MemoryBarrier2 after{
-        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader |
-                        vk::PipelineStageFlagBits2::eComputeShader |
-                        vk::PipelineStageFlagBits2::eAllTransfer,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eTransferRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &after}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
+                  vk::AccessFlagBits2::eShaderStorageWrite,
+                  vk::PipelineStageFlagBits2::eFragmentShader |
+                      vk::PipelineStageFlagBits2::eComputeShader |
+                      vk::PipelineStageFlagBits2::eAllTransfer,
+                  vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eTransferRead);
     const vk::BufferCopy copy{
         .srcOffset = sizeof(u32),
         .dstOffset = (frame % g_frames_in_flight) * sizeof(u32),
         .size = sizeof(u32),
     };
     cmd.copyBuffer(g_grid.buffer, g_wanted.buffer, copy, dl);
-    const vk::MemoryBarrier2 to_host{
-        .srcStageMask = vk::PipelineStageFlagBits2::eAllTransfer,
-        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eHost,
-        .dstAccessMask = vk::AccessFlagBits2::eHostRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &to_host}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eAllTransfer,
+                  vk::AccessFlagBits2::eTransferWrite, vk::PipelineStageFlagBits2::eHost,
+                  vk::AccessFlagBits2::eHostRead);
 }
 
 u64 GridAddress() {

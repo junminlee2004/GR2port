@@ -431,22 +431,15 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header,
         .merged = g_indices.address,
     };
     // The earlier frames' draws read the merged indices this writes.
-    const vk::MemoryBarrier2 earlier_reads{
-        .srcStageMask = vk::PipelineStageFlagBits2::eIndexInput,
-        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &earlier_reads}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eIndexInput, {},
+                  vk::PipelineStageFlagBits2::eComputeShader, {});
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_pipeline.pipeline, dl);
     cmd.pushConstants(g_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
                       dl);
     cmd.dispatch(draws, 1, 1, dl);
-    const vk::MemoryBarrier2 merged_barrier{
-        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eIndexInput,
-        .dstAccessMask = vk::AccessFlagBits2::eIndexRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &merged_barrier}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
+                  vk::AccessFlagBits2::eShaderStorageWrite, vk::PipelineStageFlagBits2::eIndexInput,
+                  vk::AccessFlagBits2::eIndexRead);
 }
 
 void RecordDrawn(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
@@ -461,13 +454,7 @@ void RecordDrawn(vk::CommandBuffer cmd, const Scene::Header& header, u64 address
     constexpr auto Read = vk::AccessFlagBits2::eShaderStorageRead;
     const auto barrier = [&](vk::PipelineStageFlags2 from, vk::AccessFlags2 written,
                              vk::PipelineStageFlags2 to, vk::AccessFlags2 read) {
-        const vk::MemoryBarrier2 memory{
-            .srcStageMask = from,
-            .srcAccessMask = written,
-            .dstStageMask = to,
-            .dstAccessMask = read,
-        };
-        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &memory}, dl);
+        GlobalBarrier(*g_device, cmd, from, written, to, read);
     };
     const auto dispatch = [&](const Pipeline& pipeline, const auto& push, u32 groups) {
         cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline, dl);

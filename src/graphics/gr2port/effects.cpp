@@ -227,14 +227,11 @@ void RecordList(vk::CommandBuffer cmd, const Scene::Header& header, const u8* pa
                 vk::Buffer buffer, u64 offset, u32 list, vk::ImageView scene, vk::ImageView depth,
                 vk::Extent2D extent, bool keeps_alpha = false) {
     const auto& dl = g_device->dispatch;
-    const vk::MemoryBarrier2 colors{
-        .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-        .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eColorAttachmentRead | vk::AccessFlagBits2::eColorAttachmentWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &colors}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                  vk::AccessFlagBits2::eColorAttachmentWrite,
+                  vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                  vk::AccessFlagBits2::eColorAttachmentRead |
+                      vk::AccessFlagBits2::eColorAttachmentWrite);
     const vk::RenderingAttachmentInfo color{
         .imageView = scene,
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,

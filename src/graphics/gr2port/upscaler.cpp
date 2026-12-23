@@ -811,13 +811,9 @@ bool CreateDlss(vk::Extent2D render, vk::Extent2D output) {
     }
     const std::string failed = Gr2Fsr3::DlssCreate(g_start_commands, render, output);
     // Everything after them on the queue sees what NGX's start-up commands wrote.
-    const vk::MemoryBarrier2 written{
-        .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
-        .srcAccessMask = vk::AccessFlagBits2::eMemoryWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eAllCommands,
-        .dstAccessMask = vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite,
-    };
-    g_start_commands.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &written}, dl);
+    GlobalBarrier(*g_device, g_start_commands, vk::PipelineStageFlagBits2::eAllCommands,
+                  vk::AccessFlagBits2::eMemoryWrite, vk::PipelineStageFlagBits2::eAllCommands,
+                  vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite);
     if (g_start_commands.end(dl) != vk::Result::eSuccess || !failed.empty()) {
         Gr2Fsr3::DlssFree();
         TurnOff(failed.empty() ? "DLSS's start-up commands were not recorded" : failed);

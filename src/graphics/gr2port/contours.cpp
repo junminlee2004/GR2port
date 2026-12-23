@@ -67,15 +67,11 @@ std::vector<std::pair<Buffer, u64>> g_old;
 void MarkEdges(vk::CommandBuffer cmd, const Scene::Header& header, u64 address) {
     const auto& dl = g_device->dispatch;
     // The deformers wrote the vertices of deformed meshes, and the last frame drew the masks.
-    const vk::MemoryBarrier2 before{
-        .srcStageMask =
-            vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eVertexShader,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &before}, dl);
+    GlobalBarrier(
+        *g_device, cmd,
+        vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eVertexShader,
+        vk::AccessFlagBits2::eShaderStorageWrite, vk::PipelineStageFlagBits2::eComputeShader,
+        vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite);
     const Push push{
         .contours = address + Scene::ContoursOffset(header.room),
         .indices = Meshes::IndexAddress(),
@@ -87,13 +83,10 @@ void MarkEdges(vk::CommandBuffer cmd, const Scene::Header& header, u64 address) 
     cmd.pushConstants(g_edges.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
                       dl);
     cmd.dispatch((header.contour_triangles + 63) / 64, 1, 1, dl);
-    const vk::MemoryBarrier2 after{
-        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eVertexShader,
-        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &after}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
+                  vk::AccessFlagBits2::eShaderStorageWrite,
+                  vk::PipelineStageFlagBits2::eVertexShader,
+                  vk::AccessFlagBits2::eShaderStorageRead);
 }
 
 // Lists the ribbons and counts them into the draws, which start from the packet's draws in buffer
@@ -103,32 +96,24 @@ void ListRibbons(vk::CommandBuffer cmd, const Scene::Header& header, u64 address
     const auto& dl = g_device->dispatch;
     // The deformers wrote the vertices of deformed meshes, and the last frame drew the ribbons from
     // its draws.
-    const vk::MemoryBarrier2 before{
-        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader |
-                        vk::PipelineStageFlagBits2::eVertexShader |
-                        vk::PipelineStageFlagBits2::eDrawIndirect,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask =
-            vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eCopy,
-        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead |
-                         vk::AccessFlagBits2::eShaderStorageWrite |
-                         vk::AccessFlagBits2::eTransferWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &before}, dl);
+    GlobalBarrier(
+        *g_device, cmd,
+        vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eVertexShader |
+            vk::PipelineStageFlagBits2::eDrawIndirect,
+        vk::AccessFlagBits2::eShaderStorageWrite,
+        vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eCopy,
+        vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite |
+            vk::AccessFlagBits2::eTransferWrite);
     // The packet's draws give each record's first vertex and no vertices yet.
     const vk::BufferCopy draws{
         .srcOffset = offset + Scene::ContourCommandsOffset(header.room),
         .size = u64{header.contours} * sizeof(Scene::VertexCommand),
     };
     cmd.copyBuffer(buffer, g_draws.buffer, draws, dl);
-    const vk::MemoryBarrier2 copied{
-        .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
-        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &copied}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eCopy,
+                  vk::AccessFlagBits2::eTransferWrite, vk::PipelineStageFlagBits2::eComputeShader,
+                  vk::AccessFlagBits2::eShaderStorageRead |
+                      vk::AccessFlagBits2::eShaderStorageWrite);
     const RibbonPush push{
         .contours = address + Scene::ContoursOffset(header.room),
         .indices = Meshes::IndexAddress(),
@@ -141,15 +126,11 @@ void ListRibbons(vk::CommandBuffer cmd, const Scene::Header& header, u64 address
     cmd.pushConstants(g_edges.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
                       dl);
     cmd.dispatch((header.contour_triangles + 63) / 64, 1, 1, dl);
-    const vk::MemoryBarrier2 after{
-        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask =
-            vk::PipelineStageFlagBits2::eVertexShader | vk::PipelineStageFlagBits2::eDrawIndirect,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eIndirectCommandRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &after}, dl);
+    GlobalBarrier(
+        *g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
+        vk::AccessFlagBits2::eShaderStorageWrite,
+        vk::PipelineStageFlagBits2::eVertexShader | vk::PipelineStageFlagBits2::eDrawIndirect,
+        vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eIndirectCommandRead);
 }
 
 } // namespace

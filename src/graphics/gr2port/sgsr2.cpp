@@ -71,19 +71,6 @@ std::array<Image, 2> g_history;
 u32 g_turn = 0;
 bool g_fresh = true;
 
-// Waits for the src stages' accesses before the dst stages' accesses.
-void Barrier(vk::CommandBuffer cmd, vk::PipelineStageFlags2 src_stages, vk::AccessFlags2 src_access,
-             vk::PipelineStageFlags2 dst_stages, vk::AccessFlags2 dst_access) {
-    const vk::MemoryBarrier2 barrier{
-        .srcStageMask = src_stages,
-        .srcAccessMask = src_access,
-        .dstStageMask = dst_stages,
-        .dstAccessMask = dst_access,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &barrier},
-                         g_device->dispatch);
-}
-
 Pipeline MakePass(const Device& device, std::span<const u32> code,
                   const std::array<vk::Format, 2>& targets) {
     const std::array set_layouts{g_set_layout};
@@ -247,8 +234,8 @@ void Record(vk::CommandBuffer cmd, const Frame& frame) {
     }
     // The inputs, which compute shaders were made ready to read, and the clears come before the
     // passes; the last frame's passes read what this frame's draw over.
-    Barrier(cmd, Compute | Fragment | Targets | Clear, Writes | TargetWrites | Cleared,
-            Fragment | Targets, Reads | TargetWrites);
+    GlobalBarrier(*g_device, cmd, Compute | Fragment | Targets | Clear,
+                  Writes | TargetWrites | Cleared, Fragment | Targets, Reads | TargetWrites);
     const u32 last = g_turn;
     g_turn ^= 1;
     const float width = static_cast<float>(frame.render.width);
@@ -279,20 +266,20 @@ void Record(vk::CommandBuffer cmd, const Frame& frame) {
            {g_nearest, frame.velocity, General},
            {g_nearest, frame.color, Read}}},
          {g_ycocg.view, g_motion_depth.view}, frame.render);
-    Barrier(cmd, Targets, TargetWrites, Fragment, Reads);
+    GlobalBarrier(*g_device, cmd, Targets, TargetWrites, Fragment, Reads);
     Pass(cmd, g_activate, params,
          {{{g_nearest, g_luma[last].view, General},
            {g_nearest, g_motion_depth.view, General},
            {g_nearest, g_ycocg.view, General}}},
          {g_motion_clip.view, g_luma[g_turn].view}, frame.render);
-    Barrier(cmd, Targets, TargetWrites, Fragment, Reads);
+    GlobalBarrier(*g_device, cmd, Targets, TargetWrites, Fragment, Reads);
     Pass(cmd, frame.srgb ? g_upscale_srgb : g_upscale, params,
          {{{g_linear, g_history[last].view, General},
            {g_linear, g_motion_clip.view, General},
            {g_nearest, g_ycocg.view, General}}},
          {g_history[g_turn].view, frame.output}, frame.output_extent);
     // The caller's compute shaders and the picture read the output.
-    Barrier(cmd, Targets, TargetWrites, Compute | Fragment, Reads | Writes);
+    GlobalBarrier(*g_device, cmd, Targets, TargetWrites, Compute | Fragment, Reads | Writes);
 }
 
 } // namespace Gr2Port::Sgsr2

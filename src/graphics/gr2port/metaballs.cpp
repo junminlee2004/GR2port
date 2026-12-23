@@ -50,18 +50,14 @@ void AttachmentBarrier(vk::CommandBuffer cmd) {
     constexpr auto Stages = vk::PipelineStageFlagBits2::eColorAttachmentOutput |
                             vk::PipelineStageFlagBits2::eEarlyFragmentTests |
                             vk::PipelineStageFlagBits2::eLateFragmentTests;
-    const vk::MemoryBarrier2 barrier{
-        .srcStageMask = Stages,
-        .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite |
-                         vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
-        .dstStageMask = Stages,
-        .dstAccessMask = vk::AccessFlagBits2::eColorAttachmentRead |
-                         vk::AccessFlagBits2::eColorAttachmentWrite |
-                         vk::AccessFlagBits2::eDepthStencilAttachmentRead |
-                         vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &barrier},
-                         g_device->dispatch);
+    GlobalBarrier(*g_device, cmd, Stages,
+                  vk::AccessFlagBits2::eColorAttachmentWrite |
+                      vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+                  Stages,
+                  vk::AccessFlagBits2::eColorAttachmentRead |
+                      vk::AccessFlagBits2::eColorAttachmentWrite |
+                      vk::AccessFlagBits2::eDepthStencilAttachmentRead |
+                      vk::AccessFlagBits2::eDepthStencilAttachmentWrite);
 }
 
 // surface_blur's push constants: the axis, and the frame's size in the top left of the images.

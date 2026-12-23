@@ -236,15 +236,9 @@ bool CreateSet(const Device& d) {
 void WrittenBarrier(vk::CommandBuffer cmd) {
     const vk::PipelineStageFlags2 stages =
         vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eFragmentShader;
-    const vk::MemoryBarrier2 written{
-        .srcStageMask = stages,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask = stages,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eShaderSampledRead | vk::AccessFlagBits2::eShaderStorageWrite,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &written},
-                         g_device->dispatch);
+    GlobalBarrier(*g_device, cmd, stages, vk::AccessFlagBits2::eShaderStorageWrite, stages,
+                  vk::AccessFlagBits2::eShaderSampledRead |
+                      vk::AccessFlagBits2::eShaderStorageWrite);
 }
 
 Pipeline CreateSurfacePipeline(const Device& d, vk::Format depth_format,
@@ -380,15 +374,11 @@ void StartHistories(vk::CommandBuffer cmd) {
         }
         g_lines_drawn.fill(g_extent);
         g_occlusion_drawn.fill(g_extent);
-        const vk::MemoryBarrier2 cleared{
-            .srcStageMask = vk::PipelineStageFlagBits2::eClear,
-            .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-            .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader |
-                            vk::PipelineStageFlagBits2::eFragmentShader,
-            .dstAccessMask =
-                vk::AccessFlagBits2::eShaderSampledRead | vk::AccessFlagBits2::eShaderStorageWrite,
-        };
-        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &cleared}, dl);
+        GlobalBarrier(
+            *g_device, cmd, vk::PipelineStageFlagBits2::eClear, vk::AccessFlagBits2::eTransferWrite,
+            vk::PipelineStageFlagBits2::eComputeShader |
+                vk::PipelineStageFlagBits2::eFragmentShader,
+            vk::AccessFlagBits2::eShaderSampledRead | vk::AccessFlagBits2::eShaderStorageWrite);
     }
     g_lines_image = (g_lines_image + 1) % LineImages;
     g_lines_frame = (g_lines_frame + 1) % LineFrames;
@@ -875,13 +865,10 @@ void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bo
                           sizeof(level_push), &level_push, dl);
         cmd.dispatch(groups(level.width), groups(level.height), 1, dl);
     }
-    const vk::MemoryBarrier2 levels_written{
-        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-        .dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead,
-    };
-    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &levels_written}, dl);
+    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
+                  vk::AccessFlagBits2::eShaderStorageWrite,
+                  vk::PipelineStageFlagBits2::eComputeShader,
+                  vk::AccessFlagBits2::eShaderSampledRead);
     // The occlusion's texels of a frame: half its size rounds up, as Resize sizes the images.
     const auto texels = [](vk::Extent2D frame) {
         return g_half_occlusion ? vk::Extent2D{(frame.width + 1) / 2, (frame.height + 1) / 2}
