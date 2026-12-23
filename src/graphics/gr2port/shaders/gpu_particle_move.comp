@@ -187,6 +187,97 @@ vec3 EffectorLocal(vec4 at, vec4 q, vec3 sizes, vec3 moved, uint copy) {
     return vec3(lx, ly, lz);
 }
 
+// The falloff of a field's shape at a place in its frame, 0 at its centre and 1 at its edge, with
+// the shape's direction there and two frame vectors. tube is a torus' tube radius.
+float FieldShape(uint shape, float tube, vec3 local, out vec3 dir, out vec3 fa, out vec3 fb) {
+    const float lx = local.x;
+    const float ly = local.y;
+    const float lz = local.z;
+    float falloff = 0.0;
+    dir = vec3(0.0);
+    fa = vec3(0.0, 0.0, 1.0);
+    fb = vec3(0.0, 1.0, 0.0);
+    if (shape != 1u) {
+        if (shape != 2u) {
+            if (shape != 3u) {
+                if (shape == 4u) {
+                    // A torus about y of radius 1, tube radius word 19.
+                    float r2 = lx * lx;
+                    r2 = lz * lz + r2;
+                    if (0.0 < sqrt(r2)) {
+                        const float inv = 1.0 / sqrt(r2);
+                        const float px = fma(-inv, lx, lx);
+                        const float pxx = px * px;
+                        float t2 = ly * ly + pxx;
+                        const float pz = fma(-inv, lz, lz);
+                        t2 = pz * pz + t2;
+                        const float dist = sqrt(t2);
+                        const float dinv = 1.0 / sqrt(t2);
+                        const bool c = 0.0 < dist;
+                        const float nx = px * dinv;
+                        const float ny = dinv * ly;
+                        const float nz = pz * dinv;
+                        dir = c ? vec3(nx, ny, nz) : vec3(0.0);
+                        const float inv_tube = 1.0 / tube;
+                        fa = dir;
+                        falloff = clamp(dist * inv_tube, 0.0, 1.0);
+                        fb = vec3(-inv * lx + 0.0, 0.0, inv * lz);
+                    }
+                }
+            } else {
+                // A box: the largest coordinate.
+                float l2 = lx * lx;
+                l2 = ly * ly + l2;
+                l2 = lz * lz + l2;
+                const float len = sqrt(l2);
+                const float inv = 1.0 / sqrt(l2);
+                const bool c = 0.0 < len;
+                const float nx = inv * lx;
+                const float ny = inv * ly;
+                const float nz = inv * lz;
+                dir = c ? vec3(nx, ny, nz) : vec3(0.0);
+                falloff = clamp(max(max(abs(lz), abs(lx)), abs(ly)), 0.0, 1.0);
+                if (c) {
+                    fa = vec3(nx, 0.0, nz);
+                }
+            }
+        } else {
+            // A cylinder about y: the distance in x and z, 1 past y's ends.
+            float l2 = lx * lx;
+            l2 = lz * lz + l2;
+            const float len = sqrt(l2);
+            const bool cap = abs(ly) >= 1.0;
+            const float inv = 1.0 / sqrt(l2);
+            falloff = clamp(max(0.0, len), 0.0, 1.0);
+            const float nx = inv * lx;
+            const float nz = inv * lz;
+            falloff = cap ? 1.0 : falloff;
+            const bool c = 0.0 < len;
+            dir = vec3(c ? nx : 0.0, 0.0, c ? nz : 0.0);
+            if (c) {
+                fa = vec3(nx, 0.0, nz);
+            }
+        }
+    } else {
+        // A sphere.
+        float l2 = lx * lx;
+        l2 = ly * ly + l2;
+        l2 = lz * lz + l2;
+        const float len = sqrt(l2);
+        const float inv = 1.0 / sqrt(l2);
+        const bool c = 0.0 < len;
+        const float nx = inv * lx;
+        const float ny = inv * ly;
+        const float nz = inv * lz;
+        dir = c ? vec3(nx, ny, nz) : vec3(0.0);
+        falloff = clamp(max(0.0, len), 0.0, 1.0);
+        if (c) {
+            fa = vec3(nx, 0.0, nz);
+        }
+    }
+    return falloff;
+}
+
 // Effector type 2, a field (place and scale in words 0 to 3, turn 4 to 7, shape 14, sizes 16 to
 // 19): a swirl about its axes (word 23), a pull along the shape's direction (22) and one along the
 // description's words 24 to 26 (20). The strength goes from word 24 at the centre to 25 at the
@@ -210,91 +301,8 @@ void FieldEffector(uint effector, uint effector_description, inout vec3 moved,
     if (0u != shape) {
         // The place in the field's frame.
         const vec3 local = EffectorLocal(at, q, sizes.xyz, moved, copy);
-        const float lx = local.x;
-        const float ly = local.y;
-        const float lz = local.z;
-        // The shape's falloff (0 at its centre, 1 at its edge), direction and two frame vectors.
-        float falloff = 0.0;
-        vec3 fa = vec3(0.0, 0.0, 1.0);
-        vec3 fb = vec3(0.0, 1.0, 0.0);
-        if (shape != 1u) {
-            if (shape != 2u) {
-                if (shape != 3u) {
-                    if (shape == 4u) {
-                        // A torus about y of radius 1, tube radius word 19.
-                        float r2 = lx * lx;
-                        r2 = lz * lz + r2;
-                        if (0.0 < sqrt(r2)) {
-                            const float inv = 1.0 / sqrt(r2);
-                            const float px = fma(-inv, lx, lx);
-                            const float pxx = px * px;
-                            float t2 = ly * ly + pxx;
-                            const float pz = fma(-inv, lz, lz);
-                            t2 = pz * pz + t2;
-                            const float dist = sqrt(t2);
-                            const float dinv = 1.0 / sqrt(t2);
-                            const bool c = 0.0 < dist;
-                            const float nx = px * dinv;
-                            const float ny = dinv * ly;
-                            const float nz = pz * dinv;
-                            dir = c ? vec3(nx, ny, nz) : vec3(0.0);
-                            const float inv_tube = 1.0 / sizes.w;
-                            fa = dir;
-                            falloff = clamp(dist * inv_tube, 0.0, 1.0);
-                            fb = vec3(-inv * lx + 0.0, 0.0, inv * lz);
-                        }
-                    }
-                } else {
-                    // A box: the largest coordinate.
-                    float l2 = lx * lx;
-                    l2 = ly * ly + l2;
-                    l2 = lz * lz + l2;
-                    const float len = sqrt(l2);
-                    const float inv = 1.0 / sqrt(l2);
-                    const bool c = 0.0 < len;
-                    const float nx = inv * lx;
-                    const float ny = inv * ly;
-                    const float nz = inv * lz;
-                    dir = c ? vec3(nx, ny, nz) : vec3(0.0);
-                    falloff = clamp(max(max(abs(lz), abs(lx)), abs(ly)), 0.0, 1.0);
-                    if (c) {
-                        fa = vec3(nx, 0.0, nz);
-                    }
-                }
-            } else {
-                // A cylinder about y: the distance in x and z, 1 past y's ends.
-                float l2 = lx * lx;
-                l2 = lz * lz + l2;
-                const float len = sqrt(l2);
-                const bool cap = abs(ly) >= 1.0;
-                const float inv = 1.0 / sqrt(l2);
-                falloff = clamp(max(0.0, len), 0.0, 1.0);
-                const float nx = inv * lx;
-                const float nz = inv * lz;
-                falloff = cap ? 1.0 : falloff;
-                const bool c = 0.0 < len;
-                dir = vec3(c ? nx : 0.0, 0.0, c ? nz : 0.0);
-                if (c) {
-                    fa = vec3(nx, 0.0, nz);
-                }
-            }
-        } else {
-            // A sphere.
-            float l2 = lx * lx;
-            l2 = ly * ly + l2;
-            l2 = lz * lz + l2;
-            const float len = sqrt(l2);
-            const float inv = 1.0 / sqrt(l2);
-            const bool c = 0.0 < len;
-            const float nx = inv * lx;
-            const float ny = inv * ly;
-            const float nz = inv * lz;
-            dir = c ? vec3(nx, ny, nz) : vec3(0.0);
-            falloff = clamp(max(0.0, len), 0.0, 1.0);
-            if (c) {
-                fa = vec3(nx, 0.0, nz);
-            }
-        }
+        vec3 fa, fb;
+        const float falloff = FieldShape(shape, sizes.w, local, dir, fa, fb);
         // The swirl: the frame vectors' cross product turned by q; the strength's smoothstep.
         float cx = fb.y * fa.z;
         float cy = fb.z * fa.y;
@@ -707,6 +715,79 @@ uint StuckDepthHit(vec3 old, vec3 moved, float size, float thickness, out vec3 n
     return 1u;
 }
 
+// The falloff of a collider's shape at a place in its frame, 0 at its centre and 1 at its edge,
+// with the direction out of the shape there. tube is a torus' tube radius.
+float ColliderShape(uint shape, float tube, vec3 local, out vec3 dir) {
+    const float lx = local.x;
+    const float ly = local.y;
+    const float lz = local.z;
+    float falloff = 0.0;
+    dir = vec3(0.0, 1.0, 0.0);
+    if (shape != 1u) {
+        if (shape != 2u) {
+            if (shape != 3u) {
+                if (shape == 4u) {
+                    // A torus: out from the ring of radius 1, tube radius word 19.
+                    float r2 = lx * lx;
+                    r2 = lz * lz + r2;
+                    if (0.0 < sqrt(r2)) {
+                        const float inv = 1.0 / sqrt(r2);
+                        const float px = fma(lx, -inv, lx);
+                        const float pxx = px * px;
+                        float t2 = ly * ly + pxx;
+                        const float pz = fma(lz, -inv, lz);
+                        t2 = pz * pz + t2;
+                        const float dist = sqrt(t2);
+                        const float dinv = 1.0 / sqrt(t2);
+                        const bool c = 0.0 < dist;
+                        const float nx = px * dinv;
+                        const float ny = dinv * ly;
+                        const float nz = pz * dinv;
+                        const float inv_tube = 1.0 / tube;
+                        dir = vec3(c ? nx : 0.0, c ? ny : 1.0, c ? nz : 0.0);
+                        falloff = clamp(dist * inv_tube, 0.0, 1.0);
+                    }
+                }
+            } else {
+                // A box: the largest coordinate, out from the centre.
+                const float xx = lx * lx;
+                float l2 = ly * ly + xx;
+                l2 = lz * lz + l2;
+                const float len = sqrt(l2);
+                falloff = clamp(max(max(abs(lz), abs(lx)), abs(ly)), 0.0, 1.0);
+                if (0.0 < len) {
+                    const float inv = 1.0 / sqrt(l2);
+                    dir = vec3(inv * lx, inv * ly, inv * lz);
+                }
+            }
+        } else {
+            // A cylinder about y: out from its axis, 1 past y's ends.
+            float l2 = lx * lx;
+            l2 = lz * lz + l2;
+            const float len = sqrt(l2);
+            const bool cap = abs(ly) >= 1.0;
+            const float f = clamp(max(0.0, len), 0.0, 1.0);
+            falloff = cap ? 1.0 : f;
+            if (0.0 < len) {
+                const float inv = 1.0 / sqrt(l2);
+                dir = vec3(inv * lx, 0.0, inv * lz);
+            }
+        }
+    } else {
+        // A sphere: out from the centre.
+        const float xx = lx * lx;
+        float l2 = ly * ly + xx;
+        l2 = lz * lz + l2;
+        const float len = sqrt(l2);
+        falloff = clamp(max(0.0, len), 0.0, 1.0);
+        if (0.0 < len) {
+            const float inv = 1.0 / sqrt(l2);
+            dir = vec3(inv * lx, inv * ly, inv * lz);
+        }
+    }
+    return falloff;
+}
+
 // Effector type 5, a collider: the particle spins (turn mode 2) and bounces off the effector's
 // shape (word 14), where the strength from word 24 at the centre to 25 at the edge is above 0.
 // Without a shape it bounces off the scene's depth, within the description's word 19 times its
@@ -751,73 +832,8 @@ void ColliderEffector(uint effector, uint effector_description, uint k, uint see
         if (0u != shape) {
             const vec3 local =
                 EffectorLocal(at, q, sizes.xyz, moved, stuck ? StuckCopy : ColliderCopy);
-            const float lx = local.x;
-            const float ly = local.y;
-            const float lz = local.z;
-            float falloff = 0.0;
-            vec3 dir = vec3(0.0, 1.0, 0.0);
-            if (shape != 1u) {
-                if (shape != 2u) {
-                    if (shape != 3u) {
-                        if (shape == 4u) {
-                            // A torus: out from the ring of radius 1, tube radius word 19.
-                            float r2 = lx * lx;
-                            r2 = lz * lz + r2;
-                            if (0.0 < sqrt(r2)) {
-                                const float inv = 1.0 / sqrt(r2);
-                                const float px = fma(lx, -inv, lx);
-                                const float pxx = px * px;
-                                float t2 = ly * ly + pxx;
-                                const float pz = fma(lz, -inv, lz);
-                                t2 = pz * pz + t2;
-                                const float dist = sqrt(t2);
-                                const float dinv = 1.0 / sqrt(t2);
-                                const bool c = 0.0 < dist;
-                                const float nx = px * dinv;
-                                const float ny = dinv * ly;
-                                const float nz = pz * dinv;
-                                const float inv_tube = 1.0 / sizes.w;
-                                dir = vec3(c ? nx : 0.0, c ? ny : 1.0, c ? nz : 0.0);
-                                falloff = clamp(dist * inv_tube, 0.0, 1.0);
-                            }
-                        }
-                    } else {
-                        // A box: the largest coordinate, out from the centre.
-                        const float xx = lx * lx;
-                        float l2 = ly * ly + xx;
-                        l2 = lz * lz + l2;
-                        const float len = sqrt(l2);
-                        falloff = clamp(max(max(abs(lz), abs(lx)), abs(ly)), 0.0, 1.0);
-                        if (0.0 < len) {
-                            const float inv = 1.0 / sqrt(l2);
-                            dir = vec3(inv * lx, inv * ly, inv * lz);
-                        }
-                    }
-                } else {
-                    // A cylinder about y: out from its axis, 1 past y's ends.
-                    float l2 = lx * lx;
-                    l2 = lz * lz + l2;
-                    const float len = sqrt(l2);
-                    const bool cap = abs(ly) >= 1.0;
-                    const float f = clamp(max(0.0, len), 0.0, 1.0);
-                    falloff = cap ? 1.0 : f;
-                    if (0.0 < len) {
-                        const float inv = 1.0 / sqrt(l2);
-                        dir = vec3(inv * lx, 0.0, inv * lz);
-                    }
-                }
-            } else {
-                // A sphere: out from the centre.
-                const float xx = lx * lx;
-                float l2 = ly * ly + xx;
-                l2 = lz * lz + l2;
-                const float len = sqrt(l2);
-                falloff = clamp(max(0.0, len), 0.0, 1.0);
-                if (0.0 < len) {
-                    const float inv = 1.0 / sqrt(l2);
-                    dir = vec3(inv * lx, inv * ly, inv * lz);
-                }
-            }
+            vec3 dir;
+            const float falloff = ColliderShape(shape, sizes.w, local, dir);
             // A hit where the strength is above 0; the normal points along the shape's direction
             // by the strengths' difference.
             const float range = strengths.y - strengths.x;
@@ -1285,6 +1301,46 @@ float SimplexNoise(vec4 p, float sum, float radius) {
     return (((c0 + shares[0]) + shares[1]) + shares[2]) + c4;
 }
 
+// The falloff of a turbulence's shape at a place in its frame, 0 at its centre and 1 at its edge.
+// tube is a torus' tube radius.
+float TurbulenceShape(uint shape, float tube, vec3 local) {
+    const float lx = local.x;
+    const float ly = local.y;
+    const float lz = local.z;
+    float falloff = 0.0;
+    if (shape != 1u) {
+        if (shape != 2u) {
+            if (shape != 3u) {
+                if (shape == 4u) {
+                    float r2 = lx * lx;
+                    r2 = lz * lz + r2;
+                    if (0.0 < sqrt(r2)) {
+                        const float inv = 1.0 / sqrt(r2);
+                        const float px = fma(lx, -inv, lx);
+                        float t2 = px * px;
+                        t2 = ly * ly + t2;
+                        const float pz = fma(lz, -inv, lz);
+                        t2 = pz * pz + t2;
+                        falloff = clamp(sqrt(t2) * (1.0 / tube), 0.0, 1.0);
+                    }
+                }
+            } else {
+                falloff = clamp(max(max(abs(lz), abs(lx)), abs(ly)), 0.0, 1.0);
+            }
+        } else {
+            float l2 = lx * lx;
+            l2 = lz * lz + l2;
+            falloff = abs(ly) >= 1.0 ? 1.0 : clamp(sqrt(l2), 0.0, 1.0);
+        }
+    } else {
+        float l2 = lx * lx;
+        l2 = ly * ly + l2;
+        l2 = lz * lz + l2;
+        falloff = clamp(sqrt(l2), 0.0, 1.0);
+    }
+    return falloff;
+}
+
 // Effector type 4, turbulence: the place moves along the curl of three 4D noise fields of itself
 // (times word 20) and the emitter's time (its word 11, times word 21), by 3 times word 22 times the
 // strength. The strength goes from word 24 at the shape's centre to 25 at its edge, over the edge's
@@ -1300,40 +1356,7 @@ void TurbulenceEffector(uint effector, uint emitter, inout vec3 moved, inout vec
     float strength = w24.x;
     if (0u != shape) {
         const vec3 local = EffectorLocal(at, q, sizes.xyz, moved, TurbulenceCopy);
-        const float lx = local.x;
-        const float ly = local.y;
-        const float lz = local.z;
-        float falloff = 0.0;
-        if (shape != 1u) {
-            if (shape != 2u) {
-                if (shape != 3u) {
-                    if (shape == 4u) {
-                        float r2 = lx * lx;
-                        r2 = lz * lz + r2;
-                        if (0.0 < sqrt(r2)) {
-                            const float inv = 1.0 / sqrt(r2);
-                            const float px = fma(lx, -inv, lx);
-                            float t2 = px * px;
-                            t2 = ly * ly + t2;
-                            const float pz = fma(lz, -inv, lz);
-                            t2 = pz * pz + t2;
-                            falloff = clamp(sqrt(t2) * (1.0 / sizes.w), 0.0, 1.0);
-                        }
-                    }
-                } else {
-                    falloff = clamp(max(max(abs(lz), abs(lx)), abs(ly)), 0.0, 1.0);
-                }
-            } else {
-                float l2 = lx * lx;
-                l2 = lz * lz + l2;
-                falloff = abs(ly) >= 1.0 ? 1.0 : clamp(sqrt(l2), 0.0, 1.0);
-            }
-        } else {
-            float l2 = lx * lx;
-            l2 = ly * ly + l2;
-            l2 = lz * lz + l2;
-            falloff = clamp(sqrt(l2), 0.0, 1.0);
-        }
+        const float falloff = TurbulenceShape(shape, sizes.w, local);
         float edge = med3(uintBitsToFloat(0x3c23d70au), w24.z, 1.0);
         edge = 1.0 - edge;
         float width = 1.0 - edge;
