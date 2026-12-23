@@ -30,9 +30,8 @@ void main() {
         texel.a <= branches.branches[branch].alpha_reference) {
         discard;
     }
-    const vec2 lean = surface.xy;
     g_albedo = vec4(texel.rgb * color, 1.0);
-    g_normal = PackNormal(normalize(vec3(lean, sqrt(max(0.0, 1.0 - dot(lean, lean))))));
+    g_normal = PackNormal(FacingNormal(surface.xy));
     g_surface = vec4(branches.branches[branch].roughness, branches.branches[branch].metallic,
                      branches.branches[branch].translucency, 0.0);
 }

@@ -16,6 +16,11 @@ vec2 Transformed(vec4 transform, vec2 uv) {
     return transform.xy + transform.zw * uv;
 }
 
+// The unit normal that faces the eye and leans by lean across the screen.
+vec3 FacingNormal(vec2 lean) {
+    return normalize(vec3(lean, sqrt(max(0.0, 1.0 - dot(lean, lean)))));
+}
+
 // The game's packed normal: the direction of xy, with the length sqrt(0.5 - 0.5 z).
 vec2 PackNormal(vec3 n) {
     return n.xy * inversesqrt(max(dot(n.xy, n.xy), 1e-6)) * sqrt(abs(0.5 - 0.5 * n.z));

@@ -36,9 +36,8 @@ void main() {
     if (HelpersOnly()) {
         return;
     }
-    const vec3 b = normalize(vec3(along.xy, sqrt(max(0.0, 1.0 - dot(along.xy, along.xy)))));
-    const vec3 facing =
-        normalize(vec3(surface.xy, sqrt(max(0.0, 1.0 - dot(surface.xy, surface.xy)))));
+    const vec3 b = FacingNormal(along.xy);
+    const vec3 facing = FacingNormal(surface.xy);
     const vec3 t = along.z * cross(facing, b);
     vec3 tangent_normal = vec3(0.0, 0.0, 1.0);
     const uint normal_map = instances.instances[instance].normal_map;
