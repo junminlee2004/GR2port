@@ -1326,8 +1326,6 @@ struct Fog {
 static_assert(sizeof(Fog) == 656);
 static_assert(offsetof(Fog, scene_size) % 8 == 0);
 
-/// A point light as the view lists it: its position in view space and its range, its colour, the
-/// distance its falloff starts at, the falloff's power and the share the screen-space shadow takes.
 /// ShadowTrace's constants, as its program reads them: the view's projection and inverse view
 /// constants, the game's target size, the view's point lights, and the trace's radius, density
 /// and jitter.
@@ -1376,6 +1374,8 @@ struct Camera {
 };
 static_assert(sizeof(Camera) == 144);
 
+/// A point light as the view lists it: its position in view space and its range, its colour, the
+/// distance its falloff starts at, the falloff's power and the share the screen-space shadow takes.
 struct PointLight {
     float position[3];
     float range;
