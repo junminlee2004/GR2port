@@ -186,12 +186,20 @@ Modes ModesOf(Group group) {
     }
 }
 
-bool Holds(const Modes& modes, u32 mode) {
-    const auto holds = [mode](std::span<const u32> list) {
-        return std::find(list.begin(), list.end(), mode) != list.end();
-    };
-    return holds(modes.before_copy) || holds(modes.of_copy) || holds(modes.after_copy);
+bool Holds(std::span<const u32> modes, u32 mode) {
+    return std::find(modes.begin(), modes.end(), mode) != modes.end();
 }
+
+bool Holds(const Modes& modes, u32 mode) {
+    return Holds(modes.before_copy, mode) || Holds(modes.of_copy, mode) ||
+           Holds(modes.after_copy, mode);
+}
+
+// The distortion's passes, which the distortion setting leaves out.
+bool IsDistortion(u32 mode) {
+    return mode == 12 || mode == 16;
+}
+
 // SelfTranslucent's passes draw sprites, with the programs before the fog's.
 constexpr u32 SelfTranslucentFirstMode = 18;
 constexpr u32 SelfTranslucentPrograms = FogFirstProgram;
@@ -429,9 +437,6 @@ struct HalfPush {
 vk::Extent2D HalfOf(vk::Extent2D extent) {
     return {(extent.width + 1) / 2, (extent.height + 1) / 2};
 }
-// As g_half_composite, as the first draw of a rendering of the draws at full size, whose depth it
-// leaves alone.
-Pipeline g_half_composite_in_draws;
 vk::DescriptorSetLayout g_half_layout;
 vk::DescriptorPool g_half_pool;
 // As g_draw_set, with the half depth's copy; and the scene's depth, the half colour and the half
@@ -819,16 +824,6 @@ void Build() {
                                           .push_constant_bytes = sizeof(HalfPush),
                                           .set_layouts = merge_sets,
                                       });
-        batch.Add(g_half_composite_in_draws, {
-                                                 .vertex = PARTICLE_AREA_VERT,
-                                                 .fragment = PARTICLE_HALF_FRAG,
-                                                 .color = g_scene_format,
-                                                 .depth = g_depth_format,
-                                                 .topology = vk::PrimitiveTopology::eTriangleStrip,
-                                                 .blend = &Composite,
-                                                 .push_constant_bytes = sizeof(HalfPush),
-                                                 .set_layouts = half_sets,
-                                             });
     }
     batch.Add(g_sprite_motion, {
                                    .vertex = SPRITE_MOTION_VERT,
@@ -1416,14 +1411,18 @@ bool ReadsLastDepth(const Scene::ParticleRun& run) {
            run.pipeline == static_cast<u32>(Scene::ParticleShadowProgram::Effect);
 }
 
+// Whether a run's draws write the depth.
+bool WritesDepth(const Scene::ParticleRun& run) {
+    return run.write != 0 && run.tested != 0;
+}
+
 // The areas a run's draws land in, none for draws at full size.
 u32 AreasOf(const Scene::ParticleRun& run) {
     if (!g_half || !Holds(ModesOf(Group::AfterFog), run.mode)) {
         return 0;
     }
-    const bool before = Holds({.before_copy = ModesBeforeCopy}, run.mode);
-    const bool writes = run.write != 0 && run.tested != 0;
-    return (before ? AreaBeforeCopy : AreaAfterCopy) | (writes ? AreaDepth : 0);
+    const u32 areas = Holds(ModesBeforeCopy, run.mode) ? AreaBeforeCopy : AreaAfterCopy;
+    return WritesDepth(run) ? areas | AreaDepth : areas;
 }
 
 // Grows buffer to hold bytes, at least to twice its size. The old one is destroyed, or waits in
@@ -1544,29 +1543,17 @@ void DrawOwnRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
 // Clears the copy of the depth, which the shaders may name before any frame has copied it.
 void PrepareDepthCopy(vk::CommandBuffer cmd) {
     const auto& dl = g_device->dispatch;
-    const vk::ImageMemoryBarrier2 to_clear{
-        .dstStageMask = vk::PipelineStageFlagBits2::eClear,
-        .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .oldLayout = vk::ImageLayout::eUndefined,
-        .newLayout = vk::ImageLayout::eTransferDstOptimal,
-        .image = g_depth_copy.image,
-        .subresourceRange = DepthRange,
-    };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_clear}, dl);
+    ImageBarrier(*g_device, cmd, g_depth_copy.image, vk::ImageLayout::eUndefined,
+                 vk::ImageLayout::eTransferDstOptimal, {}, {}, vk::PipelineStageFlagBits2::eClear,
+                 vk::AccessFlagBits2::eTransferWrite, vk::ImageAspectFlagBits::eDepth);
     cmd.clearDepthStencilImage(g_depth_copy.image, vk::ImageLayout::eTransferDstOptimal,
                                vk::ClearDepthStencilValue{0.0f, 0}, DepthRange, dl);
-    const vk::ImageMemoryBarrier2 to_read{
-        .srcStageMask = vk::PipelineStageFlagBits2::eClear,
-        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .dstStageMask =
-            vk::PipelineStageFlagBits2::eVertexShader | vk::PipelineStageFlagBits2::eFragmentShader,
-        .dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead,
-        .oldLayout = vk::ImageLayout::eTransferDstOptimal,
-        .newLayout = vk::ImageLayout::eDepthStencilReadOnlyOptimal,
-        .image = g_depth_copy.image,
-        .subresourceRange = DepthRange,
-    };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_read}, dl);
+    ImageBarrier(*g_device, cmd, g_depth_copy.image, vk::ImageLayout::eTransferDstOptimal,
+                 vk::ImageLayout::eDepthStencilReadOnlyOptimal, vk::PipelineStageFlagBits2::eClear,
+                 vk::AccessFlagBits2::eTransferWrite,
+                 vk::PipelineStageFlagBits2::eVertexShader |
+                     vk::PipelineStageFlagBits2::eFragmentShader,
+                 vk::AccessFlagBits2::eShaderSampledRead, vk::ImageAspectFlagBits::eDepth);
 }
 
 // Clears the collision copy to the far depth and leaves it in its only layout.
@@ -1574,15 +1561,9 @@ void ClearCollision(vk::CommandBuffer cmd) {
     const auto& dl = g_device->dispatch;
     g_collision_cleared = true;
     constexpr vk::ImageSubresourceRange Range{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
-    const vk::ImageMemoryBarrier2 layout{
-        .dstStageMask = vk::PipelineStageFlagBits2::eClear,
-        .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .oldLayout = vk::ImageLayout::eUndefined,
-        .newLayout = vk::ImageLayout::eGeneral,
-        .image = g_collision.image,
-        .subresourceRange = Range,
-    };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &layout}, dl);
+    ImageBarrier(*g_device, cmd, g_collision.image, vk::ImageLayout::eUndefined,
+                 vk::ImageLayout::eGeneral, {}, {}, vk::PipelineStageFlagBits2::eClear,
+                 vk::AccessFlagBits2::eTransferWrite);
     cmd.clearColorImage(g_collision.image, vk::ImageLayout::eGeneral,
                         vk::ClearColorValue{.float32 = std::array<float, 4>{0, 0, 0, 0}}, Range,
                         dl);
@@ -1708,21 +1689,16 @@ void TurnScene(vk::CommandBuffer cmd, bool read) {
     constexpr auto Fragment = vk::PipelineStageFlagBits2::eFragmentShader;
     constexpr auto Writes =
         vk::AccessFlagBits2::eColorAttachmentRead | vk::AccessFlagBits2::eColorAttachmentWrite;
-    const vk::ImageMemoryBarrier2 turn{
-        .srcStageMask = read ? Output : Fragment,
-        .srcAccessMask =
-            read ? vk::AccessFlagBits2::eColorAttachmentWrite : vk::AccessFlagBits2::eNone,
-        .dstStageMask = read ? Fragment : Output,
-        .dstAccessMask = read ? vk::AccessFlagBits2::eShaderSampledRead : Writes,
-        .oldLayout = read ? vk::ImageLayout::eColorAttachmentOptimal
-                          : vk::ImageLayout::eShaderReadOnlyOptimal,
-        .newLayout = read ? vk::ImageLayout::eShaderReadOnlyOptimal
-                          : vk::ImageLayout::eColorAttachmentOptimal,
-        .image = Look::SceneImage(),
-        .subresourceRange = ColorRange,
-    };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &turn},
-                         g_device->dispatch);
+    if (read) {
+        ImageBarrier(*g_device, cmd, Look::SceneImage(), vk::ImageLayout::eColorAttachmentOptimal,
+                     vk::ImageLayout::eShaderReadOnlyOptimal, Output,
+                     vk::AccessFlagBits2::eColorAttachmentWrite, Fragment,
+                     vk::AccessFlagBits2::eShaderSampledRead);
+    } else {
+        ImageBarrier(*g_device, cmd, Look::SceneImage(), vk::ImageLayout::eShaderReadOnlyOptimal,
+                     vk::ImageLayout::eColorAttachmentOptimal, Fragment, vk::AccessFlagBits2::eNone,
+                     Output, Writes);
+    }
 }
 
 // Runs one of particle_half's passes at extent, inside a rendering, from a source that holds a
@@ -1899,18 +1875,11 @@ void MergeHalfDepth(vk::CommandBuffer cmd, const Image& depth, bool attached, vk
 void BeginHalf(vk::CommandBuffer cmd, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     // After the last composite, and the frame's other users of the motion blur's memory.
-    const vk::ImageMemoryBarrier2 to_target{
-        .srcStageMask = MotionBlur::BorrowerStages,
-        .srcAccessMask = MotionBlur::BorrowerWrites,
-        .dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-        .dstAccessMask =
-            vk::AccessFlagBits2::eColorAttachmentRead | vk::AccessFlagBits2::eColorAttachmentWrite,
-        .oldLayout = vk::ImageLayout::eUndefined,
-        .newLayout = vk::ImageLayout::eColorAttachmentOptimal,
-        .image = g_half_color.image,
-        .subresourceRange = ColorRange,
-    };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_target}, dl);
+    ImageBarrier(*g_device, cmd, g_half_color.image, vk::ImageLayout::eUndefined,
+                 vk::ImageLayout::eColorAttachmentOptimal, MotionBlur::BorrowerStages,
+                 MotionBlur::BorrowerWrites, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                 vk::AccessFlagBits2::eColorAttachmentRead |
+                     vk::AccessFlagBits2::eColorAttachmentWrite);
     // No colour yet, and all of the scene shows through.
     const vk::RenderingAttachmentInfo color{
         .imageView = g_half_color.view,
@@ -1943,9 +1912,13 @@ void BeginHalf(vk::CommandBuffer cmd, vk::Extent2D extent) {
     cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
 }
 
-// The half target, written by its draws, sampled by the composite.
-vk::ImageMemoryBarrier2 HalfColorToRead() {
-    return {
+// Outside rendering, after the half target's rendering: blends the target over the scene, over
+// what the draws of areas land in.
+void CompositeHalf(vk::CommandBuffer cmd, vk::ImageView scene, vk::Extent2D extent, u32 areas) {
+    const auto& dl = g_device->dispatch;
+    constexpr auto Output = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
+    // The half target, written by its draws, sampled by the composite.
+    const vk::ImageMemoryBarrier2 to_read{
         .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
         .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
         .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
@@ -1955,14 +1928,6 @@ vk::ImageMemoryBarrier2 HalfColorToRead() {
         .image = g_half_color.image,
         .subresourceRange = ColorRange,
     };
-}
-
-// Outside rendering, after the half target's rendering: blends the target over the scene, over
-// what the draws of areas land in.
-void CompositeHalf(vk::CommandBuffer cmd, vk::ImageView scene, vk::Extent2D extent, u32 areas) {
-    const auto& dl = g_device->dispatch;
-    constexpr auto Output = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
-    const vk::ImageMemoryBarrier2 to_read = HalfColorToRead();
     const vk::MemoryBarrier2 colors{
         .srcStageMask = Output,
         .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
@@ -2311,15 +2276,9 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         // The first frame leaves the curve atlas in its only layout, holding the curves a lost
         // device's atlas held.
         g_curves_ready = true;
-        const vk::ImageMemoryBarrier2 layout{
-            .dstStageMask = vk::PipelineStageFlagBits2::eAllCommands,
-            .dstAccessMask = vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite,
-            .oldLayout = vk::ImageLayout::eUndefined,
-            .newLayout = vk::ImageLayout::eGeneral,
-            .image = g_curves.image,
-            .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
-        };
-        cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &layout}, dl);
+        ImageBarrier(*g_device, cmd, g_curves.image, vk::ImageLayout::eUndefined,
+                     vk::ImageLayout::eGeneral, {}, {}, vk::PipelineStageFlagBits2::eAllCommands,
+                     vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite);
         if (g_curve_atlas.empty()) {
             cmd.clearColorImage(
                 g_curves.image, vk::ImageLayout::eGeneral,
@@ -2825,26 +2784,11 @@ void RecordCollision(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D ext
     }
     constexpr auto Tests = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
                            vk::PipelineStageFlagBits2::eLateFragmentTests;
-    const auto depth_barrier = [&](vk::ImageLayout from, vk::ImageLayout to,
-                                   vk::PipelineStageFlags2 src_stage, vk::AccessFlags2 src_access,
-                                   vk::PipelineStageFlags2 dst_stage, vk::AccessFlags2 dst_access) {
-        const vk::ImageMemoryBarrier2 barrier{
-            .srcStageMask = src_stage,
-            .srcAccessMask = src_access,
-            .dstStageMask = dst_stage,
-            .dstAccessMask = dst_access,
-            .oldLayout = from,
-            .newLayout = to,
-            .image = depth.image,
-            .subresourceRange = DepthRange,
-        };
-        cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, dl);
-    };
-    depth_barrier(vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                  vk::ImageLayout::eDepthStencilReadOnlyOptimal, Tests,
-                  vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
-                  vk::PipelineStageFlagBits2::eComputeShader,
-                  vk::AccessFlagBits2::eShaderSampledRead);
+    ImageBarrier(*g_device, cmd, depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                 vk::ImageLayout::eDepthStencilReadOnlyOptimal, Tests,
+                 vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+                 vk::PipelineStageFlagBits2::eComputeShader,
+                 vk::AccessFlagBits2::eShaderSampledRead, vk::ImageAspectFlagBits::eDepth);
     // The last frame's move program read the copy.
     FullBarrier(cmd);
     // The game's groups are 10 by 10 pixels; larger ones copy the same pixels in less time.
@@ -2861,11 +2805,12 @@ void RecordCollision(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D ext
     BindCompute(cmd, g_collision_backup, size, g_collision_set);
     cmd.dispatch((CollisionExtent.width + GroupPixels - 1) / GroupPixels,
                  (CollisionExtent.height + GroupPixels - 1) / GroupPixels, 1, dl);
-    depth_barrier(vk::ImageLayout::eDepthStencilReadOnlyOptimal,
-                  vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                  vk::PipelineStageFlagBits2::eComputeShader, vk::AccessFlagBits2::eNone, Tests,
-                  vk::AccessFlagBits2::eDepthStencilAttachmentRead |
-                      vk::AccessFlagBits2::eDepthStencilAttachmentWrite);
+    ImageBarrier(*g_device, cmd, depth.image, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
+                 vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                 vk::PipelineStageFlagBits2::eComputeShader, vk::AccessFlagBits2::eNone, Tests,
+                 vk::AccessFlagBits2::eDepthStencilAttachmentRead |
+                     vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+                 vk::ImageAspectFlagBits::eDepth);
     FullBarrier(cmd);
 }
 
@@ -2879,15 +2824,9 @@ void RecordEmitterColors(vk::CommandBuffer cmd, const Scene::Header& header, u64
     if (!g_color_copy_cleared) {
         // Until the first copy, emitters stay white.
         g_color_copy_cleared = true;
-        const vk::ImageMemoryBarrier2 layout{
-            .dstStageMask = vk::PipelineStageFlagBits2::eClear,
-            .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
-            .oldLayout = vk::ImageLayout::eUndefined,
-            .newLayout = vk::ImageLayout::eGeneral,
-            .image = g_color_copy.image,
-            .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
-        };
-        cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &layout}, dl);
+        ImageBarrier(*g_device, cmd, g_color_copy.image, vk::ImageLayout::eUndefined,
+                     vk::ImageLayout::eGeneral, {}, {}, vk::PipelineStageFlagBits2::eClear,
+                     vk::AccessFlagBits2::eTransferWrite);
         cmd.clearColorImage(g_color_copy.image, vk::ImageLayout::eGeneral,
                             vk::ClearColorValue{.float32 = std::array<float, 4>{1, 1, 1, 1}},
                             vk::ImageSubresourceRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
@@ -3025,7 +2964,7 @@ void RecordSpriteMotion(vk::CommandBuffer cmd, const Scene::Header& header, cons
                    run.pipeline == Scene::ParticleSurfaceVariants + 1;
         }
         return run.pipeline < ProgramCount && run.mode < Scene::ParticleShadowMode &&
-               run.mode != 12 && run.mode != 16;
+               !IsDistortion(run.mode);
     };
     if (std::none_of(runs.begin(), runs.begin() + frame.runs, sprites)) {
         return;
@@ -3096,7 +3035,7 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
     // A draw that writes the depth needs the programs to read a copy of it.
     const bool writes_depth =
         std::any_of(runs.begin(), runs.begin() + frame.runs, [&](const Scene::ParticleRun& run) {
-            return run.write != 0 && run.tested != 0 && is_forward(run.mode);
+            return WritesDepth(run) && is_forward(run.mode);
         });
     // At half size, the draws go to the half target, which is blended over the scene before the
     // scene's copy and at the end, keeping the order; the depth they write moves into the scene's.
@@ -3115,9 +3054,6 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
     bool half_wrote = false;
     // The areas of the draws in the half target.
     u32 half_areas = 0;
-    // The half depth is made before the first half draw, and again after a draw at full size writes
-    // the depth.
-    bool half_depth_stale = true;
     // Whether the scene is the image the half target's draws read, and not an attachment.
     bool scene_read = false;
     const auto composite_half = [&] {
@@ -3138,16 +3074,11 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
         if (program >= FogFirstProgram && program < FogEndProgram && !g_fog_ready) {
             return;
         }
-        const bool depth_write = run.write != 0 && run.tested != 0;
-        const bool to_half = half;
-        half_wrote = half_wrote || (to_half && depth_write);
-        if (to_half && !half_begun) {
-            if (begun) {
-                cmd.endRendering(dl);
-                begun = false;
-            }
-            if (half_depth_stale) {
-                half_depth_stale = false;
+        const bool depth_write = WritesDepth(run);
+        half_wrote = half_wrote || (half && depth_write);
+        if (half && !half_begun) {
+            // The half depth is made before the first half draw.
+            if (!half_used) {
                 DownsampleDepth(cmd, depth, attached, extent);
             }
             half_begun = true;
@@ -3156,30 +3087,13 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
             bound = ~0u;
         }
         half_areas |= AreasOf(run);
-        // The half target's composite is the first draw of the rendering at full size after it.
-        const bool composite = !to_half && half_begun;
-        if (composite) {
-            cmd.endRendering(dl);
-            half_begun = false;
-        }
-        if (!to_half) {
-            half_depth_stale = half_depth_stale || depth_write;
-        }
-        if (!to_half && !begun) {
+        if (!half && !begun) {
             begun = true;
-            const vk::MemoryBarrier2 colors{
-                .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-                .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
-                .dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-                .dstAccessMask = vk::AccessFlagBits2::eColorAttachmentRead |
-                                 vk::AccessFlagBits2::eColorAttachmentWrite,
-            };
-            const vk::ImageMemoryBarrier2 to_read = HalfColorToRead();
-            cmd.pipelineBarrier2({.memoryBarrierCount = 1,
-                                  .pMemoryBarriers = &colors,
-                                  .imageMemoryBarrierCount = composite ? 1u : 0u,
-                                  .pImageMemoryBarriers = &to_read},
-                                 dl);
+            GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                          vk::AccessFlagBits2::eColorAttachmentWrite,
+                          vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                          vk::AccessFlagBits2::eColorAttachmentRead |
+                              vk::AccessFlagBits2::eColorAttachmentWrite);
             const vk::RenderingAttachmentInfo color{
                 .imageView = scene,
                 .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
@@ -3200,12 +3114,6 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
                                 .pColorAttachments = &color,
                                 .pDepthAttachment = &depth_attachment},
                                dl);
-            if (composite) {
-                DrawHalfPass(cmd, g_half_composite_in_draws, g_composite_set, HalfComposite, extent,
-                             HalfOf(extent), half_areas);
-                half_areas = 0;
-                bound = ~0u;
-            }
             // A negative height keeps the game's y-up clip space.
             const vk::Viewport viewport = Upscaler::SceneViewport(extent);
             cmd.setViewport(0, viewport, dl);
@@ -3214,19 +3122,19 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
         }
         const bool effect = run.pipeline == Scene::ParticleEffectPipeline;
         const bool opaque = run.mode == OpaqueMode && (effect || program < OpaquePrograms);
-        // Pass 1's pipelines take keys after all the others, and the half target's after those.
+        // Pass 1's pipelines take keys after all the others.
         constexpr u32 Keys = Scene::ParticleEffectPipeline + 1;
-        const u32 key = run.pipeline + (opaque ? Keys : 0) + (to_half ? 2 * Keys : 0);
+        const u32 key = run.pipeline + (opaque ? Keys : 0);
         if (key != bound) {
             bound = key;
             const Pipeline& pipeline =
-                effect    ? (opaque    ? g_effect_opaque
-                             : to_half ? g_half_effect
-                                       : g_effect)
-                : opaque  ? g_opaque[run.pipeline / ProgramCount * OpaquePrograms + program]
-                : to_half ? g_half_draws[run.pipeline]
-                          : g_draws[run.pipeline];
-            const std::array sets{Textures::Set(), to_half ? g_half_set : set};
+                effect   ? (opaque ? g_effect_opaque
+                            : half ? g_half_effect
+                                   : g_effect)
+                : opaque ? g_opaque[run.pipeline / ProgramCount * OpaquePrograms + program]
+                : half   ? g_half_draws[run.pipeline]
+                         : g_draws[run.pipeline];
+            const std::array sets{Textures::Set(), half ? g_half_set : set};
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
             cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, sets, {},
                                    dl);
@@ -3236,7 +3144,7 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
         SetRunState(cmd, run, writes_depth);
         DrawRun(cmd, header.room, run, buffer, offset);
     };
-    const auto drawn = [](u32 mode) { return g_distortion || (mode != 12 && mode != 16); };
+    const auto drawn = [](u32 mode) { return g_distortion || !IsDistortion(mode); };
     const auto draw_modes = [&](std::span<const u32> modes) {
         for (const u32 mode : modes) {
             if (!drawn(mode)) {
@@ -3252,8 +3160,7 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
     draw_modes(modes.before_copy);
     const bool reads_copy =
         std::any_of(runs.begin(), runs.begin() + frame.runs, [&](const auto& run) {
-            return drawn(run.mode) && std::find(modes.of_copy.begin(), modes.of_copy.end(),
-                                                run.mode) != modes.of_copy.end();
+            return drawn(run.mode) && Holds(modes.of_copy, run.mode);
         });
     if (reads_copy) {
         if (begun) {
@@ -3294,18 +3201,13 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
     if (attached) {
         constexpr auto Tests = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
                                vk::PipelineStageFlagBits2::eLateFragmentTests;
-        const vk::ImageMemoryBarrier2 to_read{
-            .srcStageMask = Tests,
-            .srcAccessMask = vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
-            .dstStageMask = Tests | vk::PipelineStageFlagBits2::eFragmentShader,
-            .dstAccessMask = vk::AccessFlagBits2::eDepthStencilAttachmentRead |
-                             vk::AccessFlagBits2::eShaderSampledRead,
-            .oldLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
-            .newLayout = vk::ImageLayout::eDepthStencilReadOnlyOptimal,
-            .image = depth.image,
-            .subresourceRange = DepthRange,
-        };
-        cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_read}, dl);
+        ImageBarrier(*g_device, cmd, depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                     vk::ImageLayout::eDepthStencilReadOnlyOptimal, Tests,
+                     vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+                     Tests | vk::PipelineStageFlagBits2::eFragmentShader,
+                     vk::AccessFlagBits2::eDepthStencilAttachmentRead |
+                         vk::AccessFlagBits2::eShaderSampledRead,
+                     vk::ImageAspectFlagBits::eDepth);
     }
 }
 
