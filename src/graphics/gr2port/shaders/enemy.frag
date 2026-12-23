@@ -5,7 +5,9 @@
 // through the surface by parallax where the camera faces it within u_fClipAngle; the normal map's
 // mix of the ambient light and u_f3FresnelColor at its edges with u_f3BaseColor; the directional
 // and point lights when u_nFlags says so; the two add maps; the alpha test; and the colour seen
-// through the body by u_fSelfTranslucency.
+// through the body by u_fSelfTranslucency. With ENEMY_BOSS the boss's program 0x1bb5710, whose
+// surface normal moves towards u_txNormalBoss's, turned by the view binormal, by u_txMaskBoss's red
+// times the vertex colour's alpha.
 #version 460
 #extension GL_EXT_demote_to_helper_invocation : require
 #extension GL_GOOGLE_include_directive : require
@@ -14,18 +16,26 @@
 #include "enemy_body_pixel.glsl"
 #include "helper_branches.glsl"
 
-// The view tangent and the tangent's w; the mesh's normal and the colour's alpha; the mesh's
-// tangent; the view normal and the view position's x; the view position's y and z and the world
-// normal's x and y; the world normal's z and the mesh's position; texture coordinates 0 and 2;
-// texture coordinates 3.
+// enemy.vert's: the view tangent and the tangent's w; the mesh's normal and the colour's alpha; the
+// mesh's tangent.
 layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;
-layout(location = 3) in vec4 attr3;
-layout(location = 4) in vec4 attr4;
-layout(location = 5) in vec4 attr5;
-layout(location = 6) in vec4 attr6;
-layout(location = 7) in vec4 attr7;
+#ifdef ENEMY_BOSS
+// The view binormal and the binormal's w.
+layout(location = 3) in vec4 attr_binormal;
+const int Next = 4;
+#else
+const int Next = 3;
+#endif
+// The view normal and the view position's x; the view position's y and z and the world normal's x
+// and y; the world normal's z and the mesh's position; texture coordinates 0 and 2; coordinates 3
+// and the boss's 1.
+layout(location = Next) in vec4 attr3;
+layout(location = Next + 1) in vec4 attr4;
+layout(location = Next + 2) in vec4 attr5;
+layout(location = Next + 3) in vec4 attr6;
+layout(location = Next + 4) in vec4 attr7;
 layout(location = 0) out vec4 color0;
 
 void main() {
@@ -37,6 +47,10 @@ void main() {
     const uint add_handle = mesh.maps[AddMap];
     const uint add2_handle = mesh.maps[Add2Map];
     const uint inner_handle = mesh.maps[InnerMap];
+#ifdef ENEMY_BOSS
+    const uint normal_boss_handle = mesh.maps[NormalBossMap];
+    const uint mask_boss_handle = mesh.maps[MaskBossMap];
+#endif
     const vec2 texcoord0 = attr6.xy;
     const vec2 texcoord2 = attr6.zw;
     const vec2 texcoord3 = attr7.xy;
@@ -54,8 +68,27 @@ void main() {
     const vec4 normal_map = textureLod(
         sampler2D(textures[nonuniformEXT(normal_handle & TextureSlotMask)], texture_sampler),
         Pair(body, NormalUVRepeat) * texcoord0 + Pair(body, NormalUVOffset), 0.0);
-    const vec3 surface = Normalized(
+    vec3 surface = Normalized(
         ViewSurface(body.constants[ColorScaleNormal], normal_map.rgb, attr0, attr3.xyz));
+#ifdef ENEMY_BOSS
+    const vec3 boss_map =
+        textureLod(sampler2D(textures[nonuniformEXT(normal_boss_handle & TextureSlotMask)],
+                             texture_sampler),
+                   Pair(body, NormalBossUVRepeat) * attr7.zw + Pair(body, NormalBossUVOffset),
+                   0.0)
+            .rgb;
+    const float mask =
+        textureLod(sampler2D(textures[nonuniformEXT(mask_boss_handle & TextureSlotMask)],
+                             texture_sampler),
+                   Pair(body, MaskBossUVRepeat) *
+                           (body.constants[MaskDistortionScale] * distortion + texcoord2) +
+                       Pair(body, MaskBossUVOffset),
+                   0.0)
+            .r;
+    const vec3 boss_surface =
+        ViewSurface(body.constants[ColorScaleNormalBoss], boss_map, attr_binormal, attr3.xyz);
+    surface = Normalized(fma(boss_surface - surface, vec3(mask * attr1.w), surface));
+#endif
     vec3 color = SurfaceColor(body, Normalized(vec3(attr4.zw, attr5.x)), surface.z);
     if ((floatBitsToUint(body.constants[Flags]) & FlagLit) != 0u) {
         color = LitColor(body, color, surface, vec3(attr3.w, attr4.xy));
