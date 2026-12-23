@@ -13,15 +13,7 @@
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer EnemyConstants {
     float constants[];
 };
-layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer EnemyMesh {
-    Address vertices;
-    Address skin;
-    Address palette;
-    uint stride;
-    uint displacement;
-    uint elements[16];
-    uint maps[8];
-};
+#include "enemy_mesh.glsl"
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer EnemyWords {
     uint words[];
 };
@@ -40,8 +32,6 @@ layout(push_constant) uniform Push {
     float share;
 #endif
 };
-const uint EnemyDrawBytes = 904u;
-const uint EnemyMeshOffset = 768u;
 
 // The engine's semantics of the mesh's elements.
 const uint SemanticPosition = 0u;

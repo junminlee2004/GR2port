@@ -11,18 +11,8 @@
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer CoreConstants {
     float constants[28];
 };
-layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer EnemyMesh {
-    Address vertices;
-    Address skin;
-    Address palette;
-    uint stride;
-    uint displacement;
-    uint elements[16];
-    uint maps[8];
-};
-const uint EnemyDrawBytes = 904u;
+#include "enemy_mesh.glsl"
 const uint CorePixelOffset = 272u;
-const uint EnemyMeshOffset = 768u;
 const uint ColorMap = 0u;
 const uint NormalMap = 1u;
 

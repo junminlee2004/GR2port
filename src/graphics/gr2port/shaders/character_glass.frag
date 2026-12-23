@@ -16,15 +16,7 @@
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer GlassConstants {
     float constants[28];
 };
-layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer EnemyMesh {
-    Address vertices;
-    Address skin;
-    Address palette;
-    uint stride;
-    uint displacement;
-    uint elements[16];
-    uint maps[8];
-};
+#include "enemy_mesh.glsl"
 const uint GlassDrawBytes = 560u;
 const uint GlassPixelOffset = 320u;
 const uint GlassMeshOffset = 432u;

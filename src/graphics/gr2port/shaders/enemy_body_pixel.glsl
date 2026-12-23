@@ -11,21 +11,11 @@
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer BodyConstants {
     float constants[124];
 };
-layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer EnemyMesh {
-    Address vertices;
-    Address skin;
-    Address palette;
-    uint stride;
-    uint displacement;
-    uint elements[16];
-    uint maps[8];
-};
+#include "enemy_mesh.glsl"
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer LightWords {
     uint words[];
 };
-const uint EnemyDrawBytes = 904u;
 const uint BodyPixelOffset = 272u;
-const uint EnemyMeshOffset = 768u;
 
 // The mesh's maps: u_txNormal, u_txColorUV (the distortion of the other maps' coordinates),
 // u_txColorAdd, u_txColorAdd2, u_txColorInner, and the boss's u_txNormalBoss and u_txMaskBoss.
