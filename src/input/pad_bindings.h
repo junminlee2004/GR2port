@@ -35,6 +35,9 @@ bool IsPaddle(std::string_view name);
 /// Each button presses itself, and Back presses the touch pad.
 Map Defaults();
 
+/// A config line without its comment and spaces, as the input config parser reads it.
+std::string Compact(std::string_view line);
+
 /// A controller line without its comment and spaces, for one of those buttons: the button and
 /// its pad button or back paddle, empty for unmapped. A press anywhere on the touch pad counts as
 /// its centre.

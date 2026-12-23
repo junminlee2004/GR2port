@@ -29,6 +29,8 @@ namespace {
 
 namespace Game = Input::GameFunctions;
 
+using Input::PadBindings::Compact;
+
 constexpr const wchar_t* CaptureClass = L"GR2portKeyCapture";
 
 // Pixels at 96 DPI in the dialog's client area.
@@ -92,13 +94,6 @@ std::wstring Wide(std::string_view text) {
 
 int Scaled(const Editor& editor, int value) {
     return MulDiv(value, static_cast<int>(editor.dpi), USER_DEFAULT_SCREEN_DPI);
-}
-
-// A config line without its comment and spaces, as the input config parser reads it.
-std::string Compact(std::string_view line) {
-    std::string compact(line.substr(0, line.find('#')));
-    std::erase_if(compact, [](unsigned char c) { return std::isspace(c) != 0; });
-    return compact;
 }
 
 // --------------------------------------------------------------------------------- key names

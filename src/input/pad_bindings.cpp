@@ -37,13 +37,13 @@ constexpr std::array<std::string_view, 4> PhotoNames{"gr2_hide_ui_pad", "gr2_col
                                                      "gr2_picture_roll_pad", RotateCamera};
 constexpr std::array<std::string_view, 4> PhotoPresses{"r2", "l1", "r1", ""};
 
+} // namespace
+
 std::string Compact(std::string_view line) {
     std::string compact{line.substr(0, line.find('#'))};
     std::erase_if(compact, [](unsigned char c) { return std::isspace(c) != 0; });
     return compact;
 }
-
-} // namespace
 
 std::span<const std::string_view> GameButtons() {
     return Buttons;

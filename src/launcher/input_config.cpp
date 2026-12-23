@@ -21,17 +21,12 @@ namespace {
 
 namespace Game = Input::GameFunctions;
 
+using Input::PadBindings::Compact;
+
 constexpr std::string_view TouchSwipePrefix = "touchpad_swipe_enabled=";
 // The global input config's trophy list hotkeys, by the order of TrophyListInputs.
 constexpr std::array<std::string_view, 2> TrophyListPrefixes{"hotkey_trophy_list=",
                                                              "hotkey_trophy_list_pad="};
-
-// A config line without its comment and spaces, as the input config parser reads it.
-std::string Compact(std::string_view line) {
-    std::string compact(line.substr(0, line.find('#')));
-    std::erase_if(compact, [](unsigned char c) { return std::isspace(c) != 0; });
-    return compact;
-}
 
 std::string DeadzonePrefix(std::string_view stick) {
     return "analog_deadzone=" + std::string(stick) + ",";
