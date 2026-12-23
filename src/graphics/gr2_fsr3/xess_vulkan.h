@@ -34,7 +34,7 @@ struct XessExecuteInfo {
     bool reset{};
 };
 
-#if defined(ENABLE_GR2_FSR3) && defined(_WIN32)
+#ifdef _WIN32
 
 /// Loads libxess.dll from the xess folder of the user folder and appends the instance extensions
 /// XeSS needs when it runs on Vulkan api_version.

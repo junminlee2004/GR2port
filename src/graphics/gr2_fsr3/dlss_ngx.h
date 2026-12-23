@@ -50,7 +50,7 @@ struct DlssEvaluateInfo {
     bool reset{};
 };
 
-#if defined(ENABLE_GR2_FSR3) && defined(ARCH_X86_64) && !defined(__APPLE__) && !defined(__ANDROID__)
+#if defined(ARCH_X86_64) && !defined(__APPLE__) && !defined(__ANDROID__)
 
 /// Main thread, before the guest address space is reserved: with DLSS chosen, starts CUDA, which
 /// NGX needs, with the space below 512 GiB held, so that CUDA stays out of the game's memory.
