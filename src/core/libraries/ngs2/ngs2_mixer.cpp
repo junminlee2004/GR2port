@@ -729,6 +729,11 @@ void KickEvent(Voice& voice, u32 event) {
     }
 }
 
+// Holds a value of the game between 0 and most. A value that is not a number counts as zero.
+float Limit(float value, float most) {
+    return value >= 0.0f ? std::min(value, most) : 0.0f;
+}
+
 void ControlOne(Voice& voice, const void* param, Resolver resolve) {
     const u32 id = Read<OrbisNgs2VoiceParamHeader>(param, 0).id;
     switch (id) {
@@ -786,16 +791,12 @@ void ControlOne(Voice& voice, const void* param, Resolver resolve) {
     case ParamSubmixerCompressor: {
         Compressor& compressor = voice.compressor;
         compressor.flags = Read<u32>(param, 8);
-        // A value that is not a number counts as zero.
-        const auto limit = [](float value, float most) {
-            return value >= 0.0f ? std::min(value, most) : 0.0f;
-        };
-        compressor.threshold = limit(Read<float>(param, 0xc), 1.0f);
-        compressor.ratio = limit(Read<float>(param, 0x10), 1.0f);
-        compressor.knee = limit(Read<float>(param, 0x14), 1.0f);
-        compressor.attack_time = limit(Read<float>(param, 0x18), 1.0f);
-        compressor.release_time = limit(Read<float>(param, 0x1c), 10.0f);
-        compressor.level = limit(Read<float>(param, 0x20), 32.0f);
+        compressor.threshold = Limit(Read<float>(param, 0xc), 1.0f);
+        compressor.ratio = Limit(Read<float>(param, 0x10), 1.0f);
+        compressor.knee = Limit(Read<float>(param, 0x14), 1.0f);
+        compressor.attack_time = Limit(Read<float>(param, 0x18), 1.0f);
+        compressor.release_time = Limit(Read<float>(param, 0x1c), 10.0f);
+        compressor.level = Limit(Read<float>(param, 0x20), 32.0f);
         compressor.set = true;
         compressor.changed = true;
         break;
@@ -837,16 +838,15 @@ void ControlOne(Voice& voice, const void* param, Resolver resolve) {
     case ParamMasteringLimiter: {
         const float threshold = Read<float>(param, 0xc);
         voice.compressor.flags = Read<u32>(param, 8) != 0 ? 0 : 1;
-        voice.compressor.threshold = threshold >= 0.0f ? std::min(threshold, 4.0f) : 0.0f;
+        voice.compressor.threshold = Limit(threshold, 4.0f);
         voice.compressor.set = true;
         voice.compressor.changed = true;
         break;
     }
     case ParamMasteringGain: {
         // One level for the low frequency effects channel, one for the others.
-        const auto limit = [](float value) { return value >= 0.0f ? std::min(value, 4.0f) : 0.0f; };
-        voice.mastering.gain.fill(limit(Read<float>(param, 8)));
-        voice.mastering.gain[LfeChannel] = limit(Read<float>(param, 0xc));
+        voice.mastering.gain.fill(Limit(Read<float>(param, 8), 4.0f));
+        voice.mastering.gain[LfeChannel] = Limit(Read<float>(param, 0xc), 4.0f);
         break;
     }
     case ParamSubmixerUserFx:
