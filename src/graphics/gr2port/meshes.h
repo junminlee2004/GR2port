@@ -82,11 +82,11 @@ struct alignas(64) Mesh {
     /// second half start 2 * (middle - low) nodes after it.
     const ChunkBox* chunk_tree = nullptr;
     u32 chunks = 0;
-    /// The simpler copy of a static mesh's triangles that the far shadow cascade draws: their
-    /// vertices on a grid of ShadowCell, without the triangles that the grid closes up. Its
-    /// indices start at shadow_first_index in the shared index buffer. shadow_chunks holds a
-    /// record per ChunkIndices of the mesh's indices and one past them; null when the mesh has no
-    /// copy.
+    /// The simpler copy of a static mesh's triangles that the far shadow cascades draw
+    /// (ShadowDistance::SimplerFrom): their vertices on a grid of ShadowCell, without the
+    /// triangles that the grid closes up. Its indices start at shadow_first_index in the shared
+    /// index buffer. shadow_chunks holds a record per ChunkIndices of the mesh's indices and one
+    /// past them; null when the mesh has no copy.
     u32 shadow_first_index = 0;
     const ShadowChunk* shadow_chunks = nullptr;
     /// The device address of the skin stream (four RGBA16 FLOAT weights, then four RGBA16 SINT

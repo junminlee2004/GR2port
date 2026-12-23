@@ -9,6 +9,7 @@
 
 #include "common/logging/log.h"
 #include "graphics/gr2port/hooks.h"
+#include "graphics/gr2port/scene.h"
 #include "graphics/gr2port/shadow_distance.h"
 
 namespace Gr2Port::ShadowDistance {
@@ -71,6 +72,7 @@ struct Values {
 };
 Values* g_values = nullptr;
 float g_distance = 1.0f;
+std::atomic<u32> g_simpler_from{Scene::Cascades - 1};
 
 // The share of the casting distances a shadow quality keeps. Off draws no shadows, so the game
 // may as well submit fewer casters.
@@ -163,6 +165,9 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
 }
 
 void SetQuality(Settings::Quality quality) {
+    const bool lower = quality == Settings::Quality::Medium || quality == Settings::Quality::Low ||
+                       quality == Settings::Quality::Lowest;
+    g_simpler_from.store(Scene::Cascades - (lower ? 2 : 1), std::memory_order_relaxed);
     if (g_values == nullptr) {
         return;
     }
@@ -178,6 +183,10 @@ void SetQuality(Settings::Quality quality) {
         .store(fine ? FirstSplitReach : 1.0f, std::memory_order_relaxed);
     std::atomic_ref<float>(g_values->second_split)
         .store(fine ? SecondSplitReach : 1.0f, std::memory_order_relaxed);
+}
+
+u32 SimplerFrom() {
+    return g_simpler_from.load(std::memory_order_relaxed);
 }
 
 } // namespace Gr2Port::ShadowDistance

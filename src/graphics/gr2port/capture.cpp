@@ -35,6 +35,7 @@
 #include "graphics/gr2port/scene.h"
 #include "graphics/gr2port/scene_ring.h"
 #include "graphics/gr2port/settings.h"
+#include "graphics/gr2port/shadow_distance.h"
 #include "graphics/gr2port/textures.h"
 #include "graphics/gr2port/ui_capture.h"
 #include "graphics/gr2port/upscaler.h"
@@ -2962,7 +2963,7 @@ public:
         if (held == 0) {
             return;
         }
-        // The far cascade draws the simpler copy of a static opaque caster's mesh, at about the
+        // The far cascades draw the simpler copy of a static opaque caster's mesh, at about the
         // scale of the mesh's own units, which the copy's grid is in.
         const bool simpler_far = boxed && !alpha_tested && mesh->shadow_chunks != nullptr &&
                                  first % 3 == 0 && count % 3 == 0 &&
@@ -2981,11 +2982,12 @@ public:
         caster.skin = skin.stream;
         caster.palette = skin.palette;
         caster.bones = skin.bones;
+        const u32 simpler_from = ShadowDistance::SimplerFrom();
         for (u32 c = 0; c < Scene::Cascades; c++) {
             if ((held >> c & 1) == 0) {
                 continue;
             }
-            const bool simpler = simpler_far && c == Scene::Cascades - 1;
+            const bool simpler = simpler_far && c >= simpler_from;
             // The chunks outside a cascade that does not hold the whole caster are left out.
             if (chunked && (within >> c & 1) == 0 &&
                 AddCasterChunks(c, list, table, reinterpret_cast<const float*>(world), *mesh, first,
