@@ -788,6 +788,217 @@ float ColliderShape(uint shape, float tube, vec3 local, out vec3 dir) {
     return falloff;
 }
 
+// A particle's new place against the scene's depth, with StuckDepthHit's results.
+uint DepthHit(DepthView view, vec3 moved, float size, uint effector_description, out vec3 normal) {
+    uint hit = 0u;
+    normal = vec3(0.0, -1.0, 0.0);
+    const float w34 = SceneFloat(34u);
+    float cw = moved.x * SceneFloat(3u) + w34 * SceneFloat(15u);
+    const float zx = SceneFloat(2u) * moved.x;
+    float cz = moved.y * SceneFloat(6u) + zx;
+    cw = SceneFloat(7u) * moved.y + cw;
+    cw = SceneFloat(11u) * moved.z + cw;
+    cz = SceneFloat(10u) * moved.z + cz;
+    const float to_w = 1.0 / cw;
+    const float new_z = to_w * (view.offset.z + cz);
+    if (!(max(abs(view.z), abs(new_z)) > 1.0)) {
+        float cx = ClipSum(0u, moved);
+        const float new_x = to_w * (view.offset.x + cx);
+        if (!(max(abs(view.x), abs(new_x)) > 1.0)) {
+            float cy = ClipSum(1u, moved);
+            const float new_y = to_w * (view.offset.y + cy);
+            if (!(max(abs(view.y), abs(new_y)) > 1.0)) {
+                const float u = 0.5 * new_x + 0.5;
+                const float v = -0.5 * new_y + 0.5;
+                const float scene = SceneDepth(vec2(u, v));
+                const float near = SceneFloat(36u);
+                const float to_new = 1.0 / (new_z - near);
+                const float thickness = DescriptionFloat(effector_description, 19u);
+                const float to_scene = 1.0 / (scene - near);
+                const float scene_after = view.depth_scale * to_scene + 1.0;
+                const float scene_linear = view.depth_scale * to_scene;
+                const float band = thickness * size;
+                const float new_front = view.depth_scale * to_new + -band;
+                const float new_back = to_new * view.depth_scale + band;
+                const bool front_ok = new_front < scene_after;
+                const bool back_ok = new_back > scene_linear;
+                const float old_back = thickness * size + view.linear;
+                const float old_front = -thickness * size + view.linear;
+                const bool old_back_ok = old_back > view.scene;
+                const bool old_front_ok = old_front < view.scene_after;
+                const uint now_in = back_ok && front_ok ? 1u : 0u;
+                uint was_in = old_back_ok && old_front_ok ? 1u : 0u;
+                if (was_in != now_in) {
+                    was_in = was_in | ((view.behind ? 1u : 0u) & now_in);
+                    hit = 2u;
+                    if (0u == was_in) {
+                        // The scene's normal there: two more depth samples a texel
+                        // along, back through the inverse projection, crossed.
+                        const float u1 = view.texel.x + u;
+                        const float scene_u = SceneDepth(vec2(u1, v));
+                        const float sx1 = 2.0 * u1 + -1.0;
+                        const float sx0 = 2.0 * u + -1.0;
+                        float az = SceneFloat(18u) * sx1 + view.inverse_offset.z;
+                        const float sy0 = -2.0 * v + 1.0;
+                        const float v1 = v + view.texel.y;
+                        const float scene_v = SceneDepth(vec2(u, v1));
+                        float bz = SceneFloat(18u) * sx0 + view.inverse_offset.z;
+                        float by = SceneFloat(17u) * sx0 + view.inverse_offset.y;
+                        const float sy1 = -2.0 * v1 + 1.0;
+                        float oz = SceneFloat(22u) * sy0 + bz;
+                        float cyv = SceneFloat(21u) * sy1 + by;
+                        float ay = SceneFloat(17u) * sx1 + view.inverse_offset.y;
+                        float ax = SceneFloat(16u) * sx1 + view.inverse_offset.x;
+                        float bx = SceneFloat(16u) * sx0 + view.inverse_offset.x;
+                        az = SceneFloat(22u) * sy0 + az;
+                        by = SceneFloat(21u) * sy0 + by;
+                        ay = SceneFloat(21u) * sy0 + ay;
+                        ax = SceneFloat(20u) * sy0 + ax;
+                        float ox = SceneFloat(20u) * sy0 + bx;
+                        oz = SceneFloat(26u) * scene + oz;
+                        by = SceneFloat(25u) * scene + by;
+                        bz = SceneFloat(22u) * sy1 + bz;
+                        ox = SceneFloat(24u) * scene + ox;
+                        bx = SceneFloat(20u) * sy1 + bx;
+                        hit = 1u;
+                        az = SceneFloat(26u) * scene_u + az;
+                        const float ex = az - oz;
+                        ay = SceneFloat(25u) * scene_u + ay;
+                        ax = SceneFloat(24u) * scene_u + ax;
+                        const float ey = ay - by;
+                        const float ez = ax - ox;
+                        cyv = SceneFloat(25u) * scene_v + cyv;
+                        cyv = cyv - by;
+                        bz = SceneFloat(26u) * scene_v + bz;
+                        float n1 = ex * cyv;
+                        const float fx = bz - oz;
+                        bx = SceneFloat(24u) * scene_v + bx;
+                        float n2 = ez * fx;
+                        const float fz = bx - ox;
+                        n1 = fx * -ey + n1;
+                        float l2 = n1 * n1;
+                        float n3 = ey * fz;
+                        n2 = fz * -ex + n2;
+                        l2 = n2 * n2 + l2;
+                        n3 = cyv * -ez + n3;
+                        l2 = n3 * n3 + l2;
+                        const float inv = 1.0 / sqrt(l2);
+                        normal = vec3(inv * n1, inv * n2, inv * n3);
+                    }
+                }
+            }
+        }
+    }
+    return hit;
+}
+
+// The velocity after a bounce off a surface: against the normal times bounce, along it less the
+// friction, and scatter of it in a random direction.
+vec3 Bounced(vec3 velocity, vec3 normal, uint seed, float bounce, float friction, float scatter) {
+    const uint seed1 = 0x11u + seed;
+    const float n1 = float(0xc6395u ^ seed1);
+    const float n2 = float(0xc6395u ^ seed);
+    float dot = velocity.x * normal.x;
+    const float sg1 = uintBitsToFloat(0x3b800000u) * n1;
+    const float a2 = uintBitsToFloat(0x3ac01c14u) * n2;
+    dot = normal.y * velocity.y + dot;
+    const float fr2 = fract(abs(a2));
+    const float sg2 = uintBitsToFloat(0x3b800000u) * n2;
+    dot = normal.z * velocity.z + dot;
+    const float p1 = -normal.x * dot;
+    const float a1 = uintBitsToFloat(0x3ac01c14u) * n1;
+    const float h2 = uintBitsToFloat(0x402a91b9u) * fr2;
+    float b1 = bounce * p1;
+    const float keep = 1.0 - friction;
+    float p2 = -normal.y * dot;
+    const float fr1 = fract(abs(a1));
+    const float vx = dot * -normal.x + velocity.x;
+    p2 = bounce * p2;
+    const float p3 = -normal.z * dot;
+    const float h1 = uintBitsToFloat(0x402a91b9u) * fr1;
+    const float rx = vx * keep + b1;
+    const float vy = dot * -normal.y + velocity.y;
+    float sq = rx * rx;
+    const float ry = vy * keep + p2;
+    const float b3 = bounce * p3;
+    const float vz = dot * -normal.z + velocity.z;
+    const float hs1 = 0.0 > sg1 ? FlippedSign(h1) : h1;
+    const float hs2 = 0.0 > sg2 ? FlippedSign(h2) : h2;
+    const float angle = uintBitsToFloat(0x4016e1f2u) * hs2 + uintBitsToFloat(0xc0490fdbu);
+    const float turns = uintBitsToFloat(0x3e22f983u) * angle;
+    sq = ry * ry + sq;
+    const float rz = vz * keep + b3;
+    const float cz = uintBitsToFloat(0x3f401c14u) * hs1 + -1.0;
+    float cs = TurnCos(turns);
+    float s2 = -cz * cz + 1.0;
+    float sn = TurnSin(turns);
+    sq = rz * rz + sq;
+    const float len = sqrt(sq);
+    const float keep2 = 1.0 - scatter;
+    cs = scatter * cs;
+    s2 = sqrt(s2);
+    sn = scatter * sn;
+    const float sl = scatter * len;
+    const float kz = keep2 * rz;
+    cs = cs * s2;
+    const float kx = keep2 * rx;
+    sn = sn * s2;
+    const float ky = keep2 * ry;
+    vec3 bounced;
+    bounced.z = sl * cz + kz;
+    bounced.x = len * cs + kx;
+    bounced.y = len * sn + ky;
+    return bounced;
+}
+
+// The turn after a bounce, by its kind (the bounce byte's low 2 bits). In turn mode 1, a direction,
+// kind 1 takes the surface's normal. In turn mode 2, a spin about an axis, kind 1 lies flat on the
+// surface and kind 2 adds a random angle.
+void TurnAtBounce(uint turn_mode, uint turn_kind, uint seed, vec3 normal, inout vec4 turn) {
+    vec3 t = turn.xyz;
+    if (1u != turn_mode) {
+        if (turn_mode == 2u) {
+            if (turn_kind != 1u) {
+                if (turn_kind == 2u) {
+                    const uint state = NextWordState(0x277u + seed);
+                    float a = WordHash(state) * uintBitsToFloat(0x4016e1f2u) + turn.z;
+                    a = uintBitsToFloat(0xc0490fdbu) + a;
+                    t.z = WrapAngle(a);
+                }
+            } else {
+                t.z = 0.0;
+                turn.w = 0.0;
+                if (!(normal.y >= uintBitsToFloat(0x3f7fbe77u))) {
+                    turn.w = uintBitsToFloat(0x40490fdbu);
+                    if (!(normal.y <= uintBitsToFloat(0xbf7fbe77u))) {
+                        float h = normal.z * normal.z;
+                        h = normal.x * normal.x + h;
+                        h = sqrt(h);
+                        const float c2 = -normal.y * normal.y + 1.0;
+                        const bool big = uintBitsToFloat(0x38d1b717u) < h;
+                        const float s = sqrt(c2);
+                        h = big ? h : 1.0;
+                        const float inv = 1.0 / h;
+                        t.x = inv * normal.z;
+                        const float mx = 0.0 - normal.x;
+                        turn.w = GameAsin(s);
+                        const float side = mx * inv;
+                        t.y = 0.0;
+                        t.z = 0.0;
+                        if (0.0 > side) {
+                            t.x = FlippedSign(t.x);
+                            turn.w = uintBitsToFloat(0x40c90fdbu) - turn.w;
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        t = turn_kind != 1u ? turn.xyz : normal;
+    }
+    turn.xyz = t;
+}
+
 // Effector type 5, a collider: the particle spins (turn mode 2) and bounces off the effector's
 // shape (word 14), where the strength from word 24 at the centre to 25 at the edge is above 0.
 // Without a shape it bounces off the scene's depth, within the description's word 19 times its
@@ -845,104 +1056,7 @@ void ColliderEffector(uint effector, uint effector_description, uint k, uint see
             hit = StuckDepthHit(place, moved, size, DescriptionFloat(effector_description, 19u),
                                 normal);
         } else {
-            // The new place against the scene's depth.
-            const float w34 = SceneFloat(34u);
-            float cw = moved.x * SceneFloat(3u) + w34 * SceneFloat(15u);
-            const float zx = SceneFloat(2u) * moved.x;
-            float cz = moved.y * SceneFloat(6u) + zx;
-            cw = SceneFloat(7u) * moved.y + cw;
-            cw = SceneFloat(11u) * moved.z + cw;
-            cz = SceneFloat(10u) * moved.z + cz;
-            const float to_w = 1.0 / cw;
-            const float new_z = to_w * (view.offset.z + cz);
-            if (!(max(abs(view.z), abs(new_z)) > 1.0)) {
-                float cx = ClipSum(0u, moved);
-                const float new_x = to_w * (view.offset.x + cx);
-                if (!(max(abs(view.x), abs(new_x)) > 1.0)) {
-                    float cy = ClipSum(1u, moved);
-                    const float new_y = to_w * (view.offset.y + cy);
-                    if (!(max(abs(view.y), abs(new_y)) > 1.0)) {
-                        const float u = 0.5 * new_x + 0.5;
-                        const float v = -0.5 * new_y + 0.5;
-                        const float scene = SceneDepth(vec2(u, v));
-                        const float near = SceneFloat(36u);
-                        const float to_new = 1.0 / (new_z - near);
-                        const float thickness = DescriptionFloat(effector_description, 19u);
-                        const float to_scene = 1.0 / (scene - near);
-                        const float scene_after = view.depth_scale * to_scene + 1.0;
-                        const float scene_linear = view.depth_scale * to_scene;
-                        const float band = thickness * size;
-                        const float new_front = view.depth_scale * to_new + -band;
-                        const float new_back = to_new * view.depth_scale + band;
-                        const bool front_ok = new_front < scene_after;
-                        const bool back_ok = new_back > scene_linear;
-                        const float old_back = thickness * size + view.linear;
-                        const float old_front = -thickness * size + view.linear;
-                        const bool old_back_ok = old_back > view.scene;
-                        const bool old_front_ok = old_front < view.scene_after;
-                        const uint now_in = back_ok && front_ok ? 1u : 0u;
-                        uint was_in = old_back_ok && old_front_ok ? 1u : 0u;
-                        if (was_in != now_in) {
-                            was_in = was_in | ((view.behind ? 1u : 0u) & now_in);
-                            hit = 2u;
-                            if (0u == was_in) {
-                                // The scene's normal there: two more depth samples a texel
-                                // along, back through the inverse projection, crossed.
-                                const float u1 = view.texel.x + u;
-                                const float scene_u = SceneDepth(vec2(u1, v));
-                                const float sx1 = 2.0 * u1 + -1.0;
-                                const float sx0 = 2.0 * u + -1.0;
-                                float az = SceneFloat(18u) * sx1 + view.inverse_offset.z;
-                                const float sy0 = -2.0 * v + 1.0;
-                                const float v1 = v + view.texel.y;
-                                const float scene_v = SceneDepth(vec2(u, v1));
-                                float bz = SceneFloat(18u) * sx0 + view.inverse_offset.z;
-                                float by = SceneFloat(17u) * sx0 + view.inverse_offset.y;
-                                const float sy1 = -2.0 * v1 + 1.0;
-                                float oz = SceneFloat(22u) * sy0 + bz;
-                                float cyv = SceneFloat(21u) * sy1 + by;
-                                float ay = SceneFloat(17u) * sx1 + view.inverse_offset.y;
-                                float ax = SceneFloat(16u) * sx1 + view.inverse_offset.x;
-                                float bx = SceneFloat(16u) * sx0 + view.inverse_offset.x;
-                                az = SceneFloat(22u) * sy0 + az;
-                                by = SceneFloat(21u) * sy0 + by;
-                                ay = SceneFloat(21u) * sy0 + ay;
-                                ax = SceneFloat(20u) * sy0 + ax;
-                                float ox = SceneFloat(20u) * sy0 + bx;
-                                oz = SceneFloat(26u) * scene + oz;
-                                by = SceneFloat(25u) * scene + by;
-                                bz = SceneFloat(22u) * sy1 + bz;
-                                ox = SceneFloat(24u) * scene + ox;
-                                bx = SceneFloat(20u) * sy1 + bx;
-                                hit = 1u;
-                                az = SceneFloat(26u) * scene_u + az;
-                                const float ex = az - oz;
-                                ay = SceneFloat(25u) * scene_u + ay;
-                                ax = SceneFloat(24u) * scene_u + ax;
-                                const float ey = ay - by;
-                                const float ez = ax - ox;
-                                cyv = SceneFloat(25u) * scene_v + cyv;
-                                cyv = cyv - by;
-                                bz = SceneFloat(26u) * scene_v + bz;
-                                float n1 = ex * cyv;
-                                const float fx = bz - oz;
-                                bx = SceneFloat(24u) * scene_v + bx;
-                                float n2 = ez * fx;
-                                const float fz = bx - ox;
-                                n1 = fx * -ey + n1;
-                                float l2 = n1 * n1;
-                                float n3 = ey * fz;
-                                n2 = fz * -ex + n2;
-                                l2 = n2 * n2 + l2;
-                                n3 = cyv * -ez + n3;
-                                l2 = n3 * n3 + l2;
-                                const float inv = 1.0 / sqrt(l2);
-                                normal = vec3(inv * n1, inv * n2, inv * n3);
-                            }
-                        }
-                    }
-                }
-            }
+            hit = DepthHit(view, moved, size, effector_description, normal);
         }
         if (0u != hit) {
             next = place;
@@ -980,109 +1094,15 @@ void ColliderEffector(uint effector, uint effector_description, uint k, uint see
                     friction = factors.y;
                     bounce = factors.x;
                 }
-                const uint seed1 = 0x11u + seed;
-                const float n1 = float(0xc6395u ^ seed1);
-                const float n2 = float(0xc6395u ^ seed);
-                float dot = velocity.x * normal.x;
-                const float sg1 = uintBitsToFloat(0x3b800000u) * n1;
-                const float a2 = uintBitsToFloat(0x3ac01c14u) * n2;
-                dot = normal.y * velocity.y + dot;
-                const float fr2 = fract(abs(a2));
-                const float sg2 = uintBitsToFloat(0x3b800000u) * n2;
-                dot = normal.z * velocity.z + dot;
-                const float p1 = -normal.x * dot;
-                const float a1 = uintBitsToFloat(0x3ac01c14u) * n1;
-                const float h2 = uintBitsToFloat(0x402a91b9u) * fr2;
-                float b1 = bounce * p1;
-                const float keep = 1.0 - friction;
-                float p2 = -normal.y * dot;
-                const float fr1 = fract(abs(a1));
-                const float vx = dot * -normal.x + velocity.x;
-                p2 = bounce * p2;
-                const float p3 = -normal.z * dot;
-                const float h1 = uintBitsToFloat(0x402a91b9u) * fr1;
-                const float rx = vx * keep + b1;
-                const float vy = dot * -normal.y + velocity.y;
-                float sq = rx * rx;
-                const float ry = vy * keep + p2;
-                const float b3 = bounce * p3;
-                const float vz = dot * -normal.z + velocity.z;
-                const float hs1 = 0.0 > sg1 ? FlippedSign(h1) : h1;
-                const float hs2 = 0.0 > sg2 ? FlippedSign(h2) : h2;
-                const float angle =
-                    uintBitsToFloat(0x4016e1f2u) * hs2 + uintBitsToFloat(0xc0490fdbu);
-                const float turns = uintBitsToFloat(0x3e22f983u) * angle;
-                sq = ry * ry + sq;
-                const float rz = vz * keep + b3;
-                const float cz = uintBitsToFloat(0x3f401c14u) * hs1 + -1.0;
-                float cs = TurnCos(turns);
-                float s2 = -cz * cz + 1.0;
-                float sn = TurnSin(turns);
-                sq = rz * rz + sq;
-                const float len = sqrt(sq);
-                const float keep2 = 1.0 - scatter;
-                cs = scatter * cs;
-                s2 = sqrt(s2);
-                sn = scatter * sn;
-                const float sl = scatter * len;
-                const float kz = keep2 * rz;
-                cs = cs * s2;
-                const float kx = keep2 * rx;
-                sn = sn * s2;
-                const float ky = keep2 * ry;
-                velocity.z = sl * cz + kz;
-                velocity.x = len * cs + kx;
-                velocity.y = len * sn + ky;
+                velocity = Bounced(velocity, normal, seed, bounce, friction, scatter);
                 next.z = step * velocity.z + place.z;
                 next.x = step * velocity.x + place.x;
                 next.y = step * velocity.y + place.y;
-                vec3 t = turn.xyz;
-                if (1u != turn_mode) {
-                    if (turn_mode == 2u) {
-                        if (turn_kind != 1u) {
-                            if (turn_kind == 2u) {
-                                const uint state = NextWordState(0x277u + seed);
-                                float a = WordHash(state) * uintBitsToFloat(0x4016e1f2u) + turn.z;
-                                a = uintBitsToFloat(0xc0490fdbu) + a;
-                                t.z = WrapAngle(a);
-                            }
-                        } else {
-                            t.z = 0.0;
-                            turn.w = 0.0;
-                            if (!(normal.y >= uintBitsToFloat(0x3f7fbe77u))) {
-                                turn.w = uintBitsToFloat(0x40490fdbu);
-                                if (!(normal.y <= uintBitsToFloat(0xbf7fbe77u))) {
-                                    float h = normal.z * normal.z;
-                                    h = normal.x * normal.x + h;
-                                    h = sqrt(h);
-                                    const float c2 = -normal.y * normal.y + 1.0;
-                                    const bool big = uintBitsToFloat(0x38d1b717u) < h;
-                                    const float s = sqrt(c2);
-                                    h = big ? h : 1.0;
-                                    const float inv = 1.0 / h;
-                                    t.x = inv * normal.z;
-                                    const float mx = 0.0 - normal.x;
-                                    turn.w = GameAsin(s);
-                                    const float side = mx * inv;
-                                    t.y = 0.0;
-                                    t.z = 0.0;
-                                    if (0.0 > side) {
-                                        t.x = FlippedSign(t.x);
-                                        turn.w = uintBitsToFloat(0x40c90fdbu) - turn.w;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    t = turn_kind != 1u ? turn.xyz : normal;
-                }
+                TurnAtBounce(turn_mode, turn_kind, seed, normal, turn);
                 if (response != 1u) {
-                    turn.xyz = t;
                     next_left = response != 2u ? left : uintBitsToFloat(0x3a83126fu);
                 } else {
                     flags = 0x40u | (((k & 7u) << 3) | (0xffffff87u & flags));
-                    turn.xyz = t;
                     next_left = left;
                 }
             }
