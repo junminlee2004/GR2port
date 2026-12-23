@@ -8,6 +8,7 @@
 #extension GL_GOOGLE_include_directive : require
 
 #include "scene.glsl"
+#include "view_place.glsl"
 #include "point_lights.glsl"
 #include "frame_texel.glsl"
 
@@ -376,9 +377,8 @@ void main() {
         1.0 / (LIGHT.inverse_projection.z * (1.0 - 2.0 * depth) + LIGHT.inverse_projection.w);
     // The upscaler's jitter moved the surface this depth belongs to by its offset.
     const vec2 drawn = (gl_FragCoord.xy - vec2(LIGHT.jitter[0], LIGHT.jitter[1])) / frame_size;
-    const vec2 ndc = vec2(2.0 * drawn.x - 1.0, 1.0 - 2.0 * drawn.y);
     const vec3 position =
-        vec3(LIGHT.inverse_projection.xy * distance_to_eye * ndc, -distance_to_eye);
+        PlaceInView(LIGHT.inverse_projection.xy, ClipPlace(drawn), distance_to_eye);
     // The first light of the pixel's cell of the grid, asked for beside the surface.
     uint cell = 0u;
     uint light_index = ~0u;

@@ -5,6 +5,7 @@
 #extension GL_GOOGLE_include_directive : require
 
 #include "scene.glsl"
+#include "view_place.glsl"
 
 // Motion Warp's nearest surfaces: for each block by block of the scene's pixels, the motion and
 // depth of the nearest surface within reach of it, and w 1 where it is the Character list's. Also
@@ -69,15 +70,44 @@ const float ShownDepth = 0.999;
 // mean, as an even spread does.
 const float Sqrt3 = 1.7320508;
 
-// velocity.comp's CameraMotion: a pixel at depth that moves with the camera.
+// The motion of a pixel at depth that moves with the camera.
 vec2 CameraMotion(ivec2 pixel, float depth) {
-    const vec2 center = (vec2(pixel) + 0.5) / g_scene_size;
-    const vec2 ndc = vec2(2.0 * center.x - 1.0, 1.0 - 2.0 * center.y);
-    const float distance_to_eye =
-        1.0 / (g_inverse_projection.z * (1.0 - 2.0 * depth) + g_inverse_projection.w);
-    const vec3 position = vec3(g_inverse_projection.xy * distance_to_eye * ndc, -distance_to_eye);
-    const vec4 previous = g_view_to_previous * vec4(position, 1.0);
-    return previous.xy / previous.w - ndc;
+    return CameraMotion(g_inverse_projection.xy, g_view_to_previous,
+                        ClipPlace((vec2(pixel) + 0.5) / g_scene_size),
+                        DistanceToEye(g_inverse_projection, depth));
+}
+
+// moved, the motion of the surface at uv, turned to the camera's at the distance of the fog's
+// shapes before it by as much as they show. nearest is the surface's reversed depth.
+vec2 BehindFog(vec2 moved, float nearest, vec2 uv) {
+    const vec3 column = textureLod(fog_shapes, uv, 0.0).rgb;
+    if (column.y > 0.0) {
+        // The sky lies behind all of the column's shapes, at their mean nearness.
+        float shapes = column.x;
+        float nearness = column.y / column.x;
+        if (nearest > 0.0) {
+            // The shapes nearer than the surface count, taken as even over the nearnesses their
+            // mean and spread tell, at the middle of that part. fog_apply.frag takes the
+            // surface's distance from the reversed depth in the same way.
+            const float surface = MovingDistance * (g_apply_depth.x * (1.0 - 2.0 * nearest) +
+                                                    g_apply_depth.y);
+            const float half_width = Sqrt3 * column.z / column.x;
+            const float nearest_shape = nearness + half_width;
+            shapes *= clamp((nearest_shape - surface) / max(2.0 * half_width, 1e-6), 0.0, 1.0);
+            nearness =
+                0.5 * (clamp(surface, nearness - half_width, nearest_shape) + nearest_shape);
+        }
+        const float share =
+            nearest > 0.0 ? clamp((shapes - (1.0 - SurfaceShown)) /
+                                      (SurfaceShown - SurfaceHidden),
+                                  0.0, 1.0)
+                          : min(SkyShapes * shapes, 1.0);
+        moved = mix(moved,
+                    CameraMotion(g_inverse_projection.xy, g_view_to_previous, ClipPlace(uv),
+                                 MovingDistance / nearness),
+                    share);
+    }
+    return moved;
 }
 
 // The pixels a gather at the corner between four pixels returns, from the corner's lower one.
@@ -168,36 +198,7 @@ vec4 Surface(ivec2 texel, bool gathered, float nearest, ivec2 at) {
     }
     nearest = max(nearest, sprite_surface.z);
     if (fog_moves != 0u && !sprite && character_surface == 0.0 && !holds) {
-        const vec2 uv = (vec2(nearest_at) + 0.5) / vec2(frame);
-        const vec3 column = textureLod(fog_shapes, uv, 0.0).rgb;
-        if (column.y > 0.0) {
-            // The sky lies behind all of the column's shapes, at their mean nearness.
-            float shapes = column.x;
-            float nearness = column.y / column.x;
-            if (nearest > 0.0) {
-                // The shapes nearer than the surface count, taken as even over the nearnesses their
-                // mean and spread tell, at the middle of that part. fog_apply.frag takes the
-                // surface's distance from the reversed depth in the same way.
-                const float surface = MovingDistance * (g_apply_depth.x * (1.0 - 2.0 * nearest) +
-                                                        g_apply_depth.y);
-                const float half_width = Sqrt3 * column.z / column.x;
-                const float nearest_shape = nearness + half_width;
-                shapes *= clamp((nearest_shape - surface) / max(2.0 * half_width, 1e-6), 0.0, 1.0);
-                nearness =
-                    0.5 * (clamp(surface, nearness - half_width, nearest_shape) + nearest_shape);
-            }
-            const float share =
-                nearest > 0.0 ? clamp((shapes - (1.0 - SurfaceShown)) /
-                                          (SurfaceShown - SurfaceHidden),
-                                      0.0, 1.0)
-                              : min(SkyShapes * shapes, 1.0);
-            const float fog_distance = MovingDistance / nearness;
-            const vec2 ndc = vec2(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y);
-            const vec4 previous =
-                g_view_to_previous *
-                vec4(g_inverse_projection.xy * fog_distance * ndc, -fog_distance, 1.0);
-            moved = mix(moved, previous.xy / previous.w - ndc, share);
-        }
+        moved = BehindFog(moved, nearest, (vec2(nearest_at) + 0.5) / vec2(frame));
     }
     return vec4(moved, nearest, character_surface);
 }
