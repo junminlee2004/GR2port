@@ -196,8 +196,7 @@ bool WarpFromHistory() {
         0.5 * (now.z - (scale * now.z + matrix[3].z - scale * matrix[3].w));
     gl_Position = vec4(now.xy, depth, now.z);
     if (last_clip.z > 0.0) {
-        const vec3 moved = ClipFromEdge(now, now + share * Steadiness() * (now - last_clip));
-        gl_Position = vec4(moved.xy, depth / now.z * moved.z, moved.z);
+        gl_Position = CarriedOn(now, depth, last_clip, share * Steadiness());
     }
     // Only a character with an alpha step reads its texture (character_depth.frag's Shade).
     texcoord = vec2(0.0);
@@ -259,15 +258,9 @@ void main() {
     clip.z = 0.5 * (clip.w - clip.z);
     gl_Position = clip;
 #ifdef CHARACTER_WARP
-    // Motion Warp's frame: the vertex goes on by share of its motion since the last frame, at this
-    // frame's depth. It goes on in clip space, before the divide by w: a vertex just in front of
-    // the camera's plane in the last frame had a place on the screen far outside it, which, carried
-    // on, threw the vertex across the screen. The motion goes on as far as it held steady, and as
-    // the frame's edges let it (warp_edge.glsl).
+    // The motion goes on as far as it held steady.
     if (last_clip.z > 0.0) {
-        const vec3 moved = ClipFromEdge(
-            clip.xyw, clip.xyw + share * Steadiness() * (clip.xyw - last_clip));
-        gl_Position = vec4(moved.xy, clip.z / clip.w * moved.z, moved.z);
+        gl_Position = CarriedOn(clip.xyw, clip.z, last_clip, share * Steadiness());
     }
 #endif
 

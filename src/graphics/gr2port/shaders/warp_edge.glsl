@@ -27,4 +27,13 @@ vec3 ClipFromEdge(vec3 clip, vec3 moved) {
     return vec3((place + ahead) * moved.z, moved.z);
 }
 
+// Where Motion Warp carries a vertex at depth and at clip, whose clip position in the last frame was
+// last, in front of its camera (x, y and w of each): on by share of its motion, at the same depth,
+// as the frame's edges let it. It goes on before the divide by w: a vertex just in front of the last
+// frame's camera plane would else be thrown across the screen.
+vec4 CarriedOn(vec3 clip, float depth, vec3 last, float share) {
+    const vec3 moved = ClipFromEdge(clip, clip + share * (clip - last));
+    return vec4(moved.xy, depth / clip.z * moved.z, moved.z);
+}
+
 #endif

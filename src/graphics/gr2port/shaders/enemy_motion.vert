@@ -74,11 +74,8 @@ void main() {
         before = last_clip_history.entries[last + vertex].clip;
     }
 #ifdef ENEMY_WARP
-    // Motion Warp's frame, at this frame's depth. The vertex goes on before the divide by w: one
-    // just in front of the last frame's camera plane would else be thrown across the screen.
     if (before.z > 0.0) {
-        const vec3 moved = ClipFromEdge(clip.xyw, clip.xyw + share * (clip.xyw - before));
-        gl_Position = vec4(moved.xy, clip.z / clip.w * moved.z, moved.z);
+        gl_Position = CarriedOn(clip.xyw, clip.z, before, share);
     }
 #else
     const uint history = words.words[ClipHistoryWord];
