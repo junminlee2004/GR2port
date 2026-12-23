@@ -453,6 +453,8 @@
 # gravity_slide.cpp StayStuck, Stick: the test that keeps a slide on the ground
 0x8b11b3 10
 0x8b12de 6
+# mouse_camera.cpp TurnPart: how fast the camera's turn follows the stick
+0x155e229 9
 # turn_blends.cpp Blends: the rotations that follow Kat's
 0x8fe722 16
 0x8fe823 8

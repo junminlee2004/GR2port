@@ -4,11 +4,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <xbyak/xbyak.h>
 
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
 #include "input/mouse_look.h"
 
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/mouse_camera.h"
 #include "graphics/gr2port/photo_tilt.h"
@@ -27,11 +29,27 @@ constexpr Hooks::Entry Turn{0x155be10, 6, Hooks::FramePrologue};
 constexpr VAddr ShiftCameraStart = 0x1562700;
 constexpr VAddr ShiftCameraEnd = 0x1562700 + 15806;
 
+// FUN_0155da10, after the turn: the camera's turning speed goes 0.2 to 0.5 of the way to it each
+// frame: vmulss xmm2, xmm4, xmm2; vpsrad xmm4, xmm3, 31 has that part in xmm2.
+constexpr Hooks::Entry TurnPart{
+    0x155e229, 9, {0xc5, 0xda, 0x59, 0xd2, 0xc5, 0xd9, 0x72, 0xe3, 0x1f}};
+constexpr u32 TurnPartRegister = 2;
+constexpr size_t TurnPartStubBytes = 1024;
+
 // void FUN_01567bd0(camera, ...): the camera on foot turns its orientation at camera + 0xc0 by the
 // stick itself, about the Y axis of the quaternion at FollowFrame, which follows Kat's gravity: on
 // a wall its Y axis is the wall's normal.
 constexpr Hooks::Entry Follow{0x1567bd0, 6, Hooks::FramePrologue};
 constexpr u64 FollowOrientation = 0xc0;
+
+// Where a camera keeps its eye and the point it looks at, before its orientation.
+struct Trail {
+    u64 eye;
+    u64 focus;
+};
+constexpr Trail ShiftTrail{0x40, 0x20};
+constexpr Trail FollowTrail{0x70, 0x40};
+
 // The time the follow camera's pitch easing lasts, a float. While it eases, as after a change of
 // gravity style, it rebuilds the orientation from the copy at +0xb0, which drops a turn written at
 // FollowOrientation. The game zeroes the time when the stick turns the pitch.
@@ -95,6 +113,8 @@ struct Speeds {
 
 VAddr g_base = 0;
 TurnFunction g_turn = nullptr;
+// Whether the mouse, not the stick, turned a camera last.
+bool g_mouse_turned = false;
 Speeds g_foot{1.0f, 1.0f};
 Speeds g_shift{1.0f, 1.0f};
 
@@ -216,9 +236,10 @@ void TurnBlendStart(const Vector& frame_up, float yaw, float pitch) {
 // Turns the orientation quaternion at address by the mouse's movement since the last call, in the
 // space of frame; true when the mouse moved. If takes is false, the movement is dropped, as the
 // stick's would be. A comic page's tilt and photo mode's Rotate Camera take the mouse instead. If
-// level is true, the orientation's roll in frame is taken out first.
+// level is true, the orientation's roll in frame is taken out first. The eye goes a part of the
+// way to its place each frame, which would delay the turn, so the eye at trail takes it too.
 bool TurnByMouse(VAddr orientation, const Quaternion& frame, const Speeds& speeds, bool takes,
-                 bool level) {
+                 bool level, const Trail* trail) {
     if (StickTilt::ComicPageShown() || PhotoTilt::TakesMouse()) {
         return false;
     }
@@ -253,6 +274,14 @@ bool TurnByMouse(VAddr orientation, const Quaternion& frame, const Speeds& speed
     }
     result = {result.x / length, result.y / length, result.z / length, result.w / length};
     std::memcpy(reinterpret_cast<void*>(orientation), &result, sizeof(result));
+    if (trail != nullptr) {
+        const Vector eye = LoadVector(orientation - trail->eye);
+        const Vector focus = LoadVector(orientation - trail->focus);
+        const Vector offset = Turned(Multiply(result, Conjugate(q)),
+                                     {eye.x - focus.x, eye.y - focus.y, eye.z - focus.z});
+        StoreVector(orientation - trail->eye,
+                    {focus.x + offset.x, focus.y + offset.y, focus.z + offset.z});
+    }
     TurnBlendStart(Turned(frame, {0.0f, 1.0f, 0.0f}), yaw, pitch);
     return true;
 }
@@ -266,8 +295,18 @@ bool PS4_SYSV_ABI OnTurn(float weight, u64 state, u64 orientation, u64 frame, u6
     // it in its own frame.
     Quaternion base;
     std::memcpy(&base, reinterpret_cast<const void*>(shifting ? orientation : frame), sizeof(base));
-    return TurnByMouse(orientation, base, shifting ? g_shift : g_foot, StickTurnsCamera(), false) ||
-           turned;
+    const bool by_mouse = TurnByMouse(orientation, base, shifting ? g_shift : g_foot,
+                                      StickTurnsCamera(), false, shifting ? &ShiftTrail : nullptr);
+    if (by_mouse || turned) {
+        g_mouse_turned = by_mouse;
+    }
+    return by_mouse || turned;
+}
+
+// The part of a 30 fps frame, made one of this frame, so the stick's turn starts and stops as at 30
+// fps. The mouse keeps the game's part of each frame: it lags the least that way.
+float PS4_SYSV_ABI OnTurnPart(float part) {
+    return g_mouse_turned ? part : 1.0f - std::pow(1.0f - part, Read<float>(FrameShare));
 }
 
 void PS4_SYSV_ABI OnFollow(u32, const Hooks::Registers* registers, u64) {
@@ -275,7 +314,7 @@ void PS4_SYSV_ABI OnFollow(u32, const Hooks::Registers* registers, u64) {
     // A look the game forces on this camera can leave it rolled in its frame. The picture keeps
     // the frame's up, but the mouse would pitch about the rolled axis, so its turn levels it first.
     if (TurnByMouse(registers->rdi + FollowOrientation, Read<Quaternion>(FollowFrame), g_foot,
-                    takes, true)) {
+                    takes, true, &FollowTrail)) {
         *reinterpret_cast<float*>(registers->rdi + FollowEaseTime) = 0.0f;
     }
 }
@@ -297,6 +336,26 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         LOG_ERROR(Render_Vulkan, "GR2port: the camera on foot is not the expected code");
     }
     LOG_INFO(Render_Vulkan, "GR2port: the mouse turns the camera");
+    if (Settings::Get().game.frame_rate == 30) {
+        return;
+    }
+    if (capacity - c.getSize() < TurnPartStubBytes) {
+        LOG_ERROR(Render_Vulkan, "GR2port: no room for the hook of the camera's turning speed");
+        return;
+    }
+    using namespace Xbyak::util;
+    const void* turn_part = c.getCurr();
+    c.db(TurnPart.bytes.data(), TurnPart.size);
+    Hooks::SaveRegisters(c);
+    c.vmovss(xmm0, dword[rsp + TurnPartRegister * Hooks::SavedVectorBytes]);
+    c.mov(rax, reinterpret_cast<u64>(&OnTurnPart));
+    c.call(rax);
+    c.vmovss(dword[rsp + TurnPartRegister * Hooks::SavedVectorBytes], xmm0);
+    Hooks::RestoreRegisters(c);
+    c.jmp(Hooks::Code(module_base, TurnPart.address + TurnPart.size));
+    if (Hooks::Replace(module_base, TurnPart, c, capacity, turn_part) != Hooks::Result::Hooked) {
+        LOG_ERROR(Render_Vulkan, "GR2port: the camera's turning speed is not the expected code");
+    }
 }
 
 } // namespace Gr2Port::MouseCamera
