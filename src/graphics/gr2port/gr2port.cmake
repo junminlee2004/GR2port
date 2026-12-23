@@ -552,11 +552,12 @@ gr2port_add_shader(particle_surface_shadow.vert particle_surface_shadow_vert)
 gr2port_add_shader(particle_surface_shadow.vert particle_surface_shadow_budget_vert
                    -DSHADOW_BUDGET)
 gr2port_add_shader(particle_surface_color.frag particle_surface_color_frag)
-gr2port_add_shader(particle_surface_color.vert particle_surface_color_vert)
+gr2port_add_shader(particle_surface.vert particle_surface_color_vert -DVERTEX_COLOR)
 gr2port_add_shader(particle_surface_tangent.frag particle_surface_tangent_frag)
-gr2port_add_shader(particle_surface_tangent.vert particle_surface_tangent_vert)
+gr2port_add_shader(particle_surface.vert particle_surface_tangent_vert -DTANGENT)
 gr2port_add_shader(particle_surface_tangent_color.frag particle_surface_tangent_color_frag)
-gr2port_add_shader(particle_surface_tangent_color.vert particle_surface_tangent_color_vert)
+gr2port_add_shader(particle_surface.vert particle_surface_tangent_color_vert -DTANGENT
+                   -DVERTEX_COLOR)
 gr2port_add_shader(sprite.vert sprite_vert)
 # The fog passes' sprites read their material's values once a corner.
 gr2port_add_shader(sprite.vert sprite_material_vert -DPARTICLE_MATERIAL_OUTPUTS)
