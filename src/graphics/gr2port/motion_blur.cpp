@@ -104,18 +104,8 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format) {
     g_memory = &memory;
     g_scene_format = scene_format;
     const auto& dl = device.dispatch;
-    vk::SamplerCreateInfo sampler_info{
-        .magFilter = vk::Filter::eNearest,
-        .minFilter = vk::Filter::eNearest,
-        .mipmapMode = vk::SamplerMipmapMode::eNearest,
-        .addressModeU = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeV = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeW = vk::SamplerAddressMode::eClampToEdge,
-    };
-    g_point = device.device.createSampler(sampler_info, nullptr, dl).value;
-    sampler_info.magFilter = vk::Filter::eLinear;
-    sampler_info.minFilter = vk::Filter::eLinear;
-    g_linear = device.device.createSampler(sampler_info, nullptr, dl).value;
+    g_point = CreateSampler(device, vk::Filter::eNearest);
+    g_linear = CreateSampler(device, vk::Filter::eLinear);
     constexpr auto Compute = vk::ShaderStageFlagBits::eCompute;
     constexpr auto Fragment = vk::ShaderStageFlagBits::eFragment;
     // Motion blur Low's tiles read the neighbour maxima.

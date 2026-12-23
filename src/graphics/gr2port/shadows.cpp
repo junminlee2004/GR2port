@@ -156,15 +156,7 @@ bool CreateSet(const Device& d) {
         .compareOp = vk::CompareOp::eLess,
     };
     g_sampler = d.device.createSampler(sampler_info, nullptr, dl).value;
-    const vk::SamplerCreateInfo depth_sampler_info{
-        .magFilter = vk::Filter::eNearest,
-        .minFilter = vk::Filter::eNearest,
-        .mipmapMode = vk::SamplerMipmapMode::eNearest,
-        .addressModeU = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeV = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeW = vk::SamplerAddressMode::eClampToEdge,
-    };
-    g_depth_sampler = d.device.createSampler(depth_sampler_info, nullptr, dl).value;
+    g_depth_sampler = CreateSampler(d, vk::Filter::eNearest);
     constexpr vk::ShaderStageFlags Stages =
         vk::ShaderStageFlagBits::eFragment | vk::ShaderStageFlagBits::eCompute;
     constexpr auto Combined = vk::DescriptorType::eCombinedImageSampler;

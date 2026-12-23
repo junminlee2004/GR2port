@@ -79,18 +79,8 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
     g_scene_format = scene_format;
     g_depth_format = depth_format;
     const auto& dl = device.dispatch;
-    vk::SamplerCreateInfo sampler_info{
-        .magFilter = vk::Filter::eNearest,
-        .minFilter = vk::Filter::eNearest,
-        .mipmapMode = vk::SamplerMipmapMode::eNearest,
-        .addressModeU = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeV = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeW = vk::SamplerAddressMode::eClampToEdge,
-    };
-    g_depth_sampler = device.device.createSampler(sampler_info, nullptr, dl).value;
-    sampler_info.magFilter = vk::Filter::eLinear;
-    sampler_info.minFilter = vk::Filter::eLinear;
-    g_background_sampler = device.device.createSampler(sampler_info, nullptr, dl).value;
+    g_depth_sampler = CreateSampler(device, vk::Filter::eNearest);
+    g_background_sampler = CreateSampler(device, vk::Filter::eLinear);
     constexpr auto Sampled = vk::DescriptorType::eSampledImage;
     constexpr auto Sampler = vk::DescriptorType::eSampler;
     constexpr auto Fragment = vk::ShaderStageFlagBits::eFragment;

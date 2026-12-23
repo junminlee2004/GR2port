@@ -2026,19 +2026,8 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
     g_scene_format = scene_format;
     g_depth_format = depth_format;
     const auto& dl = device.dispatch;
-    const vk::SamplerCreateInfo curve_info{
-        .magFilter = vk::Filter::eLinear,
-        .minFilter = vk::Filter::eLinear,
-        .mipmapMode = vk::SamplerMipmapMode::eNearest,
-        .addressModeU = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeV = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeW = vk::SamplerAddressMode::eClampToEdge,
-    };
-    g_curve_sampler = device.device.createSampler(curve_info, nullptr, dl).value;
-    vk::SamplerCreateInfo depth_info = curve_info;
-    depth_info.magFilter = vk::Filter::eNearest;
-    depth_info.minFilter = vk::Filter::eNearest;
-    g_depth_sampler = device.device.createSampler(depth_info, nullptr, dl).value;
+    g_curve_sampler = CreateSampler(device, vk::Filter::eLinear);
+    g_depth_sampler = CreateSampler(device, vk::Filter::eNearest);
     constexpr auto Sampled = vk::DescriptorType::eSampledImage;
     constexpr auto Sampler = vk::DescriptorType::eSampler;
     constexpr auto Compute = vk::ShaderStageFlagBits::eCompute;

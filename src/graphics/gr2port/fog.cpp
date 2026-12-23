@@ -125,19 +125,6 @@ Pipeline g_behind;
 constexpr auto Combined = vk::DescriptorType::eCombinedImageSampler;
 constexpr auto Storage = vk::DescriptorType::eStorageImage;
 
-vk::Sampler CreateSampler(vk::Filter filter, vk::SamplerAddressMode xy, vk::SamplerAddressMode z) {
-    const vk::SamplerCreateInfo info{
-        .magFilter = filter,
-        .minFilter = filter,
-        .mipmapMode = vk::SamplerMipmapMode::eNearest,
-        .addressModeU = xy,
-        .addressModeV = xy,
-        .addressModeW = z,
-        .borderColor = vk::BorderColor::eFloatTransparentBlack,
-    };
-    return g_device->device.createSampler(info, nullptr, g_device->dispatch).value;
-}
-
 void Write(vk::DescriptorSet set, u32 binding, u32 element, vk::DescriptorType type,
            const Image& image, vk::Sampler sampler,
            vk::ImageLayout layout = vk::ImageLayout::eGeneral) {
@@ -493,14 +480,16 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format) {
         g_moving = memory.CreateImage(MovingFormat, {1, 1}, usage, vk::ImageAspectFlagBits::eColor);
         return g_scattered.image && g_moving.image;
     }
-    g_clamp_sampler = CreateSampler(vk::Filter::eLinear, vk::SamplerAddressMode::eClampToEdge,
-                                    vk::SamplerAddressMode::eClampToEdge);
-    g_wrap_sampler = CreateSampler(vk::Filter::eLinear, vk::SamplerAddressMode::eRepeat,
+    g_clamp_sampler =
+        CreateSampler(*g_device, vk::Filter::eLinear, vk::SamplerAddressMode::eClampToEdge,
+                      vk::SamplerAddressMode::eClampToEdge);
+    g_wrap_sampler = CreateSampler(*g_device, vk::Filter::eLinear, vk::SamplerAddressMode::eRepeat,
                                    vk::SamplerAddressMode::eRepeat);
-    g_map_sampler = CreateSampler(vk::Filter::eLinear, vk::SamplerAddressMode::eRepeat,
+    g_map_sampler = CreateSampler(*g_device, vk::Filter::eLinear, vk::SamplerAddressMode::eRepeat,
                                   vk::SamplerAddressMode::eClampToBorder);
-    g_nearest_sampler = CreateSampler(vk::Filter::eNearest, vk::SamplerAddressMode::eClampToEdge,
-                                      vk::SamplerAddressMode::eClampToEdge);
+    g_nearest_sampler =
+        CreateSampler(*g_device, vk::Filter::eNearest, vk::SamplerAddressMode::eClampToEdge,
+                      vk::SamplerAddressMode::eClampToEdge);
     if (!g_clamp_sampler || !g_wrap_sampler || !g_map_sampler || !g_nearest_sampler ||
         !CreateVolumes() || !CreateSets()) {
         LOG_ERROR(Render_Vulkan, "GR2port: the fog's volumes or sets failed");

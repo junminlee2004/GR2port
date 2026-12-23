@@ -165,19 +165,8 @@ bool AllocateSets(const Device& d, vk::DescriptorSetLayout layout,
 
 bool CreateSet(const Device& d) {
     const auto& dl = d.dispatch;
-    const vk::SamplerCreateInfo sampler_info{
-        .magFilter = vk::Filter::eNearest,
-        .minFilter = vk::Filter::eNearest,
-        .mipmapMode = vk::SamplerMipmapMode::eNearest,
-        .addressModeU = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeV = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeW = vk::SamplerAddressMode::eClampToEdge,
-    };
-    g_sampler = d.device.createSampler(sampler_info, nullptr, dl).value;
-    vk::SamplerCreateInfo linear_info = sampler_info;
-    linear_info.magFilter = vk::Filter::eLinear;
-    linear_info.minFilter = vk::Filter::eLinear;
-    g_linear_sampler = d.device.createSampler(linear_info, nullptr, dl).value;
+    g_sampler = CreateSampler(d, vk::Filter::eNearest);
+    g_linear_sampler = CreateSampler(d, vk::Filter::eLinear);
     constexpr auto Combined = vk::DescriptorType::eCombinedImageSampler;
     constexpr auto Storage = vk::DescriptorType::eStorageImage;
     constexpr auto Compute = vk::ShaderStageFlagBits::eCompute;

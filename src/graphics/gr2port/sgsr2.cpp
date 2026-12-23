@@ -122,18 +122,8 @@ bool Start(const Device& device, Memory& memory) {
     g_device = &device;
     g_memory = &memory;
     const auto& dl = device.dispatch;
-    vk::SamplerCreateInfo sampler_info{
-        .magFilter = vk::Filter::eNearest,
-        .minFilter = vk::Filter::eNearest,
-        .mipmapMode = vk::SamplerMipmapMode::eNearest,
-        .addressModeU = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeV = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeW = vk::SamplerAddressMode::eClampToEdge,
-    };
-    g_nearest = device.device.createSampler(sampler_info, nullptr, dl).value;
-    sampler_info.magFilter = vk::Filter::eLinear;
-    sampler_info.minFilter = vk::Filter::eLinear;
-    g_linear = device.device.createSampler(sampler_info, nullptr, dl).value;
+    g_nearest = CreateSampler(device, vk::Filter::eNearest);
+    g_linear = CreateSampler(device, vk::Filter::eLinear);
     const std::array<vk::DescriptorSetLayoutBinding, 3> bindings{{
         {0, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment},
         {1, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment},

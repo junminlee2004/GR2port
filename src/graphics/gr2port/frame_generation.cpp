@@ -660,15 +660,7 @@ void LogFailureOnce(const char* what, s32 result) {
 // Makes the pass that writes FSR 3.1.6's depth from the scene's.
 bool MakeDepthPass(const Device& device) {
     const auto& dl = device.dispatch;
-    const vk::SamplerCreateInfo sampler_info{
-        .magFilter = vk::Filter::eNearest,
-        .minFilter = vk::Filter::eNearest,
-        .mipmapMode = vk::SamplerMipmapMode::eNearest,
-        .addressModeU = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeV = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeW = vk::SamplerAddressMode::eClampToEdge,
-    };
-    g_sampler = device.device.createSampler(sampler_info, nullptr, dl).value;
+    g_sampler = CreateSampler(device, vk::Filter::eNearest);
     const std::array<vk::DescriptorSetLayoutBinding, 2> bindings{{
         {0, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eCompute,
          &g_sampler},
@@ -722,18 +714,8 @@ WarpPasses MakeWarpDraws(const Device& device, vk::Format format, Turn turn) {
 // picture read texel by texel, and the picture without the HUD filtered.
 bool MakeWarpPasses(const Device& device) {
     const auto& dl = device.dispatch;
-    vk::SamplerCreateInfo sampler_info{
-        .magFilter = vk::Filter::eNearest,
-        .minFilter = vk::Filter::eNearest,
-        .mipmapMode = vk::SamplerMipmapMode::eNearest,
-        .addressModeU = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeV = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeW = vk::SamplerAddressMode::eClampToEdge,
-    };
-    g_nearest = device.device.createSampler(sampler_info, nullptr, dl).value;
-    sampler_info.magFilter = vk::Filter::eLinear;
-    sampler_info.minFilter = vk::Filter::eLinear;
-    g_linear = device.device.createSampler(sampler_info, nullptr, dl).value;
+    g_nearest = CreateSampler(device, vk::Filter::eNearest);
+    g_linear = CreateSampler(device, vk::Filter::eLinear);
     constexpr auto Compute = vk::ShaderStageFlagBits::eCompute;
     // The warp runs as a compute pass or as the window's pixel program (DrawWindow).
     constexpr vk::ShaderStageFlags Warp = Compute | vk::ShaderStageFlagBits::eFragment;

@@ -78,6 +78,11 @@ struct Pipeline {
 vk::DescriptorSetLayout CreateSetLayout(const Device& device,
                                         std::span<const vk::DescriptorSetLayoutBinding> bindings);
 
+/// A sampler without mipmaps, clamped to the edge unless xy and z say otherwise.
+vk::Sampler CreateSampler(const Device& device, vk::Filter filter,
+                          vk::SamplerAddressMode xy = vk::SamplerAddressMode::eClampToEdge,
+                          vk::SamplerAddressMode z = vk::SamplerAddressMode::eClampToEdge);
+
 /// A pipeline for dynamic rendering with a dynamic viewport and scissor, no vertex input (the
 /// shaders pull their data by device address) and push constants for every stage.
 Pipeline CreateGraphicsPipeline(const Device& device, const GraphicsPipelineInfo& info);

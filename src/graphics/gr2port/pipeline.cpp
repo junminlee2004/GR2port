@@ -211,6 +211,20 @@ vk::DescriptorSetLayout CreateSetLayout(const Device& d,
         .value;
 }
 
+vk::Sampler CreateSampler(const Device& d, vk::Filter filter, vk::SamplerAddressMode xy,
+                          vk::SamplerAddressMode z) {
+    const vk::SamplerCreateInfo info{
+        .magFilter = filter,
+        .minFilter = filter,
+        .mipmapMode = vk::SamplerMipmapMode::eNearest,
+        .addressModeU = xy,
+        .addressModeV = xy,
+        .addressModeW = z,
+        .borderColor = vk::BorderColor::eFloatTransparentBlack,
+    };
+    return d.device.createSampler(info, nullptr, d.dispatch).value;
+}
+
 Pipeline CreateGraphicsPipeline(const Device& d, const GraphicsPipelineInfo& info) {
     const Building building{{"vertex", info.vertex},
                             {"tessellation control", info.tessellation_control},

@@ -308,19 +308,8 @@ bool g_meter_in_bloom = false;
 
 bool CreateSceneSet(const Device& d) {
     const auto& dl = d.dispatch;
-    const vk::SamplerCreateInfo sampler_info{
-        .magFilter = vk::Filter::eLinear,
-        .minFilter = vk::Filter::eLinear,
-        .mipmapMode = vk::SamplerMipmapMode::eNearest,
-        .addressModeU = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeV = vk::SamplerAddressMode::eClampToEdge,
-        .addressModeW = vk::SamplerAddressMode::eClampToEdge,
-    };
-    g_scene_sampler = d.device.createSampler(sampler_info, nullptr, dl).value;
-    vk::SamplerCreateInfo depth_info = sampler_info;
-    depth_info.magFilter = vk::Filter::eNearest;
-    depth_info.minFilter = vk::Filter::eNearest;
-    g_depth_sampler = d.device.createSampler(depth_info, nullptr, dl).value;
+    g_scene_sampler = CreateSampler(d, vk::Filter::eLinear);
+    g_depth_sampler = CreateSampler(d, vk::Filter::eNearest);
     const vk::DescriptorSetLayoutBinding binding{
         0, vk::DescriptorType::eCombinedImageSampler, 1,
         vk::ShaderStageFlagBits::eFragment | vk::ShaderStageFlagBits::eCompute, &g_scene_sampler};

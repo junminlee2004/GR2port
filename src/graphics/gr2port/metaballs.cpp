@@ -119,14 +119,7 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
             return false;
         }
     }
-    g_sampler = device.device
-                    .createSampler({.magFilter = vk::Filter::eNearest,
-                                    .minFilter = vk::Filter::eNearest,
-                                    .addressModeU = vk::SamplerAddressMode::eClampToEdge,
-                                    .addressModeV = vk::SamplerAddressMode::eClampToEdge,
-                                    .addressModeW = vk::SamplerAddressMode::eClampToEdge},
-                                   nullptr, dl)
-                    .value;
+    g_sampler = CreateSampler(device, vk::Filter::eNearest);
     const std::array<vk::DescriptorSetLayoutBinding, 3> bindings{{
         {0, vk::DescriptorType::eSampledImage, 1, vk::ShaderStageFlagBits::eFragment},
         {1, vk::DescriptorType::eSampler, 1, vk::ShaderStageFlagBits::eFragment, &g_sampler},
