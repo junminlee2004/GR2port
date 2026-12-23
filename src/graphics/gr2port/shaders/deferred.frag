@@ -51,35 +51,11 @@ const float OcclusionStart = 100.0;
 const float OcclusionRange = 1.0 / 60.0;
 
 #ifdef SPEEDUPS
-// The light block's values that branches read. main loads them before any test, once for the draw:
-// a load in a branch that pixels take apart waits there for memory.
-mat4 g_shadow_projection[Cascades];
-mat4 g_inverse_shadow_projection[Cascades];
-uint g_irradiance[2];
-float g_ibl_blend;
-
-uint g_grid_entries;
-// The grid's first word as read-only memory, which the driver loads once for the draw.
-layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer GridHeader {
-    uint entries;
-};
-
-// Branches, because a matrix picked by the cascade takes two choices for each of its 16 values.
-vec4 ByCascade(uint cascade, mat4 projections[Cascades], vec4 place) {
-    if (cascade == 2u) {
-        return projections[2] * place;
-    }
-    return cascade == 1u ? projections[1] * place : projections[0] * place;
-}
-#define TO_SHADOW(cascade, place) ByCascade(cascade, g_shadow_projection, place)
-#define FROM_SHADOW(cascade, place) ByCascade(cascade, g_inverse_shadow_projection, place)
-#define GRID_ENTRIES g_grid_entries
-#define IRRADIANCE g_irradiance
-#define IBL_BLEND g_ibl_blend
-#define BACKGROUND_LOD background_lod
-
-// The block's other values the pixels read, which main loads before the sky's test.
+// The light block's values the pixels read. main loads them before any test, once for the draw: a
+// load in a branch that pixels take apart waits there for memory.
 struct LightValues {
+    mat4 shadow_projection[Cascades];
+    mat4 inverse_shadow_projection[Cascades];
     mat4 view_to_sky;
     vec4 inverse_projection;
     vec4 split_depths;
@@ -108,7 +84,10 @@ struct LightValues {
     float occluder_penumbra;
     float occluder_range;
     uint occluders;
+    uint irradiance[2];
     uint radiance[2];
+    float ibl_blend;
+    float background_lod;
     uint point_lights;
     float shadow_influence;
     uint shadow_trace;
@@ -119,6 +98,23 @@ struct LightValues {
 };
 LightValues g_light;
 #define LIGHT g_light
+
+uint g_grid_entries;
+// The grid's first word as read-only memory, which the driver loads once for the draw.
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer GridHeader {
+    uint entries;
+};
+
+// Branches, because a matrix picked by the cascade takes two choices for each of its 16 values.
+vec4 ByCascade(uint cascade, mat4 projections[Cascades], vec4 place) {
+    if (cascade == 2u) {
+        return projections[2] * place;
+    }
+    return cascade == 1u ? projections[1] * place : projections[0] * place;
+}
+#define TO_SHADOW(cascade, place) ByCascade(cascade, LIGHT.shadow_projection, place)
+#define FROM_SHADOW(cascade, place) ByCascade(cascade, LIGHT.inverse_shadow_projection, place)
+#define GRID_ENTRIES g_grid_entries
 #ifdef USUAL
 // The first occluders' spheres, which the draw loads once.
 const uint HeldOccluders = 4u;
@@ -129,9 +125,6 @@ vec4 g_occluders[HeldOccluders];
 #define TO_SHADOW(cascade, place) (light.shadow_projection[cascade] * (place))
 #define FROM_SHADOW(cascade, place) (light.inverse_shadow_projection[cascade] * (place))
 #define GRID_ENTRIES grid.light_indices[0]
-#define IRRADIANCE light.irradiance
-#define IBL_BLEND light.ibl_blend
-#define BACKGROUND_LOD light.background_lod
 #endif
 
 // Whether the light has this cube map. A usual frame has the first of each pair, so its reads start
@@ -215,39 +208,28 @@ float Transmittance(float s) {
            0.113 * exp(s2 / 0.567) + 0.358 * exp(s2 / 1.99) + 0.078 * exp(s2 / 7.41);
 }
 
+vec3 ReadCube(uint map, vec3 direction, float lod) {
+    return textureLod(samplerCube(cubes[map & TextureSlotMask], clamp_sampler), direction, lod).rgb;
+}
+
 vec3 Irradiance(vec3 direction) {
-    if (!HAS_CUBE(IRRADIANCE[0])) {
+    if (!HAS_CUBE(LIGHT.irradiance[0])) {
         return vec3(0.0);
     }
-    const vec3 first =
-        textureLod(samplerCube(cubes[IRRADIANCE[0] & TextureSlotMask], clamp_sampler), direction,
-                   0.0)
-            .rgb;
-    return IRRADIANCE[1] == 0u
+    const vec3 first = ReadCube(LIGHT.irradiance[0], direction, 0.0);
+    return LIGHT.irradiance[1] == 0u
                ? first
-               : mix(first,
-                     textureLod(samplerCube(cubes[IRRADIANCE[1] & TextureSlotMask], clamp_sampler),
-                                direction, 0.0)
-                         .rgb,
-                     IBL_BLEND);
+               : mix(first, ReadCube(LIGHT.irradiance[1], direction, 0.0), LIGHT.ibl_blend);
 }
 
 vec3 Radiance(vec3 direction, float lod) {
     if (!HAS_CUBE(LIGHT.radiance[0])) {
         return vec3(0.0);
     }
-    const vec3 first =
-        textureLod(samplerCube(cubes[LIGHT.radiance[0] & TextureSlotMask], clamp_sampler),
-                   direction, lod)
-            .rgb;
+    const vec3 first = ReadCube(LIGHT.radiance[0], direction, lod);
     return LIGHT.radiance[1] == 0u
                ? first
-               : mix(first,
-                     textureLod(
-                         samplerCube(cubes[LIGHT.radiance[1] & TextureSlotMask], clamp_sampler),
-                         direction, lod)
-                         .rgb,
-                     IBL_BLEND);
+               : mix(first, ReadCube(LIGHT.radiance[1], direction, lod), LIGHT.ibl_blend);
 }
 
 // What an occluder leaves of the ambient light at a position.
@@ -304,12 +286,12 @@ vec3 Tone(vec3 c) {
 // The game's LightPass, IBL and Resolve programs in one pass.
 void main() {
 #ifdef SPEEDUPS
-    g_shadow_projection = light.shadow_projection;
-    g_inverse_shadow_projection = light.inverse_shadow_projection;
-    g_irradiance = light.irradiance;
-    g_ibl_blend = light.ibl_blend;
+    g_light.shadow_projection = light.shadow_projection;
+    g_light.inverse_shadow_projection = light.inverse_shadow_projection;
+    g_light.irradiance = light.irradiance;
+    g_light.ibl_blend = light.ibl_blend;
     g_grid_entries = GridHeader(grid).entries;
-    const float background_lod = light.background_lod;
+    g_light.background_lod = light.background_lod;
     g_light.view_to_sky = light.view_to_sky;
     g_light.inverse_projection = light.inverse_projection;
     g_light.split_depths = light.split_depths;
@@ -350,7 +332,7 @@ void main() {
     // Without what a usual frame does not use, the program needs few enough registers that a wave
     // takes twice the pixels.
     g_light.radiance[1] = 0u;
-    g_irradiance[1] = 0u;
+    g_light.irradiance[1] = 0u;
     g_light.shadow_trace = 0u;
     g_light.fine_shadows = 0u;
     for (uint i = 0u; i < HeldOccluders; i++) {
@@ -446,7 +428,7 @@ void main() {
     // The sky's cube maps are read ahead of the shadow maps, so a pixel waits for both once. Each
     // part of the light works out its own reflectance, diffuse colour and sky direction: held from
     // one part to the next they take registers, and fewer pixels run at a time.
-    const bool cube_maps = LIGHT.radiance[0] != 0u || IRRADIANCE[0] != 0u;
+    const bool cube_maps = LIGHT.radiance[0] != 0u || LIGHT.irradiance[0] != 0u;
     const float rough = max(roughness, 0.001);
     vec3 irradiance = vec3(0.0);
     vec3 radiance = vec3(0.0);
@@ -583,11 +565,8 @@ void main() {
         LIGHT.background_intensity;
     if (background_amount > 0.0 && HAS_CUBE(LIGHT.radiance[0])) {
         const vec3 sky_ray = normalize(mat3(LIGHT.view_to_sky) * to_point);
-        const vec3 background =
-            textureLod(samplerCube(cubes[LIGHT.radiance[0] & TextureSlotMask], clamp_sampler),
-                       sky_ray, BACKGROUND_LOD)
-                .rgb;
-        shaded = mix(shaded, background, background_amount);
+        shaded = mix(shaded, ReadCube(LIGHT.radiance[0], sky_ray, LIGHT.background_lod),
+                     background_amount);
     }
     color = vec4(shaded * (1.0 + (2.0 * LIGHT.contour_color.rgb - 1.0) * line), 1.0);
 }
