@@ -453,3 +453,16 @@
 # gravity_slide.cpp StayStuck, Stick: the test that keeps a slide on the ground
 0x8b11b3 10
 0x8b12de 6
+# turn_blends.cpp Blends: the rotations that follow Kat's
+0x8fe722 16
+0x8fe823 8
+0x8fe85a 8
+0x904977 16
+0x904a74 8
+0x904a9a 8
+0x905110 16
+0x90520d 8
+0x905233 8
+0x156f1ec 16
+0x156f2f6 8
+0x156f31c 8

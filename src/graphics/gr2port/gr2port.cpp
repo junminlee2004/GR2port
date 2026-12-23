@@ -83,6 +83,7 @@
 #include "graphics/gr2port/textures.h"
 #include "graphics/gr2port/timeline.h"
 #include "graphics/gr2port/tree_walk.h"
+#include "graphics/gr2port/turn_blends.h"
 #include "graphics/gr2port/ui_capture.h"
 #include "graphics/gr2port/ui_items.h"
 #include "graphics/gr2port/upkeep_rate.h"
@@ -219,6 +220,7 @@ void Install(VAddr module_base) {
         SpeedStreaks::Install(module_base, c, StubAreaSize);
         KatSteps::Install(module_base, c, StubAreaSize);
         KickLanding::Install(module_base, c, StubAreaSize);
+        TurnBlends::Install(module_base, c, StubAreaSize);
         LayoutClock::Install(module_base, c, StubAreaSize);
         ScriptedMoves::Install(module_base, c, StubAreaSize);
         CordBend::Install(module_base, c, StubAreaSize);
