@@ -142,15 +142,14 @@ float SeedRandom(uint seed) {
     return uintBitsToFloat(0x3ec01c14u) * SeedHash(seed);
 }
 
+#include "particle_curves.glsl"
+
 // A curve at x from 0 to 1, between its column and the next by spread times the random value.
-// The curve texture is 2048 texels wide: a curve's low 11 bits pick its column, the rest its
-// block of 64 rows.
 vec4 SpreadCurve(uint curve, float x, float spread, float random) {
     const uint column = curve & 0x7ffu;
-    const float next = clamp((1.0 / 2048.0) * float(column + 1u) + 1.0 / 4096.0, 0.0, 1.0);
-    const float first = clamp((1.0 / 2048.0) * float(column) + 1.0 / 4096.0, 0.0, 1.0);
-    const float along = clamp(max(0.0, x), 0.0, 1.0) * 63.0 + float((curve >> 11) << 6);
-    const float row = clamp((1.0 / 1024.0) * along + 1.0 / 2048.0, 0.0, 1.0);
+    const float next = CurveU(column + 1u);
+    const float first = CurveU(column);
+    const float row = CurveV(float((curve >> 11) << 6), x);
     const float place = fma(spread * (next - first), random, first);
     return textureLod(sampler2D(curve_texture, curve_sampler), vec2(place, row), 0.0);
 }

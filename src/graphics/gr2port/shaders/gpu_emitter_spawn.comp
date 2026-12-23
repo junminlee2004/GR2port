@@ -195,17 +195,7 @@ vec3 SpawnTurned(vec4 q, vec3 p) {
     return vec3(d * q.x + x_turned, q.y * d + y_turned, q.z * d + z_turned);
 }
 
-// A curve's texture u at its column (the low 11 bits of curve + set), from 0 to 1.
-float CurveU(uint column) {
-    return clamp(uintBitsToFloat(0x3a000000u) * float(column) + uintBitsToFloat(0x39800000u), 0.0,
-                 1.0);
-}
-
-// A curve's texture v at t from 0 to 1 within its block of 64 rows (curve >> 11).
-float CurveV(float block_row, float t) {
-    const float row = clamp(max(0.0, t), 0.0, 1.0) * 63.0 + block_row;
-    return clamp(uintBitsToFloat(0x3a800000u) * row + uintBitsToFloat(0x3a000000u), 0.0, 1.0);
-}
+#include "particle_curves.glsl"
 
 vec4 Curve(float u, float v) {
     return textureLod(sampler2D(curve_texture, curve_sampler), vec2(u, v), 0.0);

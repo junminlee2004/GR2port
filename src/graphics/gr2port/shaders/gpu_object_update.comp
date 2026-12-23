@@ -70,14 +70,12 @@ vec4 Vector(Address address, uint record, uint size, uint byte_offset) {
     return uintBitsToFloat(Words4(address, record, size, byte_offset));
 }
 
-// A description curve at s from 0 to 1: column curve & 0x7ff, row (curve >> 11) * 64 plus s * 63.
+#include "particle_curves.glsl"
+
+// A description curve at s from 0 to 1.
 vec4 DescriptionCurve(uint curve, float s) {
-    const float row = clamp(max(0.0, s), 0.0, 1.0) * 63.0 + float((curve >> 11) << 6);
-    const float column = float(curve & 0x7ffu);
     return textureLod(sampler2D(curve_texture, curve_sampler),
-                      vec2(clamp((1.0 / 2048.0) * column + (1.0 / 4096.0), 0.0, 1.0),
-                           clamp((1.0 / 1024.0) * row + (1.0 / 2048.0), 0.0, 1.0)),
-                      0.0);
+                      vec2(CurveU(curve & 0x7ffu), CurveV(float((curve >> 11) << 6), s)), 0.0);
 }
 
 void main() {
