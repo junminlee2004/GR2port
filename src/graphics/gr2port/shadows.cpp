@@ -5,6 +5,7 @@
 #include <array>
 #include <bit>
 #include <cstring>
+#include <span>
 #include <vector>
 
 #include "common/logging/log.h"
@@ -315,29 +316,27 @@ bool Start(const Device& device, Memory& memory, u32 frames_in_flight) {
         return false;
     }
     const std::array texture_set{Textures::SetLayout()};
-    // The vertex programs by alpha test, then by time budget and experimental speedups.
     const bool speedups = Settings::Speedups();
     g_pushed = speedups && device.gpu.getProperties(device.dispatch).limits.maxPushConstantsSize >=
                                sizeof(PushConstants);
-    const auto program = [speedups](std::span<const u32> plain, std::span<const u32> sped_up,
-                                    std::span<const u32> pushed) {
-        return g_pushed ? pushed : speedups ? sped_up : plain;
+    // A caster's vertex programs: plain, with the experimental speedups, with g_pushed, and with
+    // g_pushed for a caster drawn on its own.
+    struct Programs {
+        std::span<const u32> plain;
+        std::span<const u32> sped_up;
+        std::span<const u32> pushed;
+        std::span<const u32> own;
     };
-    const std::array<std::span<const u32>, 2> vertex{
-        g_budgeted
-            ? program(SHADOW_BUDGET_VERT, SHADOW_BUDGET_SPEEDUPS_VERT, SHADOW_BUDGET_PUSHED_VERT)
-            : program(SHADOW_VERT, SHADOW_SPEEDUPS_VERT, SHADOW_PUSHED_VERT),
-        g_budgeted
-            ? program(SHADOW_ALPHA_BUDGET_VERT, SHADOW_ALPHA_BUDGET_SPEEDUPS_VERT,
-                      SHADOW_ALPHA_BUDGET_PUSHED_VERT)
-            : program(SHADOW_ALPHA_VERT, SHADOW_ALPHA_SPEEDUPS_VERT, SHADOW_ALPHA_PUSHED_VERT),
-    };
-    const std::array<std::span<const u32>, 2> own_vertex{
-        g_budgeted ? std::span<const u32>{SHADOW_BUDGET_OWN_PUSHED_VERT}
-                   : std::span<const u32>{SHADOW_OWN_PUSHED_VERT},
-        g_budgeted ? std::span<const u32>{SHADOW_ALPHA_BUDGET_OWN_PUSHED_VERT}
-                   : std::span<const u32>{SHADOW_ALPHA_OWN_PUSHED_VERT},
-    };
+    const Programs opaque = g_budgeted
+                                ? Programs{SHADOW_BUDGET_VERT, SHADOW_BUDGET_SPEEDUPS_VERT,
+                                           SHADOW_BUDGET_PUSHED_VERT, SHADOW_BUDGET_OWN_PUSHED_VERT}
+                                : Programs{SHADOW_VERT, SHADOW_SPEEDUPS_VERT, SHADOW_PUSHED_VERT,
+                                           SHADOW_OWN_PUSHED_VERT};
+    const Programs alpha =
+        g_budgeted ? Programs{SHADOW_ALPHA_BUDGET_VERT, SHADOW_ALPHA_BUDGET_SPEEDUPS_VERT,
+                              SHADOW_ALPHA_BUDGET_PUSHED_VERT, SHADOW_ALPHA_BUDGET_OWN_PUSHED_VERT}
+                   : Programs{SHADOW_ALPHA_VERT, SHADOW_ALPHA_SPEEDUPS_VERT,
+                              SHADOW_ALPHA_PUSHED_VERT, SHADOW_ALPHA_OWN_PUSHED_VERT};
     for (u32 list = 0; list < Scene::CasterLists; list++) {
         const bool alpha_tested = AlphaTested(list);
         const auto create = [&](std::span<const u32> program) {
@@ -358,12 +357,15 @@ bool Start(const Device& device, Memory& memory, u32 frames_in_flight) {
                                              : std::span<const vk::DescriptorSetLayout>{},
                         });
         };
-        g_pipelines[list] = create(vertex[alpha_tested ? 1 : 0]);
+        const Programs& programs = alpha_tested ? alpha : opaque;
+        g_pipelines[list] = create(g_pushed   ? programs.pushed
+                                   : speedups ? programs.sped_up
+                                              : programs.plain);
         if (!g_pipelines[list].pipeline) {
             return false;
         }
         if (g_pushed) {
-            g_own_pipelines[list] = create(own_vertex[alpha_tested ? 1 : 0]);
+            g_own_pipelines[list] = create(programs.own);
         }
     }
     return true;
