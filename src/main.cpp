@@ -37,19 +37,15 @@
 #include "graphics/gr2port/device.h"
 #include "graphics/gr2port/device_lost.h"
 #include "graphics/gr2port/settings.h"
+#include "launcher/launcher.h"
 
 #ifdef _WIN32
 #include <windows.h>
-#include "launcher/launcher.h"
 #elif defined(__APPLE__)
 #include <sys/sysctl.h>
-#include "launcher/launcher.h"
 #elif defined(__ANDROID__)
 // SDL's Java side starts the game at SDL_main, the name this gives main.
 #include <SDL3/SDL_main.h>
-#include "launcher/launcher.h"
-#elif defined(__linux__)
-#include "launcher/launcher.h"
 #endif
 
 int main(int argc, char* argv[]) {
@@ -262,7 +258,7 @@ int main(int argc, char* argv[]) {
     }
 #endif
 
-#if (defined(_WIN32) || defined(__linux__) || defined(__APPLE__)) && !defined(__ANDROID__)
+#ifndef __ANDROID__
     if (!noLauncher && !IPC::Instance().IsEnabled() && !Gr2Port::Launcher::Run()) {
         return 0;
     }
