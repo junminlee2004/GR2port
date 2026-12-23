@@ -31,6 +31,9 @@ inline constexpr size_t FirstTrigger = 2;
 /// The minimum and maximum deadzone of each stick and trigger.
 using Deadzones = std::array<std::array<int, 2>, AxisNames.size()>;
 
+/// The deadzones of the input config the game writes, in the order of AxisNames.
+inline constexpr Deadzones DefaultDeadzones{{{25, 127}, {15, 127}, {1, 127}, {1, 127}}};
+
 /// The "analog_deadzone = axis, min, max" lines. An axis without one keeps the parser's 1 and
 /// 127.
 Deadzones ReadDeadzones(const std::filesystem::path& file);

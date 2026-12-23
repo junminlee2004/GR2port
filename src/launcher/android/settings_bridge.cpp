@@ -93,18 +93,16 @@ constexpr size_t GyroSwapToggle = 1;
 constexpr size_t GyroYawToggle = 2;
 constexpr int MaxGyroDeadzone = 20;
 
-// The deadzones in the order of AxisNames: the minimum and maximum defaults are those of the input
-// config the game writes.
+// The sticks and triggers, in the order of AxisNames.
 struct Axis {
     std::string_view heading;
-    std::array<int, 2> fallback;
     bool trigger;
 };
 constexpr std::array<Axis, AxisNames.size()> Axes{
-    Axis{"Left Stick", {25, DeadzoneHigh}, false},
-    Axis{"Right Stick", {15, DeadzoneHigh}, false},
-    Axis{"Left Trigger", {1, DeadzoneHigh}, true},
-    Axis{"Right Trigger", {1, DeadzoneHigh}, true},
+    Axis{"Left Stick", false},
+    Axis{"Right Stick", false},
+    Axis{"Left Trigger", true},
+    Axis{"Right Trigger", true},
 };
 
 // The button prompts setting's values and their names.
@@ -386,7 +384,7 @@ Page ControllerPage() {
                 const int high = trigger && bound == 0 ? TriggerDeadzoneHigh : DeadzoneHigh;
                 page.rows.push_back(
                     {Slider(bound == 0 ? "Min Deadzone" : "Max Deadzone", low, high,
-                            m.deadzones[axis][bound], Axes[axis].fallback[bound], ""),
+                            m.deadzones[axis][bound], DefaultDeadzones[axis][bound], ""),
                      [axis, bound, low, high, trigger](const std::string& value) {
                          std::array<int, 2>& zone = g_model.deadzones[axis];
                          zone[bound] = std::clamp(Number(value), low, high);
@@ -772,14 +770,6 @@ json Shown(const std::vector<Page>& pages) {
     return shown;
 }
 
-Deadzones DefaultDeadzones() {
-    Deadzones deadzones{};
-    for (size_t axis = 0; axis < Axes.size(); axis++) {
-        deadzones[axis] = Axes[axis].fallback;
-    }
-    return deadzones;
-}
-
 // Reads the settings as the game will: config.json, the users and the game's input config.
 void Open() {
     Model& m = g_model;
@@ -791,7 +781,7 @@ void Open() {
     const std::string title =
         CoreSettings.IsUseUnifiedInputConfig() ? "default" : GameCheck::DumpTitleId();
     m.input_config = title.empty() ? std::filesystem::path{} : Input::GetInputConfigFile(title);
-    m.deadzones = m.input_config.empty() ? DefaultDeadzones() : ReadDeadzones(m.input_config);
+    m.deadzones = m.input_config.empty() ? DefaultDeadzones : ReadDeadzones(m.input_config);
     m.saved_deadzones = m.deadzones;
     m.pad = m.input_config.empty() ? DefaultPadBindings() : ReadPadBindings(m.input_config);
     m.saved_pad = m.pad;
@@ -824,7 +814,7 @@ void SetDefaults() {
         (CoreSettings.*toggle.set)(toggle.fallback, false);
     }
     CoreSettings.SetGyroDeadzone(InputSettings{}.gyro_deadzone.value, false);
-    m.deadzones = DefaultDeadzones();
+    m.deadzones = DefaultDeadzones;
     m.pad = DefaultPadBindings();
 }
 

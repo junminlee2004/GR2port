@@ -441,7 +441,6 @@ struct Slider {
     int bar;
     int value;
     const wchar_t* text;
-    int fallback;
     int top;
 };
 
@@ -453,25 +452,23 @@ struct Stick {
     std::array<Slider, 2> sliders;
 };
 
-// The input config's "analog_deadzone = leftjoystick, min, max" lines, with GR2Launcher's labels
-// and the defaults of the input config the game writes.
+// The input config's "analog_deadzone = leftjoystick, min, max" lines, with GR2Launcher's labels.
 constexpr std::array Sticks{
     Stick{IdLeftStickGroup,
           L"Left Stick Deadzone",
           "leftjoystick",
           {18, 288, 290, 396},
-          {Slider{IdLeftMinLabel, IdLeftMin, IdLeftMinValue, L"Min Deadzone (def:25 max:127)", 25,
-                  306},
-           Slider{IdLeftMaxLabel, IdLeftMax, IdLeftMaxValue, L"Max Deadzone (def:127 max:127)", 127,
+          {Slider{IdLeftMinLabel, IdLeftMin, IdLeftMinValue, L"Min Deadzone (def:25 max:127)", 306},
+           Slider{IdLeftMaxLabel, IdLeftMax, IdLeftMaxValue, L"Max Deadzone (def:127 max:127)",
                   348}}},
     Stick{IdRightStickGroup,
           L"Right Stick Deadzone",
           "rightjoystick",
           {300, 288, 577, 396},
           {Slider{IdRightMinLabel, IdRightMin, IdRightMinValue, L"Min Deadzone (def:15 max:127)",
-                  15, 306},
+                  306},
            Slider{IdRightMaxLabel, IdRightMax, IdRightMaxValue, L"Max Deadzone (def:127 max:127)",
-                  127, 348}}},
+                  348}}},
 };
 
 struct Trigger {
@@ -488,16 +485,16 @@ constexpr std::array Triggers{
             L"Left Trigger Deadzone",
             {18, 402, 290, 510},
             {Slider{IdLeftTriggerLabel, IdLeftTrigger, IdLeftTriggerValue,
-                    L"Min Deadzone (def:1 max:126)", 1, 420},
+                    L"Min Deadzone (def:1 max:126)", 420},
              Slider{IdLeftTriggerMaxLabel, IdLeftTriggerMax, IdLeftTriggerMaxValue,
-                    L"Max Deadzone (def:127 max:127)", 127, 462}}},
+                    L"Max Deadzone (def:127 max:127)", 462}}},
     Trigger{IdRightTriggerGroup,
             L"Right Trigger Deadzone",
             {300, 402, 577, 510},
             {Slider{IdRightTriggerLabel, IdRightTrigger, IdRightTriggerValue,
-                    L"Min Deadzone (def:1 max:126)", 1, 420},
+                    L"Min Deadzone (def:1 max:126)", 420},
              Slider{IdRightTriggerMaxLabel, IdRightTriggerMax, IdRightTriggerMaxValue,
-                    L"Max Deadzone (def:127 max:127)", 127, 462}}},
+                    L"Max Deadzone (def:127 max:127)", 462}}},
 };
 
 // The sliders of the System Menu's Camera Configuration page, in its order. Each shows 0 to 100,
@@ -513,16 +510,16 @@ struct Sensitivity {
 
 constexpr std::array Sensitivities{
     Sensitivity{{IdMotionSensitivityLabel, IdMotionSensitivity, IdMotionSensitivityValue,
-                 L"Motion Sensitivity", 50, 536},
+                 L"Motion Sensitivity", 536},
                 &Settings::Mouse::motion_sensitivity},
     Sensitivity{{IdCameraSensitivityLabel, IdCameraSensitivity, IdCameraSensitivityValue,
-                 L"Camera Sensitivity", 50, 578},
+                 L"Camera Sensitivity", 578},
                 &Settings::Mouse::camera_sensitivity},
     Sensitivity{{IdSpecialAttackCameraLabel, IdSpecialAttackCamera, IdSpecialAttackCameraValue,
-                 L"Special Attack Camera Sensitivity", 50, 620},
+                 L"Special Attack Camera Sensitivity", 620},
                 &Settings::Mouse::special_attack_camera},
     Sensitivity{{IdPantherCameraLabel, IdPantherCamera, IdPantherCameraValue,
-                 L"Panther Mode Camera Sensitivity", 50, 662},
+                 L"Panther Mode Camera Sensitivity", 662},
                 &Settings::Mouse::panther_camera},
 };
 
@@ -1396,21 +1393,6 @@ void VerifyGameFiles(HWND window, Dialog& dialog) {
     if (verifying.done) {
         TellWholeRead(window, dialog, archives);
     }
-}
-
-Deadzones DefaultDeadzones() {
-    Deadzones deadzones{};
-    for (size_t i = 0; i < Sticks.size(); ++i) {
-        for (size_t j = 0; j < Sticks[i].sliders.size(); ++j) {
-            deadzones[i][j] = Sticks[i].sliders[j].fallback;
-        }
-    }
-    for (size_t i = 0; i < Triggers.size(); ++i) {
-        for (size_t j = 0; j < Triggers[i].sliders.size(); ++j) {
-            deadzones[FirstTrigger + i][j] = Triggers[i].sliders[j].fallback;
-        }
-    }
-    return deadzones;
 }
 
 void ShowDeadzones(const Dialog& dialog, const Deadzones& deadzones) {
@@ -3165,7 +3147,7 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
                 Check(dialog, toggle.id, toggle.fallback);
             }
             ShowGyroDeadzone(dialog, InputSettings{}.gyro_deadzone.value);
-            ShowDeadzones(dialog, DefaultDeadzones());
+            ShowDeadzones(dialog, DefaultDeadzones);
             ShowMouse(dialog, Settings::Mouse{});
             Check(dialog, IdTouchSwipe, false);
             Check(dialog, IdTrophyPopups, !GeneralSettings{}.trophy_popup_disabled.value);

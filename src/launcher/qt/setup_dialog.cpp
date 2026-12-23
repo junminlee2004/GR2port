@@ -216,7 +216,6 @@ constexpr size_t GyroYawToggle = 2;
 
 struct Slider {
     std::string_view text;
-    int fallback;
     int top;
 };
 
@@ -227,16 +226,16 @@ struct Stick {
 };
 
 // The sticks of the input config's deadzone lines, in the order of AxisNames, with GR2Launcher's
-// labels and the defaults of the input config the game writes.
+// labels.
 constexpr std::array Sticks{
     Stick{"Left Stick Deadzone",
           {18, 288, 290, 396},
-          {Slider{"Min Deadzone (def:25 max:127)", 25, 306},
-           Slider{"Max Deadzone (def:127 max:127)", 127, 348}}},
+          {Slider{"Min Deadzone (def:25 max:127)", 306},
+           Slider{"Max Deadzone (def:127 max:127)", 348}}},
     Stick{"Right Stick Deadzone",
           {300, 288, 577, 396},
-          {Slider{"Min Deadzone (def:15 max:127)", 15, 306},
-           Slider{"Max Deadzone (def:127 max:127)", 127, 348}}},
+          {Slider{"Min Deadzone (def:15 max:127)", 306},
+           Slider{"Max Deadzone (def:127 max:127)", 348}}},
 };
 
 struct Trigger {
@@ -250,12 +249,12 @@ struct Trigger {
 constexpr std::array Triggers{
     Trigger{"Left Trigger Deadzone",
             {18, 402, 290, 510},
-            {Slider{"Min Deadzone (def:1 max:126)", 1, 420},
-             Slider{"Max Deadzone (def:127 max:127)", 127, 462}}},
+            {Slider{"Min Deadzone (def:1 max:126)", 420},
+             Slider{"Max Deadzone (def:127 max:127)", 462}}},
     Trigger{"Right Trigger Deadzone",
             {300, 402, 577, 510},
-            {Slider{"Min Deadzone (def:1 max:126)", 1, 420},
-             Slider{"Max Deadzone (def:127 max:127)", 127, 462}}},
+            {Slider{"Min Deadzone (def:1 max:126)", 420},
+             Slider{"Max Deadzone (def:127 max:127)", 462}}},
 };
 
 // The sliders of the System Menu's Camera Configuration page, in its order. A slider goes from 0 to
@@ -786,21 +785,6 @@ void SaveOnline(const Dialog& dialog) {
     if (!dialog.avatar.isNull() && !Avatar::Save(dialog.avatar, Avatar::Path())) {
         Tell(dialog, "The profile picture could not be saved.", "Profile Picture");
     }
-}
-
-Deadzones DefaultDeadzones() {
-    Deadzones deadzones{};
-    for (size_t i = 0; i < Sticks.size(); ++i) {
-        for (size_t j = 0; j < Sticks[i].sliders.size(); ++j) {
-            deadzones[i][j] = Sticks[i].sliders[j].fallback;
-        }
-    }
-    for (size_t i = 0; i < Triggers.size(); ++i) {
-        for (size_t j = 0; j < Triggers[i].sliders.size(); ++j) {
-            deadzones[FirstTrigger + i][j] = Triggers[i].sliders[j].fallback;
-        }
-    }
-    return deadzones;
 }
 
 void ShowDeadzones(const Dialog& dialog, const Deadzones& deadzones) {
@@ -2433,7 +2417,7 @@ void SetDefaults(Dialog& dialog) {
         dialog.toggles[i]->setChecked(Toggles[i].fallback);
     }
     dialog.gyro_deadzone->setValue(InputSettings{}.gyro_deadzone.value);
-    ShowDeadzones(dialog, DefaultDeadzones());
+    ShowDeadzones(dialog, DefaultDeadzones);
     ShowMouse(dialog, Settings::Mouse{});
     dialog.touch_swipe_box->setChecked(false);
     dialog.trophy_popups->setChecked(!GeneralSettings{}.trophy_popup_disabled.value);
