@@ -976,33 +976,20 @@ void Build() {
     }
     LOG_INFO(Render_Vulkan, "GR2port particles: pipelines built in {} ms", ms);
     Catcher::Counts::Counting(g_spawn, vk::ShaderStageFlagBits::eCompute);
-    SavePipelineCache(d);
     g_ready.store(true, std::memory_order_release);
+}
+
+// Writes an image to one binding of a descriptor set.
+void WriteImage(vk::DescriptorSet set, u32 binding, vk::DescriptorType type, vk::ImageView view,
+                vk::ImageLayout layout) {
+    const vk::DescriptorImageInfo info{.imageView = view, .imageLayout = layout};
+    g_device->device.updateDescriptorSets(ImageWrite(set, binding, type, info), {},
+                                          g_device->dispatch);
 }
 
 void WriteSampledImage(vk::DescriptorSet set, u32 binding, vk::ImageView view,
                        vk::ImageLayout layout) {
-    const vk::DescriptorImageInfo info{.imageView = view, .imageLayout = layout};
-    const vk::WriteDescriptorSet write{
-        .dstSet = set,
-        .dstBinding = binding,
-        .descriptorCount = 1,
-        .descriptorType = vk::DescriptorType::eSampledImage,
-        .pImageInfo = &info,
-    };
-    g_device->device.updateDescriptorSets(write, {}, g_device->dispatch);
-}
-
-void WriteStorageImage(vk::DescriptorSet set, u32 binding, vk::ImageView view) {
-    const vk::DescriptorImageInfo info{.imageView = view, .imageLayout = vk::ImageLayout::eGeneral};
-    const vk::WriteDescriptorSet write{
-        .dstSet = set,
-        .dstBinding = binding,
-        .descriptorCount = 1,
-        .descriptorType = vk::DescriptorType::eStorageImage,
-        .pImageInfo = &info,
-    };
-    g_device->device.updateDescriptorSets(write, {}, g_device->dispatch);
+    WriteImage(set, binding, vk::DescriptorType::eSampledImage, view, layout);
 }
 
 Buffer CreateStorage(u64 bytes) {
@@ -1321,6 +1308,19 @@ void FullBarrier(vk::CommandBuffer cmd) {
                   vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite);
 }
 
+// Binds a compute program with its descriptor sets, from set 0 on, and its push constants.
+template <typename Push>
+void BindCompute(vk::CommandBuffer cmd, const Pipeline& pipeline, const Push& push,
+                 vk::ArrayProxy<const vk::DescriptorSet> sets = {}) {
+    const auto& dl = g_device->dispatch;
+    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline, dl);
+    if (!sets.empty()) {
+        cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, pipeline.layout, 0, sets, {}, dl);
+    }
+    cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
+                      dl);
+}
+
 u32 Groups(u32 threads) {
     return (threads + GroupThreads - 1) / GroupThreads;
 }
@@ -1344,9 +1344,7 @@ void RecordSamples(vk::CommandBuffer cmd, const Scene::Header& header, const u8*
             .palette = address + sample.palette_offset,
         };
         const Pipeline& pipeline = sample.weights != 0 ? g_sample_skinned : g_sample;
-        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline, dl);
-        cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push),
-                          &push, dl);
+        BindCompute(cmd, pipeline, push);
         cmd.dispatch(1, 1, 1, dl);
         FullBarrier(cmd);
     }
@@ -1725,18 +1723,6 @@ void TurnScene(vk::CommandBuffer cmd, bool read) {
     };
     cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &turn},
                          g_device->dispatch);
-}
-
-void WriteCombinedImage(vk::DescriptorSet set, vk::ImageView view, vk::ImageLayout layout) {
-    const vk::DescriptorImageInfo info{.imageView = view, .imageLayout = layout};
-    const vk::WriteDescriptorSet write{
-        .dstSet = set,
-        .dstBinding = 0,
-        .descriptorCount = 1,
-        .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-        .pImageInfo = &info,
-    };
-    g_device->device.updateDescriptorSets(write, {}, g_device->dispatch);
 }
 
 // Runs one of particle_half's passes at extent, inside a rendering, from a source that holds a
@@ -2195,7 +2181,7 @@ bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent, cons
     if (g_half) {
         // The targets live in the after-fog draws alone, between the other users of half_lender's
         // memory and the blur.
-        const vk::Extent2D half{(extent.width + 1) / 2, (extent.height + 1) / 2};
+        const vk::Extent2D half = HalfOf(extent);
         g_memory->Destroy(g_half_color);
         g_half_color = g_memory->CreateImageIn(half_lender, 2, g_scene_format, half,
                                                vk::ImageUsageFlagBits::eColorAttachment |
@@ -2219,19 +2205,20 @@ bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent, cons
         }
         WriteSampledImage(g_half_set, 2, g_half_depth_copy.view,
                           vk::ImageLayout::eDepthStencilReadOnlyOptimal);
-        WriteCombinedImage(g_merge_set, g_half_depth.view,
-                           vk::ImageLayout::eDepthStencilReadOnlyOptimal);
-        WriteCombinedImage(g_merge_before_set, g_half_depth_copy.view,
-                           vk::ImageLayout::eDepthStencilReadOnlyOptimal);
+        WriteImage(g_merge_set, 0, vk::DescriptorType::eCombinedImageSampler, g_half_depth.view,
+                   vk::ImageLayout::eDepthStencilReadOnlyOptimal);
+        WriteImage(g_merge_before_set, 0, vk::DescriptorType::eCombinedImageSampler,
+                   g_half_depth_copy.view, vk::ImageLayout::eDepthStencilReadOnlyOptimal);
         // The half target's draws read the scene itself, which no draw writes while they do.
         WriteSampledImage(g_half_set, 5, Look::SceneView(),
                           vk::ImageLayout::eShaderReadOnlyOptimal);
         if (fog) {
             WriteSampledImage(g_half_set, 4, fog, vk::ImageLayout::eGeneral);
         }
-        WriteCombinedImage(g_downsample_set, depth, vk::ImageLayout::eDepthStencilReadOnlyOptimal);
-        WriteCombinedImage(g_composite_set, g_half_color.view,
-                           vk::ImageLayout::eShaderReadOnlyOptimal);
+        WriteImage(g_downsample_set, 0, vk::DescriptorType::eCombinedImageSampler, depth,
+                   vk::ImageLayout::eDepthStencilReadOnlyOptimal);
+        WriteImage(g_composite_set, 0, vk::DescriptorType::eCombinedImageSampler, g_half_color.view,
+                   vk::ImageLayout::eShaderReadOnlyOptimal);
     }
     g_depth_ready_frame = g_frames + FramesInFlight;
     // A quarter of the render size, as the game's copy, which its extraction's constants name.
@@ -2270,7 +2257,8 @@ bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent, cons
     g_color_copy_cleared = false;
     WriteSampledImage(g_compute_color_set, 0, g_color_copy.view, vk::ImageLayout::eGeneral);
     WriteSampledImage(g_color_backup_set, 0, albedo, vk::ImageLayout::eShaderReadOnlyOptimal);
-    WriteStorageImage(g_color_backup_set, 2, g_color_copy.view);
+    WriteImage(g_color_backup_set, 2, vk::DescriptorType::eStorageImage, g_color_copy.view,
+               vk::ImageLayout::eGeneral);
 
     g_memory->Destroy(g_collision);
     g_collision =
@@ -2289,7 +2277,8 @@ bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent, cons
     g_collision_cleared = false;
     WriteSampledImage(g_compute_depth_set, 0, g_collision.view, vk::ImageLayout::eGeneral);
     WriteSampledImage(g_collision_set, 0, depth, vk::ImageLayout::eDepthStencilReadOnlyOptimal);
-    WriteStorageImage(g_collision_set, 2, g_collision.view);
+    WriteImage(g_collision_set, 2, vk::DescriptorType::eStorageImage, g_collision.view,
+               vk::ImageLayout::eGeneral);
     return true;
 }
 
@@ -2393,9 +2382,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
             .count = records,
             .frames = static_cast<float>(game_frames),
         };
-        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_step_pipeline.pipeline, dl);
-        cmd.pushConstants(g_step_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0,
-                          sizeof(step), &step, dl);
+        BindCompute(cmd, g_step_pipeline, step);
         cmd.dispatch(Groups(records), 1, 1, dl);
         FullBarrier(cmd);
     }
@@ -2412,9 +2399,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         .active = g_active.address,
         .objects = objects,
     };
-    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_active_pipeline.pipeline, dl);
-    cmd.pushConstants(g_active_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(list),
-                      &list, dl);
+    BindCompute(cmd, g_active_pipeline, list);
     cmd.dispatch(object_groups, 1, 1, dl);
     FullBarrier(cmd);
     const UpdatePush update{
@@ -2425,11 +2410,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         .emitter_out = g_objects[next].address,
         .active = g_active.address,
     };
-    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_update.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_update.layout, 0, g_compute_curve_set,
-                           {}, dl);
-    cmd.pushConstants(g_update.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(update),
-                      &update, dl);
+    BindCompute(cmd, g_update, update, g_compute_curve_set);
     cmd.dispatchIndirect(g_active.buffer, sizeof(u32), dl);
     FullBarrier(cmd);
     PassTimes::Mark(cmd, PassTimes::Pass::SimUpdate);
@@ -2438,9 +2419,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         .particles = g_particles[next].address,
         .count = g_pool_particles,
     };
-    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_clear.pipeline, dl);
-    cmd.pushConstants(g_clear.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(clear), &clear,
-                      dl);
+    BindCompute(cmd, g_clear, clear);
     cmd.dispatch(Groups(g_used_particles), 1, 1, dl);
     FullBarrier(cmd);
     PassTimes::Mark(cmd, PassTimes::Pass::SimClear);
@@ -2457,10 +2436,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         .path_out = g_paths[next].address,
         .count = last_particles,
     };
-    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_move.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_move.layout, 0, g_compute_depth_set,
-                           {}, dl);
-    cmd.pushConstants(g_move.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(move), &move, dl);
+    BindCompute(cmd, g_move, move, g_compute_depth_set);
     cmd.dispatch(Groups(last_particles), 1, 1, dl);
     FullBarrier(cmd);
     PassTimes::Mark(cmd, PassTimes::Pass::SimMove);
@@ -2472,11 +2448,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         .emitter_out = g_objects[next].address,
         .active = g_active.address,
     };
-    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_spawn.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_spawn.layout, 0, g_compute_curve_set,
-                           {}, dl);
-    cmd.pushConstants(g_spawn.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(spawn), &spawn,
-                      dl);
+    BindCompute(cmd, g_spawn, spawn, g_compute_curve_set);
     cmd.dispatchIndirect(g_active.buffer, sizeof(u32), dl);
     FullBarrier(cmd);
     PassTimes::Mark(cmd, PassTimes::Pass::SimSpawn);
@@ -2605,10 +2577,7 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
         .commands = g_lists.commands.address,
     };
     const std::array sets{Textures::Set(), g_compute_curve_set};
-    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_compact.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_compact.layout, 0, sets, {}, dl);
-    cmd.pushConstants(g_compact.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
-                      dl);
+    BindCompute(cmd, g_compact, push, sets);
     cmd.dispatch(static_cast<u32>(jobs.size()), 1, 1, dl);
     // Merges each debris run into one draw: the G-buffer's first, then the cascades' in the room
     // left.
@@ -2818,10 +2787,7 @@ void RecordViews(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
         }
         const Pipeline& pipeline = shape == 0 ? g_view_sprites : g_view_models;
         push.jobs = compaction.views.address + (shape == 0 ? 0 : sprite_bytes);
-        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline, dl);
-        cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, pipeline.layout, 0, sets, {}, dl);
-        cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push),
-                          &push, dl);
+        BindCompute(cmd, pipeline, push, sets);
         cmd.dispatch(static_cast<u32>(jobs[shape].size()), 1, 1, dl);
     }
     if (!lists.empty()) {
@@ -2835,9 +2801,7 @@ void RecordViews(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
             .listed = g_lists.views.address + listed,
             .list = g_lists.views.address + lists_start,
         };
-        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_list.pipeline, dl);
-        cmd.pushConstants(g_list.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(list), &list,
-                          dl);
+        BindCompute(cmd, g_list, list);
         cmd.dispatch(static_cast<u32>(lists.size()), 1, 1, dl);
     }
     GlobalBarrier(
@@ -2894,11 +2858,7 @@ void RecordCollision(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D ext
     const u64 entry = CollisionSizeBytes * (g_frames % FramesInFlight);
     std::memcpy(g_collision_size.mapped + entry, collision_size.data(), sizeof(collision_size));
     const u64 size = g_collision_size.address + entry;
-    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_collision_backup.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_collision_backup.layout, 0,
-                           g_collision_set, {}, dl);
-    cmd.pushConstants(g_collision_backup.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(size),
-                      &size, dl);
+    BindCompute(cmd, g_collision_backup, size, g_collision_set);
     cmd.dispatch((CollisionExtent.width + GroupPixels - 1) / GroupPixels,
                  (CollisionExtent.height + GroupPixels - 1) / GroupPixels, 1, dl);
     depth_barrier(vk::ImageLayout::eDepthStencilReadOnlyOptimal,
@@ -2941,11 +2901,7 @@ void RecordEmitterColors(vk::CommandBuffer cmd, const Scene::Header& header, u64
         .per_scene = address + Scene::ParticleColorSceneOffset,
         .active = g_active.address,
     };
-    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_emitter_color.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_emitter_color.layout, 0,
-                           g_compute_color_set, {}, dl);
-    cmd.pushConstants(g_emitter_color.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(colors),
-                      &colors, dl);
+    BindCompute(cmd, g_emitter_color, colors, g_compute_color_set);
     cmd.dispatchIndirect(g_active.buffer, sizeof(u32), dl);
     FullBarrier(cmd);
     g_color_backup_due = true;
@@ -2972,20 +2928,12 @@ void RecordColorBackup(vk::CommandBuffer cmd, const Scene::Header& header, bool 
             .dispatch = g_color_dispatch.address,
             .groups = {groups[0], groups[1]},
         };
-        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_color_probe.pipeline, dl);
-        cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_color_probe.layout, 0,
-                               g_compute_color_set, {}, dl);
-        cmd.pushConstants(g_color_probe.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(probe),
-                          &probe, dl);
+        BindCompute(cmd, g_color_probe, probe, g_compute_color_set);
         cmd.dispatchIndirect(g_active.buffer, sizeof(u32), dl);
         FullBarrier(cmd);
     }
     const std::array<u64, 2> push{g_color_copy_size.address, g_color_dispatch.address};
-    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_color_backup.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_color_backup.layout, 0,
-                           g_color_backup_set, {}, dl);
-    cmd.pushConstants(g_color_backup.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push),
-                      push.data(), dl);
+    BindCompute(cmd, g_color_backup, push, g_color_backup_set);
     if (probed) {
         cmd.dispatchIndirect(g_color_dispatch.buffer, 0, dl);
     } else {
