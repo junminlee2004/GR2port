@@ -60,6 +60,8 @@ namespace Gr2Port::Launcher {
 
 namespace {
 
+using Settings::IndexOf;
+
 constexpr const wchar_t* PageClass = L"GR2portSetupPage";
 
 // Pixels at 96 DPI in the dialog's client area, as in Rise of the Tomb Raider's Setup dialog.
@@ -1988,13 +1990,6 @@ void ShowUpscaleSizes(const Dialog& dialog) {
     EnableWindow(Item(dialog, IdAspectLabel), !game.render_internal);
     EnableWindow(Item(dialog, IdAspect), !game.render_internal);
     EnableWindow(Item(dialog, IdAntialias), !Settings::ReplacesAntialiasing(upscaler));
-}
-
-// The index of value in values, or fallback when it is none of them.
-template <typename Value, size_t Count>
-int IndexOf(const std::array<Value, Count>& values, Value value, int fallback) {
-    const auto found = std::ranges::find(values, value);
-    return found != values.end() ? static_cast<int>(found - values.begin()) : fallback;
 }
 
 // Sets value to the entry of values that the combo box shows, when it shows one.

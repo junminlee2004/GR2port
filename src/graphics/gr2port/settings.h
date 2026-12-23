@@ -312,6 +312,13 @@ inline u32 SceneSize(u32 output, float ratio, bool round_up) {
     return std::max(1u, static_cast<u32>(round_up ? std::ceil(exact) : std::round(exact)));
 }
 
+/// The index of value in values, or fallback when it is none of them.
+template <typename Value, size_t Count>
+int IndexOf(const std::array<Value, Count>& values, Value value, int fallback) {
+    const auto found = std::ranges::find(values, value);
+    return found != values.end() ? static_cast<int>(found - values.begin()) : fallback;
+}
+
 /// The choices of Graphics::near_environment_detail, character_detail and object_distance, from
 /// the finest.
 inline constexpr std::array<u32, 7> DetailLevels{400, 200, 150, 100, 75, 50, 25};

@@ -70,6 +70,8 @@ namespace Gr2Port::Launcher {
 
 namespace {
 
+using Settings::IndexOf;
+
 // A rectangle by its edges; the right and bottom edges lie outside it.
 struct Area {
     int left;
@@ -1218,13 +1220,6 @@ void ShowUpscaleSizes(Dialog& dialog) {
     dialog.aspect_label->setEnabled(!game.render_internal);
     dialog.aspect->setEnabled(!game.render_internal);
     dialog.antialias->setEnabled(!Settings::ReplacesAntialiasing(upscaler));
-}
-
-// The index of value in values, or fallback when it is none of them.
-template <typename Value, size_t Count>
-int IndexOf(const std::array<Value, Count>& values, Value value, int fallback) {
-    const auto found = std::ranges::find(values, value);
-    return found != values.end() ? static_cast<int>(found - values.begin()) : fallback;
 }
 
 // Sets value to the entry of values that the combo box shows, when it shows one.

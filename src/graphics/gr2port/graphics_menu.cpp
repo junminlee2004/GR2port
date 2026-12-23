@@ -38,6 +38,7 @@ namespace Gr2Port::GraphicsMenu {
 namespace {
 
 using namespace MenuKit;
+using Settings::IndexOf;
 using Settings::Quality;
 using Settings::Values;
 
@@ -304,12 +305,6 @@ Names SwitchNames(const Values&) {
 
 Names DetailNames(const Values&) {
     return Choices({"400%", "200%", "150%", "PS4 Original", "75%", "50%", "25%"});
-}
-
-template <typename Value, size_t Count>
-int IndexOf(const std::array<Value, Count>& levels, Value level, int fallback) {
-    const auto found = std::ranges::find(levels, level);
-    return found != levels.end() ? static_cast<int>(found - levels.begin()) : fallback;
 }
 
 // Applies a preset as the launcher does. The settings no preset holds stay.
