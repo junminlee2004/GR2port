@@ -1072,8 +1072,7 @@ void main() {
         at = Farther(own, list, list_motion);
         uncovered = true;
     }
-#ifdef WORLD
-    // A character that drew itself here shows as the whole program shows it.
+    // A character that drew itself here shows.
     if (drawn_depth > 0.0) {
         const vec4 character = imageLoad(characters_drawn, pixel);
         if (character.a > 0.5 &&
@@ -1082,7 +1081,17 @@ void main() {
             Show(character);
             return;
         }
+#ifndef WORLD
+        // The frame holds no pixels of a surface that another part of the list hides in it: the
+        // picture at the place found stands for them. A surface behind the world draws nothing, and
+        // the pixel shows what it would without it.
+        if (character.a <= 0.5 && DepthDistance(drawn_depth) <= InFront * BehindDistance(at)) {
+            Show(textureLod(picture, at, 0.0));
+            return;
+        }
+#endif
     }
+#ifdef WORLD
     // The world alone shows here: no character drew, neither the pixel nor its place has the list,
     // its bloom or its blur near, and the list's bloom moves by less than Uncurve tells apart.
     bool alone = characters == 0u;
@@ -1110,22 +1119,6 @@ void main() {
     }
     Show(textureLod(picture, at, 0.0));
 #else
-    if (drawn_depth > 0.0) {
-        const vec4 character = imageLoad(characters_drawn, pixel);
-        if (character.a > 0.5 &&
-            (ShowsCharacter(at) ||
-             texelFetch(scene_depth, SceneTexel(at), 0).r <= InFront * drawn_depth)) {
-            Show(character);
-            return;
-        }
-        // The frame holds no pixels of a surface that another part of the list hides in it: the
-        // picture at the place found stands for them. A surface behind the world draws nothing, and
-        // the pixel shows what it would without it.
-        if (character.a <= 0.5 && DepthDistance(drawn_depth) <= InFront * BehindDistance(at)) {
-            Show(textureLod(picture, at, 0.0));
-            return;
-        }
-    }
     if (characters == 0u) {
         Show(textureLod(picture, at, 0.0));
         return;
