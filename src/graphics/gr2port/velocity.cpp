@@ -81,6 +81,21 @@ std::vector<std::pair<Buffer, u64>> g_old_clip_histories;
 // x, y and w of a clip position, and the vertex's own motion in two halves (character.vert).
 constexpr u64 ClipBytes = 4 * sizeof(float);
 
+// Clears an image to zeros in the general layout, after the last frame's uses in stages and before
+// this frame's access there.
+void ClearImage(vk::CommandBuffer cmd, vk::Image image, vk::PipelineStageFlags2 stages,
+                vk::AccessFlags2 access) {
+    constexpr auto Clear = vk::PipelineStageFlagBits2::eClear;
+    constexpr auto Write = vk::AccessFlagBits2::eTransferWrite;
+    ImageBarrier(*g_device, cmd, image, vk::ImageLayout::eUndefined, vk::ImageLayout::eGeneral,
+                 stages, vk::AccessFlagBits2::eNone, Clear, Write);
+    cmd.clearColorImage(
+        image, vk::ImageLayout::eGeneral, vk::ClearColorValue{.float32 = std::array<float, 4>{}},
+        vk::ImageSubresourceRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1}, g_device->dispatch);
+    ImageBarrier(*g_device, cmd, image, vk::ImageLayout::eGeneral, vk::ImageLayout::eGeneral, Clear,
+                 Write, stages, access);
+}
+
 } // namespace
 
 bool Start(const Device& device, Memory& memory) {
@@ -283,33 +298,16 @@ void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address, vk::Extent2D 
             vk::DescriptorSet levels, bool viewed) {
     const auto& dl = g_device->dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
-    constexpr auto Clear = vk::PipelineStageFlagBits2::eClear;
     constexpr auto Read = vk::AccessFlagBits2::eShaderSampledRead;
     // The program and the Moving list mark the scene's motion in a cleared image, and name it
     // either way. A frame that is not drawn marks none.
     constexpr auto Marks = Compute | vk::PipelineStageFlagBits2::eFragmentShader;
     constexpr auto MarksAccess =
         Read | vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite;
-    ImageBarrier(*g_device, cmd, g_motion_marks_image.image, vk::ImageLayout::eUndefined,
-                 vk::ImageLayout::eGeneral, Marks, vk::AccessFlagBits2::eNone, Clear,
-                 vk::AccessFlagBits2::eTransferWrite);
-    cmd.clearColorImage(g_motion_marks_image.image, vk::ImageLayout::eGeneral,
-                        vk::ClearColorValue{.uint32 = std::array<u32, 4>{}},
-                        vk::ImageSubresourceRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1}, dl);
-    ImageBarrier(*g_device, cmd, g_motion_marks_image.image, vk::ImageLayout::eGeneral,
-                 vk::ImageLayout::eGeneral, Clear, vk::AccessFlagBits2::eTransferWrite, Marks,
-                 MarksAccess);
+    ClearImage(cmd, g_motion_marks_image.image, Marks, MarksAccess);
     if (!drawn) {
-        const vk::ImageSubresourceRange range{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
         for (const vk::Image image : {g_image.image, g_motion.image}) {
-            ImageBarrier(*g_device, cmd, image, vk::ImageLayout::eUndefined,
-                         vk::ImageLayout::eGeneral, Compute, vk::AccessFlagBits2::eNone, Clear,
-                         vk::AccessFlagBits2::eTransferWrite);
-            cmd.clearColorImage(image, vk::ImageLayout::eGeneral,
-                                vk::ClearColorValue{.float32 = std::array<float, 4>{}}, range, dl);
-            ImageBarrier(*g_device, cmd, image, vk::ImageLayout::eGeneral,
-                         vk::ImageLayout::eGeneral, Clear, vk::AccessFlagBits2::eTransferWrite,
-                         Compute, Read);
+            ClearImage(cmd, image, Compute, Read);
         }
         return;
     }
@@ -320,15 +318,8 @@ void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address, vk::Extent2D 
     }
     // The program marks the blocks where a character shows in a cleared image, and names it either
     // way.
-    ImageBarrier(*g_device, cmd, g_character_blocks_image.image, vk::ImageLayout::eUndefined,
-                 vk::ImageLayout::eGeneral, Compute, vk::AccessFlagBits2::eNone, Clear,
-                 vk::AccessFlagBits2::eTransferWrite);
-    cmd.clearColorImage(g_character_blocks_image.image, vk::ImageLayout::eGeneral,
-                        vk::ClearColorValue{.uint32 = std::array<u32, 4>{}},
-                        vk::ImageSubresourceRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1}, dl);
-    ImageBarrier(*g_device, cmd, g_character_blocks_image.image, vk::ImageLayout::eGeneral,
-                 vk::ImageLayout::eGeneral, Clear, vk::AccessFlagBits2::eTransferWrite, Compute,
-                 vk::AccessFlagBits2::eShaderStorageWrite);
+    ClearImage(cmd, g_character_blocks_image.image, Compute,
+               vk::AccessFlagBits2::eShaderStorageWrite);
     // The program names the measured motion's image either way.
     if (!g_character_motion) {
         ImageBarrier(*g_device, cmd, g_character_motion_image.image, vk::ImageLayout::eUndefined,
