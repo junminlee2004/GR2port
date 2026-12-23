@@ -52,7 +52,8 @@ Screenshot © Sony Interactive Entertainment LLC. Not covered by this project's 
 **Support Me Here** for more features and projects in the Future: https://ko-fi.com/junminlee2004
 
 -------
-<img width="256" height="256" alt="20261025_030106_001" src="https://github.com/user-attachments/assets/5f28141c-570b-4010-9cd6-4ddb573217d6" /><img width="256" height="256" alt="20261025_031040_001" src="https://github.com/user-attachments/assets/fb09aaee-6adb-415c-9206-d292dd9e8cb5" /><img width="256" height="256" alt="20260705_103536_001" src="https://github.com/user-attachments/assets/b2f5e6f9-75f1-4548-9c19-e61deb38d46f" /><br>
+<img width="256" height="256" alt="20261025_030106_001" src="https://github.com/user-attachments/assets/5f28141c-570b-4010-9cd6-4ddb573217d6" /><img width="256" height="256" alt="20261025_031040_001" src="https://github.com/user-attachments/assets/fb09aaee-6adb-415c-9206-d292dd9e8cb5" /><img width="256" height="256" alt="place_20261210_032549_015" src="https://github.com/user-attachments/assets/ebe3c4d3-c9d3-4d2b-a561-7bc7a46e6af6" />
+
 
 <img width="1197" height="666" alt="race" src="https://github.com/user-attachments/assets/8e46b729-03e9-4ca0-aa66-34a25c9b7489" />
 
