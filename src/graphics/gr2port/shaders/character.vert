@@ -12,16 +12,7 @@
 #endif
 
 #ifdef CHARACTER_MOTION
-// A Character list vertex's place in the clip history: x, y and w of its clip position, and its
-// motion on the screen over the step to it in two halves (ScreenMotion), or UnknownMotion.
-struct ClipEntry {
-    vec3 clip;
-    uint motion;
-};
-layout(buffer_reference, std430, buffer_reference_align = 16) buffer ClipHistory {
-    ClipEntry entries[];
-};
-const uint UnknownMotion = 0xffffffffu;
+#include "clip_history.glsl"
 #endif
 
 layout(push_constant) uniform Constants {
@@ -96,12 +87,6 @@ vec2 DecalTexcoord(vec3 model, uint index) {
 }
 
 #ifdef CHARACTER_MOTION
-// Where the last frame's clip positions are found (renderer.cpp): in its clip history, else where
-// the camera alone moved them, or where they are.
-const uint LastClipCamera = 0u;
-const uint LastClipKept = 1u;
-const uint LastClipHeld = 2u;
-
 // The motion the last frame's history keeps with the vertex's place, UnknownMotion for none, and
 // whether the draw found its place in the last frame at all (KeepClip).
 uint last_motion = UnknownMotion;

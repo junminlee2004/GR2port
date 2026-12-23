@@ -21,11 +21,6 @@ const uint ProgramCore = 2u;
 const uint CoreWorldViewProj = 16u;
 // The record's clip history places, after its mesh (Scene::EnemyDraw).
 const uint ClipHistoryWord = 224u;
-const uint NoClipHistory = 0xffffffffu;
-// Where the last frame's clip positions are found (renderer.cpp): in its clip history, or with
-// LastClipHeld where they are. Otherwise they are unknown, and the pixels move with the camera.
-const uint LastClipKept = 1u;
-const uint LastClipHeld = 2u;
 
 // The clip position's x, y and w.
 layout(location = 8) out vec3 current_clip;

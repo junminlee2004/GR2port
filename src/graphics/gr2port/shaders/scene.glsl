@@ -240,8 +240,6 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Ch
 };
 
 const uint CharacterBytes = 656u;
-// A Character list draw without a place in the clip history.
-const uint NoClipHistory = 0xffffffffu;
 // Scene::ClipSwap: a last clip history that counts the palette rows from the draw's palette to the
 // last frame's world-view-projection matrix and palette of the shape it took over from.
 const uint ClipSwap = 0x80000000u;
