@@ -1,16 +1,22 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's effect model vertex program 0x1b30940, skinned: effect_unskinned.vert's for the
-// position moved by the vertex's four bones, and the normal and tangent turned by the blended
-// rows. The displacement moves the skinned position along the skinned normal.
+// The game's effect model vertex program 0x1b2fa6c: the position, moved along the normal by the
+// displacement map where the flags say so, through WorldViewProj with u_fZOffset added to its depth
+// row; for the pixel program the vertex colour where the flags say so, the tangent and normal turned
+// by WorldView to unit length, the world position to unit length, the view position and texture
+// coordinates 0 with v turned over. effect_matrices.glsl has where the matrices come from. With
+// SKINNED the program 0x1b30940, where the vertex's four bones first move the position and turn the
+// normal and tangent.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_nonuniform_qualifier : require
 
 #include "effect_matrices.glsl"
 #include "effect_mesh.glsl"
+#ifdef SKINNED
 #include "skin_palette.glsl"
+#endif
 
 #include "texture_slots.glsl"
 layout(set = 0, binding = 0) uniform texture2D textures[];
@@ -39,25 +45,23 @@ void main() {
     if (IsNull(mesh.vertices)) {
         return;
     }
-    const vec3 mesh_position = MeshPosition(mesh);
+    vec3 position = MeshPosition(mesh);
     const ivec2 texcoord0 = MeshTexcoord(mesh, mesh.texcoord);
     const ivec2 texcoord1 = MeshTexcoord(mesh, mesh.texcoord1);
     const vec4 vertex_color = MeshColor(mesh);
-    const vec3 mesh_normal = 2.0 * MeshNormal(mesh) + -1.0;
-    const vec4 tangent = MeshTangent(mesh);
+    vec3 normal = 2.0 * MeshNormal(mesh) + -1.0;
+    vec4 tangent = MeshTangent(mesh);
+#ifdef SKINNED
     const vec4 weights = SkinWeights(mesh.skin);
     const uvec4 bones = SkinBones(mesh.skin);
-    const vec4 row0 = BlendedRow(mesh.palette, mesh.stride >> 16, weights, bones, 0u);
-    const vec4 row1 = BlendedRow(mesh.palette, mesh.stride >> 16, weights, bones, 1u);
-    const vec4 row2 = BlendedRow(mesh.palette, mesh.stride >> 16, weights, bones, 2u);
-    vec3 position = vec3(SkinnedRow(row0, mesh_position), SkinnedRow(row1, mesh_position),
-                         SkinnedRow(row2, mesh_position));
-    const vec3 normal = vec3(SkinnedDirection(row0, mesh_normal),
-                             SkinnedDirection(row1, mesh_normal),
-                             SkinnedDirection(row2, mesh_normal));
-    const vec3 skinned_tangent =
-        vec3(SkinnedDirection(row0, tangent.xyz), SkinnedDirection(row1, tangent.xyz),
-             SkinnedDirection(row2, tangent.xyz));
+    const mat3x4 rows =
+        mat3x4(BlendedRow(mesh.palette, mesh.stride >> 16, weights, bones, 0u),
+               BlendedRow(mesh.palette, mesh.stride >> 16, weights, bones, 1u),
+               BlendedRow(mesh.palette, mesh.stride >> 16, weights, bones, 2u));
+    position = SkinnedPoint(rows, position);
+    normal = SkinnedVector(rows, normal);
+    tangent.xyz = SkinnedVector(rows, tangent.xyz);
+#endif
     const uint flags = floatBitsToUint(constants.constants[Flags]);
     mat4 world_view;
     mat4 world_view_proj;
@@ -84,7 +88,7 @@ void main() {
 
     gl_Position = EffectClipPosition(constants, world_view_proj, position);
     const vec3 view_normal = UnitVector(MatrixDirection(world_view, normal));
-    const vec3 view_tangent = UnitVector(MatrixDirection(world_view, skinned_tangent));
+    const vec3 view_tangent = UnitVector(MatrixDirection(world_view, tangent.xyz));
     const vec3 view_position = MatrixPoint(world_view, position);
     const vec3 world = UnitVector(TransformPoint(constants, World, position));
     attr0 = color;
