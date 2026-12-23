@@ -102,20 +102,6 @@ vk::DescriptorSetLayout g_set_layout;
 vk::DescriptorPool g_pool;
 vk::DescriptorSet g_set;
 
-vk::PipelineColorBlendAttachmentState BlendState(const BlendMode& mode) {
-    return {
-        .blendEnable = true,
-        .srcColorBlendFactor = mode.source_color,
-        .dstColorBlendFactor = mode.target_color,
-        .colorBlendOp = mode.color,
-        .srcAlphaBlendFactor = mode.source_alpha,
-        .dstAlphaBlendFactor = mode.target_alpha,
-        .alphaBlendOp = mode.alpha,
-        .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
-                          vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA,
-    };
-}
-
 // Builds the pipelines, whose programs run to thousands of instructions.
 void Build() {
     const auto start = std::chrono::steady_clock::now();
@@ -123,40 +109,40 @@ void Build() {
     const std::array<std::span<const u32>, 2> vertex{EFFECT_UNSKINNED_VERT, EFFECT_SKINNED_VERT};
     const std::array<std::span<const u32>, 2> fragment{EFFECT_FRAG, EFFECT_PLAIN_FRAG};
     bool built = true;
-    for (u32 program = 0; program < fragment.size() * vertex.size(); program++) {
-        const u32 plain = program / vertex.size();
-        const u32 skinned = program % vertex.size();
-        for (u32 mode = 0; mode < BlendModes.size(); mode++) {
-            const vk::PipelineColorBlendAttachmentState blend = BlendState(BlendModes[mode]);
-            const GraphicsPipelineInfo hidden{
-                .vertex = vertex[skinned],
-                .fragment = fragment[plain],
-                .color = SelfTranslucent::ColorFormat,
-                .depth = SelfTranslucent::DepthFormat,
-                .depth_test = true,
-                .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                .stencil_attachment = true,
-                .blend = &blend,
-                .dynamic_depth_and_cull = true,
-                .push_constant_bytes = sizeof(DrawPush),
-                .set_layouts = sets,
-            };
-            // In the scene, the blend constant's alpha scales the target's alpha.
-            vk::PipelineColorBlendAttachmentState scene_blend = blend;
-            scene_blend.srcAlphaBlendFactor = Factor::eZero;
-            scene_blend.dstAlphaBlendFactor = Factor::eConstantAlpha;
-            scene_blend.alphaBlendOp = Op::eAdd;
-            GraphicsPipelineInfo scene = hidden;
-            scene.color = g_scene_format;
-            scene.depth = g_depth_format;
-            scene.stencil_attachment = false;
-            scene.blend = &scene_blend;
-            scene.dynamic_blend_constants = true;
-            Pipeline& in_hidden = g_hidden[plain][skinned][mode];
-            Pipeline& in_scene = g_scene[plain][skinned][mode];
-            in_hidden = CreateGraphicsPipeline(*g_device, hidden);
-            in_scene = CreateGraphicsPipeline(*g_device, scene);
-            built = built && in_hidden.pipeline && in_scene.pipeline;
+    for (u32 plain = 0; plain < fragment.size(); plain++) {
+        for (u32 skinned = 0; skinned < vertex.size(); skinned++) {
+            for (u32 mode = 0; mode < BlendModes.size(); mode++) {
+                const vk::PipelineColorBlendAttachmentState blend = BlendState(mode);
+                const GraphicsPipelineInfo hidden{
+                    .vertex = vertex[skinned],
+                    .fragment = fragment[plain],
+                    .color = SelfTranslucent::ColorFormat,
+                    .depth = SelfTranslucent::DepthFormat,
+                    .depth_test = true,
+                    .depth_compare = vk::CompareOp::eGreaterOrEqual,
+                    .stencil_attachment = true,
+                    .blend = &blend,
+                    .dynamic_depth_and_cull = true,
+                    .push_constant_bytes = sizeof(DrawPush),
+                    .set_layouts = sets,
+                };
+                // In the scene, the blend constant's alpha scales the target's alpha.
+                vk::PipelineColorBlendAttachmentState scene_blend = blend;
+                scene_blend.srcAlphaBlendFactor = Factor::eZero;
+                scene_blend.dstAlphaBlendFactor = Factor::eConstantAlpha;
+                scene_blend.alphaBlendOp = Op::eAdd;
+                GraphicsPipelineInfo scene = hidden;
+                scene.color = g_scene_format;
+                scene.depth = g_depth_format;
+                scene.stencil_attachment = false;
+                scene.blend = &scene_blend;
+                scene.dynamic_blend_constants = true;
+                Pipeline& in_hidden = g_hidden[plain][skinned][mode];
+                Pipeline& in_scene = g_scene[plain][skinned][mode];
+                in_hidden = CreateGraphicsPipeline(*g_device, hidden);
+                in_scene = CreateGraphicsPipeline(*g_device, scene);
+                built = built && in_hidden.pipeline && in_scene.pipeline;
+            }
         }
     }
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -263,7 +249,18 @@ void RecordList(vk::CommandBuffer cmd, const Scene::Header& header, const u8* pa
 } // namespace
 
 vk::PipelineColorBlendAttachmentState BlendState(u32 mode) {
-    return BlendState(BlendModes[mode]);
+    const BlendMode& blend = BlendModes[mode];
+    return {
+        .blendEnable = true,
+        .srcColorBlendFactor = blend.source_color,
+        .dstColorBlendFactor = blend.target_color,
+        .colorBlendOp = blend.color,
+        .srcAlphaBlendFactor = blend.source_alpha,
+        .dstAlphaBlendFactor = blend.target_alpha,
+        .alphaBlendOp = blend.alpha,
+        .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
+                          vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA,
+    };
 }
 
 bool Start(const Device& device, vk::Format scene_format, vk::Format depth_format) {
