@@ -536,6 +536,60 @@ float RibbonAtan2(float x, float y) {
     return Atan2Signed(x, y, fma(steps.x, steps.y, steps.z));
 }
 
+// The colours of the four particles: the material's curve 125, or a random mix of its words 16 to
+// 23, by the raw seeds.
+void RibbonColors(RibbonChain chain, RibbonPoints p, RibbonEnds e, out vec4 color_a,
+                  out vec4 color_b, out vec4 color_c, out vec4 color_d) {
+    const uint prev_seed = p.prev_missing ? chain.seed : ParticleWord(chain.previous, 13u);
+    const float prev_random = SeedRandom(prev_seed + 0x4d2u);
+    const float this_random = SeedRandom(chain.seed + 0x4d2u);
+    const float next_random = SeedRandom(p.next_seed + 0x4d2u);
+    const float nn_random = SeedRandom(p.nn_seed + 0x4d2u);
+    const uint color_curve = MaterialWord(chain.material, 125u);
+    if (color_curve != 0u) {
+        const float shortest = DescriptionFloat(chain.description, 39u);
+        const float span = DescriptionFloat(chain.description, 43u) - shortest;
+        const float prev_life =
+            fma(span * SeedHash(prev_seed), uintBitsToFloat(0x3ec01c14u), shortest);
+        const float prev_left = p.prev_missing ? chain.left : ParticleFloat(chain.previous, 7u);
+        const float prev_t =
+            clamp((1.0 / prev_life) * max(0.0, min(prev_life, prev_life - prev_left)), 0.0, 1.0);
+        const uint curve = color_curve + chain.set;
+        const float spread = MaterialFloat(chain.material, 129u);
+        color_d = SpreadCurve(curve, prev_t, spread, prev_random);
+        color_a = SpreadCurve(curve, p.nn_t, spread, nn_random);
+        color_b = SpreadCurve(curve, e.next_t, spread, next_random);
+        color_c = SpreadCurve(curve, chain.held_t, spread, this_random);
+    } else {
+        const vec4 low = MaterialVector(chain.material, 16u);
+        const vec4 high = MaterialVector(chain.material, 20u);
+        color_a = fma(high - low, vec4(nn_random), low);
+        color_b = fma(high - low, vec4(next_random), low);
+        color_c = fma(high - low, vec4(this_random), low);
+        color_d = fma(high - low, vec4(prev_random), low);
+    }
+}
+
+// The scales of this particle and the next: the material's curve 124, or a random mix of its words
+// 24 and 28.
+void RibbonScales(RibbonChain chain, RibbonPoints p, RibbonEnds e, out float this_scale,
+                  out float next_scale) {
+    const float this_scale_random = SeedRandom(chain.seed + 0xd80u);
+    const float next_scale_random = SeedRandom(p.next_seed + 0xd80u);
+    const uint scale_curve = MaterialWord(chain.material, 124u);
+    if (scale_curve != 0u) {
+        const float spread = MaterialFloat(chain.material, 128u);
+        next_scale = SpreadCurve(scale_curve + chain.set, e.next_t, spread, next_scale_random).x;
+        this_scale =
+            SpreadCurve(scale_curve + chain.set, chain.held_t, spread, this_scale_random).x;
+    } else {
+        const float low = MaterialFloat(chain.material, 24u);
+        const float range = MaterialFloat(chain.material, 28u) - low;
+        next_scale = fma(range, next_scale_random, low);
+        this_scale = fma(range, this_scale_random, low);
+    }
+}
+
 // Writes the outputs and gives the clip position.
 vec4 ParticleRibbonVertex() {
     draw_index = uint(gl_BaseInstance) >> 20;
@@ -558,64 +612,15 @@ vec4 ParticleRibbonVertex() {
         const RibbonEnds e = RibbonEndsOf(chain, p);
         const uint material = chain.material;
         const uint mode = DescriptionWord(chain.description, 49u) & 0xffu;
-        // Colours of D, C, B and A from the raw seeds.
-        const uint prev_seed =
-            p.prev_missing ? chain.seed : ParticleWord(chain.previous, 13u);
-        const float prev_random = SeedRandom(prev_seed + 0x4d2u);
-        const float this_random = SeedRandom(chain.seed + 0x4d2u);
-        const float next_random = SeedRandom(p.next_seed + 0x4d2u);
-        const float nn_random = SeedRandom(p.nn_seed + 0x4d2u);
-        vec4 color_d;
-        vec4 color_c;
-        vec4 color_b;
-        vec4 color_a;
-        const uint color_curve = MaterialWord(material, 125u);
-        if (color_curve != 0u) {
-            const float shortest = DescriptionFloat(chain.description, 39u);
-            const float span = DescriptionFloat(chain.description, 43u) - shortest;
-            const float prev_life =
-                fma(span * SeedHash(prev_seed), uintBitsToFloat(0x3ec01c14u), shortest);
-            const float prev_left =
-                p.prev_missing ? chain.left : ParticleFloat(chain.previous, 7u);
-            const float prev_t = clamp(
-                (1.0 / prev_life) * max(0.0, min(prev_life, prev_life - prev_left)), 0.0, 1.0);
-            const uint curve = color_curve + chain.set;
-            const float spread = MaterialFloat(material, 129u);
-            color_d = SpreadCurve(curve, prev_t, spread, prev_random);
-            color_a = SpreadCurve(curve, p.nn_t, spread, nn_random);
-            color_b = SpreadCurve(curve, e.next_t, spread, next_random);
-            color_c = SpreadCurve(curve, chain.held_t, spread, this_random);
-        } else {
-            const vec4 low = MaterialVector(material, 16u);
-            const vec4 high = MaterialVector(material, 20u);
-            color_a = fma(high - low, vec4(nn_random), low);
-            color_b = fma(high - low, vec4(next_random), low);
-            color_c = fma(high - low, vec4(this_random), low);
-            color_d = fma(high - low, vec4(prev_random), low);
-        }
+        vec4 color_a, color_b, color_c, color_d;
+        RibbonColors(chain, p, e, color_a, color_b, color_c, color_d);
         const vec4 this_factor = mode == 3u ? p.this_turn : vec4(1.0);
         const vec4 next_factor = mode == 3u ? p.next_turn : vec4(1.0);
         color_c = color_c * this_factor;
         color_b = vec4(color_b.rgb * next_factor.rgb, (e.end_alpha * color_b.a) * next_factor.a);
         color_a.a = e.end_alpha * color_a.a;
-        // The scales of this particle and the next.
-        float this_scale;
-        float next_scale;
-        const float this_scale_random = SeedRandom(chain.seed + 0xd80u);
-        const float next_scale_random = SeedRandom(p.next_seed + 0xd80u);
-        const uint scale_curve = MaterialWord(material, 124u);
-        if (scale_curve != 0u) {
-            const float spread = MaterialFloat(material, 128u);
-            next_scale =
-                SpreadCurve(scale_curve + chain.set, e.next_t, spread, next_scale_random).x;
-            this_scale =
-                SpreadCurve(scale_curve + chain.set, chain.held_t, spread, this_scale_random).x;
-        } else {
-            const float low = MaterialFloat(material, 24u);
-            const float range = MaterialFloat(material, 28u) - low;
-            next_scale = fma(range, next_scale_random, low);
-            this_scale = fma(range, this_scale_random, low);
-        }
+        float this_scale, next_scale;
+        RibbonScales(chain, p, e, this_scale, next_scale);
         // A ribbon with no start collapses onto this particle.
         const bool start = e.start != 0u;
         const vec3 point_c = p.this_place.xyz;
