@@ -108,6 +108,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/part_hits.h
     ${CMAKE_CURRENT_LIST_DIR}/particle_capture.cpp
     ${CMAKE_CURRENT_LIST_DIR}/particle_capture.h
+    ${CMAKE_CURRENT_LIST_DIR}/particle_materials.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/particle_materials.h
     ${CMAKE_CURRENT_LIST_DIR}/particle_tables.cpp
     ${CMAKE_CURRENT_LIST_DIR}/particle_tables.h
     ${CMAKE_CURRENT_LIST_DIR}/motion_blur.cpp

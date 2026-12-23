@@ -17,6 +17,7 @@
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/meshes.h"
 #include "graphics/gr2port/particle_capture.h"
+#include "graphics/gr2port/particle_materials.h"
 #include "graphics/gr2port/particle_tables.h"
 #include "graphics/gr2port/particles.h"
 #include "graphics/gr2port/scene_ring.h"
@@ -27,10 +28,15 @@ namespace Gr2Port::ParticleCapture {
 
 namespace {
 
-using Capture::Linear;
 using Capture::LoadBytes;
 using Capture::Matrix;
 using Capture::Multiply;
+using ParticleMaterials::ContextClip;
+using ParticleMaterials::ContextLight;
+using ParticleMaterials::ContextLightDirection;
+using ParticleMaterials::ContextScreen;
+using ParticleMaterials::ObjectOfReference;
+using ParticleMaterials::SystemAttribute;
 using ParticleTables::BufferData;
 using ParticleTables::ManagerRing;
 using ParticleTables::OwnerBytes;
@@ -53,7 +59,6 @@ constexpr u64 TextureMemory = 0x28;
 constexpr u64 ReferenceKind = 0x20;
 constexpr u32 ReferenceLoaded = 4;
 constexpr u64 ReferenceObject = 0xb0;
-constexpr u64 ObjectOfReference = 8;
 
 // The manager's effects with models, and an effect's emitter; such a model's entry names its
 // object, its kind and how many particles precede it. Effects with these flags draw no model.
@@ -125,7 +130,6 @@ constexpr u64 EmitterSystem = 0x78;
 constexpr u64 DescriptionEmitterFrame = 18 * 4;
 constexpr u32 EmitterFrame = 1;
 constexpr u32 DescriptionCount = 0x8000;
-constexpr u64 SystemAttribute = 0x60;
 // The system's models: entries that name an item's key and a resource's, each with a set of
 // objects.
 constexpr u64 SystemModels = 0x8;
@@ -134,13 +138,6 @@ constexpr u64 ModelEntryKey = 0x18;
 constexpr u64 ModelEntryResource = 0x1c;
 constexpr u64 ModelObjects = 0x10;
 constexpr u64 ModelObjectsEnd = 0x18;
-// The colours a mesh particle's height blends between, on its object or else its shape.
-constexpr u64 ObjectGradationHigh = 0x2e0;
-constexpr u64 ObjectGradationLow = 0x2f0;
-constexpr u64 ShapeGradationHigh = 0x40;
-constexpr u64 ShapeGradationLow = 0x50;
-constexpr float GradationNone = 0.5f;
-constexpr float GradationLeast = 1e-6f;
 // An object's shape, and what of a shape FUN_014bd080 reads: only shapes with vertex colours and
 // tangents draw, and each submesh draws its triangles.
 constexpr u64 ObjectShapes = 0xb0;
@@ -152,78 +149,11 @@ constexpr u64 ShapeSubmeshes = 0x1e0;
 constexpr u64 SubmeshMaterial = 0x10;
 constexpr u64 SubmeshTriangles = 0x1c;
 constexpr u64 SubmeshFirstIndex = 0x20;
+// The program of a submesh's material, below 0 for none.
+constexpr u64 SurfaceProgram = 0x10;
 // The element bits of a shape that choose a mesh particle's programs.
 constexpr u32 ElementsColorBit = 3;
 constexpr u32 ElementsTangentBit = 14;
-// A G2_BG_Main material, as FUN_01401c50 reads it for mesh particles.
-constexpr u64 SurfaceProgram = 0x10;
-constexpr u64 SurfacePunchThrough = 0x14;
-constexpr u64 SurfaceFlags = 0x28;
-constexpr u32 SurfaceFlagPunchThrough = 2;
-constexpr u64 SurfaceValues = 0x2c;
-constexpr u64 SurfaceEmissive = 0x38;
-constexpr u64 SurfaceLayeredValues = 0x3c;
-constexpr u64 SurfaceLayeredEmissive = 0x4c;
-constexpr u64 SurfaceHatching = 0x50;
-constexpr u64 SurfaceColorScale = 0x54;
-constexpr u64 SurfaceLayeredColorScale = 0x60;
-constexpr u64 SurfaceColorMap = 0x20;
-constexpr u64 SurfaceNormalMap = 0x70;
-constexpr u64 SurfaceMask = 0x78;
-constexpr u64 SurfaceLayeredColorMap = 0x80;
-constexpr u64 SurfaceLayeredNormalMap = 0x88;
-constexpr float SurfacePunchThroughLeast = 0.005f;
-constexpr float SurfacePunchThroughMost = 0.995f;
-constexpr float SurfaceEmissiveScale = 1.0f / 6.0f;
-constexpr float SurfaceLastConstant = 3.0f;
-// A map of such a material: its own texture or else a shared one, each with its object at +8, and
-// its transform, and the kind of a texture's object.
-constexpr u64 MapOwnTexture = 0x20;
-constexpr u64 MapSharedTexture = 0x18;
-constexpr u64 MapOffset = 0x70;
-constexpr u64 MapRepeat = 0x68;
-constexpr u64 TextureKind = 0x64;
-// A G2_BG_Gem material, as FUN_013fc280 reads it for kind 4's gem meshes. GemValues holds the
-// normal scale, roughness, metallic and translucency.
-constexpr u64 GemColorMap = 0x20;
-constexpr u64 GemColorScale = 0x2c;
-constexpr u64 GemValues = 0x38;
-constexpr u64 GemEmissive = 0x48;
-constexpr u64 GemRefraction = 0x4c;
-constexpr u64 GemColor = 0x50;
-constexpr u64 GemRadius = 0x5c;
-constexpr u64 GemNormalMap = 0x60;
-constexpr float GemEmissiveScale = 1.0f / 6.0f;
-constexpr float GemRefractionScale = 1.000292f;
-constexpr float GemLeastRadius = 1e-6f;
-constexpr float GemAspect = 16.0f / 9.0f;
-// A G2_EF_Main material, as FUN_014147a0 reads it for kind 4's effect meshes. EffectVectors holds
-// the blend method, colour scale, alpha scale and contrast; EffectLineValues the z scale, the
-// lines' places and widths and the distortion's scale.
-constexpr u64 EffectAlphaRef = 0x14;
-constexpr std::array<u64, 4> EffectColorMaps{0x20, 0x30, 0x38, 0x40};
-constexpr u64 EffectDisplacementMap = 0x28;
-constexpr u64 EffectVectors = 0x48;
-constexpr u64 EffectLineColor0 = 0x88;
-constexpr u64 EffectSoftness = 0x94;
-constexpr u64 EffectLineColor1 = 0x98;
-constexpr u64 EffectLineValues = 0xa4;
-constexpr u64 EffectDisplacementIntensity = 0xbc;
-constexpr u64 EffectZOffset = 0xc0;
-constexpr u64 EffectToning = 0xc4;
-constexpr u64 EffectBaseColor = 0xcc;
-constexpr u64 EffectColorScale = 0xd8;
-constexpr u64 EffectAlphaScale = 0xdc;
-constexpr u64 EffectFresnelLow = 0xe0;
-constexpr u64 EffectFresnelHigh = 0xe4;
-constexpr u64 EffectDirectionalRange = 0xe8;
-constexpr u64 EffectFlags = 0xf4;
-// The flags gain a bit for each colour map whose texture's object has kind EffectMapKind.
-constexpr s32 EffectMapKind = 4;
-constexpr std::array<u32, 4> EffectMapKindFlags{0x10000000, 0x20000000, 0x40000000, 0x80000000};
-constexpr float EffectFresnelGap = 0.0001f;
-// The object's alpha, which scales the effect's.
-constexpr u64 ObjectAlpha = 0x234;
 // The block of camera values, as FUN_014b4100 reads it.
 constexpr u64 ContextView = 0x0;
 constexpr u64 ContextCamera = 0x40;
@@ -232,16 +162,12 @@ constexpr u64 ContextProjectionY = 0x64;
 constexpr u64 ContextCascadeViews = 0x140;
 constexpr u64 ContextCascadeProjections = 0x200;
 constexpr u64 ContextCascadeStride = 0x40;
-constexpr u64 ContextClip = 0xd0;
-constexpr u64 ContextLight = 0x2c0;
-constexpr u64 ContextLightDirection = 0x2d0;
 constexpr u64 ContextLightLast = 0x2e0;
 // The view's point lights the context holds; the lit programs take at most MaxLitPointLights of a
 // cell's, twice the game's 10.
 constexpr u64 ContextPointLightCount = 0x388;
 constexpr u32 MaxLitPointLights = 20;
 constexpr u32 LightPointLightsWord = 12;
-constexpr u64 ContextScreen = 0x2f0;
 // The fog's values, as FUN_014c0960 reads them.
 constexpr u64 ContextFogMatrixRight = 0x300;
 constexpr u64 ContextFogMatrixLeft = 0x340;
@@ -396,174 +322,6 @@ VAddr ObjectShape(VAddr object) {
     const VAddr at = Load<VAddr>(object + ObjectShapes) +
                      static_cast<s64>(Load<s32>(object + ObjectShapeOffset));
     return at != 0 ? Load<VAddr>(at) : 0;
-}
-
-// A map's texture, or 0.
-VAddr MapTexture(VAddr map) {
-    if (map == 0) {
-        return 0;
-    }
-    const VAddr texture = Load<VAddr>(map + MapOwnTexture);
-    return texture != 0 ? texture : Load<VAddr>(map + MapSharedTexture);
-}
-
-// A map's handle; 0 for white or for a texture the renderer does not hold.
-u32 MapHandle(VAddr map) {
-    const VAddr texture = MapTexture(map);
-    return texture != 0 ? Textures::Get(texture + ObjectOfReference) : 0;
-}
-
-// A map's transform, as the programs read it: offset, then repeat.
-void ReadMapTransform(VAddr map, float* out) {
-    if (map == 0) {
-        return;
-    }
-    LoadBytes(out, map + MapOffset, 2 * sizeof(float));
-    LoadBytes(out + 2, map + MapRepeat, 2 * sizeof(float));
-}
-
-// The gradation at low and high when high does not lie under low; returns whether it does not.
-bool ReadGradation(VAddr low_at, VAddr high_at, float* out) {
-    const auto low = Load<std::array<float, 4>>(low_at);
-    auto high = Load<std::array<float, 4>>(high_at);
-    if (high[3] < low[3]) {
-        return false;
-    }
-    const float span = high[3] - low[3];
-    high[3] = span <= GradationLeast ? 0.0f : 1.0f / span;
-    std::memcpy(out, low.data(), sizeof(low));
-    std::memcpy(out + 4, high.data(), sizeof(high));
-    return true;
-}
-
-// The game's constants of a mesh particle in the world's surfaces, as FUN_01401c50 builds them:
-// three identity matrices, since the particle's own come from the simulation, and the gradation.
-void WriteSurfaceMaterial(Scene::ParticleDraw& record, VAddr material, VAddr object, VAddr shape,
-                          VAddr system) {
-    std::array<float, 56> vertex{};
-    for (u32 matrix = 0; matrix < 3; matrix++) {
-        for (u32 d = 0; d < 4; d++) {
-            vertex[matrix * 16 + d * 5] = 1.0f;
-        }
-    }
-    if (!ReadGradation(object + ObjectGradationLow, object + ObjectGradationHigh, &vertex[48]) &&
-        !ReadGradation(shape + ShapeGradationLow, shape + ShapeGradationHigh, &vertex[48])) {
-        for (u32 i = 0; i < 3; i++) {
-            vertex[48 + i] = GradationNone;
-            vertex[52 + i] = GradationNone;
-        }
-    }
-    std::memcpy(record.vertex_constants, vertex.data(), sizeof(vertex));
-
-    const VAddr color_map = Load<VAddr>(material + SurfaceColorMap);
-    const VAddr normal_map = Load<VAddr>(material + SurfaceNormalMap);
-    const VAddr mask = Load<VAddr>(material + SurfaceMask);
-    const VAddr layered_color = Load<VAddr>(material + SurfaceLayeredColorMap);
-    const VAddr layered_normal = Load<VAddr>(material + SurfaceLayeredNormalMap);
-    std::array<float, 40> pixel{};
-    LoadBytes(&pixel[0], material + SurfaceColorScale, 3 * sizeof(float));
-    pixel[3] = (Load<u32>(material + SurfaceFlags) & SurfaceFlagPunchThrough) != 0
-                   ? std::clamp(Load<float>(material + SurfacePunchThrough),
-                                SurfacePunchThroughLeast, SurfacePunchThroughMost)
-                   : -1.0f;
-    LoadBytes(&pixel[4], material + SurfaceLayeredColorScale, 3 * sizeof(float));
-    pixel[7] = 1.0f;
-    ReadMapTransform(color_map, &pixel[8]);
-    ReadMapTransform(layered_color, &pixel[12]);
-    ReadMapTransform(normal_map, &pixel[16]);
-    ReadMapTransform(layered_normal, &pixel[20]);
-    ReadMapTransform(mask, &pixel[24]);
-    // The system's attribute fades the particle out by the screen door.
-    const float remaining = 1.0f - Load<float>(system + SystemAttribute);
-    pixel[28] = 1.0f - remaining * remaining * remaining * remaining;
-    LoadBytes(&pixel[29], material + SurfaceValues, 3 * sizeof(float));
-    pixel[32] = Load<float>(material + SurfaceEmissive) * SurfaceEmissiveScale;
-    LoadBytes(&pixel[33], material + SurfaceLayeredValues, 4 * sizeof(float));
-    pixel[37] = Load<float>(material + SurfaceLayeredEmissive) * SurfaceEmissiveScale;
-    pixel[38] = Load<float>(material + SurfaceHatching);
-    pixel[39] = SurfaceLastConstant;
-    std::memcpy(record.pixel_constants, pixel.data(), sizeof(pixel));
-
-    record.maps[0] = MapHandle(color_map);
-    record.maps[1] = MapHandle(normal_map);
-    record.maps[2] = MapHandle(mask);
-    record.maps[3] = MapHandle(layered_color);
-    record.maps[4] = MapHandle(layered_normal);
-}
-
-// The constants of kind 4's gem meshes, as FUN_013fc280 builds them for FUN_014bdc00, which hands
-// it identity matrices: the refraction maps the view's directions by the material's radius.
-void WriteGemMaterial(Scene::ParticleDraw& record, VAddr material) {
-    std::array<float, 72> pixel{};
-    LoadBytes(&pixel[0], material + GemColorScale, 3 * sizeof(float));
-    pixel[3] = 1.0f;
-    LoadBytes(&pixel[4], material + GemColor, 3 * sizeof(float));
-    pixel[7] = 1.0f;
-    pixel[8] = 1.0f;
-    pixel[9] = 1.0f;
-    const float radius = std::abs(Load<float>(material + GemRadius));
-    pixel[12] = 1.0f / std::max(GemLeastRadius, radius);
-    pixel[13] = 1.0f / std::max(GemLeastRadius, radius * GemAspect);
-    LoadBytes(&pixel[14], material + GemValues, 4 * sizeof(float));
-    pixel[18] = Load<float>(material + GemEmissive) * GemEmissiveScale;
-    pixel[19] = GemRefractionScale / Load<float>(material + GemRefraction);
-    std::memcpy(record.pixel_constants, pixel.data(), sizeof(pixel));
-    record.maps[0] = MapHandle(Load<VAddr>(material + GemColorMap));
-    record.maps[1] = MapHandle(Load<VAddr>(material + GemNormalMap));
-}
-
-// The constants of kind 4's effect meshes, as FUN_014147a0 builds them for FUN_014bf7e0. The
-// vertex program reads only the displacement's words.
-void WriteEffectMaterial(Scene::ParticleDraw& record, VAddr material, VAddr object, VAddr context,
-                         u32 point_lights) {
-    std::array<float, 104> vertex{};
-    const VAddr displacement = Load<VAddr>(material + EffectDisplacementMap);
-    ReadMapTransform(displacement, &vertex[96]);
-    vertex[100] = Load<float>(material + EffectZOffset);
-    vertex[101] = Load<float>(material + EffectDisplacementIntensity);
-    u32 flags = Load<u32>(material + EffectFlags);
-    std::memcpy(&vertex[102], &flags, sizeof(flags));
-    std::memcpy(record.vertex_constants, vertex.data(), sizeof(vertex));
-
-    std::array<float, 72> pixel{};
-    LoadBytes(&pixel[0], context + ContextScreen, 4 * sizeof(float));
-    LoadBytes(&pixel[4], material + EffectVectors, 16 * sizeof(float));
-    for (u32 i = 0; i < EffectColorMaps.size(); i++) {
-        const VAddr map = Load<VAddr>(material + EffectColorMaps[i]);
-        ReadMapTransform(map, &pixel[20 + i * 4]);
-        const VAddr texture = MapTexture(map);
-        if (texture != 0 && Load<s32>(texture + ObjectOfReference + TextureKind) == EffectMapKind) {
-            flags |= EffectMapKindFlags[i];
-        }
-        record.maps[i] = MapHandle(map);
-    }
-    pixel[36] = Load<float>(material + EffectColorScale);
-    pixel[37] = Load<float>(material + EffectAlphaRef);
-    const float fresnel_low = Load<float>(material + EffectFresnelLow);
-    const float fresnel_high = Load<float>(material + EffectFresnelHigh);
-    pixel[38] = fresnel_low;
-    pixel[39] = fresnel_high == fresnel_low ? fresnel_high + EffectFresnelGap : fresnel_high;
-    for (u32 i = 0; i < 3; i++) {
-        pixel[40 + i] = Linear(Load<float>(material + EffectLineColor0 + i * 4));
-        pixel[44 + i] = Linear(Load<float>(material + EffectLineColor1 + i * 4));
-        pixel[64 + i] = Linear(Load<float>(material + EffectBaseColor + i * 4));
-    }
-    pixel[43] = Load<float>(material + EffectSoftness);
-    LoadBytes(&pixel[47], material + EffectLineValues, 6 * sizeof(float));
-    LoadBytes(&pixel[53], context + ContextLight, 3 * sizeof(float));
-    LoadBytes(&pixel[56], context + ContextLightDirection, 3 * sizeof(float));
-    pixel[59] = Load<float>(object + ObjectAlpha) * Load<float>(material + EffectAlphaScale);
-    const float clip_x = Load<float>(context + ContextClip);
-    const float clip_y = Load<float>(context + ContextClip + 4);
-    const float scale = 1.0f / (clip_x * (clip_y + clip_y));
-    pixel[60] = (clip_x - clip_y) * scale;
-    pixel[61] = (clip_y + clip_x) * scale;
-    pixel[62] = Load<float>(material + EffectToning);
-    std::memcpy(&pixel[67], &flags, sizeof(flags));
-    std::memcpy(&pixel[68], &point_lights, sizeof(point_lights));
-    pixel[69] = Load<float>(material + EffectDirectionalRange);
-    std::memcpy(record.pixel_constants, pixel.data(), sizeof(pixel));
-    record.mesh.displacement = MapHandle(displacement);
 }
 
 // An item's program in the shadow passes, or Count when the port has none.
@@ -981,7 +739,7 @@ public:
         };
         const auto fill = [system](Scene::ParticleDraw& record, VAddr surface, VAddr object,
                                    VAddr shape) {
-            WriteSurfaceMaterial(record, surface, object, shape, system);
+            ParticleMaterials::WriteSurfaceMaterial(record, surface, object, shape, system);
         };
         AddSubmeshes(state, camera, objects, material, system, first, instances, fits, fill);
     }
@@ -1197,7 +955,7 @@ void WriteItems(VAddr view, VAddr context, VAddr table, u32 point_lights, u8* pa
     // Kind 4's effect meshes take their constants from each submesh's material and object.
     const auto fill_effect = [context, point_lights](Scene::ParticleDraw& record, VAddr surface,
                                                      VAddr object, VAddr) {
-        WriteEffectMaterial(record, surface, object, context, point_lights);
+        ParticleMaterials::WriteEffectMaterial(record, surface, object, context, point_lights);
     };
     const VAddr items = Load<VAddr>(table + TableItems);
     const u32 count = Load<u32>(table + TableCount);
@@ -1279,7 +1037,7 @@ void WriteItems(VAddr view, VAddr context, VAddr table, u32 point_lights, u8* pa
         }
         if (mode == Scene::ParticleSurfaceMode && mesh_type == MeshTypeGem) {
             const auto fill_gem = [](Scene::ParticleDraw& record, VAddr surface, VAddr, VAddr) {
-                WriteGemMaterial(record, surface);
+                ParticleMaterials::WriteGemMaterial(record, surface);
             };
             const RunState state{Scene::ParticleSurfaceGem, mode, tested, write, cull};
             writer.AddSubmeshes(state, camera, model_objects(), material, system, first, instances,
