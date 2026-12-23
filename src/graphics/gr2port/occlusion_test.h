@@ -18,6 +18,6 @@ class CodeGenerator;
 namespace Gr2Port::OcclusionTest {
 
 /// Hooks the game's occlusion grid and its test of a model.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::OcclusionTest

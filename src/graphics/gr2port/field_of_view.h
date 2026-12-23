@@ -29,7 +29,7 @@ struct ScreenEffects {
 };
 
 /// Hooks the camera manager and the scripts' view queries, with the settings' field of view.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// The game's draw thread: the screen effects of the frame whose view, at view, it draws.
 ScreenEffects ScreenEffectsOf(VAddr view);

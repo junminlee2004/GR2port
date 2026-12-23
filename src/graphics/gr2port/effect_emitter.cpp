@@ -74,11 +74,11 @@ struct Refusals {
 };
 Refusals* g_refusals = nullptr;
 
-bool InstallDrawItems(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void InstallDrawItems(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the effect emitters' guard");
-        return false;
+        return;
     }
     c.align(16);
     Xbyak::Label skips;
@@ -112,16 +112,14 @@ bool InstallDrawItems(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacit
         Hooks::Replace(module_base, Emitter, c, capacity, emitter) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the effects' draw items are not the expected code");
         g_skips = nullptr;
-        return false;
     }
-    return true;
 }
 
-bool InstallSpawns(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void InstallSpawns(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     if (capacity - c.getSize() < SpawnStubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the effect spawns' guard");
-        return false;
+        return;
     }
     c.align(16);
     Xbyak::Label refusals;
@@ -167,9 +165,7 @@ bool InstallSpawns(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) 
         Hooks::Replace(module_base, SpawnFlags, c, capacity, spawn) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the effects' spawn queue is not the expected code");
         g_refusals = nullptr;
-        return false;
     }
-    return true;
 }
 
 void ReportRefusals() {
@@ -189,11 +185,11 @@ void ReportRefusals() {
                 g_refusals->owner);
 }
 
-bool InstallDistanceLimit(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void InstallDistanceLimit(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     if (capacity - c.getSize() < DistanceStubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the effect emitters' distance limit");
-        return false;
+        return;
     }
     Xbyak::Label game_rate;
     const void* limit = c.getCurr();
@@ -206,18 +202,15 @@ bool InstallDistanceLimit(VAddr module_base, Xbyak::CodeGenerator& c, size_t cap
     c.dd(std::bit_cast<u32>(GameRate));
     if (Hooks::Replace(module_base, DistanceLimit, c, capacity, limit) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the emitters' distance limit is not the expected code");
-        return false;
     }
-    return true;
 }
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
-    const bool draw_items = InstallDrawItems(module_base, c, capacity);
-    const bool spawns = InstallSpawns(module_base, c, capacity);
-    const bool distance_limit = InstallDistanceLimit(module_base, c, capacity);
-    return draw_items && spawns && distance_limit;
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+    InstallDrawItems(module_base, c, capacity);
+    InstallSpawns(module_base, c, capacity);
+    InstallDistanceLimit(module_base, c, capacity);
 }
 
 void Report() {

@@ -24,7 +24,7 @@ inline constexpr std::string_view KeyPrefix = "gr2port_gfx_slider_";
 inline constexpr char ModelKey[] = "ui_system_menu_1_5_2";
 
 /// Hooks the pages' frames.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// As the System Menu makes its rows: makes the sliders for system.
 void MakeRows(u64 system);

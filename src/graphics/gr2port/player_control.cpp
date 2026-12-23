@@ -123,7 +123,7 @@ void PS4_SYSV_ABI OnKeepValues(u32, const Hooks::Arguments*, u64) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_base = module_base;
     const Settings::Mouse mouse = Settings::Get().mouse;
     g_kept_type.store(mouse.control_type);
@@ -134,14 +134,12 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         Hooks::ObserveEntry(module_base, Controls, c, capacity, &OnControls, 0);
     if (!Hooks::Hooked(result)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the player's controls are not the expected code");
-        return false;
+        return;
     }
     if (!Hooks::Hooked(
             Hooks::ObserveReturn(module_base, KeepValues, c, capacity, &OnKeepValues, 0))) {
         LOG_ERROR(Render_Vulkan, "GR2port: the System pages' values are not the expected code");
-        return false;
     }
-    return true;
 }
 
 } // namespace Gr2Port::PlayerControl

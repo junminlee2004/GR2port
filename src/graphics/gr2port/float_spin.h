@@ -17,6 +17,6 @@ class CodeGenerator;
 namespace Gr2Port::FloatSpin {
 
 /// Scales Kat's turn in the air by the game step's time.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::FloatSpin

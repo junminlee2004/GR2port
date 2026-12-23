@@ -26,12 +26,12 @@ constexpr size_t StubBytes = 40;
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the gravity kick's hook");
-        return false;
+        return;
     }
     Xbyak::Label step_floor;
     const void* step = c.getCurr();
@@ -42,9 +42,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.dd(std::bit_cast<u32>(SweepStepFloor));
     if (Hooks::Replace(module_base, SweepStep, c, capacity, step) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the gravity kick's sweep is not the expected code");
-        return false;
     }
-    return true;
 }
 
 } // namespace Gr2Port::GravityKick

@@ -213,16 +213,16 @@ void PS4_SYSV_ABI OnAfterCamera() {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     if (!Hooks::Holds(module_base, ScriptMoveCall) || !Hooks::Holds(module_base, AfterScripts) ||
         !Hooks::Holds(module_base, CameraCall)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the scripted moves' code is not the expected code");
-        return false;
+        return;
     }
     if (capacity - c.getSize() < StubBytes + 3 * Hooks::MaxStubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the scripted moves' hooks");
-        return false;
+        return;
     }
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
     g_local_from_world =
@@ -253,9 +253,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
             Hooks::Result::Hooked ||
         Hooks::Replace(module_base, CameraCall, c, capacity, camera) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the scripted moves' hooks did not go in");
-        return false;
     }
-    return true;
 }
 
 } // namespace Gr2Port::ScriptedMoves

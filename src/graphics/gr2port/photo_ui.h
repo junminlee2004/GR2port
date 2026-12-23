@@ -26,11 +26,11 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Adds the Hide UI and Rotate Camera rows to the control list. ExitRows' text hook calls
 /// FindText.
-bool AddRow(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void AddRow(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Sends every draw item of the draw thread through UiItems::RunItem. While the screen drawing is
 /// hidden, the gesture window's items keep their draws.
-bool RouteItems(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void RouteItems(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// The record of a key that starts with KeyPrefix, made from a record that find gives, or 0.
 u64 FindText(u64 texts, const char* key, MenuKit::FindTextFunction find);

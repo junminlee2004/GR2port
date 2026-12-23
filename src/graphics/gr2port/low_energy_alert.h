@@ -16,7 +16,7 @@ class CodeGenerator;
 namespace Gr2Port::LowEnergyAlert {
 
 /// Hooks the alert's sound, with the volume of the settings.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Any thread: the slider's position, from 0, silent, to 100, twice the game's own volume at 50.
 /// The next alert takes it.

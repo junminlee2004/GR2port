@@ -17,7 +17,7 @@ class CodeGenerator;
 namespace Gr2Port::ComicCamera {
 
 /// Hooks the move's counts, fractions and gaps, and the last page's wait. They read the fps patch's
-/// frame time, so only above 30 fps. Returns whether all hooks went in.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+/// frame time, so only above 30 fps.
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::ComicCamera

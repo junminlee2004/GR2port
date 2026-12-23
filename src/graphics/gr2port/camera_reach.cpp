@@ -31,11 +31,11 @@ constexpr size_t StubBytes = 128;
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the camera obstacle test's hook");
-        return false;
+        return;
     }
     Xbyak::Label per_second;
     Xbyak::Label of_frame;
@@ -61,9 +61,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.dd(std::bit_cast<u32>(ReachOfFrame));
     if (Hooks::Replace(module_base, Reach, c, capacity, stub) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the camera's obstacle test is not the expected code");
-        return false;
     }
-    return true;
 }
 
 } // namespace Gr2Port::CameraReach

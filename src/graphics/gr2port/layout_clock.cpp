@@ -35,11 +35,11 @@ constexpr size_t StubBytes = 96;
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the layout clock's hook");
-        return false;
+        return;
     }
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
     Xbyak::Label whole_tick, one, half;
@@ -60,7 +60,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.dd(std::bit_cast<u32>(0.5f));
     if (Hooks::Replace(module_base, StepRounding, c, capacity, stub) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the layout clock's rounding is not the expected code");
-        return false;
+        return;
     }
 
     // The caption takes the game's speeds, so its step is the frame's time once.
@@ -73,9 +73,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     if (Hooks::Replace(module_base, CaptionSpeed, c, capacity, forward) != Hooks::Result::Hooked ||
         Hooks::Replace(module_base, CaptionBackSpeed, c, capacity, back) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the comic caption's speeds are not the expected code");
-        return false;
     }
-    return true;
 }
 
 } // namespace Gr2Port::LayoutClock

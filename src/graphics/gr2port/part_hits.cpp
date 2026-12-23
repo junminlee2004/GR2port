@@ -127,14 +127,13 @@ void PS4_SYSV_ABI OnPartEvent(VAddr part, VAddr event) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     if (!Hooks::Replace(module_base, PartEvent, c, capacity, &OnPartEvent, g_part_event)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the body part's hit is not the expected code");
-        return false;
+        return;
     }
     g_game_frames = reinterpret_cast<const u32*>(Hooks::Code(module_base, GameFrames));
     g_frame_share = reinterpret_cast<const float*>(Hooks::Code(module_base, FrameShare));
-    return true;
 }
 
 } // namespace Gr2Port::PartHits

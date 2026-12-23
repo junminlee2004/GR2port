@@ -16,7 +16,7 @@ class CodeGenerator;
 // the game's own rate. A hit that does not land takes the result of the last one that did.
 namespace Gr2Port::PartHits {
 
-/// Hooks the function that gives a hit to a body part. Returns whether it went in.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+/// Hooks the function that gives a hit to a body part.
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::PartHits

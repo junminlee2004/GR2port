@@ -38,12 +38,12 @@ constexpr size_t StubBytes = 128;
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the crow's hooks");
-        return false;
+        return;
     }
     Xbyak::Label frame_rate;
     const void* turn = c.getCurr();
@@ -72,9 +72,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         Hooks::Replace(module_base, Pull, c, capacity, pull) != Hooks::Result::Hooked ||
         Hooks::Replace(module_base, Still, c, capacity, still) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the crow's code is not the expected code");
-        return false;
     }
-    return true;
 }
 
 } // namespace Gr2Port::CrowCircle

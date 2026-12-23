@@ -387,7 +387,7 @@ Stubs WriteStubs(VAddr module_base, Xbyak::CodeGenerator& c) {
     return {strand_wave, strand_drag};
 }
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity, const Stubs& stubs) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity, const Stubs& stubs) {
     g_module_base = module_base;
     const void* strand_step = nullptr;
     if (Hooks::Replace(module_base, StrandEntry, c, capacity,
@@ -398,10 +398,9 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity, const 
         Hooks::Replace(module_base, StrandDragLoad, c, capacity, stubs.drag) !=
             Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the strands' step is not the expected code");
-        return false;
+        return;
     }
     g_strand_step = reinterpret_cast<StrandStepFunction>(const_cast<void*>(strand_step));
-    return true;
 }
 
 } // namespace Gr2Port::StrandStep

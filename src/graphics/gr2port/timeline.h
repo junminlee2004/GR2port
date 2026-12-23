@@ -20,6 +20,6 @@ namespace Gr2Port::Timeline {
 
 /// Hooks the timeline player and the camera's application; the sampling between frames needs a
 /// frame rate patch.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::Timeline

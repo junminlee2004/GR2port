@@ -18,6 +18,6 @@ class CodeGenerator;
 namespace Gr2Port::CameraReach {
 
 /// Hooks the obstacle test's comparison of the hit's distance.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::CameraReach

@@ -426,14 +426,12 @@ void PS4_SYSV_ABI StepScarf(u8* object) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_module_base = module_base;
     if (!Hooks::Replace(module_base, ClothEntry, c, capacity, &StepCloth, g_cloth_step) ||
         !Hooks::Replace(module_base, ScarfEntry, c, capacity, &StepScarf, g_scarf_step)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the cloth's step is not the expected code");
-        return false;
     }
-    return true;
 }
 
 } // namespace Gr2Port::ClothStep

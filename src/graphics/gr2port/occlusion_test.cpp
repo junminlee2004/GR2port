@@ -361,13 +361,13 @@ void PS4_SYSV_ABI TestNode(VAddr system, VAddr node) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     const auto game = [module_base](VAddr address) {
         return module_base + address - Hooks::CodeBase;
     };
     if (!Hooks::Replace(module_base, Test, c, capacity, &TestNode, g_test)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the game's occlusion test is not the expected code");
-        return false;
+        return;
     }
     const u32 far_detail = Settings::Get().graphics.far_environment_detail;
     g_far_scale = far_detail > 200 ? 2.0f : far_detail > 100 ? 1.5f : 1.0f;
@@ -382,9 +382,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         !Hooks::Replace(module_base, Merge, c, capacity, &OnMerge, g_merge) ||
         !Hooks::Replace(module_base, Reduce, c, capacity, &OnReduce, g_reduce)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the game's occlusion grid is not the expected code");
-        return false;
     }
-    return true;
 }
 
 } // namespace Gr2Port::OcclusionTest

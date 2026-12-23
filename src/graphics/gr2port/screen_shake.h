@@ -18,7 +18,7 @@ class CodeGenerator;
 namespace Gr2Port::ScreenShake {
 
 /// Hooks the gameplay and event cameras' shake, with the screen shake of the settings.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Any thread: the cameras' shake in percent of the game's own, from the next frame.
 void Set(u32 percent);

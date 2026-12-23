@@ -19,7 +19,7 @@ namespace Gr2Port::ShadowDistance {
 
 /// Hooks the copy of the scene's shadow distances and the two casting tests, with the settings'
 /// shadow distance and shadow quality.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Any thread: the casting share and cascade ends of quality from the game's next frame on.
 void SetQuality(Settings::Quality quality);

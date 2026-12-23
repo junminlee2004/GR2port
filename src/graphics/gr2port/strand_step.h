@@ -24,6 +24,6 @@ struct Stubs {
 Stubs WriteStubs(VAddr module_base, Xbyak::CodeGenerator& c);
 
 /// Hooks the step, with the stubs that WriteStubs wrote.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity, const Stubs& stubs);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity, const Stubs& stubs);
 
 } // namespace Gr2Port::StrandStep

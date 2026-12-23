@@ -17,6 +17,6 @@ class CodeGenerator;
 namespace Gr2Port::FacePictures {
 
 /// Reads the eyes' and mouth's channels of every animation at whole keys.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::FacePictures

@@ -18,6 +18,6 @@ class CodeGenerator;
 namespace Gr2Port::MouseCamera {
 
 /// Replaces the game's camera turn with the one that adds the mouse.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::MouseCamera

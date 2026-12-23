@@ -97,12 +97,12 @@ constexpr size_t StubBytes = 800;
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the gravity slide's hooks");
-        return false;
+        return;
     }
     Xbyak::Label step_rate, one, two, half, third;
 
@@ -160,12 +160,12 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     if (Hooks::Replace(module_base, Follow, c, capacity, follow) != Hooks::Result::Hooked ||
         Hooks::Replace(module_base, Ease, c, capacity, ease) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the gravity slide's steering is not the expected code");
-        return false;
+        return;
     }
 
     // At the game's own 30 fps the slide keeps the stock ground step.
     if (Settings::Get().game.frame_rate == 30) {
-        return true;
+        return;
     }
     Xbyak::Label break_frames;
 
@@ -274,7 +274,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         Hooks::Replace(module_base, KeptMotion, c, capacity, kept_motion) !=
             Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the gravity slide's ground is not the expected code");
-        return false;
+        return;
     }
     if (Hooks::Replace(module_base, NewBounce, c, capacity, new_bounce) != Hooks::Result::Hooked ||
         Hooks::Replace(module_base, BounceFade, c, capacity, bounce_fade) !=
@@ -282,13 +282,11 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         Hooks::Replace(module_base, KeepBounce, c, capacity, keep_bounce) !=
             Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the gravity slide's bounce is not the expected code");
-        return false;
+        return;
     }
     if (Hooks::Replace(module_base, BreakTime, c, capacity, break_time) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the glass's break time is not the expected code");
-        return false;
     }
-    return true;
 }
 
 } // namespace Gr2Port::GravitySlide

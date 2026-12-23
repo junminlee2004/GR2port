@@ -35,13 +35,11 @@ s32 PS4_SYSV_ABI OnSetPreDelay(float seconds, s32 instance) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_module_base = module_base;
     if (!Hooks::Replace(module_base, SetPreDelay, c, capacity, &OnSetPreDelay, g_set_pre_delay)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the sounds' pre-delay is not the expected code");
-        return false;
     }
-    return true;
 }
 
 } // namespace Gr2Port::SoundDelay

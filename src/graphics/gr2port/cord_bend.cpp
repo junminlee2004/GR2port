@@ -27,15 +27,15 @@ constexpr size_t StubBytes = 112;
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     if (!Hooks::Holds(module_base, SpringShare)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the Himo chain's spring is not the expected code");
-        return false;
+        return;
     }
     if (capacity - c.getSize() < StubBytes + Hooks::MaxStubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the Himo chain's spring hook");
-        return false;
+        return;
     }
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
     const void* stub = c.getCurr();
@@ -72,9 +72,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     }
     if (Hooks::Replace(module_base, SpringShare, c, capacity, stub) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the Himo chain's spring hook did not go in");
-        return false;
     }
-    return true;
 }
 
 } // namespace Gr2Port::CordBend

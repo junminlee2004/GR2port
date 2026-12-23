@@ -17,6 +17,6 @@ class CodeGenerator;
 namespace Gr2Port::WaterSplashes {
 
 /// Limits the splashes of Kat's fast points in the water to the rate of a 30 fps game.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::WaterSplashes

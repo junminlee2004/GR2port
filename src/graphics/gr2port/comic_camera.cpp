@@ -116,18 +116,18 @@ const void* FractionStub(Xbyak::CodeGenerator& c, const Xbyak::Xmm& from, const 
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     g_module_base = module_base;
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the comic camera's hooks");
-        return false;
+        return;
     }
     if (std::memcmp(code(Counts.address + Counts.size), LaterCounts.data(), LaterCounts.size()) !=
         0) {
         LOG_ERROR(Render_Vulkan, "GR2port: the comic camera's counts are not the expected code");
-        return false;
+        return;
     }
     Xbyak::Label one, shortest_step;
 
@@ -206,9 +206,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         Hooks::Replace(module_base, LastPageWait, c, capacity, last_page) !=
             Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the comic camera's move is not the expected code");
-        return false;
     }
-    return true;
 }
 
 } // namespace Gr2Port::ComicCamera

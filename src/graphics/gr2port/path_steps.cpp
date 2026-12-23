@@ -33,11 +33,11 @@ constexpr size_t StubBytes = 96;
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the hooks of the steps along a path");
-        return false;
+        return;
     }
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
     const void* stub = c.getCurr();
@@ -46,10 +46,10 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.jmp(code(Step.address + Step.size));
     if (Hooks::Replace(module_base, Step, c, capacity, stub) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the steps along a path are not the expected code");
-        return false;
+        return;
     }
     if (Settings::Get().game.frame_rate > 30) {
-        return true;
+        return;
     }
     for (const Hooks::Entry& move : Moves) {
         // The way becomes that of a 30 fps frame. The stub sets the flags for the jbe after it.
@@ -60,10 +60,9 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         if (Hooks::Replace(module_base, move, c, capacity, longest) != Hooks::Result::Hooked) {
             LOG_ERROR(Render_Vulkan,
                       "GR2port: a character's longest move is not the expected code");
-            return false;
+            return;
         }
     }
-    return true;
 }
 
 } // namespace Gr2Port::PathSteps

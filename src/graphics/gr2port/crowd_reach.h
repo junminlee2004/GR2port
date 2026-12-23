@@ -16,6 +16,6 @@ class CodeGenerator;
 namespace Gr2Port::CrowdReach {
 
 /// Hooks the load of the crowd's values when the crowd reaches farther than the game's own.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::CrowdReach

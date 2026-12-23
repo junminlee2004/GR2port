@@ -32,7 +32,7 @@ namespace Gr2Port::EffectEmitter {
 
 /// Hooks the read of the effect's emitter, the queue of effects to spawn and the limit of the
 /// spawns by distance.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Draw thread: logs the items skipped and the spawns refused since the start, when there are
 /// more than last time.

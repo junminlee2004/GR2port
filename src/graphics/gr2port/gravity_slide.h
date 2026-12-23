@@ -17,7 +17,6 @@ class CodeGenerator;
 namespace Gr2Port::GravitySlide {
 
 /// Hooks the steering and, at frame rates other than 30, the ground, the bounce and the glass.
-/// Returns whether they went in.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::GravitySlide

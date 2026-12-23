@@ -31,6 +31,6 @@ class CodeGenerator;
 namespace Gr2Port::HairFlutter {
 
 /// Hooks the steps of the hair and the game's pushes on it.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::HairFlutter

@@ -166,15 +166,15 @@ void PS4_SYSV_ABI TurnView(VAddr view) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     if (!Hooks::Holds(module_base, FinishView)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the camera manager's view is not the expected code");
-        return false;
+        return;
     }
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the hook of the camera manager's view");
-        return false;
+        return;
     }
     g_base = module_base;
     const void* const stub = c.getCurr();
@@ -186,9 +186,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.jmp(Hooks::Code(module_base, FinishView.address + FinishView.size));
     if (Hooks::Replace(module_base, FinishView, c, capacity, stub) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the camera manager's view could not be hooked");
-        return false;
     }
-    return true;
 }
 
 void SetStick(float x, float y) {

@@ -27,12 +27,12 @@ constexpr size_t StubBytes = 48;
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the hook of Kat's turn in the air");
-        return false;
+        return;
     }
     Xbyak::Label frame_rate;
     const void* turn = c.getCurr();
@@ -45,9 +45,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.dd(std::bit_cast<u32>(FrameRate));
     if (Hooks::Replace(module_base, Turn, c, capacity, turn) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: Kat's turn in the air is not the expected code");
-        return false;
     }
-    return true;
 }
 
 } // namespace Gr2Port::FloatSpin

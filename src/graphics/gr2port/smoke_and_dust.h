@@ -17,6 +17,6 @@ class CodeGenerator;
 namespace Gr2Port::SmokeAndDust {
 
 /// With the settings' smoke and dust off, puts the switch in front of the game's effect spawn.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::SmokeAndDust

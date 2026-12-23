@@ -124,7 +124,7 @@ void EmitSpeedAmount(Xbyak::CodeGenerator& c, const void* back) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     constexpr std::array Sites{&ManagerTurn, &ManagerOffset, &ManagerRumble, &EventTurn,
                                &EventOffset, &EventRumble,   &SpeedAmount};
@@ -132,11 +132,11 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
             return Hooks::Holds(module_base, *site);
         })) {
         LOG_ERROR(Render_Vulkan, "GR2port: the cameras' shake is not the expected code");
-        return false;
+        return;
     }
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the hooks of the screen shake");
-        return false;
+        return;
     }
     Set(Settings::Get().graphics.screen_shake);
     const auto back = [module_base](const Hooks::Entry& site) {
@@ -162,7 +162,6 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     for (size_t i = 0; i < Sites.size(); ++i) {
         Hooks::Replace(module_base, *Sites[i], c, capacity, stubs[i]);
     }
-    return true;
 }
 
 void Set(u32 percent) {

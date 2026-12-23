@@ -17,7 +17,7 @@ class CodeGenerator;
 namespace Gr2Port::StickTilt {
 
 /// Replaces the game's tilts with the ones that add the right stick.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Any thread: whether a comic page ran its update in the last 200 ms. The mouse then tilts the
 /// page through the right stick, and does not turn a camera behind it.

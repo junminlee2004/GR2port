@@ -87,11 +87,11 @@ float CastingShare(Settings::Quality quality) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the shadow distance's hooks");
-        return false;
+        return;
     }
     const Settings::Graphics& graphics = Settings::Get().graphics;
     g_distance = static_cast<float>(graphics.shadow_distance) / 100.0f;
@@ -153,10 +153,9 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         Hooks::Replace(module_base, Farthest, c, capacity, farthest) != Hooks::Result::Hooked ||
         Hooks::Replace(module_base, Radius, c, capacity, radius) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the shadow distances are not the expected code");
-        return false;
+        return;
     }
     LOG_INFO(Render_Vulkan, "GR2port: shadow draw distance {}%", graphics.shadow_distance);
-    return true;
 }
 
 void SetQuality(Settings::Quality quality) {

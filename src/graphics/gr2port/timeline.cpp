@@ -301,30 +301,30 @@ const void* ClipStub(Xbyak::CodeGenerator& c, const Xbyak::Address& frame_in_cli
     return stub;
 }
 
-bool InstallSampling(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void InstallSampling(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     if (!Holds(StepCall, StepCallBytes) || !Holds(StepCave, StepCaveBytes) ||
         !Holds(RemainderStore, RemainderStoreBytes)) {
         LOG_INFO(Render_Vulkan, "GR2port: event timelines step in whole frames without a frame "
                                 "rate patch");
-        return true;
+        return;
     }
     for (const Hooks::Entry& entry :
          {Stepped, Gate, ActorClip, CameraClip, ActorRoot, ActorProperties, ActorSpin}) {
         if (!Hooks::Holds(module_base, entry)) {
             LOG_ERROR(Render_Vulkan, "GR2port: the timeline player is not the expected code");
-            return false;
+            return;
         }
     }
     // The seven stubs below take about 2.2 KB.
     if (capacity - c.getSize() < 3_KB) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the timeline player's hooks");
-        return false;
+        return;
     }
     if (!Hooks::Hooked(Hooks::ObserveEntry(module_base, Player, c, capacity, &OnPlayer, 0)) ||
         !Hooks::Replace(module_base, Curves, c, capacity, &OnCurves, g_curves)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the timeline player is not the expected code");
-        return false;
+        return;
     }
 
     const void* gate = c.getCurr();
@@ -371,21 +371,20 @@ bool InstallSampling(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity
         Hooks::Replace(module_base, ActorSpin, c, capacity, actor_spin) != Hooks::Result::Hooked ||
         Hooks::Replace(module_base, Stepped, c, capacity, stepped) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the timeline player's hooks");
-        return false;
+        return;
     }
     LOG_INFO(Render_Vulkan, "GR2port: event timelines sample between whole frames");
-    return true;
 }
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_base = module_base;
     if (!Hooks::Replace(module_base, Apply, c, capacity, &OnApply, g_apply)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the camera node's application is not the expected code");
-        return false;
+        return;
     }
-    return InstallSampling(module_base, c, capacity);
+    InstallSampling(module_base, c, capacity);
 }
 
 } // namespace Gr2Port::Timeline

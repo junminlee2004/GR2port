@@ -17,6 +17,6 @@ class CodeGenerator;
 namespace Gr2Port::SoundDelay {
 
 /// Above 30 fps: shortens the game's pre-delay of sound effects and voices as the picture gains.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::SoundDelay

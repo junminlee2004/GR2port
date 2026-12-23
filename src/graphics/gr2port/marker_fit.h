@@ -21,8 +21,8 @@ namespace Gr2Port::MarkerFit {
 /// that place the screen drawing do not read.
 inline constexpr float DrawTag = -7654321.0f;
 
-/// Hooks the calls that place the markers' layouts and name plates. Returns whether all went in.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+/// Hooks the calls that place the markers' layouts and name plates.
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Sets the scale the screen drawing fits the screen by. Without a successful Install, does
 /// nothing.

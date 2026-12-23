@@ -141,17 +141,15 @@ u64 PS4_SYSV_ABI OnComicPage(u64 page) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_module_base = module_base;
     if (!Hooks::Replace(module_base, Tilt, c, capacity, &OnTilt, g_tilt)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the menu tilt is not the expected code");
-        return false;
+        return;
     }
     if (!Hooks::Replace(module_base, ComicPage, c, capacity, &OnComicPage, g_comic_page)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the comic page's tilt is not the expected code");
-        return false;
     }
-    return true;
 }
 
 bool ComicPageShown() {

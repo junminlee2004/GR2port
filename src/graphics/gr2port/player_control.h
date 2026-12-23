@@ -17,6 +17,6 @@ class CodeGenerator;
 namespace Gr2Port::PlayerControl {
 
 /// Observes the player's controls and the System pages' values.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::PlayerControl

@@ -21,6 +21,6 @@ class CodeGenerator;
 namespace Gr2Port::MobFloat {
 
 /// Scales the turns, the rise and the fall of the floating people by the game step's time.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::MobFloat

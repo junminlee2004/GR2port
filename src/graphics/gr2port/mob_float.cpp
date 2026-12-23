@@ -89,12 +89,12 @@ constexpr size_t StubBytes = 1536;
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the floating people's hooks");
-        return false;
+        return;
     }
     Xbyak::Label frame_rate, one, half, sixth, log_tilt_fade, log_angle_keep, longest_step;
     const auto hook = [&](const Hooks::Entry& entry, const void* stub, const char* task) {
@@ -201,14 +201,13 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     real(longest_step, LongestStep);
     if (!hook(Sway, sway, "float task") || !hook(FieldTurn, field_turn, "field task") ||
         !hook(Tumble, tumble, "tumble task") || !hook(Tilt, tilt, "tilt task")) {
-        return false;
+        return;
     }
     for (size_t i = 0; i < Steps.size(); i++) {
         if (!hook(Steps[i].entry, steps[i], "rise or fall")) {
-            return false;
+            return;
         }
     }
-    return true;
 }
 
 } // namespace Gr2Port::MobFloat

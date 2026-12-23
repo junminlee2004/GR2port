@@ -1247,7 +1247,7 @@ void PS4_SYSV_ABI OnEndSystem(u64 system) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     SetBase(module_base);
     g_started = Settings::Get();
     g_plate_scale = static_cast<float>(CanvasWidth) / CanvasHeight / GamePatches::AspectRatio();
@@ -1261,11 +1261,10 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         !Hooks::Replace(module_base, SlideRows, c, capacity, &OnSlideRows, g_slide_rows) ||
         !Hooks::Replace(module_base, EndSystem, c, capacity, &OnEndSystem, g_end_system)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the System Menu is not the expected code");
-        return false;
+        return;
     }
     PageSliders::Install(module_base, c, capacity);
     LOG_INFO(Render_Vulkan, "GR2port: the System Menu has a Graphics Settings row");
-    return true;
 }
 
 u64 FindText(u64 texts, const char* key, MenuKit::FindTextFunction find) {

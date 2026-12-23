@@ -16,7 +16,7 @@ class CodeGenerator;
 // world is stopped, and a bird's speed.
 namespace Gr2Port::FrameWindows {
 
-/// Above 30 fps: hooks the windows. Returns whether all went in.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+/// Above 30 fps: hooks the windows.
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::FrameWindows

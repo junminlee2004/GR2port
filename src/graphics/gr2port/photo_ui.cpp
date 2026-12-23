@@ -257,20 +257,18 @@ void OnPadRead() {
     }
 }
 
-bool AddRow(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void AddRow(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     if (!Hooks::Hooked(Hooks::ObserveEntry(module_base, ListFrame, c, capacity, &OnListFrame, 0)) ||
         !Hooks::Hooked(Hooks::ObserveEntry(module_base, ListTick, c, capacity, &OnListTick, 0))) {
         LOG_ERROR(Render_Vulkan, "GR2port: the photo mode's control list is not the expected code");
-        return false;
+        return;
     }
     if (!Hooks::Replace(module_base, GestureDraw, c, capacity, &DrawGesture, g_gesture_draw)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the gesture window's drawing is not the expected code");
-        return false;
     }
-    return true;
 }
 
-bool RouteItems(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void RouteItems(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     const void* const item_call = c.getCurr();
     c.mov(rdi, rbx);
     c.mov(rax, reinterpret_cast<u64>(&RunItem));
@@ -278,9 +276,7 @@ bool RouteItems(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.jmp(Hooks::Code(module_base, ItemCallNext), Xbyak::CodeGenerator::T_NEAR);
     if (Hooks::Replace(module_base, ItemCall, c, capacity, item_call) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the draw thread's item call is not the expected code");
-        return false;
     }
-    return true;
 }
 
 u64 FindText(u64 texts, const char* key, MenuKit::FindTextFunction find) {

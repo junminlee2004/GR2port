@@ -17,7 +17,6 @@ class CodeGenerator;
 namespace Gr2Port::LayoutClock {
 
 /// Hooks the rounding of a layout animation's step and the two speeds of a comic page's caption.
-/// Returns whether all hooks went in.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::LayoutClock

@@ -55,7 +55,7 @@ constexpr size_t StubBytes = 192;
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     const std::array entries{AttachCount, FollowCount,   LedgeEnd,
                              LedgeProbe,  StoppedBudget, BirdSpeed};
@@ -63,11 +63,11 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
             return Hooks::Holds(module_base, entry);
         })) {
         LOG_ERROR(Render_Vulkan, "GR2port: the frame windows' code is not the expected code");
-        return false;
+        return;
     }
     if (capacity - c.getSize() < StubBytes + entries.size() * Hooks::MaxStubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the frame windows' hooks");
-        return false;
+        return;
     }
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
     // The counts take each 30 fps frame a frame completes.
@@ -145,9 +145,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         Hooks::Replace(module_base, StoppedBudget, c, capacity, budget) != Hooks::Result::Hooked ||
         Hooks::Replace(module_base, BirdSpeed, c, capacity, bird) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the frame windows' hooks did not go in");
-        return false;
     }
-    return true;
 }
 
 } // namespace Gr2Port::FrameWindows

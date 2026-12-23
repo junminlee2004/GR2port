@@ -162,20 +162,18 @@ void PS4_SYSV_ABI OnLoadValues(u32, const Hooks::Arguments*, u64) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_module_base = module_base;
     g_scale = GamePatches::CrowdScale();
     if (g_scale <= 1.0f) {
-        return true;
+        return;
     }
     if (Hooks::ObserveReturn(module_base, LoadValues, c, capacity, &OnLoadValues, 0) ==
             Hooks::Result::Mismatch ||
         Hooks::Replace(module_base, PhotablePawns, c, capacity,
                        reinterpret_cast<const void*>(&PhotablePeople)) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the crowd's hooks are not the expected code");
-        return false;
     }
-    return true;
 }
 
 } // namespace Gr2Port::CrowdReach

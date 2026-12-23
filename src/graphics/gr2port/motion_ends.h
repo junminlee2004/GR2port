@@ -24,6 +24,6 @@ namespace Gr2Port::MotionEnds {
 
 /// Makes motions that play once end on a frame, the motions that replace them fade in, and the
 /// sounds of the replaced ones stop as at 30 fps.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::MotionEnds

@@ -631,9 +631,8 @@ Listing* Shown(u64 system) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     constexpr std::array<PageFunction, 2> frames{&OnCameraPage, &OnSoundPage};
-    bool hooked = true;
     for (size_t i = 0; i < g_listings.size(); ++i) {
         Listing& listing = g_listings[i];
         if (capacity - c.getSize() < Hooks::MaxStubBytes ||
@@ -642,11 +641,8 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
                             listing.frame)) {
             LOG_ERROR(Render_Vulkan, "GR2port: the {} page is not the expected code",
                       listing.page->name);
-            hooked = false;
-            continue;
         }
     }
-    return hooked;
 }
 
 void MakeRows(u64 system) {

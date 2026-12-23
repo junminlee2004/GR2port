@@ -20,7 +20,7 @@ class CodeGenerator;
 // slows Raven's 100 a second below 30 fps. There the limit follows the real time too.
 namespace Gr2Port::PathSteps {
 
-/// Hooks the step, and below 30 fps the limit. Returns whether the hooks went in.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+/// Hooks the step, and below 30 fps the limit.
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::PathSteps

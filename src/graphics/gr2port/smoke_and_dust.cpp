@@ -53,19 +53,18 @@ u64* PS4_SYSV_ABI SpawnEffect(u64* out, VAddr library, u32 hash) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     if (Settings::Get().graphics.smoke_and_dust) {
-        return true;
+        return;
     }
     if (!Hooks::Replace(module_base, Spawn, c, capacity, &SpawnEffect, g_spawn)) {
         LOG_ERROR(Render_Vulkan,
                   "GR2port: the effect spawn is not the expected code, so smoke and dust show");
-        return false;
+        return;
     }
     g_registry_load = module_base + RegistryLoad - Hooks::CodeBase;
     LOG_INFO(Render_Vulkan, "GR2port: smoke and dust are off: {} effect files make no effect",
              SmokeHashes.size());
-    return true;
 }
 
 } // namespace Gr2Port::SmokeAndDust

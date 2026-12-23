@@ -19,7 +19,7 @@ class CodeGenerator;
 namespace Gr2Port::PhotoTilt {
 
 /// Hooks the camera manager's view.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Input handling, at each update of the pad: the right stick's tilt while the camera is out and
 /// Rotate Camera's input is held, x to the right and y downwards, from -1 to 1; 0 and 0 otherwise.

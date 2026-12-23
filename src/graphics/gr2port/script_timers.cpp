@@ -642,7 +642,7 @@ u32 PS4_SYSV_ABI OnWait(u64 state) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_base = module_base;
     // At the game's own 30 fps the timers keep their stock steps.
     g_frame_share = Settings::Get().game.frame_rate != 30;
@@ -650,26 +650,24 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         Hooks::ObserveReturn(module_base, LoadFunction, c, capacity, &OnLoaded, 0);
     if (!Hooks::Hooked(loaded)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the script loader is not the expected code");
-        return false;
+        return;
     }
     const Hooks::Result freed =
         Hooks::ObserveEntry(module_base, FreeFunction, c, capacity, &OnFree, 0);
     if (!Hooks::Hooked(freed)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the script release is not the expected code");
-        return false;
     }
-    return true;
 }
 
-bool InstallFrameCounts(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void InstallFrameCounts(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     if (!Hooks::Holds(module_base, WaitNative)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the scripts' wait is not the expected code");
-        return false;
+        return;
     }
     if (capacity - c.getSize() < WaitStubBytes + 3 * Hooks::MaxStubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the scripts' wait hook");
-        return false;
+        return;
     }
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
 
@@ -733,20 +731,19 @@ bool InstallFrameCounts(VAddr module_base, Xbyak::CodeGenerator& c, size_t capac
     }
     if (Hooks::Replace(module_base, WaitNative, c, capacity, stub) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the scripts' wait hook did not go in");
-        return false;
+        return;
     }
     if (!Hooks::Hooked(
             Hooks::ObserveEntry(module_base, SetTransform, c, capacity, &OnSetTransform, 0))) {
         LOG_ERROR(Render_Vulkan, "GR2port: the scripts' setTransform is not the expected code");
-        return false;
+        return;
     }
     if (!Hooks::Hooked(
             Hooks::ObserveReturn(module_base, VectorGetLength, c, capacity, &OnVectorLength, 0))) {
         LOG_ERROR(Render_Vulkan, "GR2port: the scripts' vector length is not the expected code");
-        return false;
+        return;
     }
     g_counts_hooked = true;
-    return true;
 }
 
 void AfterScripts() {

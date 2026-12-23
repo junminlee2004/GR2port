@@ -228,12 +228,12 @@ u64 PS4_SYSV_ABI OnPlay(float blend, u64 player, u64 layer, u64 motion, u64 repe
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the hook of the motions' ends");
-        return false;
+        return;
     }
     Xbyak::Label game_step, half, one;
     const void* advance = c.getCurr();
@@ -268,12 +268,12 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.dd(std::bit_cast<u32>(One));
     if (Hooks::Replace(module_base, Advance, c, capacity, advance) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the motions' advance is not the expected code");
-        return false;
+        return;
     }
     g_module_base = module_base;
     if (!Hooks::Replace(module_base, Play, c, capacity, &OnPlay, g_play)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the motions' play is not the expected code");
-        return false;
+        return;
     }
     // The observers do nothing until OnEventsEnded holds sounds, so it goes in last.
     g_stop = reinterpret_cast<StopFunction>(module_base + StopSound - Hooks::CodeBase);
@@ -283,9 +283,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
             Hooks::ObserveEntry(module_base, EventsCleared, c, capacity, &OnEventsCleared, 0)) ||
         !Hooks::Replace(module_base, EventsEnded, c, capacity, &OnEventsEnded, g_events_ended)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the motions' events are not the expected code");
-        return false;
     }
-    return true;
 }
 
 } // namespace Gr2Port::MotionEnds

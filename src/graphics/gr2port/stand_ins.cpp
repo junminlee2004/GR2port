@@ -32,12 +32,10 @@ void PS4_SYSV_ABI OnStart(u32, const Hooks::Registers* registers, u64) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     if (!Hooks::Hooked(Hooks::ObserveEntry(module_base, Start, c, capacity, &OnStart, 0))) {
         LOG_ERROR(Render_Vulkan, "GR2port: the start of a person is not the expected code");
-        return false;
     }
-    return true;
 }
 
 } // namespace Gr2Port::StandIns

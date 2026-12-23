@@ -62,15 +62,15 @@ float Scale(u32 percent) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     if (!Hooks::Holds(module_base, FlightTurn) || !Hooks::Holds(module_base, SlideTurn)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the special cameras' turns are not the expected code");
-        return false;
+        return;
     }
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the hooks of the special cameras' turns");
-        return false;
+        return;
     }
     const Settings::Values settings = Settings::Get();
     Set(settings.mouse.special_attack_camera, settings.mouse.panther_camera);
@@ -127,9 +127,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     if (Hooks::Replace(module_base, FlightTurn, c, capacity, flight) != Hooks::Result::Hooked ||
         Hooks::Replace(module_base, SlideTurn, c, capacity, slide) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the special cameras' turns could not be hooked");
-        return false;
     }
-    return true;
 }
 
 void Set(u32 special_attack, u32 panther) {

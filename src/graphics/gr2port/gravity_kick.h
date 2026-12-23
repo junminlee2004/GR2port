@@ -16,7 +16,7 @@ class CodeGenerator;
 // and the landing, so the sweep takes a step of at least the PS4's thirtieth of a second.
 namespace Gr2Port::GravityKick {
 
-/// Hooks the sweep's step. Returns whether the hook went in.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+/// Hooks the sweep's step.
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::GravityKick

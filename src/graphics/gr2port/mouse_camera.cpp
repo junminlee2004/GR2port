@@ -282,14 +282,14 @@ void PS4_SYSV_ABI OnFollow(u32, const Hooks::Registers* registers, u64) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_base = module_base;
     const Settings::Mouse mouse = Settings::Get().mouse;
     g_foot = {mouse.foot_horizontal / 100.0f, mouse.foot_vertical / 100.0f};
     g_shift = {mouse.shift_horizontal / 100.0f, mouse.shift_vertical / 100.0f};
     if (!Hooks::Replace(module_base, Turn, c, capacity, &OnTurn, g_turn)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the camera turn is not the expected code");
-        return false;
+        return;
     }
     const Hooks::Result follow =
         Hooks::ObserveEntry(module_base, Follow, c, capacity, &OnFollow, 0);
@@ -297,7 +297,6 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         LOG_ERROR(Render_Vulkan, "GR2port: the camera on foot is not the expected code");
     }
     LOG_INFO(Render_Vulkan, "GR2port: the mouse turns the camera");
-    return true;
 }
 
 } // namespace Gr2Port::MouseCamera

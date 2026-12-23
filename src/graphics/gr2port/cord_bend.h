@@ -16,7 +16,7 @@ class CodeGenerator;
 // whirls faster. The hook scales the share by the real time of the frame.
 namespace Gr2Port::CordBend {
 
-/// Hooks the Himo chain's spring. Returns whether it went in.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+/// Hooks the Himo chain's spring.
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::CordBend

@@ -120,14 +120,14 @@ void PS4_SYSV_ABI OnMoveEffect(u32, const Hooks::Registers* registers, u64) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     const auto game = [module_base](VAddr address) {
         return module_base + address - Hooks::CodeBase;
     };
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the hook of the field of view");
-        return false;
+        return;
     }
     Set(Settings::Get().graphics.field_of_view);
     const u64 views = reinterpret_cast<u64>(&g_field_of_views);
@@ -190,16 +190,14 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     if (Hooks::Replace(module_base, Output, c, capacity, output) != Hooks::Result::Hooked ||
         Hooks::Replace(module_base, Projection, c, capacity, projection) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the camera's field of view is not the expected code");
-        return false;
+        return;
     }
     g_screen_effect_moved = game(ScreenEffectMoved);
     g_frame_data = game(FrameData);
     if (!Hooks::Hooked(
             Hooks::ObserveEntry(module_base, MoveEffect, c, capacity, &OnMoveEffect, 0))) {
         LOG_ERROR(Render_Vulkan, "GR2port: the move of an effect is not the expected code");
-        return false;
     }
-    return true;
 }
 
 ScreenEffects ScreenEffectsOf(VAddr view) {

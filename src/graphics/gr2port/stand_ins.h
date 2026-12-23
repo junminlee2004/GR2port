@@ -17,6 +17,6 @@ class CodeGenerator;
 namespace Gr2Port::StandIns {
 
 /// Makes the men of the type no_model invisible before they start.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::StandIns

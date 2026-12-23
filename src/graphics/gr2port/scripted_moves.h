@@ -17,7 +17,7 @@ class CodeGenerator;
 namespace Gr2Port::ScriptedMoves {
 
 /// Hooks the script function that sets a world position, and the game's frame after its scripts
-/// and after its camera. Returns whether all three went in.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+/// and after its camera.
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::ScriptedMoves

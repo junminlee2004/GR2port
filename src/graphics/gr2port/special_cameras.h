@@ -17,7 +17,7 @@ class CodeGenerator;
 namespace Gr2Port::SpecialCameras {
 
 /// Hooks both cameras' turns, with the sensitivities of the settings.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Any thread: the turn speeds of the Special Attack's flight and of Panther Mode, in percent of
 /// the game's own, from the next frame.

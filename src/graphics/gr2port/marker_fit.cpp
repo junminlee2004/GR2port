@@ -90,7 +90,7 @@ void WriteVector(Xbyak::CodeGenerator& c, const std::array<float, 4>& vector) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     const auto holds = [module_base](const Hooks::Entry& entry) {
         return Hooks::Holds(module_base, entry);
@@ -98,12 +98,12 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     if (!std::ranges::all_of(LayoutCalls, holds) || !std::ranges::all_of(TextCalls, holds) ||
         !holds(PlatePlace) || !holds(BoundsTest)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the markers' code is not the expected code");
-        return false;
+        return;
     }
     const size_t hooks = LayoutCalls.size() + TextCalls.size() + 2;
     if (capacity - c.getSize() < StubBytes + hooks * Hooks::MaxStubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the markers' hooks");
-        return false;
+        return;
     }
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
 
@@ -156,11 +156,10 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         Hooks::Replace(module_base, BoundsTest, c, capacity, bounds_test) !=
             Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the markers' hooks did not go in");
-        return false;
+        return;
     }
     g_plate_gain = reinterpret_cast<float*>(const_cast<u8*>(gain));
     g_module_base = module_base;
-    return true;
 }
 
 void SetFitScale(std::array<float, 2> fit_scale) {

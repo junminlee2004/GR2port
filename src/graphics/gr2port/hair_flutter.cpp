@@ -158,13 +158,13 @@ const void* SizeStub(Xbyak::CodeGenerator& c, const u8* next) {
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     g_module_base = module_base;
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the hair's hook");
-        return false;
+        return;
     }
     Xbyak::Label game_rate;
     const void* limit = c.getCurr();
@@ -234,43 +234,43 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.dd(std::bit_cast<u32>(GameRate));
     if (Hooks::Replace(module_base, Limit, c, capacity, limit) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the hair's step is not the expected code");
-        return false;
+        return;
     }
     if (Hooks::Replace(module_base, Size, c, capacity, size) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the hair's flutter is not the expected code");
-        return false;
+        return;
     }
     if (Hooks::Replace(module_base, FloatPush, c, capacity, push) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the float's push on the hair is not the expected code");
-        return false;
+        return;
     }
     if (Hooks::Replace(module_base, Swirl, c, capacity, swirl) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: Kat's swirl on the hair is not the expected code");
-        return false;
+        return;
     }
     if (Hooks::Replace(module_base, JupiterPush, c, capacity, jupiter) != Hooks::Result::Hooked ||
         Hooks::Replace(module_base, LunarPush, c, capacity, lunar) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the styles' push on the hair is not the expected code");
-        return false;
+        return;
     }
     if (Hooks::Replace(module_base, FieldPush, c, capacity, field) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the field's push on the hair is not the expected code");
-        return false;
+        return;
     }
     if (Hooks::Replace(module_base, StyleGravity, c, capacity, style_gravity) !=
             Hooks::Result::Hooked ||
         Hooks::Replace(module_base, RootGravity, c, capacity, root_gravity) !=
             Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the hair's gravity is not the expected code");
-        return false;
+        return;
     }
     if (Hooks::Replace(module_base, WindBone, c, capacity, wind_bone) != Hooks::Result::Hooked ||
         Hooks::Replace(module_base, SecondWindBone, c, capacity, second_wind_bone) !=
             Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the wind bones' air is not the expected code");
-        return false;
+        return;
     }
-    return StrandStep::Install(module_base, c, capacity, strand_stubs);
+    StrandStep::Install(module_base, c, capacity, strand_stubs);
 }
 
 } // namespace Gr2Port::HairFlutter

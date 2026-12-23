@@ -17,6 +17,6 @@ class CodeGenerator;
 namespace Gr2Port::ClothStep {
 
 /// Runs the steps of the game's cloth and scarves for the game step's time.
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::ClothStep

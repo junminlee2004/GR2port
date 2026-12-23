@@ -51,15 +51,15 @@ static_assert(std::atomic_ref<float>::is_always_lock_free);
 
 } // namespace
 
-bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     if (!Hooks::Holds(module_base, AlertVolume) || !Hooks::Holds(module_base, StartVolume)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the low energy alert's sound is not the expected code");
-        return false;
+        return;
     }
     if (capacity - c.getSize() < StubBytes) {
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the hooks of the low energy alert's sound");
-        return false;
+        return;
     }
     Set(Settings::Get().game.low_energy_alert);
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
@@ -98,9 +98,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     if (Hooks::Replace(module_base, AlertVolume, c, capacity, alert) != Hooks::Result::Hooked ||
         Hooks::Replace(module_base, StartVolume, c, capacity, start) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the low energy alert's sound could not be hooked");
-        return false;
     }
-    return true;
 }
 
 void Set(u32 position) {
