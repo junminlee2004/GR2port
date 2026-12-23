@@ -9,6 +9,7 @@
 #include <mutex>
 #include <vector>
 #include "core/libraries/ngs2/ngs2.h"
+#include "core/libraries/ngs2/ngs2_error.h"
 #include "core/libraries/ngs2/ngs2_mixer.h"
 #include "core/libraries/ngs2/ngs2_vag_coefs.h"
 #include "core/recompiled/recompiled.h"
@@ -37,10 +38,6 @@ constexpr u32 PitchTaps = 4;
 constexpr u32 PitchPhases = 512;
 // Samples of the fades that start, pause and end a voice.
 constexpr u32 FadeSamples = 64;
-
-constexpr s32 ErrorInvalidVoice = static_cast<s32>(0x804A0300);
-constexpr s32 ErrorInvalidOutAddress = static_cast<s32>(0x804A0053);
-constexpr s32 ErrorInvalidStateSize = static_cast<s32>(0x804A0054);
 
 enum RackId : u32 {
     RackSampler = 0x1000,
@@ -2568,7 +2565,7 @@ Voice* GetVoice(Rack* rack, u32 index) {
 
 s32 Control(Voice* voice, const void* params, Resolver resolve) {
     if (!voice) {
-        return ErrorInvalidVoice;
+        return ORBIS_NGS2_ERROR_INVALID_VOICE_HANDLE;
     }
     std::scoped_lock lock{voice->rack->system->mutex};
     voice->linked = !IsSampler(voice->rack);
@@ -2586,13 +2583,13 @@ s32 Control(Voice* voice, const void* params, Resolver resolve) {
 
 s32 GetState(Voice* voice, void* out, size_t size) {
     if (!voice) {
-        return ErrorInvalidVoice;
+        return ORBIS_NGS2_ERROR_INVALID_VOICE_HANDLE;
     }
     if (!out) {
-        return ErrorInvalidOutAddress;
+        return ORBIS_NGS2_ERROR_INVALID_OUT_ADDRESS;
     }
     if (size < sizeof(u32)) {
-        return ErrorInvalidStateSize;
+        return ORBIS_NGS2_ERROR_INVALID_OUT_SIZE;
     }
     std::scoped_lock lock{voice->rack->system->mutex};
     SamplerState state{};
