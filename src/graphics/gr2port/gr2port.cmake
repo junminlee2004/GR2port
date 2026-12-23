@@ -133,6 +133,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/photo_ui.h
     ${CMAKE_CURRENT_LIST_DIR}/particles.cpp
     ${CMAKE_CURRENT_LIST_DIR}/particles.h
+    ${CMAKE_CURRENT_LIST_DIR}/particles_pipelines.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/particles_pipelines.h
     ${CMAKE_CURRENT_LIST_DIR}/mob_float.cpp
     ${CMAKE_CURRENT_LIST_DIR}/mob_float.h
     ${CMAKE_CURRENT_LIST_DIR}/motion_ends.cpp

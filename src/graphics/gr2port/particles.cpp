@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <chrono>
 #include <cstring>
 #include <mutex>
 #include <span>
@@ -12,7 +11,6 @@
 
 #include "common/logging/log.h"
 #include "graphics/gr2port/catcher_counts.h"
-#include "graphics/gr2port/catcher_note.h"
 #include "graphics/gr2port/device_lost.h"
 #include "graphics/gr2port/fog.h"
 #include "graphics/gr2port/frame_generation.h"
@@ -21,99 +19,13 @@
 #include "graphics/gr2port/meshes.h"
 #include "graphics/gr2port/motion_blur.h"
 #include "graphics/gr2port/particles.h"
+#include "graphics/gr2port/particles_pipelines.h"
 #include "graphics/gr2port/pass_times.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/point_lights.h"
-#include "graphics/gr2port/self_translucent.h"
 #include "graphics/gr2port/settings.h"
-#include "graphics/gr2port/shaders/collision_backup_comp.h"
-#include "graphics/gr2port/shaders/color_backup_comp.h"
-#include "graphics/gr2port/shaders/emitter_color_comp.h"
-#include "graphics/gr2port/shaders/emitter_color_probe_comp.h"
-#include "graphics/gr2port/shaders/gpu_emitter_spawn_catcher_comp.h"
-#include "graphics/gr2port/shaders/gpu_emitter_spawn_comp.h"
-#include "graphics/gr2port/shaders/gpu_object_update_comp.h"
-#include "graphics/gr2port/shaders/gpu_particle_clear_comp.h"
-#include "graphics/gr2port/shaders/gpu_particle_move_comp.h"
-#include "graphics/gr2port/shaders/gpu_sample_mesh_comp.h"
-#include "graphics/gr2port/shaders/gpu_sample_skinned_mesh_comp.h"
-#include "graphics/gr2port/shaders/model_blur_frag.h"
-#include "graphics/gr2port/shaders/model_blur_soft_frag.h"
-#include "graphics/gr2port/shaders/model_distortion_frag.h"
-#include "graphics/gr2port/shaders/model_distortion_soft_frag.h"
-#include "graphics/gr2port/shaders/model_fog_lit_frag.h"
-#include "graphics/gr2port/shaders/model_fog_lit_soft_frag.h"
-#include "graphics/gr2port/shaders/model_fog_soft_frag.h"
-#include "graphics/gr2port/shaders/model_gbuffer_soft_frag.h"
-#include "graphics/gr2port/shaders/model_lit_frag.h"
-#include "graphics/gr2port/shaders/model_lit_soft_frag.h"
-#include "graphics/gr2port/shaders/model_plain_soft_frag.h"
-#include "graphics/gr2port/shaders/model_shadow_budget_vert.h"
-#include "graphics/gr2port/shaders/model_shadow_vert.h"
-#include "graphics/gr2port/shaders/model_vert.h"
-#include "graphics/gr2port/shaders/particle_active_comp.h"
-#include "graphics/gr2port/shaders/particle_area_vert.h"
-#include "graphics/gr2port/shaders/particle_compact_comp.h"
-#include "graphics/gr2port/shaders/particle_effect_frag.h"
-#include "graphics/gr2port/shaders/particle_effect_shadow_budget_vert.h"
-#include "graphics/gr2port/shaders/particle_effect_shadow_frag.h"
-#include "graphics/gr2port/shaders/particle_effect_shadow_vert.h"
-#include "graphics/gr2port/shaders/particle_effect_vert.h"
-#include "graphics/gr2port/shaders/particle_gem_frag.h"
-#include "graphics/gr2port/shaders/particle_gem_shadow_budget_vert.h"
-#include "graphics/gr2port/shaders/particle_gem_shadow_vert.h"
-#include "graphics/gr2port/shaders/particle_gem_vert.h"
-#include "graphics/gr2port/shaders/particle_half_frag.h"
-#include "graphics/gr2port/shaders/particle_half_merge_frag.h"
-#include "graphics/gr2port/shaders/particle_list_comp.h"
-#include "graphics/gr2port/shaders/particle_merge_comp.h"
-#include "graphics/gr2port/shaders/particle_mesh_shadow_frag.h"
-#include "graphics/gr2port/shaders/particle_step_comp.h"
-#include "graphics/gr2port/shaders/particle_surface_color_frag.h"
-#include "graphics/gr2port/shaders/particle_surface_color_vert.h"
-#include "graphics/gr2port/shaders/particle_surface_frag.h"
-#include "graphics/gr2port/shaders/particle_surface_shadow_budget_vert.h"
-#include "graphics/gr2port/shaders/particle_surface_shadow_vert.h"
-#include "graphics/gr2port/shaders/particle_surface_tangent_color_frag.h"
-#include "graphics/gr2port/shaders/particle_surface_tangent_color_vert.h"
-#include "graphics/gr2port/shaders/particle_surface_tangent_frag.h"
-#include "graphics/gr2port/shaders/particle_surface_tangent_vert.h"
-#include "graphics/gr2port/shaders/particle_surface_vert.h"
-#include "graphics/gr2port/shaders/particle_view_models_comp.h"
-#include "graphics/gr2port/shaders/particle_view_sprites_comp.h"
-#include "graphics/gr2port/shaders/sprite_blur_frag.h"
-#include "graphics/gr2port/shaders/sprite_blur_soft_frag.h"
-#include "graphics/gr2port/shaders/sprite_distortion_frag.h"
-#include "graphics/gr2port/shaders/sprite_distortion_soft_frag.h"
-#include "graphics/gr2port/shaders/sprite_fog_flat_frag.h"
-#include "graphics/gr2port/shaders/sprite_fog_frag.h"
-#include "graphics/gr2port/shaders/sprite_fog_lit_flat_frag.h"
-#include "graphics/gr2port/shaders/sprite_fog_lit_frag.h"
-#include "graphics/gr2port/shaders/sprite_fog_lit_soft_flat_frag.h"
-#include "graphics/gr2port/shaders/sprite_fog_lit_soft_frag.h"
-#include "graphics/gr2port/shaders/sprite_fog_soft_flat_frag.h"
-#include "graphics/gr2port/shaders/sprite_fog_soft_frag.h"
-#include "graphics/gr2port/shaders/sprite_gbuffer_frag.h"
-#include "graphics/gr2port/shaders/sprite_gbuffer_soft_frag.h"
-#include "graphics/gr2port/shaders/sprite_lit_frag.h"
-#include "graphics/gr2port/shaders/sprite_lit_soft_frag.h"
-#include "graphics/gr2port/shaders/sprite_material_vert.h"
-#include "graphics/gr2port/shaders/sprite_motion_frag.h"
-#include "graphics/gr2port/shaders/sprite_motion_vert.h"
-#include "graphics/gr2port/shaders/sprite_plain_frag.h"
-#include "graphics/gr2port/shaders/sprite_plain_soft_frag.h"
-#include "graphics/gr2port/shaders/sprite_ribbon_shadow_budget_vert.h"
-#include "graphics/gr2port/shaders/sprite_ribbon_shadow_vert.h"
-#include "graphics/gr2port/shaders/sprite_ribbon_vert.h"
-#include "graphics/gr2port/shaders/sprite_shadow_budget_vert.h"
-#include "graphics/gr2port/shaders/sprite_shadow_frag.h"
-#include "graphics/gr2port/shaders/sprite_shadow_soft_frag.h"
-#include "graphics/gr2port/shaders/sprite_shadow_vert.h"
-#include "graphics/gr2port/shaders/sprite_vert.h"
-#include "graphics/gr2port/shadows.h"
 #include "graphics/gr2port/textures.h"
 #include "graphics/gr2port/upscaler.h"
-#include "graphics/gr2port/world.h"
 
 namespace Gr2Port::Particles {
 
@@ -155,10 +67,6 @@ constexpr u64 StagingBytes =
     DescriptionBytes + MaterialTableBytes(MaterialRecords) + CurveCpuBytes + NoiseBytes;
 // Frames the staging buffer stays in use after a copy, and that depth stays unready after a resize.
 constexpr u32 FramesInFlight = 3;
-constexpr u32 ProgramCount = static_cast<u32>(Scene::ParticleProgram::Count);
-constexpr u32 ShapeCount = static_cast<u32>(Scene::ParticleShape::Count);
-constexpr u32 FogFirstProgram = static_cast<u32>(Scene::ParticleProgram::Fog);
-constexpr u32 FogEndProgram = static_cast<u32>(Scene::ParticleProgram::Distortion);
 // The passes with programs, in the game's order: before it copies the scene, those that read the
 // copy, and after them. The fog's low path (LW) draws its passes before the fog, the opaque one
 // with the opaque draws and the others after TransparentBg; the high path (HW) after the fog.
@@ -202,8 +110,6 @@ bool IsDistortion(u32 mode) {
 
 // SelfTranslucent's passes draw sprites, with the programs before the fog's.
 constexpr u32 SelfTranslucentFirstMode = 18;
-constexpr u32 SelfTranslucentPrograms = FogFirstProgram;
-constexpr u32 ShadowPrograms = static_cast<u32>(Scene::ParticleShadowProgram::Count);
 constexpr vk::ImageSubresourceRange ColorRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
 constexpr vk::ImageSubresourceRange DepthRange{vk::ImageAspectFlagBits::eDepth, 0, 1, 0, 1};
 // How often the pool is read back to count what is alive, and where a particle holds its life.
@@ -212,159 +118,15 @@ constexpr u64 ParticleLifeOffset = 28;
 // gpu_particle_move.comp's record of where a particle in a swirl goes.
 constexpr u64 PathBytes = 16;
 
-struct DrawPush {
-    u64 draws;
-    u64 particle;
-    u64 emitter;
-    u64 effect;
-    u64 description;
-    u64 material;
-    u64 color;
-    u64 light;
-    u64 fog;
-    u64 instance;
-    u64 point_lights;
-    u64 light_grid;
-    u64 shadow_budget;
-    u64 live_instances;
-};
-
-// The G-buffer's debris programs' push constants: the draws', then the compaction's set-ups.
-struct SurfacePush {
-    DrawPush draw;
-    u64 setups;
-};
-
-// particle_compact.comp's push constants: the draws', then its jobs and the commands it writes.
-struct CompactPush {
-    DrawPush draw;
-    u64 jobs;
-    u64 commands;
-};
-
-// particle_view.comp's: the draws', then its jobs and the areas it marks.
-struct ViewPush {
-    DrawPush draw;
-    u64 jobs;
-    u64 areas;
-};
-
-// sprite_motion.vert's: the draws', then the last frame's emitters and the light's
-// view_to_previous.
-struct SpriteMotionPush {
-    DrawPush draw;
-    u64 last_emitter;
-    u64 view_to_previous;
-};
-
-// gpu_particle_clear.comp's: the pool copy and its records.
-struct ClearPush {
-    u64 particles;
-    u32 count;
-    u32 padding;
-};
-
-struct UpdatePush {
-    u64 emitter_in;
-    u64 effect_in;
-    u64 owner_in;
-    u64 description;
-    u64 emitter_out;
-    u64 active;
-};
-
-struct StepPush {
-    u64 records;
-    u32 count;
-    float frames;
-};
-
-struct ActivePush {
-    u64 owners;
-    u64 emitters;
-    u64 descriptions;
-    u64 steps;
-    u64 active;
-    u32 objects;
-    u32 padding;
-};
-
-struct MovePush {
-    u64 particle_in;
-    u64 emitter_in;
-    u64 effect_in;
-    u64 description;
-    u64 particle_out;
-    u64 per_scene;
-    u64 noise;
-    u64 path_in;
-    u64 path_out;
-    u32 count;
-    u32 padding;
-};
-
-struct SpawnPush {
-    u64 effect_in;
-    u64 description;
-    u64 particle_out;
-    u64 emitter_out;
-    u64 active;
-};
-
-struct EmitterColorPush {
-    u64 emitter_in;
-    u64 description;
-    u64 color_out;
-    u64 per_scene;
-    u64 active;
-};
-
-// emitter_color.comp with PROBE.
-struct ColorProbePush {
-    EmitterColorPush colors;
-    u64 dispatch;
-    u32 groups[2];
-};
-
-// The programs without a skin read the members before weights.
-struct SamplePush {
-    u64 vertices;
-    u64 description;
-    u64 particle_out;
-    u64 emitter_out;
-    u64 constants;
-    u64 weights;
-    u64 palette;
-};
-
 const Device* g_device = nullptr;
 Memory* g_memory = nullptr;
 vk::Format g_scene_format;
 vk::Format g_depth_format;
 std::atomic<bool> g_ready{false};
+Pipelines g_pipelines;
 
-std::array<Pipeline, ShapeCount * ProgramCount> g_draws;
-// Pass 1's materials turn blending off: they replace the colour and clear the antialias history's
-// mark, with the programs before the fog's.
+// Pass 1, whose materials turn blending off.
 constexpr u32 OpaqueMode = 1;
-constexpr u32 OpaquePrograms = FogFirstProgram;
-std::array<Pipeline, ShapeCount * OpaquePrograms> g_opaque;
-// Kind 4's effect meshes, blended as the other particles, and replacing the colour in pass 1.
-Pipeline g_effect;
-Pipeline g_effect_opaque;
-// Motion Warp's sprites that move with their emitter.
-Pipeline g_sprite_motion;
-std::array<Pipeline, SelfTranslucentPrograms * 2> g_self_translucent;
-std::array<Pipeline, ShadowPrograms> g_shadow_pipelines;
-std::array<Pipeline, Scene::ParticleSurfacePipelines> g_surface_pipelines;
-Pipeline g_update;
-Pipeline g_active_pipeline;
-Pipeline g_step_pipeline;
-Pipeline g_clear;
-Pipeline g_move;
-Pipeline g_spawn;
-Pipeline g_sample;
-Pipeline g_sample_skinned;
 vk::Sampler g_curve_sampler;
 vk::Sampler g_depth_sampler;
 vk::DescriptorSetLayout g_compute_layout;
@@ -372,11 +134,8 @@ vk::DescriptorSetLayout g_draw_layout;
 vk::DescriptorPool g_pool;
 vk::DescriptorSet g_compute_curve_set;
 vk::DescriptorSet g_compute_depth_set;
-// ExtractEmitterColor reads the quarter copy of the last frame's albedo, from BackupColorBuffer.
-Pipeline g_emitter_color;
-Pipeline g_color_probe;
-Pipeline g_color_backup;
-// The layout of both copies' sets. Pushed instead, each copy reads another image on an RTX 2080 Ti.
+// The layout of the colour and collision copies' sets. Pushed instead, each copy reads another
+// image on an RTX 2080 Ti.
 vk::DescriptorSetLayout g_backup_layout;
 vk::DescriptorSet g_compute_color_set;
 // The albedo and the copy.
@@ -389,9 +148,8 @@ bool g_color_copy_cleared = false;
 Buffer g_color_dispatch;
 bool g_color_backup_due = false;
 // BackupCollisionBuffer's copy of the world's depth, at the game's half of its 1920x1080 target,
-// which the move program's constants name; and the program that makes it.
+// which the move program's constants name.
 constexpr vk::Extent2D CollisionExtent{960, 540};
-Pipeline g_collision_backup;
 // A frame's u_f4Size for the collision copy.
 constexpr u64 CollisionSizeBytes = 4 * sizeof(float);
 // The scene's depth and the copy.
@@ -409,29 +167,15 @@ vk::DescriptorSet g_copy_set;
 bool g_half = false;
 // Without the distortion setting, the distortion passes (12 and 16) are left out.
 bool g_distortion = true;
-std::array<Pipeline, ShapeCount * ProgramCount> g_half_draws;
-Pipeline g_half_effect;
 // The particle_half program's passes, chosen by its push constant.
 constexpr u32 HalfDownsample = 0;
 constexpr u32 HalfComposite = 1;
 constexpr u32 HalfDepthMerge = 2;
-Pipeline g_half_downsample;
-Pipeline g_half_composite;
-Pipeline g_half_depth_merge;
 // The areas that particle_view.comp marks, a bit each: where the half target's draws before the
 // scene's copy land, those after it, and those that write the depth.
 constexpr u32 AreaBeforeCopy = 1;
 constexpr u32 AreaAfterCopy = 2;
 constexpr u32 AreaDepth = 4;
-// particle_half's push constants: the pass, its areas, the last texel of the frame in its source
-// (Dynamic Resolution draws into the top left), its target's size, and the areas' reach, 0 for all.
-struct HalfPush {
-    u32 pass;
-    u32 areas;
-    std::array<s32, 2> last;
-    std::array<s32, 2> size;
-    u64 reach;
-};
 
 // The half target's size for a frame's: half pixel x covers the frame's pixels 2x and 2x + 1.
 vk::Extent2D HalfOf(vk::Extent2D extent) {
@@ -537,44 +281,21 @@ struct Lists {
     Buffer views;
 };
 Lists g_lists;
-Pipeline g_compact;
-Pipeline g_merge;
-Pipeline g_view_sprites;
-Pipeline g_view_models;
-Pipeline g_list;
-// As particle_list.comp's ListRun and push constants.
+// As particle_list.comp's ListRun.
 struct ListRun {
     u32 first;
     u32 count;
     u32 vertices;
     u32 list;
 };
-struct ListPush {
-    u64 runs;
-    u64 commands;
-    u64 listed;
-    u64 list;
-};
 // The most commands a workgroup of particle_list.comp lists.
 constexpr u32 ListCommands = 256;
-// As particle_merge.comp's MergeRun and push constants.
+// As particle_merge.comp's MergeRun.
 struct MergeRun {
     u32 first;
     u32 count;
     u32 run;
     u32 unused;
-};
-struct MergePush {
-    u64 runs;
-    u64 commands;
-    u64 merged;
-    u64 taken;
-    u64 live;
-    u64 indices;
-    u64 mesh_indices;
-    u32 slot_start;
-    u32 index_room;
-    u32 slot_room;
 };
 // The most room for the indices and slots of a frame's merged debris runs. A run past it keeps its
 // draws.
@@ -621,310 +342,20 @@ Buffer g_alive_copy;
 u64 g_alive_frame = 0;
 u32 g_alive_pool = 0;
 
-// Builds the pipelines, some of whose shaders run to thousands of instructions.
 void Build() {
-    const auto start = std::chrono::steady_clock::now();
-    const Device& d = *g_device;
-    PipelineBatch batch{d};
-    const std::array compute_sets{g_compute_layout};
-    const std::array draw_sets{Textures::SetLayout(), g_draw_layout};
-    batch.Add(g_update, GPU_OBJECT_UPDATE_COMP, sizeof(UpdatePush), compute_sets);
-    batch.Add(g_active_pipeline, PARTICLE_ACTIVE_COMP, sizeof(ActivePush));
-    // Set 1 holds the curves for the compute stage (particle_gpu_vertex.glsl).
-    const std::array compact_sets{Textures::SetLayout(), g_compute_layout};
-    batch.Add(g_compact, PARTICLE_COMPACT_COMP, sizeof(CompactPush), compact_sets);
-    batch.Add(g_merge, PARTICLE_MERGE_COMP, sizeof(MergePush));
-    batch.Add(g_view_sprites, PARTICLE_VIEW_SPRITES_COMP, sizeof(ViewPush), compact_sets);
-    batch.Add(g_view_models, PARTICLE_VIEW_MODELS_COMP, sizeof(ViewPush), compact_sets);
-    batch.Add(g_list, PARTICLE_LIST_COMP, sizeof(ListPush));
-    batch.Add(g_step_pipeline, PARTICLE_STEP_COMP, sizeof(StepPush));
-    batch.Add(g_clear, GPU_PARTICLE_CLEAR_COMP, sizeof(ClearPush));
-    batch.Add(g_move, GPU_PARTICLE_MOVE_COMP, sizeof(MovePush), compute_sets);
-    // The catcher's build counts the spawns its limits cut.
-    static_assert(sizeof(SpawnPush) <= Catcher::Counts::Offset);
-    batch.Add(g_spawn,
-              Catcher::On ? std::span<const u32>{GPU_EMITTER_SPAWN_CATCHER_COMP}
-                          : std::span<const u32>{GPU_EMITTER_SPAWN_COMP},
-              Catcher::Counts::PushBytes(sizeof(SpawnPush)), compute_sets);
-    batch.Add(g_sample, GPU_SAMPLE_MESH_COMP, sizeof(SamplePush));
-    batch.Add(g_sample_skinned, GPU_SAMPLE_SKINNED_MESH_COMP, sizeof(SamplePush));
-    batch.Add(g_emitter_color, EMITTER_COLOR_COMP, sizeof(EmitterColorPush), compute_sets);
-    batch.Add(g_color_probe, EMITTER_COLOR_PROBE_COMP, sizeof(ColorProbePush), compute_sets);
-    const std::array backup_sets{g_backup_layout};
-    batch.Add(g_color_backup, COLOR_BACKUP_COMP, 2 * sizeof(u64), backup_sets);
-    batch.Add(g_collision_backup, COLLISION_BACKUP_COMP, sizeof(u64), backup_sets);
-    using Programs = std::array<std::span<const u32>, ProgramCount>;
-    const Programs sprite_pixels{
-        SPRITE_PLAIN_FRAG,           SPRITE_PLAIN_SOFT_FRAG,   SPRITE_LIT_FRAG,
-        SPRITE_LIT_SOFT_FRAG,        SPRITE_FOG_FRAG,          SPRITE_FOG_SOFT_FRAG,
-        SPRITE_FOG_LIT_FRAG,         SPRITE_FOG_LIT_SOFT_FRAG, SPRITE_DISTORTION_FRAG,
-        SPRITE_DISTORTION_SOFT_FRAG, SPRITE_BLUR_FRAG,         SPRITE_BLUR_SOFT_FRAG,
+    const PipelineInputs inputs{
+        .scene_format = g_scene_format,
+        .depth_format = g_depth_format,
+        .half = g_half,
+        .compute_layout = g_compute_layout,
+        .draw_layout = g_draw_layout,
+        .backup_layout = g_backup_layout,
+        .half_layout = g_half_layout,
     };
-    const Programs model_pixels{
-        SPRITE_PLAIN_FRAG,          MODEL_PLAIN_SOFT_FRAG,   MODEL_LIT_FRAG,
-        MODEL_LIT_SOFT_FRAG,        SPRITE_FOG_FRAG,         MODEL_FOG_SOFT_FRAG,
-        MODEL_FOG_LIT_FRAG,         MODEL_FOG_LIT_SOFT_FRAG, MODEL_DISTORTION_FRAG,
-        MODEL_DISTORTION_SOFT_FRAG, MODEL_BLUR_FRAG,         MODEL_BLUR_SOFT_FRAG,
-    };
-    struct Shape {
-        std::span<const u32> vertex;
-        vk::PrimitiveTopology topology;
-        const Programs& pixels;
-    };
-    const std::array<Shape, ShapeCount> shapes{{
-        {SPRITE_VERT, vk::PrimitiveTopology::eTriangleStrip, sprite_pixels},
-        {SPRITE_RIBBON_VERT, vk::PrimitiveTopology::eTriangleStrip, sprite_pixels},
-        {MODEL_VERT, vk::PrimitiveTopology::eTriangleList, model_pixels},
-    }};
-    constexpr vk::ColorComponentFlags AllComponents =
-        vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
-        vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA;
-    // The half target's blend: colour as over the scene, and alpha, the share of the scene that
-    // shows through, scaled by one minus the fragment's alpha.
-    constexpr vk::PipelineColorBlendAttachmentState Over{
-        .blendEnable = true,
-        .srcColorBlendFactor = vk::BlendFactor::eOne,
-        .dstColorBlendFactor = vk::BlendFactor::eOneMinusSrcAlpha,
-        .colorBlendOp = vk::BlendOp::eAdd,
-        .srcAlphaBlendFactor = vk::BlendFactor::eZero,
-        .dstAlphaBlendFactor = vk::BlendFactor::eOneMinusSrcAlpha,
-        .alphaBlendOp = vk::BlendOp::eAdd,
-        .colorWriteMask = AllComponents,
-    };
-    // Pass 1's draws replace the colour. They draw into the half target as they are, since it has
-    // the scene's format: they replace its colour and zero its alpha, so none of the scene shows
-    // through.
-    constexpr vk::PipelineColorBlendAttachmentState Replace{
-        .blendEnable = true,
-        .srcColorBlendFactor = vk::BlendFactor::eOne,
-        .dstColorBlendFactor = vk::BlendFactor::eZero,
-        .colorBlendOp = vk::BlendOp::eAdd,
-        .srcAlphaBlendFactor = vk::BlendFactor::eZero,
-        .dstAlphaBlendFactor = vk::BlendFactor::eZero,
-        .alphaBlendOp = vk::BlendOp::eAdd,
-        .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
-                          vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA,
-    };
-    // A fog sprite takes its material's values from the vertex program, once a corner. A ribbon
-    // cannot: its place on its curves changes along it.
-    const std::array<std::span<const u32>, FogEndProgram - FogFirstProgram> sprite_fog_flat{
-        SPRITE_FOG_FLAT_FRAG, SPRITE_FOG_SOFT_FLAT_FRAG, SPRITE_FOG_LIT_FLAT_FRAG,
-        SPRITE_FOG_LIT_SOFT_FLAT_FRAG};
-    // Each draw blends over the scene; with g_half also over the half target; and, where opaque is
-    // given, pass 1's pipeline replaces the colour.
-    const auto add_scene_draw = [&](GraphicsPipelineInfo info, Pipeline& full, Pipeline& half,
-                                    Pipeline* opaque) {
-        batch.Add(full, info);
-        if (g_half) {
-            info.blend = &Over;
-            batch.Add(half, info);
-        }
-        if (opaque != nullptr) {
-            info.blend = &Replace;
-            batch.Add(*opaque, info);
-        }
-    };
-    GraphicsPipelineInfo info{
-        .color = g_scene_format,
-        .depth = g_depth_format,
-        .depth_test = true,
-        .depth_write = false,
-        .depth_compare = vk::CompareOp::eGreaterOrEqual,
-        .premultiplied_blend = true,
-        .clear_target_alpha = true,
-        .dynamic_depth_and_cull = true,
-        .push_constant_bytes = sizeof(DrawPush),
-        .set_layouts = draw_sets,
-    };
-    for (u32 shape = 0; shape < ShapeCount; shape++) {
-        info.topology = shapes[shape].topology;
-        for (u32 program = 0; program < ProgramCount; program++) {
-            const bool flat_material = shape == static_cast<u32>(Scene::ParticleShape::Sprite) &&
-                                       program >= FogFirstProgram && program < FogEndProgram;
-            info.vertex =
-                flat_material ? std::span<const u32>{SPRITE_MATERIAL_VERT} : shapes[shape].vertex;
-            info.fragment = flat_material ? sprite_fog_flat[program - FogFirstProgram]
-                                          : shapes[shape].pixels[program];
-            const u32 index = shape * ProgramCount + program;
-            add_scene_draw(info, g_draws[index], g_half_draws[index],
-                           program < OpaquePrograms ? &g_opaque[shape * OpaquePrograms + program]
-                                                    : nullptr);
-        }
-    }
-    // Kind 4's effect meshes.
-    info.vertex = PARTICLE_EFFECT_VERT;
-    info.fragment = PARTICLE_EFFECT_FRAG;
-    info.topology = vk::PrimitiveTopology::eTriangleList;
-    add_scene_draw(info, g_effect, g_half_effect, &g_effect_opaque);
-    if (g_half) {
-        // The scene takes the target's colour plus its own times the target's alpha, and its
-        // alpha turns 0 as under any particle.
-        constexpr vk::PipelineColorBlendAttachmentState Composite{
-            .blendEnable = true,
-            .srcColorBlendFactor = vk::BlendFactor::eOne,
-            .dstColorBlendFactor = vk::BlendFactor::eSrcAlpha,
-            .colorBlendOp = vk::BlendOp::eAdd,
-            .srcAlphaBlendFactor = vk::BlendFactor::eZero,
-            .dstAlphaBlendFactor = vk::BlendFactor::eZero,
-            .alphaBlendOp = vk::BlendOp::eAdd,
-            .colorWriteMask = AllComponents,
-        };
-        const std::array half_sets{g_half_layout};
-        batch.Add(g_half_downsample, {
-                                         .vertex = PARTICLE_AREA_VERT,
-                                         .fragment = PARTICLE_HALF_FRAG,
-                                         .depth = g_depth_format,
-                                         .topology = vk::PrimitiveTopology::eTriangleStrip,
-                                         .depth_test = true,
-                                         .depth_compare = vk::CompareOp::eAlways,
-                                         .push_constant_bytes = sizeof(HalfPush),
-                                         .set_layouts = half_sets,
-                                     });
-        batch.Add(g_half_composite, {
-                                        .vertex = PARTICLE_AREA_VERT,
-                                        .fragment = PARTICLE_HALF_FRAG,
-                                        .color = g_scene_format,
-                                        .topology = vk::PrimitiveTopology::eTriangleStrip,
-                                        .blend = &Composite,
-                                        .push_constant_bytes = sizeof(HalfPush),
-                                        .set_layouts = half_sets,
-                                    });
-        const std::array merge_sets{g_half_layout, g_half_layout};
-        batch.Add(g_half_depth_merge, {
-                                          .vertex = PARTICLE_AREA_VERT,
-                                          .fragment = PARTICLE_HALF_MERGE_FRAG,
-                                          .depth = g_depth_format,
-                                          .topology = vk::PrimitiveTopology::eTriangleStrip,
-                                          .depth_test = true,
-                                          .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                                          .push_constant_bytes = sizeof(HalfPush),
-                                          .set_layouts = merge_sets,
-                                      });
-    }
-    batch.Add(g_sprite_motion, {
-                                   .vertex = SPRITE_MOTION_VERT,
-                                   .fragment = SPRITE_MOTION_FRAG,
-                                   .color = FrameGeneration::SpriteMotionFormat,
-                                   .topology = vk::PrimitiveTopology::eTriangleStrip,
-                                   .push_constant_bytes = sizeof(SpriteMotionPush),
-                                   .set_layouts = draw_sets,
-                               });
-    for (u32 program = 0; program < SelfTranslucentPrograms; program++) {
-        for (u32 tested = 0; tested < 2; tested++) {
-            batch.Add(g_self_translucent[program * 2 + tested],
-                      {
-                          .vertex = SPRITE_VERT,
-                          .fragment = sprite_pixels[program],
-                          .color = SelfTranslucent::ColorFormat,
-                          .depth = SelfTranslucent::DepthFormat,
-                          .topology = vk::PrimitiveTopology::eTriangleStrip,
-                          .depth_test = tested != 0,
-                          .depth_write = false,
-                          .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                          .stencil_equal = true,
-                          .premultiplied_blend = true,
-                          .push_constant_bytes = sizeof(DrawPush),
-                          .set_layouts = draw_sets,
-                      });
-        }
-    }
-    struct ProgramPair {
-        std::span<const u32> vertex;
-        std::span<const u32> fragment;
-        vk::PrimitiveTopology topology;
-    };
-    // The shadow pass's programs, with its time budget where the GPU has one.
-    const bool budgeted = Shadows::Budgeted(*g_device);
-    const auto vertex = [budgeted](std::span<const u32> plain, std::span<const u32> budget) {
-        return budgeted ? budget : plain;
-    };
-    const std::span<const u32> sprite = vertex(SPRITE_SHADOW_VERT, SPRITE_SHADOW_BUDGET_VERT);
-    const std::span<const u32> ribbon =
-        vertex(SPRITE_RIBBON_SHADOW_VERT, SPRITE_RIBBON_SHADOW_BUDGET_VERT);
-    const std::array<ProgramPair, ShadowPrograms> shadow_programs{{
-        {sprite, SPRITE_SHADOW_FRAG, vk::PrimitiveTopology::eTriangleStrip},
-        {sprite, SPRITE_SHADOW_SOFT_FRAG, vk::PrimitiveTopology::eTriangleStrip},
-        {vertex(MODEL_SHADOW_VERT, MODEL_SHADOW_BUDGET_VERT),
-         {},
-         vk::PrimitiveTopology::eTriangleList},
-        {ribbon, SPRITE_SHADOW_FRAG, vk::PrimitiveTopology::eTriangleStrip},
-        {ribbon, SPRITE_SHADOW_SOFT_FRAG, vk::PrimitiveTopology::eTriangleStrip},
-        {vertex(PARTICLE_SURFACE_SHADOW_VERT, PARTICLE_SURFACE_SHADOW_BUDGET_VERT),
-         PARTICLE_MESH_SHADOW_FRAG, vk::PrimitiveTopology::eTriangleList},
-        {vertex(PARTICLE_GEM_SHADOW_VERT, PARTICLE_GEM_SHADOW_BUDGET_VERT),
-         PARTICLE_MESH_SHADOW_FRAG, vk::PrimitiveTopology::eTriangleList},
-        {vertex(PARTICLE_EFFECT_SHADOW_VERT, PARTICLE_EFFECT_SHADOW_BUDGET_VERT),
-         PARTICLE_EFFECT_SHADOW_FRAG, vk::PrimitiveTopology::eTriangleList},
-    }};
-    for (u32 i = 0; i < ShadowPrograms; i++) {
-        batch.Add(g_shadow_pipelines[i], {
-                                             .vertex = shadow_programs[i].vertex,
-                                             .fragment = shadow_programs[i].fragment,
-                                             .depth = Shadows::DepthFormat,
-                                             .topology = shadow_programs[i].topology,
-                                             .depth_test = true,
-                                             .depth_compare = vk::CompareOp::eLessOrEqual,
-                                             .depth_bias = true,
-                                             .dynamic_depth_and_cull = true,
-                                             .push_constant_bytes = sizeof(DrawPush),
-                                             .set_layouts = draw_sets,
-                                         });
-    }
-    const std::array<std::vector<u32>, Scene::ParticleSurfaceVariants> surface_pixels{
-        HelperBranchesEnded(d, PARTICLE_SURFACE_FRAG),
-        HelperBranchesEnded(d, PARTICLE_SURFACE_TANGENT_FRAG),
-        HelperBranchesEnded(d, PARTICLE_SURFACE_COLOR_FRAG),
-        HelperBranchesEnded(d, PARTICLE_SURFACE_TANGENT_COLOR_FRAG),
-    };
-    const std::vector<u32> gem_pixels = HelperBranchesEnded(d, PARTICLE_GEM_FRAG);
-    if (std::ranges::any_of(surface_pixels, &std::vector<u32>::empty) || gem_pixels.empty()) {
-        LOG_ERROR(Render_Vulkan, "GR2port particles: a surface program has no EndHelperBranches");
+    if (!BuildPipelines(*g_device, inputs, g_pipelines)) {
         return;
     }
-    GraphicsPipelineInfo surface{
-        .colors = World::SurfaceFormats,
-        .depth = g_depth_format,
-        .depth_test = true,
-        .depth_compare = vk::CompareOp::eGreaterOrEqual,
-        .dynamic_depth_and_cull = true,
-        .push_constant_bytes = sizeof(SurfacePush),
-        .set_layouts = draw_sets,
-    };
-    const auto add_surface = [&](u32 index, std::span<const u32> vertex,
-                                 std::span<const u32> fragment) {
-        surface.vertex = vertex;
-        surface.fragment = fragment;
-        batch.Add(g_surface_pipelines[index], surface);
-    };
-    add_surface(0, PARTICLE_SURFACE_VERT, surface_pixels[0]);
-    add_surface(1, PARTICLE_SURFACE_TANGENT_VERT, surface_pixels[1]);
-    add_surface(2, PARTICLE_SURFACE_COLOR_VERT, surface_pixels[2]);
-    add_surface(3, PARTICLE_SURFACE_TANGENT_COLOR_VERT, surface_pixels[3]);
-    add_surface(Scene::ParticleSurfaceGem, PARTICLE_GEM_VERT, gem_pixels);
-    // The shapes' G-buffer programs take the draws' push constants.
-    surface.push_constant_bytes = sizeof(DrawPush);
-    const std::array<std::span<const u32>, 2> sprite_gbuffer{SPRITE_GBUFFER_FRAG,
-                                                             SPRITE_GBUFFER_SOFT_FRAG};
-    const std::array<std::span<const u32>, 2> model_gbuffer{SPRITE_GBUFFER_FRAG,
-                                                            MODEL_GBUFFER_SOFT_FRAG};
-    for (u32 shape = 0; shape < ShapeCount; shape++) {
-        const bool model = shape == static_cast<u32>(Scene::ParticleShape::Model);
-        surface.topology = shapes[shape].topology;
-        for (u32 soft = 0; soft < 2; soft++) {
-            add_surface(Scene::ParticleSurfaceVariants + shape * 2 + soft, shapes[shape].vertex,
-                        model ? model_gbuffer[soft] : sprite_gbuffer[soft]);
-        }
-    }
-    const bool built = batch.Build();
-    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                        std::chrono::steady_clock::now() - start)
-                        .count();
-    if (!built) {
-        LOG_ERROR(Render_Vulkan, "GR2port particles: a pipeline failed, after {} ms", ms);
-        return;
-    }
-    LOG_INFO(Render_Vulkan, "GR2port particles: pipelines built in {} ms", ms);
-    Catcher::Counts::Counting(g_spawn, vk::ShaderStageFlagBits::eCompute);
+    Catcher::Counts::Counting(g_pipelines.spawn, vk::ShaderStageFlagBits::eCompute);
     g_ready.store(true, std::memory_order_release);
 }
 
@@ -1329,7 +760,8 @@ void RecordSamples(vk::CommandBuffer cmd, const Scene::Header& header, const u8*
             .weights = sample.weights,
             .palette = address + sample.palette_offset,
         };
-        const Pipeline& pipeline = sample.weights != 0 ? g_sample_skinned : g_sample;
+        const Pipeline& pipeline =
+            sample.weights != 0 ? g_pipelines.sample_skinned : g_pipelines.sample;
         BindCompute(cmd, pipeline, push);
         cmd.dispatch(1, 1, 1, dl);
         FullBarrier(cmd);
@@ -1756,7 +1188,7 @@ void DownsampleDepth(vk::CommandBuffer cmd, const Image& depth, bool attached, v
     const vk::Extent2D extent = HalfOf(frame);
     cmd.beginRendering(
         {.renderArea = {{0, 0}, extent}, .layerCount = 1, .pDepthAttachment = &target}, dl);
-    DrawHalfPass(cmd, g_half_downsample, g_downsample_set, HalfDownsample, extent, frame,
+    DrawHalfPass(cmd, g_pipelines.half_downsample, g_downsample_set, HalfDownsample, extent, frame,
                  AreaBeforeCopy | AreaAfterCopy);
     cmd.endRendering(dl);
     constexpr auto Copy = vk::PipelineStageFlagBits2::eCopy;
@@ -1854,10 +1286,10 @@ void MergeHalfDepth(vk::CommandBuffer cmd, const Image& depth, bool attached, vk
     };
     cmd.beginRendering(
         {.renderArea = {{0, 0}, extent}, .layerCount = 1, .pDepthAttachment = &target}, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_half_depth_merge.layout, 1,
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_pipelines.half_depth_merge.layout, 1,
                            g_merge_before_set, {}, dl);
-    DrawHalfPass(cmd, g_half_depth_merge, g_merge_set, HalfDepthMerge, extent, HalfOf(extent),
-                 AreaDepth);
+    DrawHalfPass(cmd, g_pipelines.half_depth_merge, g_merge_set, HalfDepthMerge, extent,
+                 HalfOf(extent), AreaDepth);
     cmd.endRendering(dl);
 }
 
@@ -1942,8 +1374,8 @@ void CompositeHalf(vk::CommandBuffer cmd, vk::ImageView scene, vk::Extent2D exte
                         .colorAttachmentCount = 1,
                         .pColorAttachments = &color},
                        dl);
-    DrawHalfPass(cmd, g_half_composite, g_composite_set, HalfComposite, extent, HalfOf(extent),
-                 areas);
+    DrawHalfPass(cmd, g_pipelines.half_composite, g_composite_set, HalfComposite, extent,
+                 HalfOf(extent), areas);
     cmd.endRendering(dl);
 }
 
@@ -2090,7 +1522,7 @@ void MergeRuns(vk::CommandBuffer cmd, Compaction& compaction,
             .slot_room = static_cast<u32>(
                 std::min<u64>(g_lists.live.size / sizeof(u32) - live_words, MergedSlotRoom)),
         };
-        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_merge.pipeline, dl);
+        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_pipelines.merge.pipeline, dl);
         const u32 run_counts[2]{surface_runs, static_cast<u32>(merge_runs.size()) - surface_runs};
         for (u32 part = 0; part < 2; part++) {
             if (run_counts[part] == 0) {
@@ -2101,8 +1533,8 @@ void MergeRuns(vk::CommandBuffer cmd, Compaction& compaction,
                 cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &to_merge}, dl);
                 merge.runs += u64{surface_runs} * sizeof(MergeRun);
             }
-            cmd.pushConstants(g_merge.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(merge),
-                              &merge, dl);
+            cmd.pushConstants(g_pipelines.merge.layout, vk::ShaderStageFlagBits::eCompute, 0,
+                              sizeof(merge), &merge, dl);
             cmd.dispatch(run_counts[part], 1, 1, dl);
         }
         g_merged_frame = g_frames;
@@ -2532,7 +1964,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
             .count = records,
             .frames = static_cast<float>(game_frames),
         };
-        BindCompute(cmd, g_step_pipeline, step);
+        BindCompute(cmd, g_pipelines.step, step);
         cmd.dispatch(Groups(records), 1, 1, dl);
         FullBarrier(cmd);
     }
@@ -2549,7 +1981,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         .active = g_active.address,
         .objects = objects,
     };
-    BindCompute(cmd, g_active_pipeline, list);
+    BindCompute(cmd, g_pipelines.active, list);
     cmd.dispatch(object_groups, 1, 1, dl);
     FullBarrier(cmd);
     const UpdatePush update{
@@ -2560,7 +1992,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         .emitter_out = g_objects[next].address,
         .active = g_active.address,
     };
-    BindCompute(cmd, g_update, update, g_compute_curve_set);
+    BindCompute(cmd, g_pipelines.update, update, g_compute_curve_set);
     cmd.dispatchIndirect(g_active.buffer, sizeof(u32), dl);
     FullBarrier(cmd);
     PassTimes::Mark(cmd, PassTimes::Pass::SimUpdate);
@@ -2569,7 +2001,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         .particles = g_particles[next].address,
         .count = g_pool_particles,
     };
-    BindCompute(cmd, g_clear, clear);
+    BindCompute(cmd, g_pipelines.clear, clear);
     cmd.dispatch(Groups(g_used_particles), 1, 1, dl);
     FullBarrier(cmd);
     PassTimes::Mark(cmd, PassTimes::Pass::SimClear);
@@ -2586,7 +2018,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         .path_out = g_paths[next].address,
         .count = last_particles,
     };
-    BindCompute(cmd, g_move, move, g_compute_depth_set);
+    BindCompute(cmd, g_pipelines.move, move, g_compute_depth_set);
     cmd.dispatch(Groups(last_particles), 1, 1, dl);
     FullBarrier(cmd);
     PassTimes::Mark(cmd, PassTimes::Pass::SimMove);
@@ -2598,7 +2030,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         .emitter_out = g_objects[next].address,
         .active = g_active.address,
     };
-    BindCompute(cmd, g_spawn, spawn, g_compute_curve_set);
+    BindCompute(cmd, g_pipelines.spawn, spawn, g_compute_curve_set);
     cmd.dispatchIndirect(g_active.buffer, sizeof(u32), dl);
     FullBarrier(cmd);
     PassTimes::Mark(cmd, PassTimes::Pass::SimSpawn);
@@ -2667,7 +2099,7 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
         .commands = g_lists.commands.address,
     };
     const std::array sets{Textures::Set(), g_compute_curve_set};
-    BindCompute(cmd, g_compact, push, sets);
+    BindCompute(cmd, g_pipelines.compact, push, sets);
     cmd.dispatch(static_cast<u32>(plan.jobs.size()), 1, 1, dl);
     MergeRuns(cmd, compaction, runs, plan.words, plan.index_bound);
     GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
@@ -2743,7 +2175,7 @@ void RecordViews(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
         if (jobs[shape].empty()) {
             continue;
         }
-        const Pipeline& pipeline = shape == 0 ? g_view_sprites : g_view_models;
+        const Pipeline& pipeline = shape == 0 ? g_pipelines.view_sprites : g_pipelines.view_models;
         push.jobs = compaction.views.address + (shape == 0 ? 0 : sprite_bytes);
         BindCompute(cmd, pipeline, push, sets);
         cmd.dispatch(static_cast<u32>(jobs[shape].size()), 1, 1, dl);
@@ -2759,7 +2191,7 @@ void RecordViews(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
             .listed = g_lists.views.address + listed,
             .list = g_lists.views.address + lists_start,
         };
-        BindCompute(cmd, g_list, list);
+        BindCompute(cmd, g_pipelines.list, list);
         cmd.dispatch(static_cast<u32>(lists.size()), 1, 1, dl);
     }
     GlobalBarrier(
@@ -2801,7 +2233,7 @@ void RecordCollision(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D ext
     const u64 entry = CollisionSizeBytes * (g_frames % FramesInFlight);
     std::memcpy(g_collision_size.mapped + entry, collision_size.data(), sizeof(collision_size));
     const u64 size = g_collision_size.address + entry;
-    BindCompute(cmd, g_collision_backup, size, g_collision_set);
+    BindCompute(cmd, g_pipelines.collision_backup, size, g_collision_set);
     cmd.dispatch((CollisionExtent.width + GroupPixels - 1) / GroupPixels,
                  (CollisionExtent.height + GroupPixels - 1) / GroupPixels, 1, dl);
     ImageBarrier(*g_device, cmd, depth.image, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
@@ -2839,7 +2271,7 @@ void RecordEmitterColors(vk::CommandBuffer cmd, const Scene::Header& header, u64
         .per_scene = address + Scene::ParticleColorSceneOffset,
         .active = g_active.address,
     };
-    BindCompute(cmd, g_emitter_color, colors, g_compute_color_set);
+    BindCompute(cmd, g_pipelines.emitter_color, colors, g_compute_color_set);
     cmd.dispatchIndirect(g_active.buffer, sizeof(u32), dl);
     FullBarrier(cmd);
     g_color_backup_due = true;
@@ -2866,12 +2298,12 @@ void RecordColorBackup(vk::CommandBuffer cmd, const Scene::Header& header, bool 
             .dispatch = g_color_dispatch.address,
             .groups = {groups[0], groups[1]},
         };
-        BindCompute(cmd, g_color_probe, probe, g_compute_color_set);
+        BindCompute(cmd, g_pipelines.color_probe, probe, g_compute_color_set);
         cmd.dispatchIndirect(g_active.buffer, sizeof(u32), dl);
         FullBarrier(cmd);
     }
     const std::array<u64, 2> push{g_color_copy_size.address, g_color_dispatch.address};
-    BindCompute(cmd, g_color_backup, push, g_color_backup_set);
+    BindCompute(cmd, g_pipelines.color_backup, push, g_color_backup_set);
     if (probed) {
         cmd.dispatchIndirect(g_color_dispatch.buffer, 0, dl);
     } else {
@@ -2903,7 +2335,7 @@ void RecordSelfTranslucent(vk::CommandBuffer cmd, const Scene::Header& header, c
             const u32 inside = run.pipeline * 2 + run.tested;
             if (inside != bound) {
                 bound = inside;
-                const Pipeline& pipeline = g_self_translucent[inside];
+                const Pipeline& pipeline = g_pipelines.self_translucent[inside];
                 const std::array sets{Textures::Set(), g_draw_set};
                 cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
                 cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, sets,
@@ -2924,7 +2356,7 @@ void RecordShadows(vk::CommandBuffer cmd, const Scene::Header& header, const u8*
         return;
     }
     DrawOwnRuns(cmd, header, packet, address, buffer, offset, Scene::ParticleShadowMode + cascade,
-                g_shadow_pipelines);
+                g_pipelines.shadows);
 }
 
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
@@ -2935,7 +2367,7 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
         return;
     }
     DrawOwnRuns(cmd, header, packet, address, buffer, offset, Scene::ParticleSurfaceMode,
-                g_surface_pipelines);
+                g_pipelines.surfaces);
 }
 
 bool HasDraws(const Scene::Header& header, const u8* packet, Group group) {
@@ -3000,10 +2432,10 @@ void RecordSpriteMotion(vk::CommandBuffer cmd, const Scene::Header& header, cons
         .view_to_previous = address + Scene::LightOffset + offsetof(Scene::Light, view_to_previous),
     };
     const std::array sets{Textures::Set(), g_draw_set};
-    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_sprite_motion.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_sprite_motion.layout, 0, sets, {},
-                           dl);
-    cmd.pushConstants(g_sprite_motion.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
+    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_pipelines.sprite_motion.pipeline, dl);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_pipelines.sprite_motion.layout, 0,
+                           sets, {}, dl);
+    cmd.pushConstants(g_pipelines.sprite_motion.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
                       sizeof(push), &push, dl);
     for (u32 i = 0; i < frame.runs; i++) {
         if (sprites(runs[i])) {
@@ -3127,12 +2559,13 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
         if (key != bound) {
             bound = key;
             const Pipeline& pipeline =
-                effect   ? (opaque ? g_effect_opaque
-                            : half ? g_half_effect
-                                   : g_effect)
-                : opaque ? g_opaque[run.pipeline / ProgramCount * OpaquePrograms + program]
-                : half   ? g_half_draws[run.pipeline]
-                         : g_draws[run.pipeline];
+                effect ? (opaque ? g_pipelines.effect_opaque
+                          : half ? g_pipelines.half_effect
+                                 : g_pipelines.effect)
+                : opaque
+                    ? g_pipelines.opaque[run.pipeline / ProgramCount * OpaquePrograms + program]
+                : half ? g_pipelines.half_draws[run.pipeline]
+                       : g_pipelines.draws[run.pipeline];
             const std::array sets{Textures::Set(), half ? g_half_set : set};
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
             cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, sets, {},
