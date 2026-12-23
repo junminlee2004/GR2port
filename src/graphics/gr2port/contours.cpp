@@ -145,20 +145,20 @@ bool Start(const Device& device, Memory& memory, vk::Format color_format, vk::Fo
                                     g_listed ? std::span<const u32>{CONTOUR_EDGES_SPEEDUPS_COMP}
                                              : std::span<const u32>{CONTOUR_EDGES_COMP},
                                     push_bytes);
-    g_pipeline = CreateGraphicsPipeline(
-        device, {
-                    .vertex = g_listed ? std::span<const u32>{CONTOUR_SPEEDUPS_VERT}
-                                       : std::span<const u32>{CONTOUR_VERT},
-                    .fragment = CONTOUR_FRAG,
-                    .color = color_format,
-                    .depth = depth_format,
-                    .depth_test = true,
-                    .depth_write = false,
-                    .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                    .alpha_blend = true,
-                    .clear_target_alpha = true,
-                    .push_constant_bytes = push_bytes,
-                });
+    GraphicsPipelineInfo info{
+        .vertex = g_listed ? std::span<const u32>{CONTOUR_SPEEDUPS_VERT}
+                           : std::span<const u32>{CONTOUR_VERT},
+        .fragment = CONTOUR_FRAG,
+        .color = color_format,
+        .depth = depth_format,
+        .depth_test = true,
+        .depth_write = false,
+        .depth_compare = vk::CompareOp::eGreaterOrEqual,
+        .alpha_blend = true,
+        .clear_target_alpha = true,
+        .push_constant_bytes = push_bytes,
+    };
+    g_pipeline = CreateGraphicsPipeline(device, info);
     g_carried_layout = nullptr;
     g_carried_pipeline = {};
     if (device.fragment_stores) {
@@ -169,21 +169,10 @@ bool Start(const Device& device, Memory& memory, vk::Format color_format, vk::Fo
             .stageFlags = vk::ShaderStageFlagBits::eFragment,
         };
         g_carried_layout = CreatePushSetLayout(device, std::span{&carried, 1});
-        g_carried_pipeline = CreateGraphicsPipeline(
-            device, {
-                        .vertex = g_listed ? std::span<const u32>{CONTOUR_SPEEDUPS_VERT}
-                                           : std::span<const u32>{CONTOUR_VERT},
-                        .fragment = CONTOUR_CARRIED_FRAG,
-                        .color = color_format,
-                        .depth = depth_format,
-                        .depth_test = true,
-                        .depth_write = false,
-                        .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                        .alpha_blend = true,
-                        .clear_target_alpha = true,
-                        .push_constant_bytes = push_bytes,
-                        .set_layouts = std::array{g_carried_layout},
-                    });
+        const std::array layouts{g_carried_layout};
+        info.fragment = CONTOUR_CARRIED_FRAG;
+        info.set_layouts = layouts;
+        g_carried_pipeline = CreateGraphicsPipeline(device, info);
     }
     return buffers && g_edges.pipeline && g_pipeline.pipeline;
 }
