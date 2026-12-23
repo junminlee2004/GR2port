@@ -248,6 +248,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/swapchain.cpp
     ${CMAKE_CURRENT_LIST_DIR}/swapchain.h
     ${CMAKE_CURRENT_LIST_DIR}/window_turn.h
+    ${CMAKE_CURRENT_LIST_DIR}/texture_layout.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/texture_layout.h
     ${CMAKE_CURRENT_LIST_DIR}/textures.cpp
     ${CMAKE_CURRENT_LIST_DIR}/textures.h
     ${CMAKE_CURRENT_LIST_DIR}/timeline.cpp
