@@ -132,6 +132,10 @@ std::array<std::array<s32, 4>, 6> g_box_faces{};
 // How many times finer Far Environment detail above the game's own makes the grid's cells.
 float g_far_scale = 1.0f;
 
+// The tangent of half the widest view that still makes the grid finer: 120 degrees. In photo mode
+// each switch to the tripod scales the view again, past 180 degrees, where the grid took 90 GB.
+constexpr float WidestTangent = 1.7320508f;
+
 // The finer grid: its rasters, two cells across and down for each of its own as in the game's, and
 // its cells. OnBuild writes it before that build's jobs and tests read it.
 struct FineGrid {
@@ -152,7 +156,8 @@ float FineScale(VAddr system) {
         // The matrix's y column is the view's up axis over the tangent of half the field of view,
         // the vertical one, which the settings' percentage scales.
         const auto* m = reinterpret_cast<const float*>(system + SystemClip);
-        const float tangent = 1.0f / std::sqrt(m[1] * m[1] + m[5] * m[5] + m[9] * m[9]);
+        const float tangent =
+            std::min(1.0f / std::sqrt(m[1] * m[1] + m[5] * m[5] + m[9] * m[9]), WidestTangent);
         const float wide = tangent / std::tan(std::atan(tangent) / wider);
         scale = std::isfinite(wide) ? std::max(wide, 1.0f) : 1.0f;
     }
