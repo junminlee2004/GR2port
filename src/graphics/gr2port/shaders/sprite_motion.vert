@@ -26,11 +26,6 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Vie
 layout(location = 11) flat out vec2 moved;
 layout(location = 12) out vec2 side;
 
-// A row of a view or projection matrix applied to p, with the row's translation.
-float Row(vec4 row, vec3 p) {
-    return fma(row.z, p.z, fma(row.y, p.y, fma(row.x, p.x, row.w)));
-}
-
 void main() {
     gl_Position = vec4(0.0);
     moved = vec2(0.0);
@@ -72,9 +67,11 @@ void main() {
     const vec4 clip_x = uintBitsToFloat(RecordRow(AddressAt(draw, 64u)).row);
     const vec4 clip_y = uintBitsToFloat(RecordRow(AddressAt(draw, 80u)).row);
     const vec4 clip_w = uintBitsToFloat(RecordRow(AddressAt(draw, 112u)).row);
-    const vec3 now_view = vec3(Row(view_x, now), Row(view_y, now), Row(view_z, now));
-    const vec3 before_view = vec3(Row(view_x, before), Row(view_y, before), Row(view_z, before));
-    const vec3 now_clip = vec3(Row(clip_x, now_view), Row(clip_y, now_view), Row(clip_w, now_view));
+    const vec3 now_view = vec3(SpriteRow(view_x, now), SpriteRow(view_y, now), SpriteRow(view_z, now));
+    const vec3 before_view =
+        vec3(SpriteRow(view_x, before), SpriteRow(view_y, before), SpriteRow(view_z, before));
+    const vec3 now_clip = vec3(SpriteRow(clip_x, now_view), SpriteRow(clip_y, now_view),
+                               SpriteRow(clip_w, now_view));
     ViewToPrevious m = ViewToPrevious(view_to_previous_address);
     const mat4 view_to_previous =
         mat4(m.values[0], m.values[1], m.values[2], m.values[3], m.values[4], m.values[5],
