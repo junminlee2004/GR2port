@@ -1,0 +1,130 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
+
+#include "warp.glsl"
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(set = 0, binding = 10, rgba16f) uniform writeonly image2D glow_written;
+
+// A place this share of the frame's width from the Character list is clear of its outline, about
+// 2.5 of 1920 pixels, and of the nearest surfaces' reach around it (frame_generation_near.comp).
+const float OutlineClear = 5.0 / 1920.0;
+// The ways around a place, and the share of the way to a corner.
+const vec2 Around[8] = vec2[8](vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0),
+                               vec2(0.7071, 0.7071), vec2(-0.7071, 0.7071), vec2(0.7071, -0.7071),
+                               vec2(-0.7071, -0.7071));
+
+// The Character list's bloom goes on with it: the bloom of a place of the ground within this share
+// of OutlineClear from the list moves with the list, and none past this one.
+const float GlowNear = 1.0;
+const float GlowFar = 3.0;
+// The rings of places around a place that look for the Character list, each half of OutlineClear
+// farther.
+const int GlowRings = 5;
+
+// How much the bloom at uv, within the tiles around the Character list, is the list's, from 1 near
+// the list to 0 far from it, and a place of the list near uv.
+float GlowShare(vec2 uv, out vec2 character) {
+    character = uv;
+    if ((texelFetch(carried, SceneTexel(uv), 0).r & CarriedList) != 0u) {
+        return 1.0;
+    }
+    const vec2 unit = OutlineClear * vec2(1.0, float(frame.x) / float(frame.y));
+    [[dont_unroll]] for (int ring = 1; ring <= GlowRings; ring++) {
+        const float way = 0.5 * float(ring);
+        [[dont_unroll]] for (int i = 0; i < 8; i++) {
+            const vec2 place = uv + way * unit * Around[i];
+            if ((texelFetch(carried, SceneTexel(place), 0).r & CarriedList) != 0u) {
+                character = place;
+                return 1.0 - smoothstep(GlowNear, GlowFar, way);
+            }
+        }
+    }
+    return 0.0;
+}
+
+// The share of the bloom that a place holds where it only tells the list's motion near it.
+const float GlowMotionOnly = 1.0 / 64.0;
+
+// The texels each way around a place that tell it the list's motion: the list's ink lines reach
+// no farther past the list.
+const int GlowBeside = 2;
+
+// The texels, the more of across and down, from texel to the nearest of the 3 by 3 tiles around
+// tile that hold a surface of the Character list (held, TileLists' green): 0 within one.
+float TexelsToList(ivec2 texel, ivec2 tile, uint held) {
+    int away = 16;
+    for (int i = 0; i < 9; i++) {
+        if ((held & (1u << i)) == 0u) {
+            continue;
+        }
+        const ivec2 first = 8 * (tile + ivec2(i % 3 - 1, i / 3 - 1));
+        const ivec2 apart = max(max(first - texel, texel - first - 7), ivec2(0));
+        away = min(away, max(apart.x, apart.y));
+    }
+    return float(away);
+}
+
+// Before the warp, for each texel of the near image: the share of the bloom there that is the
+// Character list's, and the motion of the list's place nearest it. A texel beside the list with no
+// such bloom still tells the motion, which the list's ink lines go on by. Tiles with none of the
+// list in the 5 by 5 around keep what they held: GlowAt reads no place of them.
+void main() {
+    const ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(texel, near_frame))) {
+        return;
+    }
+    const ivec2 tile = texel / 8;
+    const vec3 lists = texelFetch(tile_lists, tile, 0).rgb;
+    if (lists.b == 0.0) {
+        return;
+    }
+    g_shrunk = any(lessThan(frame, textureSize(scene_depth, 0)));
+    const vec2 uv = (vec2(texel) + 0.5) / vec2(near_frame);
+    vec4 glow = vec4(0.0);
+    if (characters != 0u && lists.r > 0.0) {
+        const float away = TexelsToList(texel, tile, uint(lists.g));
+        // The nearest of the texels around that holds the list's motion.
+        const float NoneBeside = float(2 * (GlowBeside + 1) * (GlowBeside + 1));
+        vec2 beside = vec2(0.0);
+        float beside_distance = NoneBeside;
+        const vec2 near_texel = 1.0 / vec2(textureSize(near, 0));
+        const int beside_reach = away <= float(GlowBeside + 1) ? GlowBeside : -1;
+        [[dont_unroll]] for (int y = -beside_reach; y <= beside_reach; y += 2) {
+            [[dont_unroll]] for (int x = -beside_reach; x <= beside_reach; x += 2) {
+                // The texels from this one to the next each way.
+                const ivec2 corner = clamp(texel + ivec2(x, y), ivec2(0), near_frame - 2);
+                const vec4 lists = textureGather(near, vec2(corner + 1) * near_texel, 3);
+                for (int i = 0; i < 4; i++) {
+                    const ivec2 away = corner + Gathered[i] - texel;
+                    const float distance = float(away.x * away.x + away.y * away.y);
+                    if (lists[i] > 0.0 && distance < beside_distance) {
+                        beside = texelFetch(near, corner + Gathered[i], 0).xy;
+                        beside_distance = distance;
+                    }
+                }
+            }
+        }
+        float glow_share = 0.0;
+        // GlowShare's rings reach this many texels, and a pixel of the list lies within a texel
+        // of the one that holds it.
+        const float share_reach = 0.5 * float(GlowRings) * OutlineClear * float(near_frame.x) + 1.0;
+        if (grade.bloom_strength.w != 0.0 && away <= share_reach) {
+            vec2 character;
+            glow_share = GlowShare(uv, character);
+            if (glow_share > 0.0) {
+                beside = textureLod(near, NearPlace(character), 0.0).xy;
+            }
+        }
+        if (glow_share == 0.0 && beside_distance < NoneBeside) {
+            glow_share = GlowMotionOnly;
+        }
+        glow = vec4(glow_share * beside, glow_share, 0.0);
+    }
+    imageStore(glow_written, texel, glow);
+}

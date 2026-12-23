@@ -35,7 +35,7 @@ layout(push_constant) uniform Constants {
 };
 
 // The way a surface at uv with clip_motion goes on, as the frame's edges let it
-// (frame_generation_warp.comp's AheadAt).
+// (frame_generation_warp.frag's AheadAt).
 vec2 AheadAt(vec2 uv, vec2 clip_motion) {
     return AheadFromEdge(0.5 * share * vec2(-clip_motion.x, clip_motion.y), uv, 1.0 - uv);
 }
@@ -44,7 +44,7 @@ vec2 AheadAt(vec2 uv, vec2 clip_motion) {
 // A search that ends within this many texels of the surface found it.
 const float Found = 1.0;
 
-// The motion ahead of the nearest surface at uv (frame_generation_warp.comp's MotionAhead).
+// The motion ahead of the nearest surface at uv (frame_generation_warp.frag's MotionAhead).
 vec2 MotionAhead(vec2 uv) {
     const ivec2 texel = clamp(ivec2(uv * vec2(near_frame)), ivec2(0), near_frame - 1);
     return AheadAt(uv, texelFetch(near, texel, 0).xy);

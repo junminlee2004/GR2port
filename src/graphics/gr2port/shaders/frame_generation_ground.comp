@@ -1,0 +1,255 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_control_flow_attributes : require
+
+#include "warp.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 14, rgba16f) uniform writeonly image2D ground_written;
+
+#ifdef SPREAD
+// A cell takes the difference of the cells this far around it.
+const int GroundReach = 3;
+const int GroundRows = 2 * GroundReach + 1;
+
+// What each thread's row of cells tells a cell's two differences: the weighted sum of their
+// differences with the weights' sum in alpha, and how alike the most alike is.
+shared vec4 g_sums[2 * 64];
+shared float g_most[2 * 64];
+
+// The pass after the one without SPREAD: a difference that a cell's own ground did not tell takes
+// those the cells around tell of theirs, by nearness and by GroundAlike. Its alpha stays under 0,
+// so that no cell takes it in turn. A group takes 8 cells of a row, a column a cell and each thread
+// of it one row of the cells around: one thread for all 98 reads kept the pass waiting.
+void main() {
+    const ivec2 cell = ivec2(gl_GlobalInvocationID.x, gl_WorkGroupID.y);
+    const ivec2 cell_count = (near_frame + GroundTexels - 1) / GroundTexels;
+    const bool inside = all(lessThan(cell, cell_count));
+    const int row = int(gl_LocalInvocationID.y) - GroundReach;
+    float scales[2];
+    bool pending[2];
+    for (int set = 0; set < 2; set++) {
+        const float own = inside ? texelFetch(ground, GroundTexel(cell, set), 0).a : 0.0;
+        pending[set] = own < -GroundPending;
+        scales[set] = -own - GroundPending;
+        vec4 sum = vec4(0.0);
+        float most = 0.0;
+        if (pending[set] && row <= GroundReach) {
+            for (int x = -GroundReach; x <= GroundReach; x++) {
+                const ivec2 around = cell + ivec2(x, row);
+                if (any(lessThan(around, ivec2(0))) ||
+                    any(greaterThanEqual(around, cell_count))) {
+                    continue;
+                }
+                // The cell's own other difference counts as one half a cell away.
+                const float distance2 = max(float(x * x + row * row), 0.25);
+                for (int other = 0; other < 2; other++) {
+                    const vec4 here = texelFetch(ground, GroundTexel(around, other), 0);
+                    if (here.a > 0.0) {
+                        const float alike = GroundAlike(scales[set], here.a);
+                        const float weight = alike / (distance2 * distance2);
+                        sum += weight * vec4(here.rgb, 1.0);
+                        most = max(most, alike);
+                    }
+                }
+            }
+        }
+        g_sums[2 * gl_LocalInvocationIndex + set] = sum;
+        g_most[2 * gl_LocalInvocationIndex + set] = most;
+    }
+    barrier();
+    if (gl_LocalInvocationID.y != 0u) {
+        return;
+    }
+    for (int set = 0; set < 2; set++) {
+        if (!pending[set]) {
+            continue;
+        }
+        vec4 sum = vec4(0.0);
+        float most = 0.0;
+        for (uint i = 0u; i < uint(GroundRows); i++) {
+            const uint thread = 2u * (8u * i + gl_LocalInvocationID.x) + uint(set);
+            sum += g_sums[thread];
+            most = max(most, g_most[thread]);
+        }
+        if (sum.a > 0.0) {
+            imageStore(ground_written, GroundTexel(cell, set),
+                       vec4(min(1.0, GroundSure * most) * sum.rgb / sum.a, -scales[set]));
+        }
+    }
+}
+#else
+float Brightness(vec3 colour) {
+    return dot(colour, vec3(0.2126, 0.7152, 0.0722));
+}
+
+// Whether the tiles around uv hold the Character list.
+bool CharacterTiles(vec2 uv) {
+    return TileList(TileAt(uv));
+}
+
+// The centre of the pixel of the picture at uv, and whether it holds nothing of the Character list,
+// its lines or their blur. marks tells it only inside the tiles around the list.
+bool ClearPixel(vec2 uv, out vec2 centre) {
+    const ivec2 size = textureSize(picture, 0);
+    const ivec2 pixel = clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1);
+    centre = (vec2(pixel) + 0.5) / vec2(size);
+    if (marked == 0u) {
+        return (texelFetch(carried, pixel, 0).r & (CarriedHeld | CarriedBlurred)) == 0u;
+    }
+    return !CharacterTiles(centre) ||
+           (texelFetch(marks, pixel, 0).r & (MarkHeld | MarkBlurred)) == 0u;
+}
+
+// What the passes after the Character list drew at centre, a picture pixel's: how the toned picture
+// differs from the toned world behind the list with its bloom, blurred by tap and own (BlurStep) as
+// BehindToned does.
+vec3 Difference(vec2 centre, vec3 colour, vec2 tap, float own) {
+    return Uncomposite(colour) -
+           clamp(Toned(BlurredBehindAt(centre, tap, own)) + BloomAt(centre), vec3(0.0), vec3(1.0));
+}
+
+// The places each way across a cell that tell its difference, every other one as a board's dark
+// squares, and the fewest of them clear of the Character list that tell one.
+const int GroundPlaces = 4;
+const int GroundTold = GroundPlaces * GroundPlaces / 2;
+const int GroundLeast = 3;
+// A cell's places, in the order of their distances, split at a gap in scale (GroundScale) wider
+// than this into a nearer and a farther set, each with its own difference, as where a building
+// stands before the sky.
+const float GroundGap = 0.5;
+
+// What each thread's place tells: its difference with the scale of its distance in alpha, and
+// whether it lies in the picture and tells a difference.
+shared vec4 g_places[64];
+shared bool g_inside[64];
+shared bool g_tells[64];
+
+// How the picture differs from the world behind the Character list on each cell's ground, for the
+// nearer and the farther of that world (BehindToned): the middle difference in brightness, or the
+// mean of the middle two, of the places clear of the list, its lines and their blur. The mean of
+// all spreads a light's glow in squares. With fewer than GroundLeast, the difference waits for the
+// cells around (SPREAD). A group takes 8 cells of a row, a column a cell and each thread of it one
+// of the GroundTold places: one thread for them all kept the pass waiting.
+void main() {
+    const ivec2 cell = ivec2(gl_GlobalInvocationID.x, gl_WorkGroupID.y);
+    const ivec2 tile_count = (near_frame + 7) / 8;
+    const bool cell_inside = all(lessThan(GroundTiles * cell, tile_count));
+    g_shrunk = any(lessThan(frame, textureSize(scene_depth, 0)));
+    bool lists = false;
+    if (cell_inside) {
+        for (int i = 0; i < GroundTiles * GroundTiles; i++) {
+            const ivec2 tile = GroundTiles * cell + ivec2(i % GroundTiles, i / GroundTiles);
+            lists = lists ||
+                    (all(lessThan(tile, tile_count)) && texelFetch(tile_lists, tile, 0).r > 0.0);
+        }
+    }
+    // The thread's place: the dark squares of a row of the board, two a row.
+    const int told_place = int(gl_LocalInvocationID.y);
+    const int place_row = told_place / 2;
+    const ivec2 place = ivec2(2 * (told_place % 2) + (place_row & 1), place_row);
+    const vec2 uv = (vec2(GroundTexels * cell) +
+                     (vec2(place) + 0.5) * (float(GroundTexels) / float(GroundPlaces))) /
+                    vec2(near_frame);
+    vec4 here = vec4(0.0);
+    bool told = false;
+    const bool place_inside =
+        lists && characters != 0u && behind_copied != 0u && all(lessThan(uv, vec2(1.0)));
+    if (place_inside) {
+        vec2 centre;
+        const bool clear = ClearPixel(uv, centre);
+        const float distance_to_eye = BehindDistance(centre);
+        if (clear) {
+            const vec3 colour = textureLod(picture, centre, 0.0).rgb;
+            if (Made(colour)) {
+                float own = 1.0;
+                const vec2 tap =
+                    blur_scale != 0.0
+                        ? BlurStep(centre, CameraMotion(centre, distance_to_eye), own)
+                        : vec2(0.0);
+                here.rgb = Difference(centre, colour, tap, own);
+                told = true;
+            }
+        }
+        here.a = GroundScale(distance_to_eye);
+    }
+    g_places[gl_LocalInvocationIndex] = here;
+    g_inside[gl_LocalInvocationIndex] = place_inside;
+    g_tells[gl_LocalInvocationIndex] = told;
+    barrier();
+    if (gl_LocalInvocationID.y != 0u || !cell_inside) {
+        return;
+    }
+    // The places in the order of their distances, each with whether it tells a difference.
+    vec3 differences[GroundTold];
+    float scales[GroundTold];
+    bool tells[GroundTold];
+    int count = 0;
+    for (uint i = 0u; i < uint(GroundTold); i++) {
+        const uint thread = 8u * i + gl_LocalInvocationID.x;
+        if (!g_inside[thread]) {
+            continue;
+        }
+        const float scale = g_places[thread].a;
+        int at = count;
+        while (at > 0 && scales[at - 1] > scale) {
+            differences[at] = differences[at - 1];
+            scales[at] = scales[at - 1];
+            tells[at] = tells[at - 1];
+            at--;
+        }
+        differences[at] = g_places[thread].rgb;
+        scales[at] = scale;
+        tells[at] = g_tells[thread];
+        count++;
+    }
+    // The first of the farther places: the one past the widest gap, where one is wide enough.
+    int farther = count;
+    float widest = GroundGap;
+    for (int i = 1; i < count; i++) {
+        if (scales[i] - scales[i - 1] > widest) {
+            widest = scales[i] - scales[i - 1];
+            farther = i;
+        }
+    }
+    for (int set = 0; set < 2; set++) {
+        const int first = set == 0 ? 0 : farther;
+        const int last = set == 0 ? farther : count;
+        vec4 difference = vec4(0.0);
+        if (last > first) {
+            // The set's differences in the order of their brightness.
+            vec3 told_differences[GroundTold];
+            int told_count = 0;
+            float scale = 0.0;
+            for (int i = first; i < last; i++) {
+                scale += scales[i];
+                if (!tells[i]) {
+                    continue;
+                }
+                int at = told_count;
+                while (at > 0 &&
+                       Brightness(told_differences[at - 1]) > Brightness(differences[i])) {
+                    told_differences[at] = told_differences[at - 1];
+                    at--;
+                }
+                told_differences[at] = differences[i];
+                told_count++;
+            }
+            scale /= float(last - first);
+            difference.a = -scale - GroundPending;
+            if (told_count >= GroundLeast) {
+                const int left_out = (told_count - 1) / 2;
+                for (int i = left_out; i < told_count - left_out; i++) {
+                    difference.rgb += told_differences[i];
+                }
+                difference = vec4(difference.rgb / float(told_count - 2 * left_out), scale);
+            }
+        }
+        imageStore(ground_written, GroundTexel(cell, set), difference);
+    }
+}
+#endif
