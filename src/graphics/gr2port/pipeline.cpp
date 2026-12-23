@@ -220,6 +220,17 @@ std::vector<vk::DescriptorSet> AllocateSets(const Device& d, vk::DescriptorPool 
     return std::move(allocated.value);
 }
 
+vk::WriteDescriptorSet ImageWrite(vk::DescriptorSet set, u32 binding, vk::DescriptorType type,
+                                  const vk::DescriptorImageInfo& info) {
+    return {
+        .dstSet = set,
+        .dstBinding = binding,
+        .descriptorCount = 1,
+        .descriptorType = type,
+        .pImageInfo = &info,
+    };
+}
+
 vk::Sampler CreateSampler(const Device& d, vk::Filter filter, vk::SamplerAddressMode xy,
                           vk::SamplerAddressMode z) {
     const vk::SamplerCreateInfo info{

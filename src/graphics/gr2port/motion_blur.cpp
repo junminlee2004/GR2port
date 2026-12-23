@@ -234,35 +234,28 @@ bool Resize(vk::Extent2D extent, vk::ImageView velocity, vk::ImageView depth,
         info(g_second.view, ShaderRead),    // 6
         info(character_depth, DepthRead),   // 7
     };
-    const auto write = [](vk::DescriptorSet set, u32 binding, vk::DescriptorType type,
-                          const vk::DescriptorImageInfo& image) {
-        return vk::WriteDescriptorSet{
-            .dstSet = set,
-            .dstBinding = binding,
-            .descriptorCount = 1,
-            .descriptorType = type,
-            .pImageInfo = &image,
-        };
-    };
     std::vector<vk::WriteDescriptorSet> writes{
-        write(g_compress_set, 0, Sampled, infos[0]), write(g_compress_set, 1, Sampled, infos[1]),
-        write(g_compress_set, 3, Storage, infos[2]), write(g_tile_set, 0, Combined, infos[0]),
-        write(g_tile_set, 1, Storage, infos[3]),     write(g_neighbor_set, 0, Combined, infos[3]),
-        write(g_neighbor_set, 1, Storage, infos[4]),
+        ImageWrite(g_compress_set, 0, Sampled, infos[0]),
+        ImageWrite(g_compress_set, 1, Sampled, infos[1]),
+        ImageWrite(g_compress_set, 3, Storage, infos[2]),
+        ImageWrite(g_tile_set, 0, Combined, infos[0]),
+        ImageWrite(g_tile_set, 1, Storage, infos[3]),
+        ImageWrite(g_neighbor_set, 0, Combined, infos[3]),
+        ImageWrite(g_neighbor_set, 1, Storage, infos[4]),
     };
     for (u32 i = 0; i < g_blur_sets.size(); i++) {
         const vk::DescriptorSet set = g_blur_sets[i];
-        writes.push_back(write(set, 0, Sampled, infos[i == 0 ? 5 : 6]));
-        writes.push_back(write(set, 1, Sampled, infos[4]));
-        writes.push_back(write(set, 2, Sampled, infos[2]));
-        writes.push_back(write(set, 5, Sampled, infos[1]));
-        writes.push_back(write(set, 6, Sampled, infos[7]));
+        writes.push_back(ImageWrite(set, 0, Sampled, infos[i == 0 ? 5 : 6]));
+        writes.push_back(ImageWrite(set, 1, Sampled, infos[4]));
+        writes.push_back(ImageWrite(set, 2, Sampled, infos[2]));
+        writes.push_back(ImageWrite(set, 5, Sampled, infos[1]));
+        writes.push_back(ImageWrite(set, 6, Sampled, infos[7]));
     }
-    writes.push_back(write(g_low_set, 0, Sampled, infos[5]));
-    writes.push_back(write(g_low_set, 1, Sampled, infos[4]));
-    writes.push_back(write(g_low_set, 2, Sampled, infos[0]));
-    writes.push_back(write(g_low_set, 5, Sampled, infos[1]));
-    writes.push_back(write(g_low_set, 6, Sampled, infos[7]));
+    writes.push_back(ImageWrite(g_low_set, 0, Sampled, infos[5]));
+    writes.push_back(ImageWrite(g_low_set, 1, Sampled, infos[4]));
+    writes.push_back(ImageWrite(g_low_set, 2, Sampled, infos[0]));
+    writes.push_back(ImageWrite(g_low_set, 5, Sampled, infos[1]));
+    writes.push_back(ImageWrite(g_low_set, 6, Sampled, infos[7]));
     g_device->device.updateDescriptorSets(writes, {}, g_device->dispatch);
     return true;
 }

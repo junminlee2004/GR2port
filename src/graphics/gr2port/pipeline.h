@@ -90,6 +90,10 @@ vk::DescriptorPool CreateSetPool(const Device& device, u32 sets,
 std::vector<vk::DescriptorSet> AllocateSets(const Device& device, vk::DescriptorPool pool,
                                             std::span<const vk::DescriptorSetLayout> layouts);
 
+/// The write of one image into a set's binding. info must live until the write is made.
+vk::WriteDescriptorSet ImageWrite(vk::DescriptorSet set, u32 binding, vk::DescriptorType type,
+                                  const vk::DescriptorImageInfo& info);
+
 /// A sampler without mipmaps, clamped to the edge unless xy and z say otherwise.
 vk::Sampler CreateSampler(const Device& device, vk::Filter filter,
                           vk::SamplerAddressMode xy = vk::SamplerAddressMode::eClampToEdge,

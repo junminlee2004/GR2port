@@ -563,16 +563,6 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
     const auto read_info = [](const Image& image, vk::ImageLayout layout) {
         return vk::DescriptorImageInfo{.imageView = image.view, .imageLayout = layout};
     };
-    const auto write = [](vk::DescriptorSet set, u32 binding, vk::DescriptorType type,
-                          const vk::DescriptorImageInfo* info) {
-        return vk::WriteDescriptorSet{
-            .dstSet = set,
-            .dstBinding = binding,
-            .descriptorCount = 1,
-            .descriptorType = type,
-            .pImageInfo = info,
-        };
-    };
     constexpr auto Combined = vk::DescriptorType::eCombinedImageSampler;
     const auto surface_info = [&read_info](u32 i) {
         return read_info(g_surfaces[i], vk::ImageLayout::eShaderReadOnlyOptimal);
@@ -594,23 +584,23 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
         const vk::DescriptorImageInfo occlusion_history =
             read_info(g_occlusion[last], vk::ImageLayout::eGeneral);
         const std::array<vk::WriteDescriptorSet, 17> writes{
-            write(g_sets[i], 0, Combined, &depth_info),
-            write(g_sets[i], 1, Combined, &surface_infos[0]),
-            write(g_sets[i], 2, Combined, &surface_infos[1]),
-            write(g_sets[i], 3, Combined, &surface_infos[2]),
-            write(g_sets[i], 4, Combined, &output),
-            write(g_sets[i], 5, Combined, &occlusion),
-            write(g_sets[i], 6, Combined, &traced_info),
-            write(g_lines_sets[i], 0, Combined, &depth_info),
-            write(g_lines_sets[i], 1, Combined, &surface_infos[1]),
-            write(g_lines_sets[i], 2, Combined, &history),
-            write(g_lines_sets[i], 3, Storage, &output),
-            write(g_occlusion_sets[i], 0, Combined, &depth_info),
-            write(g_occlusion_sets[i], 1, Combined, &levels_info),
-            write(g_occlusion_sets[i], 2, Combined, &surface_infos[1]),
-            write(g_occlusion_sets[i], 3, Combined, &occlusion_history),
-            write(g_occlusion_sets[i], 4, Storage, &occlusion),
-            write(g_occlusion_sets[i], 5, Combined, &character_depth_info),
+            ImageWrite(g_sets[i], 0, Combined, depth_info),
+            ImageWrite(g_sets[i], 1, Combined, surface_infos[0]),
+            ImageWrite(g_sets[i], 2, Combined, surface_infos[1]),
+            ImageWrite(g_sets[i], 3, Combined, surface_infos[2]),
+            ImageWrite(g_sets[i], 4, Combined, output),
+            ImageWrite(g_sets[i], 5, Combined, occlusion),
+            ImageWrite(g_sets[i], 6, Combined, traced_info),
+            ImageWrite(g_lines_sets[i], 0, Combined, depth_info),
+            ImageWrite(g_lines_sets[i], 1, Combined, surface_infos[1]),
+            ImageWrite(g_lines_sets[i], 2, Combined, history),
+            ImageWrite(g_lines_sets[i], 3, Storage, output),
+            ImageWrite(g_occlusion_sets[i], 0, Combined, depth_info),
+            ImageWrite(g_occlusion_sets[i], 1, Combined, levels_info),
+            ImageWrite(g_occlusion_sets[i], 2, Combined, surface_infos[1]),
+            ImageWrite(g_occlusion_sets[i], 3, Combined, occlusion_history),
+            ImageWrite(g_occlusion_sets[i], 4, Storage, occlusion),
+            ImageWrite(g_occlusion_sets[i], 5, Combined, character_depth_info),
         };
         g_device->device.updateDescriptorSets(writes, {}, dl);
     }
@@ -619,9 +609,9 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
         levels[k] = {.imageView = g_depth_level_views[k], .imageLayout = vk::ImageLayout::eGeneral};
     }
     std::array<vk::WriteDescriptorSet, 3> level_writes{
-        write(g_depth_level_set[0], 0, Combined, &depth_info),
-        write(g_depth_level_set[0], 1, Storage, levels.data()),
-        write(g_depth_level_set[0], 2, Combined, &character_depth_info),
+        ImageWrite(g_depth_level_set[0], 0, Combined, depth_info),
+        ImageWrite(g_depth_level_set[0], 1, Storage, levels[0]),
+        ImageWrite(g_depth_level_set[0], 2, Combined, character_depth_info),
     };
     level_writes[1].descriptorCount = DepthLevels;
     g_device->device.updateDescriptorSets(level_writes, {}, dl);
