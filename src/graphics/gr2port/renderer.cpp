@@ -274,6 +274,19 @@ struct Slot {
     float scale = 0.0f;
 };
 
+// The frame RecordWorld records, for each of its parts.
+struct WorldFrame {
+    vk::CommandBuffer cmd;
+    u32 slot_index;
+    const Scene::Header& header;
+    const SceneRing::Packet& packet;
+    // Of the packet in its scene ring slot's buffer.
+    u64 offset;
+    vk::Extent2D extent;
+    // Whether the frame has a world to draw.
+    bool drawn;
+};
+
 // The stats at the F10 counter's last publication, which the next one takes the difference to.
 struct Published {
     std::chrono::steady_clock::time_point time{};
@@ -394,8 +407,25 @@ private:
     bool MakeCharacterPipelines();
     bool Rebuild();
     void Frame(const SceneRing::Packet& packet);
+    vk::Result Submit(const Slot& slot, u32 index, std::optional<u32> generated, u64 low_latency,
+                      bool reflex);
+    void Present(const Slot& slot, u32 index, std::optional<u32> generated, u64 low_latency,
+                 bool reflex, std::chrono::steady_clock::time_point presenting);
     void RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Header& header,
                      const SceneRing::Packet& packet, u64 offset, u64 game_frames, float game_step);
+    void WriteFrameSize(const SceneRing::Packet& packet, vk::Extent2D extent);
+    void WriteViewValues(const SceneRing::Packet& packet);
+    void RecordSimulations(const WorldFrame& world, u64 game_frames, float game_step);
+    void RecordShadows(const WorldFrame& world);
+    void RecordSurfaces(const WorldFrame& world);
+    void RecordCharacterDepth(const WorldFrame& world);
+    void RecordMotionAndOcclusion(const WorldFrame& world);
+    void RecordLight(const WorldFrame& world, bool fogs_once, vk::ImageView first_view);
+    void RecordForward(const WorldFrame& world, bool fogs_once, bool copies_behind,
+                       vk::ImageView first_view);
+    void RecordTransparents(const WorldFrame& world, bool fogs_once, vk::ImageView first_view);
+    void RecordFogAndEffects(const WorldFrame& world, bool fogs_once);
+    void RecordPicture(const WorldFrame& world, bool copies_behind);
     void Record(Slot& slot, u32 index, std::optional<u32> generated,
                 const SceneRing::Packet& packet, const Scene::Header& header);
     void RecordWindow(vk::CommandBuffer cmd, const Scene::Header& header, u32 index,
@@ -1623,24 +1653,8 @@ void Thread::Stamp(vk::CommandBuffer cmd, u32 slot_index, u32 index) {
     }
 }
 
-// The world's passes, from the deformers to the antialias. The composite reads their picture.
-void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Header& header,
-                         const SceneRing::Packet& packet, u64 offset, u64 game_frames,
-                         float game_step) {
-    const auto& dl = d.dispatch;
-    // Dynamic Resolution draws the frame in the top left of the scene's images.
-    const vk::Extent2D extent = DynamicResolution::FrameExtent(render_extent, header.scene_scale);
-    const bool drawn = header.draws != 0 && header.indices <= frame_indices;
-    if (header.indices > frame_indices) {
-        stats.refused++;
-        while (frame_indices < header.indices) {
-            frame_indices *= 2;
-        }
-        LOG_INFO(Render_Vulkan,
-                 "GR2port: a frame of {} indices was not drawn; frames of up to {} "
-                 "are drawn from here on",
-                 header.indices, frame_indices);
-    }
+// Gives the frame's size to the passes and to the packet's programs.
+void Thread::WriteFrameSize(const SceneRing::Packet& packet, vk::Extent2D extent) {
     Upscaler::SetFrame(frame, FramesInFlight);
     Upscaler::SetFrameExtent(extent);
     FrameGeneration::SetFrame(extent, packet.address);
@@ -1658,55 +1672,63 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                                            static_cast<float>(render_extent.height)};
     std::memcpy(packet.data + Scene::ParticleFrameSizeOffset, frame_sizes.data(),
                 sizeof(frame_sizes));
-    slots[slot_index].scale = drawn ? header.scene_scale : 0.0f;
-    if (drawn) {
-        MeasureMotion(packet);
-        Upscaler::BeginFrame(packet.data);
-        const Upscaler::Offset jitter = Upscaler::Jitter();
-        std::memcpy(packet.data + Scene::LightOffset + offsetof(Scene::Light, jitter), &jitter,
-                    sizeof(jitter));
-        const u32 fine = graphics.shadows == Settings::Quality::High ||
-                         graphics.shadows == Settings::Quality::Max;
-        std::memcpy(packet.data + Scene::LightOffset + offsetof(Scene::Light, fine_shadows), &fine,
-                    sizeof(fine));
-        if (graphics.outlines == Settings::Outlines::Comic) {
-            // The comic look's lines keep their near strength at any distance.
-            u8* const light = packet.data + Scene::LightOffset;
-            float blend;
-            std::memcpy(&blend, light + offsetof(Scene::Light, contour_blend), sizeof(blend));
-            std::memcpy(light + offsetof(Scene::Light, contour_distant_blend), &blend,
-                        sizeof(blend));
-        }
-        DeviceLost::Mark(d, cmd, DeviceLost::Pass::Deformers);
-        Deformers::Record(cmd, header, packet.address, game_step);
-        PassTimes::Mark(cmd, PassTimes::Pass::Deformers);
-        MergedDraws::RecordDrawn(cmd, header, packet.address, extent);
-        PassTimes::Mark(cmd, PassTimes::Pass::DrawnTriangles);
-        DeviceLost::Mark(d, cmd, DeviceLost::Pass::Kernels);
-        Vegetation::RecordKernels(cmd, header, packet.address, game_step);
-        if (graphics.outlines != Settings::Outlines::Off) {
-            Contours::RecordEdges(cmd, header, packet.address, scene_slots[packet.slot].buffer,
-                                  offset);
-        }
-        PassTimes::Mark(cmd, PassTimes::Pass::Kernels);
-        DeviceLost::Mark(d, cmd, DeviceLost::Pass::Simulation);
-        Particles::RecordSimulation(cmd, header, packet.data, packet.address,
-                                    scene_slots[packet.slot].buffer, offset, game_frames);
-        Particles::RecordCompaction(cmd, header, packet.data, SceneRing::SlotCommands(packet.slot),
-                                    packet.address);
-        Particles::RecordViews(cmd, header, packet.data, SceneRing::SlotCommands(packet.slot),
-                               packet.address);
-        PassTimes::Mark(cmd, PassTimes::Pass::SimSamples);
-        DeviceLost::Mark(d, cmd, DeviceLost::Pass::PointLights);
-        PointLights::Record(cmd, header, packet.address, frame, frame - FramesInFlight);
-        Glass::Prepare(cmd);
-        PassTimes::Mark(cmd, PassTimes::Pass::PointLights);
-        DeviceLost::Mark(d, cmd, DeviceLost::Pass::SelfTranslucent);
-        SelfTranslucent::Record(cmd, header, packet.data, packet.address,
-                                scene_slots[packet.slot].buffer, offset, extent);
-        PassTimes::Mark(cmd, PassTimes::Pass::SelfTranslucent);
+}
+
+// Writes what the render thread knows of the view into the packet: motion, jitter and settings.
+void Thread::WriteViewValues(const SceneRing::Packet& packet) {
+    MeasureMotion(packet);
+    Upscaler::BeginFrame(packet.data);
+    const Upscaler::Offset jitter = Upscaler::Jitter();
+    std::memcpy(packet.data + Scene::LightOffset + offsetof(Scene::Light, jitter), &jitter,
+                sizeof(jitter));
+    const u32 fine =
+        graphics.shadows == Settings::Quality::High || graphics.shadows == Settings::Quality::Max;
+    std::memcpy(packet.data + Scene::LightOffset + offsetof(Scene::Light, fine_shadows), &fine,
+                sizeof(fine));
+    if (graphics.outlines == Settings::Outlines::Comic) {
+        // The comic look's lines keep their near strength at any distance.
+        u8* const light = packet.data + Scene::LightOffset;
+        float blend;
+        std::memcpy(&blend, light + offsetof(Scene::Light, contour_blend), sizeof(blend));
+        std::memcpy(light + offsetof(Scene::Light, contour_distant_blend), &blend, sizeof(blend));
     }
-    Stamp(cmd, slot_index, DeformersTimestamp);
+}
+
+// The compute work before the shadows: deformers, kernels, particles, point lights.
+void Thread::RecordSimulations(const WorldFrame& world, u64 game_frames, float game_step) {
+    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
+    DeviceLost::Mark(d, cmd, DeviceLost::Pass::Deformers);
+    Deformers::Record(cmd, header, packet.address, game_step);
+    PassTimes::Mark(cmd, PassTimes::Pass::Deformers);
+    MergedDraws::RecordDrawn(cmd, header, packet.address, extent);
+    PassTimes::Mark(cmd, PassTimes::Pass::DrawnTriangles);
+    DeviceLost::Mark(d, cmd, DeviceLost::Pass::Kernels);
+    Vegetation::RecordKernels(cmd, header, packet.address, game_step);
+    if (graphics.outlines != Settings::Outlines::Off) {
+        Contours::RecordEdges(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset);
+    }
+    PassTimes::Mark(cmd, PassTimes::Pass::Kernels);
+    DeviceLost::Mark(d, cmd, DeviceLost::Pass::Simulation);
+    Particles::RecordSimulation(cmd, header, packet.data, packet.address,
+                                scene_slots[packet.slot].buffer, offset, game_frames);
+    Particles::RecordCompaction(cmd, header, packet.data, SceneRing::SlotCommands(packet.slot),
+                                packet.address);
+    Particles::RecordViews(cmd, header, packet.data, SceneRing::SlotCommands(packet.slot),
+                           packet.address);
+    PassTimes::Mark(cmd, PassTimes::Pass::SimSamples);
+    DeviceLost::Mark(d, cmd, DeviceLost::Pass::PointLights);
+    PointLights::Record(cmd, header, packet.address, frame, frame - FramesInFlight);
+    Glass::Prepare(cmd);
+    PassTimes::Mark(cmd, PassTimes::Pass::PointLights);
+    DeviceLost::Mark(d, cmd, DeviceLost::Pass::SelfTranslucent);
+    SelfTranslucent::Record(cmd, header, packet.data, packet.address,
+                            scene_slots[packet.slot].buffer, offset, extent);
+    PassTimes::Mark(cmd, PassTimes::Pass::SelfTranslucent);
+}
+
+// The shadow maps and the fog's cells.
+void Thread::RecordShadows(const WorldFrame& world) {
+    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Shadows);
         Shadows::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer,
@@ -1724,7 +1746,11 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     }
     PassTimes::Mark(cmd, PassTimes::Pass::FogScatter);
     Stamp(cmd, slot_index, FogTimestamp);
+}
 
+// The world's surfaces and depth, and the lines drawn from them.
+void Thread::RecordSurfaces(const WorldFrame& world) {
+    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
     // The last frame's bloom read the depth.
     ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eUndefined,
                  vk::ImageLayout::eDepthStencilAttachmentOptimal,
@@ -1748,53 +1774,61 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     }
     PassTimes::Mark(cmd, PassTimes::Pass::Lines);
     Stamp(cmd, slot_index, LinesTimestamp);
-    if (drawn) {
-        DeviceLost::Mark(d, cmd, DeviceLost::Pass::CharacterDepth);
-        // The last frame's occlusion sampled the characters' depth.
-        ImageBarrier(d, cmd, character_depth.image, vk::ImageLayout::eUndefined,
-                     vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                     vk::PipelineStageFlagBits2::eComputeShader, vk::AccessFlagBits2::eNone,
-                     DepthTests, DepthWrites, vk::ImageAspectFlagBits::eDepth);
-        const vk::RenderingAttachmentInfo characters{
-            .imageView = character_depth.view,
-            .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
-            .loadOp = vk::AttachmentLoadOp::eClear,
-            .storeOp = vk::AttachmentStoreOp::eStore,
-            .clearValue = {.depthStencil = {.depth = 0.0f}},
-        };
-        cmd.beginRendering(
-            {.renderArea = {{0, 0}, extent}, .layerCount = 1, .pDepthAttachment = &characters}, dl);
-        const std::array depth_sets{Textures::Set()};
-        DrawCharacters(cmd, Scene::DrawList::Lambert, lambert_depth_pipeline, depth_sets, header,
-                       packet, extent);
-        if (!Velocity::CharacterMotion()) {
-            Enemies::RecordDepth(cmd, header, packet.address, scene_slots[packet.slot].buffer,
-                                 offset, extent);
-        }
-        // The screens' depth takes the interiors' pipeline: the same vertex program and state.
-        DrawCharacters(cmd, Scene::DrawList::Vision, interior_depth_pipeline, depth_sets, header,
-                       packet, extent);
-        // With CharacterMotion, RecordCharacterMotion draws these lists and the enemies.
-        if (!Velocity::CharacterMotion()) {
-            DrawCharacters(cmd, Scene::DrawList::Character, character_depth_pipeline, depth_sets,
-                           header, packet, extent);
-            DrawCharacters(cmd, Scene::DrawList::Interior, interior_depth_pipeline, depth_sets,
-                           header, packet, extent);
-        }
-        cmd.endRendering(dl);
-        if (Velocity::CharacterMotion()) {
-            ImageBarrier(d, cmd, character_depth.image,
-                         vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                         vk::ImageLayout::eDepthStencilAttachmentOptimal, DepthTests, DepthWrites,
-                         DepthTests, DepthWrites, vk::ImageAspectFlagBits::eDepth);
-            RecordCharacterMotion(cmd, header, packet, offset, extent);
-        }
-        ImageBarrier(d, cmd, character_depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                     vk::ImageLayout::eDepthStencilReadOnlyOptimal, DepthTests, DepthWrites,
-                     vk::PipelineStageFlagBits2::eComputeShader,
-                     vk::AccessFlagBits2::eShaderSampledRead, vk::ImageAspectFlagBits::eDepth);
-        PassTimes::Mark(cmd, PassTimes::Pass::CharacterDepth);
+}
+
+// The characters' depth alone, with their motion where Velocity::CharacterMotion.
+void Thread::RecordCharacterDepth(const WorldFrame& world) {
+    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
+    const auto& dl = d.dispatch;
+    DeviceLost::Mark(d, cmd, DeviceLost::Pass::CharacterDepth);
+    // The last frame's occlusion sampled the characters' depth.
+    ImageBarrier(d, cmd, character_depth.image, vk::ImageLayout::eUndefined,
+                 vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                 vk::PipelineStageFlagBits2::eComputeShader, vk::AccessFlagBits2::eNone, DepthTests,
+                 DepthWrites, vk::ImageAspectFlagBits::eDepth);
+    const vk::RenderingAttachmentInfo characters{
+        .imageView = character_depth.view,
+        .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
+        .loadOp = vk::AttachmentLoadOp::eClear,
+        .storeOp = vk::AttachmentStoreOp::eStore,
+        .clearValue = {.depthStencil = {.depth = 0.0f}},
+    };
+    cmd.beginRendering(
+        {.renderArea = {{0, 0}, extent}, .layerCount = 1, .pDepthAttachment = &characters}, dl);
+    const std::array depth_sets{Textures::Set()};
+    DrawCharacters(cmd, Scene::DrawList::Lambert, lambert_depth_pipeline, depth_sets, header,
+                   packet, extent);
+    if (!Velocity::CharacterMotion()) {
+        Enemies::RecordDepth(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
+                             extent);
     }
+    // The screens' depth takes the interiors' pipeline: the same vertex program and state.
+    DrawCharacters(cmd, Scene::DrawList::Vision, interior_depth_pipeline, depth_sets, header,
+                   packet, extent);
+    // With CharacterMotion, RecordCharacterMotion draws these lists and the enemies.
+    if (!Velocity::CharacterMotion()) {
+        DrawCharacters(cmd, Scene::DrawList::Character, character_depth_pipeline, depth_sets,
+                       header, packet, extent);
+        DrawCharacters(cmd, Scene::DrawList::Interior, interior_depth_pipeline, depth_sets, header,
+                       packet, extent);
+    }
+    cmd.endRendering(dl);
+    if (Velocity::CharacterMotion()) {
+        ImageBarrier(d, cmd, character_depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                     vk::ImageLayout::eDepthStencilAttachmentOptimal, DepthTests, DepthWrites,
+                     DepthTests, DepthWrites, vk::ImageAspectFlagBits::eDepth);
+        RecordCharacterMotion(cmd, header, packet, offset, extent);
+    }
+    ImageBarrier(d, cmd, character_depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                 vk::ImageLayout::eDepthStencilReadOnlyOptimal, DepthTests, DepthWrites,
+                 vk::PipelineStageFlagBits2::eComputeShader,
+                 vk::AccessFlagBits2::eShaderSampledRead, vk::ImageAspectFlagBits::eDepth);
+    PassTimes::Mark(cmd, PassTimes::Pass::CharacterDepth);
+}
+
+// The velocity, the traced shadows and the ambient occlusion.
+void Thread::RecordMotionAndOcclusion(const WorldFrame& world) {
+    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Velocity);
     // Without ambient occlusion its images keep their clear: nothing is occluded.
     const bool occludes = drawn && graphics.ambient_occlusion != Settings::Quality::Off;
@@ -1820,12 +1854,13 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     }
     PassTimes::Mark(cmd, PassTimes::Pass::Occlusion);
     Stamp(cmd, slot_index, OcclusionTimestamp);
-    // In a frame that draws its fog once, the draws before the panes go to the image the panes
-    // refract: the fog's pass at their slot writes the scene's.
-    const bool fogs_once = drawn && Glass::FogsOnce(header, packet.data);
-    const vk::ImageView first_view = fogs_once ? Glass::BehindView() : Look::SceneView();
-    // Motion Warp copies the world behind the Character list, so the sky draws before the list.
-    const bool copies_behind = drawn && FrameGeneration::CopiesBehind();
+}
+
+// Lights the surfaces into first_view.
+void Thread::RecordLight(const WorldFrame& world, bool fogs_once, vk::ImageView first_view) {
+    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
+    const auto& dl = d.dispatch;
+    const auto* light = reinterpret_cast<const Scene::Light*>(packet.data + Scene::LightOffset);
     // The last frame sampled the scene's colour in its meter and its picture.
     ImageBarrier(d, cmd, fogs_once ? Glass::BehindImage() : Look::SceneImage(),
                  vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal,
@@ -1860,7 +1895,13 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     cmd.endRendering(dl);
     PassTimes::Mark(cmd, PassTimes::Pass::Light);
     Stamp(cmd, slot_index, LightTimestamp);
+}
 
+// The characters, the enemies, the sky and the outlines, into first_view.
+void Thread::RecordForward(const WorldFrame& world, bool fogs_once, bool copies_behind,
+                           vk::ImageView first_view) {
+    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
+    const auto& dl = d.dispatch;
     ImageBarrier(
         d, cmd, depth.image, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
         vk::ImageLayout::eDepthStencilAttachmentOptimal,
@@ -1983,6 +2024,11 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     }
     cmd.endRendering(dl);
     PassTimes::Mark(cmd, PassTimes::Pass::Contours);
+}
+
+// The low particles, the effects behind the glass, the glass and the water.
+void Thread::RecordTransparents(const WorldFrame& world, bool fogs_once, vk::ImageView first_view) {
+    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
     // The fog's low path draws its particles before the fog: the opaque ones here, the others after
     // TransparentBg. Depth is readable while they draw.
     const auto low_particles = [&](Particles::Group group) {
@@ -2029,6 +2075,12 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         PassTimes::Mark(cmd, PassTimes::Pass::Water);
     }
     Stamp(cmd, slot_index, ForwardTimestamp);
+}
+
+// The effects in front, the fog, the particles after it and the effects over everything.
+void Thread::RecordFogAndEffects(const WorldFrame& world, bool fogs_once) {
+    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
+    const auto& dl = d.dispatch;
     // The effects in front test against the depth, and the fog and the bloom read it.
     ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
                  vk::ImageLayout::eDepthStencilReadOnlyOptimal, DepthTests, DepthWrites,
@@ -2087,7 +2139,11 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         PassTimes::Mark(cmd, PassTimes::Pass::EffectsTopMost);
     }
     Stamp(cmd, slot_index, FogApplyTimestamp);
+}
 
+// The meter, the bloom, the motion blur and the antialias.
+void Thread::RecordPicture(const WorldFrame& world, bool copies_behind) {
+    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
     ImageBarrier(
         d, cmd, Look::SceneImage(), vk::ImageLayout::eColorAttachmentOptimal,
         vk::ImageLayout::eShaderReadOnlyOptimal, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
@@ -2118,6 +2174,50 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     Look::RecordAntialias(cmd, packet.address, packet.data, hdr_peak > 0.0f,
                           Ui::WorldExtent(header));
     PassTimes::Mark(cmd, PassTimes::Pass::Antialias);
+}
+
+// The world's passes, from the deformers to the antialias. The composite reads their picture.
+void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Header& header,
+                         const SceneRing::Packet& packet, u64 offset, u64 game_frames,
+                         float game_step) {
+    // Dynamic Resolution draws the frame in the top left of the scene's images.
+    const vk::Extent2D extent = DynamicResolution::FrameExtent(render_extent, header.scene_scale);
+    const bool drawn = header.draws != 0 && header.indices <= frame_indices;
+    if (header.indices > frame_indices) {
+        stats.refused++;
+        while (frame_indices < header.indices) {
+            frame_indices *= 2;
+        }
+        LOG_INFO(Render_Vulkan,
+                 "GR2port: a frame of {} indices was not drawn; frames of up to {} "
+                 "are drawn from here on",
+                 header.indices, frame_indices);
+    }
+    WriteFrameSize(packet, extent);
+    slots[slot_index].scale = drawn ? header.scene_scale : 0.0f;
+    const WorldFrame world{cmd, slot_index, header, packet, offset, extent, drawn};
+    if (drawn) {
+        WriteViewValues(packet);
+        RecordSimulations(world, game_frames, game_step);
+    }
+    Stamp(cmd, slot_index, DeformersTimestamp);
+    RecordShadows(world);
+    RecordSurfaces(world);
+    if (drawn) {
+        RecordCharacterDepth(world);
+    }
+    RecordMotionAndOcclusion(world);
+    // In a frame that draws its fog once, the draws before the panes go to the image the panes
+    // refract: the fog's pass at their slot writes the scene's.
+    const bool fogs_once = drawn && Glass::FogsOnce(header, packet.data);
+    const vk::ImageView first_view = fogs_once ? Glass::BehindView() : Look::SceneView();
+    // Motion Warp copies the world behind the Character list, so the sky draws before the list.
+    const bool copies_behind = drawn && FrameGeneration::CopiesBehind();
+    RecordLight(world, fogs_once, first_view);
+    RecordForward(world, fogs_once, copies_behind, first_view);
+    RecordTransparents(world, fogs_once, first_view);
+    RecordFogAndEffects(world, fogs_once);
+    RecordPicture(world, copies_behind);
 }
 
 // Draws the frame's back buffer, or frame generation's picture if generated is true, and the
@@ -2357,6 +2457,89 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     (void)cmd.end(dl);
 }
 
+// Submits the frame's commands, which wait for its images. slot.done tells when the GPU is done.
+vk::Result Thread::Submit(const Slot& slot, u32 index, std::optional<u32> generated,
+                          u64 low_latency, bool reflex) {
+    const auto& dl = d.dispatch;
+    const std::array waits{
+        vk::SemaphoreSubmitInfo{
+            .semaphore = slot.acquired,
+            .stageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+        },
+        vk::SemaphoreSubmitInfo{
+            .semaphore = slot.acquired_generated,
+            .stageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+        },
+    };
+    const std::array signals{
+        vk::SemaphoreSubmitInfo{
+            .semaphore = swapchain->Rendered(index),
+            .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
+        },
+        vk::SemaphoreSubmitInfo{
+            .semaphore = swapchain->Rendered(generated.value_or(index)),
+            .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
+        },
+    };
+    const u32 images = generated ? 2u : 1u;
+    const bool split = DynamicResolution::On();
+    const vk::CommandBufferSubmitInfo scene_commands{.commandBuffer = slot.commands};
+    const vk::CommandBufferSubmitInfo commands{.commandBuffer =
+                                                   split ? slot.window_commands : slot.commands};
+    const vk::LatencySubmissionPresentIdNV latency{.presentID = low_latency};
+    const vk::SubmitInfo2 submit{
+        .pNext = reflex ? &latency : nullptr,
+        .waitSemaphoreInfoCount = images,
+        .pWaitSemaphoreInfos = waits.data(),
+        .commandBufferInfoCount = 1,
+        .pCommandBufferInfos = &commands,
+        .signalSemaphoreInfoCount = images,
+        .pSignalSemaphoreInfos = signals.data(),
+    };
+    Catcher::Enter(Catcher::Call::Submit);
+    const std::array batches{
+        vk::SubmitInfo2{
+            .pNext = reflex ? &latency : nullptr,
+            .commandBufferInfoCount = 1,
+            .pCommandBufferInfos = &scene_commands,
+        },
+        submit,
+    };
+    return split ? d.queue.submit2(batches, slot.done, dl) : d.queue.submit2(submit, slot.done, dl);
+}
+
+// Presents the frame's image, and the generated one before or after it. presenting is the time now.
+void Thread::Present(const Slot& slot, u32 index, std::optional<u32> generated, u64 low_latency,
+                     bool reflex, std::chrono::steady_clock::time_point presenting) {
+    // FSR 3.1's generated frame shows half a frame before the frame's own, Motion Warp's half a
+    // frame after it. The thread of the paced presents spaces the two. Otherwise VSync gives each a
+    // refresh of its own, and without VSync the first waits until the GPU has made both.
+    if (generated && swapchain->Paced()) {
+        FrameGeneration::HandPresents(*swapchain, slot.done, *generated, index, low_latency,
+                                      reflex);
+        return;
+    }
+    auto shown = presenting;
+    if (generated && swapchain->Immediate()) {
+        Catcher::Enter(Catcher::Call::Wait);
+        DeviceLost::Check(d, WaitFence(d, slot.done), "the wait for the generated frame");
+        Catcher::Enter(Catcher::Call::Present);
+        shown = std::chrono::steady_clock::now();
+    }
+    const bool generated_first = generated && FrameGeneration::GeneratedFirst();
+    LowLatency::BeforePresent(low_latency);
+    if (!swapchain->Present(generated_first ? *generated : index, reflex ? low_latency : 0)) {
+        needs_swapchain = true;
+    }
+    LowLatency::AfterPresent(low_latency);
+    if (generated) {
+        FrameGeneration::WaitHalfFrame(shown);
+        if (!swapchain->Present(generated_first ? index : *generated, 0)) {
+            needs_swapchain = true;
+        }
+    }
+}
+
 void Thread::Frame(const SceneRing::Packet& packet) {
     const auto& dl = d.dispatch;
     const auto start = std::chrono::steady_clock::now();
@@ -2494,52 +2677,7 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     // Reflex names the frame's submit and its first present by the frame's low latency number.
     const u64 low_latency = LowLatency::FrameOf(packet.frame);
     const bool reflex = low_latency != 0 && LowLatency::Mode() == Settings::LowLatency::Reflex;
-    const std::array waits{
-        vk::SemaphoreSubmitInfo{
-            .semaphore = slot.acquired,
-            .stageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-        },
-        vk::SemaphoreSubmitInfo{
-            .semaphore = slot.acquired_generated,
-            .stageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-        },
-    };
-    const std::array signals{
-        vk::SemaphoreSubmitInfo{
-            .semaphore = swapchain->Rendered(index),
-            .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
-        },
-        vk::SemaphoreSubmitInfo{
-            .semaphore = swapchain->Rendered(generated.value_or(index)),
-            .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
-        },
-    };
-    const u32 images = generated ? 2u : 1u;
-    const bool split = DynamicResolution::On();
-    const vk::CommandBufferSubmitInfo scene_commands{.commandBuffer = slot.commands};
-    const vk::CommandBufferSubmitInfo commands{.commandBuffer =
-                                                   split ? slot.window_commands : slot.commands};
-    const vk::LatencySubmissionPresentIdNV latency{.presentID = low_latency};
-    const vk::SubmitInfo2 submit{
-        .pNext = reflex ? &latency : nullptr,
-        .waitSemaphoreInfoCount = images,
-        .pWaitSemaphoreInfos = waits.data(),
-        .commandBufferInfoCount = 1,
-        .pCommandBufferInfos = &commands,
-        .signalSemaphoreInfoCount = images,
-        .pSignalSemaphoreInfos = signals.data(),
-    };
-    Catcher::Enter(Catcher::Call::Submit);
-    const std::array batches{
-        vk::SubmitInfo2{
-            .pNext = reflex ? &latency : nullptr,
-            .commandBufferInfoCount = 1,
-            .pCommandBufferInfos = &scene_commands,
-        },
-        submit,
-    };
-    const vk::Result submitted =
-        split ? d.queue.submit2(batches, slot.done, dl) : d.queue.submit2(submit, slot.done, dl);
+    const vk::Result submitted = Submit(slot, index, generated, low_latency, reflex);
     DeviceLost::Check(d, submitted, "the frame's submit");
     if (submitted != vk::Result::eSuccess) {
         LOG_ERROR(Render_Vulkan, "GR2port: the frame submit failed");
@@ -2564,33 +2702,7 @@ void Thread::Frame(const SceneRing::Packet& packet) {
         std::chrono::duration_cast<std::chrono::microseconds>(presenting - last_present).count());
     last_present = presenting;
     stats.frames++;
-    // FSR 3.1's generated frame shows half a frame before the frame's own, Motion Warp's half a
-    // frame after it. The thread of the paced presents spaces the two. Otherwise VSync gives each a
-    // refresh of its own, and without VSync the first waits until the GPU has made both.
-    if (generated && swapchain->Paced()) {
-        FrameGeneration::HandPresents(*swapchain, slot.done, *generated, index, low_latency,
-                                      reflex);
-        return;
-    }
-    auto shown = presenting;
-    if (generated && swapchain->Immediate()) {
-        Catcher::Enter(Catcher::Call::Wait);
-        DeviceLost::Check(d, WaitFence(d, slot.done), "the wait for the generated frame");
-        Catcher::Enter(Catcher::Call::Present);
-        shown = std::chrono::steady_clock::now();
-    }
-    const bool generated_first = generated && FrameGeneration::GeneratedFirst();
-    LowLatency::BeforePresent(low_latency);
-    if (!swapchain->Present(generated_first ? *generated : index, reflex ? low_latency : 0)) {
-        needs_swapchain = true;
-    }
-    LowLatency::AfterPresent(low_latency);
-    if (generated) {
-        FrameGeneration::WaitHalfFrame(shown);
-        if (!swapchain->Present(generated_first ? index : *generated, 0)) {
-            needs_swapchain = true;
-        }
-    }
+    Present(slot, index, generated, low_latency, reflex, presenting);
 }
 
 // Adds a recorded frame's counts to the report's.
