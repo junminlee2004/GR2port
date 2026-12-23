@@ -278,6 +278,21 @@ float FieldShape(uint shape, float tube, vec3 local, out vec3 dir, out vec3 fa, 
     return falloff;
 }
 
+// An effector's strength at a falloff, from its words 24 to 26: a smooth step from the first at the
+// shape's centre to the second at its edge, over the edge's width.
+float EdgeStrength(vec4 w24, float falloff) {
+    float edge = med3(uintBitsToFloat(0x3c23d70au), w24.z, 1.0);
+    edge = 1.0 - edge;
+    float width = 1.0 - edge;
+    width = 1.0 / width;
+    const float t = clamp((falloff - edge) * width, 0.0, 1.0);
+    float t2 = t * t;
+    const float t3 = t * t2;
+    t2 = 3.0 * t2;
+    t2 = -2.0 * t3 + t2;
+    return t2 * (w24.y - w24.x) + w24.x;
+}
+
 // Effector type 2, a field (place and scale in words 0 to 3, turn 4 to 7, shape 14, sizes 16 to
 // 19): a swirl about its axes (word 23), a pull along the shape's direction (22) and one along the
 // description's words 24 to 26 (20). The strength goes from word 24 at the centre to 25 at the
@@ -303,25 +318,19 @@ void FieldEffector(uint effector, uint effector_description, inout vec3 moved,
         const vec3 local = EffectorLocal(at, q, sizes.xyz, moved, copy);
         vec3 fa, fb;
         const float falloff = FieldShape(shape, sizes.w, local, dir, fa, fb);
-        // The swirl: the frame vectors' cross product turned by q; the strength's smoothstep.
+        // The swirl: the frame vectors' cross product turned by q.
         float cx = fb.y * fa.z;
         float cy = fb.z * fa.y;
         float cz = fb.x * fa.x;
-        float edge = med3(uintBitsToFloat(0x3c23d70au), w24.z, 1.0);
-        edge = 1.0 - edge;
         cx = fa.y * -fb.x + cx;
         cy = fa.x * -fb.y + cy;
         cz = fa.z * -fb.z + cz;
         float m1 = q.z * cx;
         float m2 = q.x * cz;
         float m3 = q.y * cy;
-        float width = 1.0 - edge;
         float ux = -q.x * cy + m1;
         float uy = -q.y * cx + m2;
         float uz = -q.z * cz + m3;
-        width = 1.0 / width;
-        const float past_edge = falloff - edge;
-        const float t = clamp(past_edge * width, 0.0, 1.0);
         ux = q.w * cz + ux;
         uy = q.w * cy + uy;
         uz = q.w * cx + uz;
@@ -329,21 +338,16 @@ void FieldEffector(uint effector, uint effector_description, inout vec3 moved,
         float dt = q.x * cx;
         float n2 = -q.x * uy;
         float n3 = -q.y * uz;
-        float t2 = t * t;
         float sy = q.y * uy + n1;
         float sz = q.z * uz + n2;
-        const float t3 = t * t2;
-        t2 = uintBitsToFloat(0x40400000u) * t2;
         dt = cz * q.y + dt;
         float sx = q.x * ux + n3;
-        const float range = w24.y - w24.x;
         sy = uz * q.w + sy;
         dt = q.z * cy + dt;
         sz = ux * q.w + sz;
         sx = uy * q.w + sx;
-        t2 = -2.0 * t3 + t2;
         swirl = vec3(q.x * dt + sy, dt * q.y + sz, dt * q.z + sx);
-        strength = t2 * range + strength;
+        strength = EdgeStrength(w24, falloff);
     }
     // The swirl moves the place about the field's centre, kept at its distance; the pull and
     // swirl's change of place over the step, less the velocity's share, by the strength.
@@ -1377,16 +1381,7 @@ void TurbulenceEffector(uint effector, uint emitter, inout vec3 moved, inout vec
     if (0u != shape) {
         const vec3 local = EffectorLocal(at, q, sizes.xyz, moved, TurbulenceCopy);
         const float falloff = TurbulenceShape(shape, sizes.w, local);
-        float edge = med3(uintBitsToFloat(0x3c23d70au), w24.z, 1.0);
-        edge = 1.0 - edge;
-        float width = 1.0 - edge;
-        width = 1.0 / width;
-        const float t = clamp((falloff - edge) * width, 0.0, 1.0);
-        float t2 = t * t;
-        const float t3 = t * t2;
-        t2 = 3.0 * t2;
-        t2 = -2.0 * t3 + t2;
-        strength = t2 * (w24.y - w24.x) + w24.x;
+        strength = EdgeStrength(w24, falloff);
     }
     vec3 dir = vec3(0.0);
     const float scale = w20.x;
