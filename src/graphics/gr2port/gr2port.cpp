@@ -15,6 +15,7 @@
 #include "core/libraries/gr2_online/online_patches.h"
 #include "core/memory.h"
 #include "core/recompiled/recompiled.h"
+#include "graphics/gr2port/camera_follow.h"
 #include "graphics/gr2port/camera_reach.h"
 #include "graphics/gr2port/capture.h"
 #include "graphics/gr2port/catcher_outside.h"
@@ -217,6 +218,7 @@ void Install(VAddr module_base) {
         PartHits::Install(module_base, c, StubAreaSize);
         ComicCamera::Install(module_base, c, StubAreaSize);
         SlideCamera::Install(module_base, c, StubAreaSize);
+        CameraFollow::Install(module_base, c, StubAreaSize);
         SpeedStreaks::Install(module_base, c, StubAreaSize);
         KatSteps::Install(module_base, c, StubAreaSize);
         KickLanding::Install(module_base, c, StubAreaSize);

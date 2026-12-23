@@ -468,3 +468,14 @@
 0x156f1ec 16
 0x156f2f6 8
 0x156f31c 8
+# camera_follow.cpp Target, Leads, Looks, FootLook, Eyes: how the cameras follow Kat
+0x914936 8
+0x1565342 8
+0x156a03b 8
+0x156f51e 8
+0x1565748 8
+0x156f923 8
+0x156a54c 7
+0x156592e 6
+0x156a66e 6
+0x156fb0f 6
