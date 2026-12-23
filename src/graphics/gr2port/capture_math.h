@@ -4,6 +4,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 
 #include "common/types.h"
 #include "graphics/gr2port/game_memory.h"
@@ -59,6 +60,12 @@ inline Matrix Invert(const Matrix& a) {
         (-a[12] * s3 + a[13] * s1 - a[14] * s0) * scale,
         (a[8] * s3 - a[9] * s1 + a[10] * s0) * scale,
     };
+}
+
+/// The game's conversion of a colour channel from sRGB to linear.
+inline float Linear(float value) {
+    return value <= 0.03928f ? value * 0.0773993805f
+                             : std::pow((value + 0.055f) * 0.94786733f, 2.4f);
 }
 
 } // namespace Gr2Port::Capture

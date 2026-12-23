@@ -506,10 +506,6 @@ constexpr u64 TextureObjectWidth = 0x14;
 constexpr u64 TextureObjectHeight = 0x16;
 constexpr u64 TextureObjectSharp = 0x30;
 constexpr u64 TextureObjectSharpType = 0x3c;
-// The game's sRGB to linear conversion of a glow, as its callback takes the blend constant.
-float LinearGlow(float glow) {
-    return glow <= 0.03928f ? glow * 0.07739938f : std::pow((glow + 0.055f) * 0.94786733f, 2.4f);
-}
 // G2_BG_Gem: the texture objects of its colour and normal maps, and its pixel constants, whose
 // last word is the screen door's threshold.
 constexpr u64 GemColorMap = 0x48;
@@ -3702,7 +3698,8 @@ private:
         out.normal_map = handle(CharacterNormalMap);
         out.reflection = handle(CharacterReflection);
         out.detail = handle(CharacterDetail);
-        out.glow = glow ? LinearGlow(Load<float>(item + CharacterGlow)) : 1.0f;
+        // The glow's callback takes it as the blend constant.
+        out.glow = glow ? Linear(Load<float>(item + CharacterGlow)) : 1.0f;
         out.clip_history = clip.first;
         out.last_clip_history = clip.second;
         return ++header.characters;
@@ -3802,7 +3799,7 @@ private:
             words[7] =
                 height * 0.6666667f / static_cast<float>(Load<u16>(overlay + TextureObjectHeight));
         }
-        words[VisionGlowWord] = glow ? LinearGlow(Load<float>(item + VisionGlow)) : 1.0f;
+        words[VisionGlowWord] = glow ? Linear(Load<float>(item + VisionGlow)) : 1.0f;
         Scene::Character& out = characters[header.characters];
         std::memcpy(out.pixel_constants, words.data(), VisionPixelBytes);
         out.bend_bias = 0.0f;

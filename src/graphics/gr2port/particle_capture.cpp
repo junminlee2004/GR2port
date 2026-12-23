@@ -28,6 +28,7 @@ namespace Gr2Port::ParticleCapture {
 
 namespace {
 
+using Capture::Linear;
 using Capture::Matrix;
 using Capture::Multiply;
 
@@ -500,12 +501,6 @@ void WriteSurfaceMaterial(Scene::ParticleDraw& record, VAddr material, VAddr obj
     record.maps[2] = MapHandle(mask);
     record.maps[3] = MapHandle(layered_color);
     record.maps[4] = MapHandle(layered_normal);
-}
-
-// The game's conversion of a colour channel from sRGB to linear.
-float Linear(float value) {
-    return value <= 0.03928f ? value * 0.0773993805f
-                             : std::pow((value + 0.055f) * 0.94786733f, 2.4f);
 }
 
 // The constants of kind 4's gem meshes, as FUN_013fc280 builds them for FUN_014bdc00, which hands
