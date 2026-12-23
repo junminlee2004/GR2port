@@ -23,8 +23,6 @@ constexpr VAddr LanguageCode = 0x1cdf800;
 constexpr VAddr PlaySound = 0x14e0ea0;
 // void FUN_011e09b0(key, int kind, int choice)
 constexpr VAddr OpenDialogFunction = 0x11e09b0;
-// void FUN_013e0e20(float speed, float start, clip, u32 node, u32 animation)
-constexpr VAddr Play = 0x13e0e20;
 // The open dialog and its answer.
 constexpr VAddr Dialog = 0x1eed678;
 constexpr u64 DialogAnswer = 0x10;

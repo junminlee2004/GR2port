@@ -28,28 +28,11 @@ namespace {
 
 using namespace MenuKit;
 
-// void FUN_01394df0(u64* handle): makes a clip handle and its clip.
-constexpr VAddr MakeHandle = 0x1394df0;
-// void FUN_013db4a0(bindings, slot, key) and FUN_013db1a0(float width, bindings, key): name the
-// key a clip's text slot shows and the text's width, before the clip loads.
-constexpr VAddr BindText = 0x13db4a0;
-constexpr VAddr BindWidth = 0x13db1a0;
-// void FUN_013e10f0(request, clip, asset, name): loads a clip. The request's callback runs when
-// its last reference is dropped.
-constexpr VAddr LoadClip = 0x13e10f0;
 // void FUN_01313390(slider): finishes a slider once its clip loaded.
 constexpr VAddr SliderLoaded = 0x1313390;
 // void FUN_01313650(slider): ends a slider's clip handle and frees its node list; the slider
 // stays.
 constexpr VAddr EndSlider = 0x1313650;
-// void FUN_013df9d0(clip, canvas, 0, width, height): sets the canvas a clip draws on.
-constexpr VAddr SetCanvas = 0x13df9d0;
-// The interface's heap, and its posix_memalign and free.
-constexpr VAddr Heap = 0x1cdf970;
-constexpr VAddr HeapAlign = 0x17f56f0;
-constexpr VAddr HeapFree = 0x17f56b0;
-// The canvas the interface's clips draw on, 1920 x 1080.
-constexpr VAddr Canvas = 0x1eeeb70;
 constexpr u32 CanvasWidth = 1920;
 constexpr u32 CanvasHeight = 1080;
 // The object every System page shares, and the category it shows.

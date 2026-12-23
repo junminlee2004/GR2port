@@ -31,30 +31,8 @@ constexpr Hooks::Entry OpenList{0x12befe0, 6, Hooks::FramePrologue};
 // and returns whether it moved.
 constexpr Hooks::Entry MoveSelection{0x12b03a0, 6, {0x83, 0x7f, 0x34, 0x02, 0x75, 0x09}};
 
-// void FUN_01394df0(u64* handle) makes a clip handle, and FUN_01394ed0(handle) ends one.
-constexpr VAddr MakeHandle = 0x1394df0;
-constexpr VAddr EndClip = 0x1394ed0;
-// void FUN_013db4a0(bindings, slot, key): shows key in a clip's slot.
-constexpr VAddr BindText = 0x13db4a0;
-// void FUN_013e10f0(request, clip, asset, asset): starts a clip's load. The request holds a count
-// of its loads, a callback and its argument.
-constexpr VAddr LoadClip = 0x13e10f0;
 // bool FUN_01395f60(handle, node, animation): adds an animation to the track of a node.
 constexpr VAddr AddAnimation = 0x1395f60;
-// entry FUN_013967a0(handle, u32 node, u32 index): the text a clip handle shows at a node, made
-// when the node has fewer than index + 1 of them. FUN_01390fb0(text, key) sets its key.
-constexpr VAddr AttachText = 0x13967a0;
-constexpr VAddr SetTextKey = 0x1390fb0;
-// void FUN_01395160(handle): a clip's frame. FUN_01395e30(clip, u32 node, offset) moves a node.
-constexpr VAddr TickClip = 0x1395160;
-constexpr VAddr MoveNode = 0x1395e30;
-// bool FUN_013e0e20(float speed, float start, clip, u32 node, u32 animation)
-constexpr VAddr Play = 0x13e0e20;
-
-// The heap of the interface.
-constexpr VAddr Heap = 0x1cdf970;
-constexpr VAddr HeapAlign = 0x17f56f0;
-constexpr VAddr HeapFree = 0x17f56b0;
 
 // The map's quick menu: its rows, their offset, its state and whether a row moves, in which the
 // menu takes no input.

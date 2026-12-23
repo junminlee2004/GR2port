@@ -25,6 +25,37 @@ constexpr u64 PauseMenuInput = 0xd0;
 constexpr VAddr DecideButton = 0x1c81b70;
 constexpr VAddr CancelButton = 0x1c81b74;
 
+// void FUN_01394df0(u64* handle): makes a clip handle and its clip.
+constexpr VAddr MakeHandle = 0x1394df0;
+// void FUN_01394ed0(handle): ends a clip handle, which the heap then frees.
+constexpr VAddr EndClip = 0x1394ed0;
+// void FUN_013db4a0(bindings, slot, key) and FUN_013db1a0(float width, bindings, key): name the
+// key a clip's text slot shows and the text's width, before the clip loads.
+constexpr VAddr BindText = 0x13db4a0;
+constexpr VAddr BindWidth = 0x13db1a0;
+// void FUN_013e10f0(request, clip, asset, name): loads a clip. The request's callback runs when
+// its last reference is dropped.
+constexpr VAddr LoadClip = 0x13e10f0;
+// void FUN_013df9d0(clip, canvas, 0, width, height): sets the canvas a clip draws on.
+constexpr VAddr SetCanvas = 0x13df9d0;
+// void FUN_01395160(handle): a clip handle's frame.
+constexpr VAddr TickClip = 0x1395160;
+// void FUN_01395e30(clip, u32 node, const float* offset): moves a clip's node.
+constexpr VAddr MoveNode = 0x1395e30;
+// FUN_013e0e20(float speed, float start, clip, u32 node, u32 animation): plays a node's animation.
+constexpr VAddr Play = 0x13e0e20;
+// entry FUN_013967a0(handle, u32 node, u32 index): the text a clip handle shows at a node, made
+// when the node has fewer than index + 1 of them. FUN_01390fb0(text, key) sets its key; the text
+// looks its record up again at its next frame.
+constexpr VAddr AttachText = 0x13967a0;
+constexpr VAddr SetTextKey = 0x1390fb0;
+// The interface's heap, and its posix_memalign and free.
+constexpr VAddr Heap = 0x1cdf970;
+constexpr VAddr HeapAlign = 0x17f56f0;
+constexpr VAddr HeapFree = 0x17f56b0;
+// The canvas the interface's clips draw on, 1920 x 1080.
+constexpr VAddr Canvas = 0x1eeeb70;
+
 // A menu's input: the buttons pressed this frame, the ones held, the ones that repeat while held,
 // and whether the menu reads them.
 constexpr u64 InputPressed = 0x08;

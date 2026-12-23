@@ -57,25 +57,15 @@ constexpr VAddr TitleMakerEnd = 0x13775e0 + 5208;
 constexpr VAddr SlideIn = 0x1244810;
 // void FUN_01244920(button, char selected)
 constexpr VAddr Select = 0x1244920;
-// void FUN_01394ed0(handle): ends a clip handle, which the heap then frees.
-constexpr VAddr EndClip = 0x1394ed0;
-constexpr VAddr HeapFree = 0x17f56b0;
 constexpr VAddr MutexLock = 0x17f6000;
 constexpr VAddr MutexUnlock = 0x17f6010;
 // void FUN_0150cbd0(float* width, float* height, style, key): a text's size in the default style.
 constexpr VAddr MeasureText = 0x150cbd0;
 // void FUN_012f31e0(page): slides the page's rows and background out.
 constexpr VAddr LeavePage = 0x12f31e0;
-// void FUN_01395e30(clip, u32 node, const float* offset): moves a clip's node.
-constexpr VAddr MoveNode = 0x1395e30;
-// entry FUN_013967a0(handle, u32 node, u32 index): the text a clip handle shows at a node, made
-// when the node has fewer than index + 1 of them. FUN_01390fb0(text, key) sets its key.
-constexpr VAddr AttachText = 0x13967a0;
-constexpr VAddr SetTextKey = 0x1390fb0;
 
-// The heap of the interface, and the list of live interface objects with its mutex: a load that
-// ends after its object left the list does not reach the object.
-constexpr VAddr Heap = 0x1cdf970;
+// The list of live interface objects with its mutex: a load that ends after its object left the
+// list does not reach the object.
 constexpr VAddr LiveObjects = 0x1ee2c88;
 constexpr u64 LiveFirst = 0x08;
 constexpr u64 LiveLast = 0x10;

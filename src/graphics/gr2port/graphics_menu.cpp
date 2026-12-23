@@ -51,15 +51,6 @@ constexpr Hooks::Entry SlideRows{0x1310660, 6, Hooks::FramePrologue};
 // void FUN_0130d290(system): ends the System Menu's clips and rows.
 constexpr Hooks::Entry EndSystem{0x130d290, 6, Hooks::FramePrologue};
 
-// void FUN_01394df0(u64* handle): makes a clip handle and its clip.
-constexpr VAddr MakeHandle = 0x1394df0;
-// void FUN_013db4a0(bindings, slot, key) and FUN_013db1a0(float width, bindings, key): name the
-// key a clip's text slot shows and the text's width, before the clip loads.
-constexpr VAddr BindText = 0x13db4a0;
-constexpr VAddr BindWidth = 0x13db1a0;
-// void FUN_013e10f0(request, clip, asset, name): loads a clip. The request's callback runs when
-// its last reference is dropped.
-constexpr VAddr LoadClip = 0x13e10f0;
 // void FUN_01716410(vector, count): reserves a vector of u32.
 constexpr VAddr Reserve = 0x1716410;
 // void FUN_01306fd0(row): finishes a System Menu row once its clip loaded.
@@ -71,10 +62,6 @@ constexpr VAddr AnimateRow = 0x1307790;
 // void FUN_01307bc0(row, char shown) and FUN_01307c20(row, char selected)
 constexpr VAddr ShowRow = 0x1307bc0;
 constexpr VAddr SelectRow = 0x1307c20;
-// void FUN_013df9d0(clip, canvas, 0, width, height): sets the canvas a clip draws on.
-constexpr VAddr SetCanvas = 0x13df9d0;
-// void FUN_01395160(handle): a clip handle's frame.
-constexpr VAddr TickClip = 0x1395160;
 // void FUN_013110e0(system, category): shows a category's rows and its header. Category 6 has no
 // rows and gives the header of a sub-page.
 constexpr VAddr ShowCategory = 0x13110e0;
@@ -84,16 +71,6 @@ constexpr VAddr Sliding = 0x1310bd0;
 constexpr VAddr OpenPage = 0x12fcb30;
 // void FUN_0130ddb0(system): hands the values of the game's own System pages to the game.
 constexpr VAddr KeepValues = 0x130ddb0;
-// entry FUN_013967a0(handle, node, index): the text a clip handle shows at a node.
-// FUN_01390fb0(text, key) sets its key; the text looks its record up again at its next frame.
-constexpr VAddr AttachText = 0x13967a0;
-constexpr VAddr SetTextKey = 0x1390fb0;
-// The interface's heap, and its posix_memalign and free.
-constexpr VAddr Heap = 0x1cdf970;
-constexpr VAddr HeapAlign = 0x17f56f0;
-constexpr VAddr HeapFree = 0x17f56b0;
-// The canvas the interface's clips draw on, 1920 x 1080.
-constexpr VAddr Canvas = 0x1eeeb70;
 constexpr u32 CanvasWidth = 1920;
 constexpr u32 CanvasHeight = 1080;
 // The object every System page shares, and the story: "crow" in Raven's Choice.
