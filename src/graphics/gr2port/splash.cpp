@@ -99,18 +99,8 @@ bool g_stop = false;
 
 void Barrier(vk::CommandBuffer cmd, vk::Image image, vk::ImageLayout from, vk::ImageLayout to,
              vk::AccessFlags2 src_access, vk::AccessFlags2 dst_access) {
-    const vk::ImageMemoryBarrier2 barrier{
-        .srcStageMask = vk::PipelineStageFlagBits2::eAllTransfer,
-        .srcAccessMask = src_access,
-        .dstStageMask = vk::PipelineStageFlagBits2::eAllTransfer,
-        .dstAccessMask = dst_access,
-        .oldLayout = from,
-        .newLayout = to,
-        .image = image,
-        .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
-    };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier},
-                         g_device->dispatch);
+    ImageBarrier(*g_device, cmd, image, from, to, vk::PipelineStageFlagBits2::eAllTransfer,
+                 src_access, vk::PipelineStageFlagBits2::eAllTransfer, dst_access);
 }
 
 // The picture at the largest size that fits the window, centred.

@@ -325,18 +325,13 @@ void Upload(vk::CommandBuffer cmd, u64 frame, u32 texture, Pixels& pixels) {
         std::memcpy(staging.mapped + size_t{row} * width * PixelBytes, pixels.bytes.data() + source,
                     size_t{width} * PixelBytes);
     }
-    vk::ImageMemoryBarrier2 barrier{
-        .srcStageMask =
-            whole ? vk::PipelineStageFlagBits2::eNone : vk::PipelineStageFlagBits2::eFragmentShader,
-        .srcAccessMask = vk::AccessFlagBits2::eNone,
-        .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
-        .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .oldLayout = whole ? vk::ImageLayout::eUndefined : vk::ImageLayout::eShaderReadOnlyOptimal,
-        .newLayout = vk::ImageLayout::eTransferDstOptimal,
-        .image = resident.image.image,
-        .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
-    };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, dl);
+    ImageBarrier(*g_device, cmd, resident.image.image,
+                 whole ? vk::ImageLayout::eUndefined : vk::ImageLayout::eShaderReadOnlyOptimal,
+                 vk::ImageLayout::eTransferDstOptimal,
+                 whole ? vk::PipelineStageFlagBits2::eNone
+                       : vk::PipelineStageFlagBits2::eFragmentShader,
+                 vk::AccessFlagBits2::eNone, vk::PipelineStageFlagBits2::eCopy,
+                 vk::AccessFlagBits2::eTransferWrite);
     const vk::BufferImageCopy copy{
         .imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
         .imageOffset = {static_cast<s32>(region[0]), static_cast<s32>(region[1]), 0},
@@ -344,13 +339,10 @@ void Upload(vk::CommandBuffer cmd, u64 frame, u32 texture, Pixels& pixels) {
     };
     cmd.copyBufferToImage(staging.buffer, resident.image.image,
                           vk::ImageLayout::eTransferDstOptimal, copy, dl);
-    barrier.srcStageMask = vk::PipelineStageFlagBits2::eCopy;
-    barrier.srcAccessMask = vk::AccessFlagBits2::eTransferWrite;
-    barrier.dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader;
-    barrier.dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead;
-    barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
-    barrier.newLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, dl);
+    ImageBarrier(*g_device, cmd, resident.image.image, vk::ImageLayout::eTransferDstOptimal,
+                 vk::ImageLayout::eShaderReadOnlyOptimal, vk::PipelineStageFlagBits2::eCopy,
+                 vk::AccessFlagBits2::eTransferWrite, vk::PipelineStageFlagBits2::eFragmentShader,
+                 vk::AccessFlagBits2::eShaderSampledRead);
     g_retired.push_back({.frame = frame, .handle = 0, .buffer = staging});
     resident.ready = true;
     pixels.dirty = false;
