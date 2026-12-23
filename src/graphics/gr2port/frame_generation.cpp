@@ -803,37 +803,12 @@ bool MakeWarpPasses(const Device& device) {
     g_warp_layout = CreateSetLayout(device, warp_bindings);
     // The frame's picture, the bloom its tonemap added, the motion blur's tiles and the list's
     // part of the bloom are pushed with each frame.
-    g_shown_layout = device.device
-                         .createDescriptorSetLayout(
-                             {.flags = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR,
-                              .bindingCount = static_cast<u32>(shown_bindings.size()),
-                              .pBindings = shown_bindings.data()},
-                             nullptr, dl)
-                         .value;
+    g_shown_layout = CreatePushSetLayout(device, shown_bindings);
     // The motion blur's tiles are pushed with each frame it blurs.
-    g_smear_layout = device.device
-                         .createDescriptorSetLayout(
-                             {.flags = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR,
-                              .bindingCount = static_cast<u32>(smear_bindings.size()),
-                              .pBindings = smear_bindings.data()},
-                             nullptr, dl)
-                         .value;
+    g_smear_layout = CreatePushSetLayout(device, smear_bindings);
     // The scene's colour and depth the copy reads are pushed with each frame.
-    g_behind_layout = device.device
-                          .createDescriptorSetLayout(
-                              {.flags = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR,
-                               .bindingCount = static_cast<u32>(behind_bindings.size()),
-                               .pBindings = behind_bindings.data()},
-                              nullptr, dl)
-                          .value;
-    g_character_layout =
-        device.device
-            .createDescriptorSetLayout(
-                {.flags = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR,
-                 .bindingCount = static_cast<u32>(character_bindings.size()),
-                 .pBindings = character_bindings.data()},
-                nullptr, dl)
-            .value;
+    g_behind_layout = CreatePushSetLayout(device, behind_bindings);
+    g_character_layout = CreatePushSetLayout(device, character_bindings);
     const std::array<vk::DescriptorPoolSize, 2> sizes{{
         {Sampled, 25},
         {Storage, 13},

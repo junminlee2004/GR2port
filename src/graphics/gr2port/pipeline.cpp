@@ -211,6 +211,17 @@ vk::DescriptorSetLayout CreateSetLayout(const Device& d,
         .value;
 }
 
+vk::DescriptorSetLayout CreatePushSetLayout(
+    const Device& d, std::span<const vk::DescriptorSetLayoutBinding> bindings) {
+    return d.device
+        .createDescriptorSetLayout(
+            {.flags = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR,
+             .bindingCount = static_cast<u32>(bindings.size()),
+             .pBindings = bindings.data()},
+            nullptr, d.dispatch)
+        .value;
+}
+
 vk::Sampler CreateSampler(const Device& d, vk::Filter filter, vk::SamplerAddressMode xy,
                           vk::SamplerAddressMode z) {
     const vk::SamplerCreateInfo info{

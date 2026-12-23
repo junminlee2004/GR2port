@@ -78,6 +78,10 @@ struct Pipeline {
 vk::DescriptorSetLayout CreateSetLayout(const Device& device,
                                         std::span<const vk::DescriptorSetLayoutBinding> bindings);
 
+/// A descriptor set layout of bindings whose descriptors are pushed with the commands.
+vk::DescriptorSetLayout CreatePushSetLayout(
+    const Device& device, std::span<const vk::DescriptorSetLayoutBinding> bindings);
+
 /// A sampler without mipmaps, clamped to the edge unless xy and z say otherwise.
 vk::Sampler CreateSampler(const Device& device, vk::Filter filter,
                           vk::SamplerAddressMode xy = vk::SamplerAddressMode::eClampToEdge,

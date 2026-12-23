@@ -121,7 +121,6 @@ void Pass(vk::CommandBuffer cmd, const Pipeline& pipeline, const Params& params,
 bool Start(const Device& device, Memory& memory) {
     g_device = &device;
     g_memory = &memory;
-    const auto& dl = device.dispatch;
     g_nearest = CreateSampler(device, vk::Filter::eNearest);
     g_linear = CreateSampler(device, vk::Filter::eLinear);
     const std::array<vk::DescriptorSetLayoutBinding, 3> bindings{{
@@ -129,13 +128,7 @@ bool Start(const Device& device, Memory& memory) {
         {1, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment},
         {2, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment},
     }};
-    g_set_layout = device.device
-                       .createDescriptorSetLayout(
-                           {.flags = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR,
-                            .bindingCount = static_cast<u32>(bindings.size()),
-                            .pBindings = bindings.data()},
-                           nullptr, dl)
-                       .value;
+    g_set_layout = CreatePushSetLayout(device, bindings);
     if (!g_nearest || !g_linear || !g_set_layout) {
         return false;
     }

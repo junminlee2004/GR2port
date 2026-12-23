@@ -690,14 +690,7 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
             {4, vk::DescriptorType::eStorageImage, 1, Fragment},
             {5, Sampled, 1, Fragment, &g_scene_sampler},
         }};
-        g_list_extract_layout =
-            device.device
-                .createDescriptorSetLayout(
-                    {.flags = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR,
-                     .bindingCount = static_cast<u32>(list_bindings.size()),
-                     .pBindings = list_bindings.data()},
-                    nullptr, device.dispatch)
-                .value;
+        g_list_extract_layout = CreatePushSetLayout(device, list_bindings);
         // The source, the last bloom, the list's source and the list's last bloom.
         const std::array<vk::DescriptorSetLayoutBinding, 4> blur_bindings{{
             {0, Sampled, 1, Fragment, &g_scene_sampler},
@@ -705,14 +698,7 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
             {2, Sampled, 1, Fragment, &g_scene_sampler},
             {3, Sampled, 1, Fragment, &g_scene_sampler},
         }};
-        g_list_down_layout =
-            device.device
-                .createDescriptorSetLayout(
-                    {.flags = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR,
-                     .bindingCount = static_cast<u32>(blur_bindings.size()),
-                     .pBindings = blur_bindings.data()},
-                    nullptr, device.dispatch)
-                .value;
+        g_list_down_layout = CreatePushSetLayout(device, blur_bindings);
         if (!g_list_extract_layout || !g_list_down_layout) {
             return false;
         }

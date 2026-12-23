@@ -1059,13 +1059,7 @@ bool Start(const Device& device, Memory& memory) {
     device.device.updateDescriptorSets(sampler_write, {}, dl);
     const vk::DescriptorSetLayoutBinding gain_binding{0, vk::DescriptorType::eSampledImage, 1,
                                                       vk::ShaderStageFlagBits::eFragment};
-    g_gain_layout = device.device
-                        .createDescriptorSetLayout(
-                            {.flags = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR,
-                             .bindingCount = 1,
-                             .pBindings = &gain_binding},
-                            nullptr, dl)
-                        .value;
+    g_gain_layout = CreatePushSetLayout(device, std::span{&gain_binding, 1});
     if (!g_gain_layout) {
         return false;
     }

@@ -853,14 +853,7 @@ bool CreateDetile(const Device& d) {
         {1, vk::DescriptorType::eStorageBuffer, 1, vk::ShaderStageFlagBits::eCompute},
         {2, vk::DescriptorType::eUniformBuffer, 1, vk::ShaderStageFlagBits::eCompute},
     }};
-    g_detile_set_layout =
-        d.device
-            .createDescriptorSetLayout(
-                {.flags = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR,
-                 .bindingCount = static_cast<u32>(bindings.size()),
-                 .pBindings = bindings.data()},
-                nullptr, dl)
-            .value;
+    g_detile_set_layout = CreatePushSetLayout(d, bindings);
     g_detile_layout =
         d.device
             .createPipelineLayout({.setLayoutCount = 1, .pSetLayouts = &g_detile_set_layout},

@@ -168,14 +168,7 @@ bool Start(const Device& device, Memory& memory, vk::Format color_format, vk::Fo
             .descriptorCount = 1,
             .stageFlags = vk::ShaderStageFlagBits::eFragment,
         };
-        g_carried_layout =
-            device.device
-                .createDescriptorSetLayout(
-                    {.flags = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR,
-                     .bindingCount = 1,
-                     .pBindings = &carried},
-                    nullptr, device.dispatch)
-                .value;
+        g_carried_layout = CreatePushSetLayout(device, std::span{&carried, 1});
         g_carried_pipeline = CreateGraphicsPipeline(
             device, {
                         .vertex = g_listed ? std::span<const u32>{CONTOUR_SPEEDUPS_VERT}
