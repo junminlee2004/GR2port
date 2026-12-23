@@ -81,8 +81,6 @@ enum class Transition : u32 {
     FadeOutTail,
     // Fades in over the first samples of the grain: the voice resumes.
     FadeIn,
-    // The grain is silent: the voice is paused.
-    Silent,
     // Fades out over the first samples of the grain and is silent after them: the voice ends.
     FadeOutHead,
 };
@@ -1713,9 +1711,6 @@ void ApplyTransition(System& system, const Voice& voice) {
             for (u32 i = 0; i < fade; ++i) {
                 out[i] *= static_cast<float>(i) / fade;
             }
-            break;
-        case Transition::Silent:
-            std::fill_n(out, grain, 0.0f);
             break;
         case Transition::FadeOutHead:
             for (u32 i = 0; i < fade; ++i) {
