@@ -245,55 +245,7 @@ public:
 
     void SetPrtArea(u32 id, VAddr address, u64 size);
 
-    /// Holds the memory map's shared lock open for a batch of guest copies: while
-    /// tls_in_guest_copy_scope is set, ResolveBackingSpans and TryWriteBacking skip their own
-    /// acquisition. The mutex is recursive-shared, so nesting is safe and only the
-    /// outermost scope takes ownership.
-    class GuestCopyScope {
-    public:
-        explicit GuestCopyScope(MemoryManager* mm) : mm_{mm}, owner_{!tls_in_guest_copy_scope} {
-            if (owner_) {
-                mm_->mutex.lock_shared();
-                tls_in_guest_copy_scope = true;
-            }
-        }
-        ~GuestCopyScope() {
-            if (owner_) {
-                tls_in_guest_copy_scope = false;
-                mm_->mutex.unlock_shared();
-            }
-        }
-        GuestCopyScope(const GuestCopyScope&) = delete;
-        GuestCopyScope& operator=(const GuestCopyScope&) = delete;
-
-    private:
-        MemoryManager* mm_;
-        bool owner_;
-    };
-
-    static inline thread_local bool tls_in_guest_copy_scope = false;
-
     void CopySparseMemory(VAddr source, u8* dest, u64 size);
-
-    /// A contiguous run of the never-protected physical backing view.
-    struct BackingSpan {
-        u8* ptr;
-        u64 size;
-    };
-    /// Resolves [virtual_addr, virtual_addr + size) to backing spans for the
-    /// stream copy lane. Returns the span count, or 0 when any part of the
-    /// range lacks physical backing (the caller copies inline instead).
-    u32 ResolveBackingSpans(VAddr virtual_addr, u64 size, BackingSpan* out, u32 max_spans,
-                            bool open_push_window);
-
-    /// Called (if registered) before an unmap edits the address space, so the
-    /// stream copy lane can drain jobs whose backing pointers would dangle.
-    static void RegisterUnmapDrain(void (*drain)());
-
-    /// Ends the push window ResolveBackingSpans opened: spans resolved under
-    /// the shared lock stay unmap-safe until the caller queued its jobs, and
-    /// the unmap drain waits the window out before snapshotting the queue.
-    static void EndBackingPush();
 
     bool TryWriteBacking(void* address, const void* data, u64 size);
     struct BackingWriteStats {
@@ -430,10 +382,5 @@ private:
 };
 
 using Memory = Common::Singleton<MemoryManager>;
-
-/// Observes direct writes to guest memory through its physical backing, which
-/// bypass page protection and therefore every write watcher.
-using BackingWriteObserver = void (*)(void* user, VAddr virtual_addr, u64 size);
-void SetBackingWriteObserver(BackingWriteObserver observer, void* user);
 
 } // namespace Core

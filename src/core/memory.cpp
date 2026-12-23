@@ -3,9 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <array>
-#include <atomic>
 #include <shared_mutex>
-#include <thread>
 
 #include "common/alignment.h"
 #include "common/assert.h"
@@ -169,119 +167,9 @@ struct BackingWriteMemo {
 };
 static constinit thread_local BackingWriteMemo tls_backing_write_memo{};
 
-static std::atomic<BackingWriteObserver> g_backing_observer{nullptr};
-static std::atomic<void*> g_backing_observer_user{nullptr};
-
-void SetBackingWriteObserver(BackingWriteObserver observer, void* user) {
-    g_backing_observer_user.store(user, std::memory_order_release);
-    g_backing_observer.store(observer, std::memory_order_release);
-}
-
-static std::atomic<void (*)()> g_unmap_drain{nullptr};
-// Open push windows: incremented by ResolveBackingSpans while it still holds
-// the shared lock, closed by EndBackingPush after the jobs are queued. The
-// holder never blocks between the two (queueing is lock-free), so the unmap
-// side's bounded wait cannot deadlock. The lane's unsafe mode passes
-// open_push_window=false and accepts the unmap race.
-static std::atomic<u32> g_backing_push_windows{0};
-
-void MemoryManager::EndBackingPush() {
-    g_backing_push_windows.fetch_sub(1, std::memory_order_release);
-}
-
-void MemoryManager::RegisterUnmapDrain(void (*drain)()) {
-    g_unmap_drain.store(drain, std::memory_order_release);
-}
-
-u32 MemoryManager::ResolveBackingSpans(VAddr virtual_addr, u64 size, BackingSpan* out,
-                                       u32 max_spans, bool open_push_window) {
-    // Shared lock unless a GuestCopyScope already holds it (see GuestCopyScope); the vma map
-    // and phys_areas are stable under either hold.
-    std::shared_lock lk{mutex, std::defer_lock};
-    if (!tls_in_guest_copy_scope) {
-        lk.lock();
-    }
-    // Chunk memo, keyed on the map generation: the
-    // stream lane resolves thousands of small ranges per frame and nearly all
-    // of them land in the same few backing chunks.
-    static constexpr size_t NumMemoEntries = 4;
-    static thread_local std::array<BackingChunkMemo, NumMemoEntries> memo{};
-    static thread_local size_t memo_next = 0;
-    for (const auto& entry : memo) {
-        if (entry.generation == vma_generation && virtual_addr >= entry.base &&
-            virtual_addr + size <= entry.end) {
-            out[0] = BackingSpan{entry.backing + (virtual_addr - entry.base), size};
-            if (open_push_window) {
-                g_backing_push_windows.fetch_add(1, std::memory_order_acquire);
-            }
-            return 1;
-        }
-    }
-
-    u32 num_spans = 0;
-    VAddr addr = virtual_addr;
-    u64 remaining = size;
-    auto vma_it = FindVMA(addr);
-    while (remaining != 0) {
-        const auto& vma = vma_it->second;
-        if (!vma.Overlaps(addr, 1) || !HasPhysicalBacking(vma)) {
-            return 0;
-        }
-        u64 start_in_vma = addr - vma_it->first;
-        auto phys = std::prev(vma.phys_areas.upper_bound(start_in_vma));
-        for (; remaining != 0 && phys != vma.phys_areas.end(); ++phys) {
-            if (start_in_vma < phys->first) {
-                return 0; // hole between physical areas
-            }
-            const u64 start_in_dma = start_in_vma - phys->first;
-            if (start_in_dma >= phys->second.size) {
-                continue;
-            }
-            u8* backing = impl.BackingBase() + phys->second.base + start_in_dma;
-            const u64 chunk = std::min<u64>(remaining, phys->second.size - start_in_dma);
-            if (num_spans == max_spans) {
-                return 0;
-            }
-            out[num_spans++] = BackingSpan{backing, chunk};
-            if (num_spans == 1 && chunk == size) {
-                memo[memo_next] = BackingChunkMemo{
-                    .generation = vma_generation,
-                    .base = addr - start_in_dma,
-                    .end = addr - start_in_dma + phys->second.size,
-                    .backing = backing - start_in_dma,
-                };
-                memo_next = (memo_next + 1) % NumMemoEntries;
-            }
-            remaining -= chunk;
-            addr += chunk;
-            start_in_vma += chunk;
-        }
-        if (remaining != 0) {
-            ++vma_it;
-            if (vma_it->first != addr) {
-                return 0;
-            }
-        }
-    }
-    // Opened while the shared lock is still held; see g_backing_push_windows.
-    if (open_push_window) {
-        g_backing_push_windows.fetch_add(1, std::memory_order_acquire);
-    }
-    return num_spans;
-}
-
 bool MemoryManager::TryWriteBacking(void* address, const void* data, u64 size) {
     const VAddr virtual_addr = std::bit_cast<VAddr>(address);
-    // Shared lock unless a GuestCopyScope already holds it (see GuestCopyScope).
-    std::shared_lock lk{mutex, std::defer_lock};
-    if (!tls_in_guest_copy_scope) {
-        lk.lock();
-    }
-    // The observer runs before any byte moves, so an epoch consumer that reads
-    // its counters after the bytes always sees the advanced value.
-    if (const auto observer = g_backing_observer.load(std::memory_order_acquire)) {
-        observer(g_backing_observer_user.load(std::memory_order_acquire), virtual_addr, size);
-    }
+    std::shared_lock lk{mutex};
     if (backing_write_memo_) {
         // Per-thread chunk memo, revalidated by the map generation under the shared lock; the
         // map only mutates under the exclusive lock.
@@ -301,8 +189,7 @@ bool MemoryManager::TryWriteBacking(void* address, const void* data, u64 size) {
     ASSERT_MSG(IsValidMapping(virtual_addr, size), "Attempted to access invalid address {:#x}",
                virtual_addr);
 
-    // The shared lock held for this function, or the outer scope's, keeps the map and therefore
-    // this iterator stable.
+    // The shared lock held for this function keeps the map and therefore this iterator stable.
     const u64 total = size;
     auto vma_it = FindVMA(virtual_addr);
     if (!vma_it->second.Overlaps(virtual_addr, total) || !HasPhysicalBacking(vma_it->second)) {
@@ -1119,16 +1006,6 @@ u64 MemoryManager::UnmapBytesFromEntry(VAddr virtual_addr, VirtualMemoryArea vma
 }
 
 s32 MemoryManager::UnmapMemoryImpl(VAddr virtual_addr, u64 size) {
-    // Queued stream-lane jobs hold backing pointers into this mapping. Wait out open push
-    // windows first - a drain snapshot taken now would miss a span already resolved but not
-    // yet queued - then drain. Bounded: the holder never takes this mutex between resolve and
-    // queue.
-    while (g_backing_push_windows.load(std::memory_order_acquire) != 0) {
-        std::this_thread::yield();
-    }
-    if (const auto drain = g_unmap_drain.load(std::memory_order_acquire)) {
-        drain();
-    }
     u64 unmapped_bytes = 0;
     do {
         auto it = FindVMA(virtual_addr + unmapped_bytes);
