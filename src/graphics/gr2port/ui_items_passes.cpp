@@ -156,7 +156,7 @@ VAddr PassTarget(s32 id) {
 }
 
 // The target FUN_013ef010 sets for an id: the screen drawing's for an id without one.
-VAddr SetPassTarget(s32 id) {
+VAddr PassTargetOrScreen(s32 id) {
     const VAddr target = PassTarget(id);
     return target != 0 ? target : Screen();
 }
@@ -328,7 +328,7 @@ void AddBlur(float sigma, float weight, VAddr source, VAddr target, bool horizon
 // FUN_013ed950: Pass + Color of a black, clear strip into the target of + 0x14, blending
 // ONE/ZERO. Read after the function, which makes the passes' strips on its first run.
 void ReadFill(VAddr item) {
-    const VAddr target = SetPassTarget(Load<s32>(item + 0x14));
+    const VAddr target = PassTargetOrScreen(Load<s32>(item + 0x14));
     SetTarget(target);
     Add(Quad(UiVertexProgram::Pass, UiPixelProgram::Color, target,
              BlendControl({0, 0}, {1, 0, 1, 0}), Game(FillVertices)));
@@ -337,7 +337,7 @@ void ReadFill(VAddr item) {
 // FUN_013edb80: Pass + Threshold of the target of + 0x18 into that of + 0x14, with + 0x1c and
 // + 0x20 as constants. Blending off. Read after the function, as the fill.
 void ReadThreshold(VAddr item) {
-    const VAddr target = SetPassTarget(Load<s32>(item + 0x14));
+    const VAddr target = PassTargetOrScreen(Load<s32>(item + 0x14));
     SetTarget(target);
     Draw draw =
         Quad(UiVertexProgram::Pass, UiPixelProgram::Threshold, target, 0, Game(PassVertices));
@@ -356,7 +356,7 @@ void ReadBlur(VAddr item) {
 
 // FUN_013ed890: sets the target of + 0x14.
 void ReadSwitch(VAddr item) {
-    SetTarget(SetPassTarget(Load<s32>(item + 0x14)));
+    SetTarget(PassTargetOrScreen(Load<s32>(item + 0x14)));
 }
 
 // FUN_013ee790: Pass + Sprite of the target of + 0x14, its intensity at + 0x18, blending by the
