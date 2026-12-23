@@ -196,6 +196,12 @@ vec3 ShapePoint(uint shape, float s) {
     return p;
 }
 
+// The next number of the random sequence, from low to low + range.
+float NextIn(inout uint state, float low, float range) {
+    state = NextState(state);
+    return RandomIn(low, range, state);
+}
+
 // A new particle's random draws: its place's offset (states 3 to 5 after the one given), its size
 // (6) and its velocity (10 to 12); state is the 13th.
 struct Draw {
@@ -207,27 +213,17 @@ struct Draw {
 
 Draw DrawParticle(uint state, vec4 place_low, vec4 place_range, vec3 velocity_low,
                   vec3 velocity_range) {
-    const uint s1 = NextState(state);
-    const uint s2 = NextState(s1);
-    const uint s3 = NextState(s2);
-    const uint s4 = NextState(s3);
-    const uint s5 = NextState(s4);
-    const uint s6 = NextState(s5);
-    const uint s7 = NextState(s6);
-    const uint s8 = NextState(s7);
-    const uint s9 = NextState(s8);
-    const uint s10 = NextState(s9);
-    const uint s11 = NextState(s10);
-    const uint s12 = NextState(s11);
     Draw draw;
-    draw.offset = vec3(RandomIn(place_low.x, place_range.x, s3),
-                       RandomIn(place_low.y, place_range.y, s4),
-                       RandomIn(place_low.z, place_range.z, s5));
-    draw.size = RandomIn(place_low.w, place_range.w, s6);
-    draw.velocity = vec3(RandomIn(velocity_low.x, velocity_range.x, s10),
-                         RandomIn(velocity_low.y, velocity_range.y, s11),
-                         RandomIn(velocity_low.z, velocity_range.z, s12));
-    draw.state = NextState(s12);
+    state = NextState(NextState(state));
+    draw.offset = vec3(NextIn(state, place_low.x, place_range.x),
+                       NextIn(state, place_low.y, place_range.y),
+                       NextIn(state, place_low.z, place_range.z));
+    draw.size = NextIn(state, place_low.w, place_range.w);
+    state = NextState(NextState(NextState(state)));
+    draw.velocity = vec3(NextIn(state, velocity_low.x, velocity_range.x),
+                         NextIn(state, velocity_low.y, velocity_range.y),
+                         NextIn(state, velocity_low.z, velocity_range.z));
+    draw.state = NextState(state);
     return draw;
 }
 
