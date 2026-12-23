@@ -141,8 +141,8 @@ void ChangeTab(QWidget* window, bool back) {
     }
 }
 
-// The launcher's menu takes the arrows and Enter.
-void InMenu(QWidget* focus, Command command) {
+// The launcher's menu and an open combo box list take the arrows and Enter.
+void InList(QWidget* focus, Command command) {
     switch (command) {
     case Command::Up:
         Press(focus, Qt::Key_Up);
@@ -152,26 +152,6 @@ void InMenu(QWidget* focus, Command command) {
         break;
     case Command::Accept:
         Press(focus, Qt::Key_Return);
-        break;
-    default:
-        break;
-    }
-}
-
-// An open combo box list moves its row, takes it with accept and closes without it with back.
-void InPopup(QWidget* focus, Command command) {
-    switch (command) {
-    case Command::Up:
-        Press(focus, Qt::Key_Up);
-        break;
-    case Command::Down:
-        Press(focus, Qt::Key_Down);
-        break;
-    case Command::Accept:
-        Press(focus, Qt::Key_Return);
-        break;
-    case Command::Back:
-        Press(focus, Qt::Key_Escape);
         break;
     default:
         break;
@@ -305,13 +285,19 @@ void Apply(Command command) {
         return;
     }
     if (QWidget* const popup = QApplication::activePopupWidget()) {
-        InPopup(popup->focusWidget() != nullptr ? popup->focusWidget() : popup, command);
+        QWidget* const list = popup->focusWidget() != nullptr ? popup->focusWidget() : popup;
+        if (command == Command::Back) {
+            // Back closes the list without a choice; the menu has no back.
+            Press(list, Qt::Key_Escape);
+        } else {
+            InList(list, command);
+        }
         return;
     }
     QWidget* const focus =
         QApplication::focusWidget() != nullptr ? QApplication::focusWidget() : window;
     if (qobject_cast<QDialog*>(window) == nullptr) {
-        InMenu(focus, command);
+        InList(focus, command);
         return;
     }
     InDialog(window, focus, command);
