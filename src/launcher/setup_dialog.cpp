@@ -444,57 +444,44 @@ struct Slider {
     int top;
 };
 
-struct Stick {
-    int group;
-    const wchar_t* text;
-    std::string_view name;
-    RECT area;
-    std::array<Slider, 2> sliders;
-};
-
-// The input config's "analog_deadzone = leftjoystick, min, max" lines, with GR2Launcher's labels.
-constexpr std::array Sticks{
-    Stick{IdLeftStickGroup,
-          L"Left Stick Deadzone",
-          "leftjoystick",
-          {18, 288, 290, 396},
-          {Slider{IdLeftMinLabel, IdLeftMin, IdLeftMinValue, L"Min Deadzone (def:25 max:127)", 306},
-           Slider{IdLeftMaxLabel, IdLeftMax, IdLeftMaxValue, L"Max Deadzone (def:127 max:127)",
-                  348}}},
-    Stick{IdRightStickGroup,
-          L"Right Stick Deadzone",
-          "rightjoystick",
-          {300, 288, 577, 396},
-          {Slider{IdRightMinLabel, IdRightMin, IdRightMinValue, L"Min Deadzone (def:15 max:127)",
-                  306},
-           Slider{IdRightMaxLabel, IdRightMax, IdRightMaxValue, L"Max Deadzone (def:127 max:127)",
-                  348}}},
-};
-
-struct Trigger {
+struct Axis {
     int group;
     const wchar_t* text;
     RECT area;
     std::array<Slider, 2> sliders;
 };
 
-// The triggers' deadzone lines, after the sticks in the order of AxisNames. A trigger keeps its
-// maximum above its minimum: moving one past the other moves the other with it.
-constexpr std::array Triggers{
-    Trigger{IdLeftTriggerGroup,
-            L"Left Trigger Deadzone",
-            {18, 402, 290, 510},
-            {Slider{IdLeftTriggerLabel, IdLeftTrigger, IdLeftTriggerValue,
-                    L"Min Deadzone (def:1 max:126)", 420},
-             Slider{IdLeftTriggerMaxLabel, IdLeftTriggerMax, IdLeftTriggerMaxValue,
-                    L"Max Deadzone (def:127 max:127)", 462}}},
-    Trigger{IdRightTriggerGroup,
-            L"Right Trigger Deadzone",
-            {300, 402, 577, 510},
-            {Slider{IdRightTriggerLabel, IdRightTrigger, IdRightTriggerValue,
-                    L"Min Deadzone (def:1 max:126)", 420},
-             Slider{IdRightTriggerMaxLabel, IdRightTriggerMax, IdRightTriggerMaxValue,
-                    L"Max Deadzone (def:127 max:127)", 462}}},
+// The input config's "analog_deadzone = leftjoystick, min, max" lines, the sticks and then the
+// triggers in the order of AxisNames, with GR2Launcher's labels. A trigger keeps its maximum above
+// its minimum: moving one past the other moves the other with it.
+constexpr std::array Axes{
+    Axis{IdLeftStickGroup,
+         L"Left Stick Deadzone",
+         {18, 288, 290, 396},
+         {Slider{IdLeftMinLabel, IdLeftMin, IdLeftMinValue, L"Min Deadzone (def:25 max:127)", 306},
+          Slider{IdLeftMaxLabel, IdLeftMax, IdLeftMaxValue, L"Max Deadzone (def:127 max:127)",
+                 348}}},
+    Axis{IdRightStickGroup,
+         L"Right Stick Deadzone",
+         {300, 288, 577, 396},
+         {Slider{IdRightMinLabel, IdRightMin, IdRightMinValue, L"Min Deadzone (def:15 max:127)",
+                 306},
+          Slider{IdRightMaxLabel, IdRightMax, IdRightMaxValue, L"Max Deadzone (def:127 max:127)",
+                 348}}},
+    Axis{IdLeftTriggerGroup,
+         L"Left Trigger Deadzone",
+         {18, 402, 290, 510},
+         {Slider{IdLeftTriggerLabel, IdLeftTrigger, IdLeftTriggerValue,
+                 L"Min Deadzone (def:1 max:126)", 420},
+          Slider{IdLeftTriggerMaxLabel, IdLeftTriggerMax, IdLeftTriggerMaxValue,
+                 L"Max Deadzone (def:127 max:127)", 462}}},
+    Axis{IdRightTriggerGroup,
+         L"Right Trigger Deadzone",
+         {300, 402, 577, 510},
+         {Slider{IdRightTriggerLabel, IdRightTrigger, IdRightTriggerValue,
+                 L"Min Deadzone (def:1 max:126)", 420},
+          Slider{IdRightTriggerMaxLabel, IdRightTriggerMax, IdRightTriggerMaxValue,
+                 L"Max Deadzone (def:127 max:127)", 462}}},
 };
 
 // The sliders of the System Menu's Camera Configuration page, in its order. Each shows 0 to 100,
@@ -1396,35 +1383,21 @@ void VerifyGameFiles(HWND window, Dialog& dialog) {
 }
 
 void ShowDeadzones(const Dialog& dialog, const Deadzones& deadzones) {
-    for (size_t i = 0; i < Sticks.size(); ++i) {
-        for (size_t j = 0; j < Sticks[i].sliders.size(); ++j) {
-            const Slider& slider = Sticks[i].sliders[j];
+    for (size_t i = 0; i < Axes.size(); ++i) {
+        for (size_t j = 0; j < Axes[i].sliders.size(); ++j) {
+            const Slider& slider = Axes[i].sliders[j];
             SendMessageW(Item(dialog, slider.bar), TBM_SETPOS, TRUE, deadzones[i][j]);
             SetWindowTextW(Item(dialog, slider.value), std::to_wstring(deadzones[i][j]).c_str());
-        }
-    }
-    for (size_t i = 0; i < Triggers.size(); ++i) {
-        for (size_t j = 0; j < Triggers[i].sliders.size(); ++j) {
-            const Slider& slider = Triggers[i].sliders[j];
-            const int value = deadzones[FirstTrigger + i][j];
-            SendMessageW(Item(dialog, slider.bar), TBM_SETPOS, TRUE, value);
-            SetWindowTextW(Item(dialog, slider.value), std::to_wstring(value).c_str());
         }
     }
 }
 
 Deadzones ShownDeadzones(const Dialog& dialog) {
     Deadzones deadzones{};
-    for (size_t i = 0; i < Sticks.size(); ++i) {
-        for (size_t j = 0; j < Sticks[i].sliders.size(); ++j) {
+    for (size_t i = 0; i < Axes.size(); ++i) {
+        for (size_t j = 0; j < Axes[i].sliders.size(); ++j) {
             deadzones[i][j] = static_cast<int>(
-                SendMessageW(Item(dialog, Sticks[i].sliders[j].bar), TBM_GETPOS, 0, 0));
-        }
-    }
-    for (size_t i = 0; i < Triggers.size(); ++i) {
-        for (size_t j = 0; j < Triggers[i].sliders.size(); ++j) {
-            deadzones[FirstTrigger + i][j] = static_cast<int>(
-                SendMessageW(Item(dialog, Triggers[i].sliders[j].bar), TBM_GETPOS, 0, 0));
+                SendMessageW(Item(dialog, Axes[i].sliders[j].bar), TBM_GETPOS, 0, 0));
         }
     }
     return deadzones;
@@ -1513,21 +1486,18 @@ void ShowSliderValue(const Dialog& dialog, HWND bar) {
             Item(dialog, IdSaturationValue),
             Percent(Settings::SaturationLevels.Percent(static_cast<int>(value))).c_str());
     }
-    for (const Stick& stick : Sticks) {
-        for (const Slider& slider : stick.sliders) {
-            if (slider.bar == GetDlgCtrlID(bar)) {
-                SetWindowTextW(Item(dialog, slider.value), std::to_wstring(value).c_str());
-            }
-        }
-    }
-    for (const Trigger& trigger : Triggers) {
-        for (size_t j = 0; j < trigger.sliders.size(); ++j) {
-            if (trigger.sliders[j].bar != GetDlgCtrlID(bar)) {
+    for (size_t i = 0; i < Axes.size(); ++i) {
+        const Axis& axis = Axes[i];
+        for (size_t j = 0; j < axis.sliders.size(); ++j) {
+            if (axis.sliders[j].bar != GetDlgCtrlID(bar)) {
                 continue;
             }
-            SetWindowTextW(Item(dialog, trigger.sliders[j].value), std::to_wstring(value).c_str());
+            SetWindowTextW(Item(dialog, axis.sliders[j].value), std::to_wstring(value).c_str());
+            if (i < FirstTrigger) {
+                continue;
+            }
             // Moving one past the other moves the other with it.
-            const Slider& other = trigger.sliders[1 - j];
+            const Slider& other = axis.sliders[1 - j];
             const HWND other_bar = Item(dialog, other.bar);
             const LRESULT shown = SendMessageW(other_bar, TBM_GETPOS, 0, 0);
             const LRESULT pushed = j == 0 ? std::max(shown, value + 1) : std::min(shown, value - 1);
@@ -2645,18 +2615,14 @@ void Build(HWND window, Dialog& dialog) {
         SendMessageW(bar, TBM_SETRANGE, FALSE, MAKELPARAM(low, high));
         controller_order.push_back(bar);
     };
-    for (const Stick& stick : Sticks) {
-        controller_order.push_back(
-            add(WC_BUTTONW, stick.text, BS_GROUPBOX, stick.group, stick.area));
-        for (const Slider& slider : stick.sliders) {
-            add_group_slider(slider, stick.area, DeadzoneLow, DeadzoneHigh);
-        }
-    }
-    for (const Trigger& trigger : Triggers) {
-        controller_order.push_back(
-            add(WC_BUTTONW, trigger.text, BS_GROUPBOX, trigger.group, trigger.area));
-        add_group_slider(trigger.sliders[0], trigger.area, DeadzoneLow, TriggerDeadzoneHigh);
-        add_group_slider(trigger.sliders[1], trigger.area, DeadzoneLow + 1, DeadzoneHigh);
+    for (size_t i = 0; i < Axes.size(); ++i) {
+        const Axis& axis = Axes[i];
+        const bool trigger = i >= FirstTrigger;
+        controller_order.push_back(add(WC_BUTTONW, axis.text, BS_GROUPBOX, axis.group, axis.area));
+        add_group_slider(axis.sliders[0], axis.area, DeadzoneLow,
+                         trigger ? TriggerDeadzoneHigh : DeadzoneHigh);
+        add_group_slider(axis.sliders[1], axis.area, trigger ? DeadzoneLow + 1 : DeadzoneLow,
+                         DeadzoneHigh);
     }
     controller_order.push_back(add(WC_BUTTONW, L"Controller Sensitivity", BS_GROUPBOX,
                                    IdSensitivityGroup, SensitivityGroup));
