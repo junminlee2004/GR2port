@@ -85,112 +85,67 @@ void Build() {
     const std::array<std::span<const u32>, Scene::EnemyLists> fragment{
         body, body, boss, boss, core, core, core, core, core_alpha, core_alpha,
     };
+    const std::array texture_sets{Textures::SetLayout()};
     const std::array forward_sets{Textures::SetLayout(), SelfTranslucent::SetLayout()};
-    const std::array depth_sets{Textures::SetLayout()};
-    bool built = true;
-    for (u32 list = 0; list < Scene::EnemySelfTranslucentLists; list++) {
-        g_forward[list] =
-            CreateGraphicsPipeline(*g_device, {
-                                                  .vertex = vertex[list],
-                                                  .fragment = fragment[list],
-                                                  .color = g_scene_format,
-                                                  .depth = g_depth_format,
-                                                  .cull = vk::CullModeFlagBits::eBack,
-                                                  .depth_test = true,
-                                                  .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                                                  .push_constant_bytes = sizeof(DrawPush),
-                                                  .set_layouts = forward_sets,
-                                              });
-        g_depth[list] =
-            CreateGraphicsPipeline(*g_device, {
-                                                  .vertex = vertex[list],
-                                                  .depth = g_depth_format,
-                                                  .cull = vk::CullModeFlagBits::eBack,
-                                                  .depth_test = true,
-                                                  .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                                                  .push_constant_bytes = sizeof(DrawPush),
-                                                  .set_layouts = depth_sets,
-                                              });
-        built = built && g_forward[list].pipeline && g_depth[list].pipeline;
-    }
-    // In SelfTranslucent's targets the game draws the cores with its state for the effects inside
-    // the skin: no culling, and the stencil set to its reference.
-    const std::array self_translucent_sets{Textures::SetLayout()};
-    for (u32 list = Scene::EnemySelfTranslucentLists; list < Scene::EnemyAlphaLists; list++) {
-        g_forward[list] =
-            CreateGraphicsPipeline(*g_device, {
-                                                  .vertex = vertex[list],
-                                                  .fragment = fragment[list],
-                                                  .color = SelfTranslucent::ColorFormat,
-                                                  .depth = SelfTranslucent::DepthFormat,
-                                                  .depth_test = true,
-                                                  .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                                                  .stencil_replace = true,
-                                                  .push_constant_bytes = sizeof(DrawPush),
-                                                  .set_layouts = self_translucent_sets,
-                                              });
-        built = built && g_forward[list].pipeline;
-    }
-    // After the sky the game blends the cores again by their alpha, without depth writes, and
-    // keeps the target's alpha.
-    constexpr vk::PipelineColorBlendAttachmentState AlphaBlend{
-        .blendEnable = true,
-        .srcColorBlendFactor = vk::BlendFactor::eSrcAlpha,
-        .dstColorBlendFactor = vk::BlendFactor::eOneMinusSrcAlpha,
-        .colorBlendOp = vk::BlendOp::eAdd,
-        .srcAlphaBlendFactor = vk::BlendFactor::eZero,
-        .dstAlphaBlendFactor = vk::BlendFactor::eOne,
-        .alphaBlendOp = vk::BlendOp::eAdd,
-        .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
-                          vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA,
+    const GraphicsPipelineInfo base{
+        .depth = g_depth_format,
+        .cull = vk::CullModeFlagBits::eBack,
+        .depth_test = true,
+        .depth_compare = vk::CompareOp::eGreaterOrEqual,
+        .push_constant_bytes = sizeof(DrawPush),
+        .set_layouts = texture_sets,
     };
-    const std::array alpha_sets{Textures::SetLayout()};
-    for (u32 list = Scene::EnemyAlphaLists; list < Scene::EnemyLists; list++) {
-        g_forward[list] =
-            CreateGraphicsPipeline(*g_device, {
-                                                  .vertex = vertex[list],
-                                                  .fragment = fragment[list],
-                                                  .color = g_scene_format,
-                                                  .depth = g_depth_format,
-                                                  .cull = vk::CullModeFlagBits::eBack,
-                                                  .depth_test = true,
-                                                  .depth_write = false,
-                                                  .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                                                  .blend = &AlphaBlend,
-                                                  .push_constant_bytes = sizeof(DrawPush),
-                                                  .set_layouts = alpha_sets,
-                                              });
-        built = built && g_forward[list].pipeline;
+    bool built = true;
+    const auto create = [&built](const GraphicsPipelineInfo& info) {
+        const Pipeline pipeline = CreateGraphicsPipeline(*g_device, info);
+        built = built && pipeline.pipeline;
+        return pipeline;
+    };
+    for (u32 list = 0; list < Scene::EnemyLists; list++) {
+        GraphicsPipelineInfo info = base;
+        info.vertex = vertex[list];
+        if (list < Scene::EnemySelfTranslucentLists) {
+            g_depth[list] = create(info);
+            info.set_layouts = forward_sets;
+        }
+        info.fragment = fragment[list];
+        info.color = g_scene_format;
+        if (list >= Scene::EnemyAlphaLists) {
+            // After the sky the game blends the cores again by their alpha, without depth writes,
+            // and keeps the target's alpha.
+            info.depth_write = false;
+            info.alpha_blend = true;
+            info.keep_target_alpha = true;
+        } else if (list >= Scene::EnemySelfTranslucentLists) {
+            // In SelfTranslucent's targets the game draws the cores with its state for the effects
+            // inside the skin: no culling, and the stencil set to its reference.
+            info.color = SelfTranslucent::ColorFormat;
+            info.depth = SelfTranslucent::DepthFormat;
+            info.cull = vk::CullModeFlagBits::eNone;
+            info.stencil_replace = true;
+        }
+        g_forward[list] = create(info);
     }
     if (Velocity::CharacterMotion()) {
-        g_motion =
-            CreateGraphicsPipeline(*g_device, {
-                                                  .vertex = ENEMY_MOTION_VERT,
-                                                  .fragment = ENEMY_MOTION_FRAG,
-                                                  .color = Velocity::CharacterMotionFormat,
-                                                  .depth = g_depth_format,
-                                                  .cull = vk::CullModeFlagBits::eBack,
-                                                  .depth_test = true,
-                                                  .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                                                  .push_constant_bytes = sizeof(MotionPush),
-                                                  .set_layouts = depth_sets,
-                                              });
-        built = built && g_motion.pipeline;
+        GraphicsPipelineInfo motion = base;
+        motion.vertex = ENEMY_MOTION_VERT;
+        motion.fragment = ENEMY_MOTION_FRAG;
+        motion.color = Velocity::CharacterMotionFormat;
+        motion.push_constant_bytes = sizeof(MotionPush);
+        g_motion = create(motion);
     }
     if (Velocity::CharacterMotion() && FrameGeneration::CharacterSetLayout()) {
         const std::array warp_sets{Textures::SetLayout(), FrameGeneration::CharacterSetLayout()};
-        g_warp =
-            CreateGraphicsPipeline(*g_device, {
-                                                  .vertex = ENEMY_WARP_VERT,
-                                                  .fragment = ENEMY_WARP_FRAG,
-                                                  .color = Ui::TargetFormat,
-                                                  .depth = FrameGeneration::CharacterDepthFormat,
-                                                  .cull = vk::CullModeFlagBits::eBack,
-                                                  .depth_test = true,
-                                                  .push_constant_bytes = sizeof(MotionPush),
-                                                  .set_layouts = warp_sets,
-                                              });
-        built = built && g_warp.pipeline;
+        g_warp = create({
+            .vertex = ENEMY_WARP_VERT,
+            .fragment = ENEMY_WARP_FRAG,
+            .color = Ui::TargetFormat,
+            .depth = FrameGeneration::CharacterDepthFormat,
+            .cull = vk::CullModeFlagBits::eBack,
+            .depth_test = true,
+            .push_constant_bytes = sizeof(MotionPush),
+            .set_layouts = warp_sets,
+        });
     }
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now() - start)
