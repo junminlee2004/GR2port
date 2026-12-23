@@ -11,6 +11,7 @@
 
 #include "texture_slots.glsl"
 #include "frame_texel.glsl"
+#include "highlight.glsl"
 layout(set = 0, binding = 0) uniform textureCube cubes[];
 layout(set = 0, binding = 2) uniform sampler clamp_sampler;
 layout(set = 1, binding = 0) uniform sampler2DArrayShadow shadow_map;
@@ -37,8 +38,6 @@ layout(location = 0) out vec4 color;
 layout(constant_id = 0) const uint GlassOutput = 0u;
 const uint RefractedOutput = 0u;
 const uint ThroughOutput = 1u;
-
-const float Pi = 3.14159265;
 
 // One tap of the key light's shadow, in the point's cascade. It reads level 0 by name: implicit
 // derivatives are undefined in these branches and lose the device on Intel's Windows driver.
@@ -111,15 +110,9 @@ void main() {
     const float n_dot_h = clamp(dot(n, halfway), 0.0, 1.0);
     const float rough = max(materials.materials[index].roughness, 1e-6);
     const float a2 = rough * rough;
-    const float d_term = n_dot_h * n_dot_h * (a2 - 1.0) + 1.0;
-    const float ggx = a2 / (Pi * d_term * d_term);
-    const float visibility =
-        1.0 / ((n_dot_v + sqrt(a2 + (1.0 - a2) * n_dot_v * n_dot_v)) *
-               (n_dot_l + sqrt(a2 + (1.0 - a2) * n_dot_l * n_dot_l)));
-    const float highlight_fresnel = pow(clamp(1.0 + dot(ray, halfway), 0.0, 1.0), 5.0);
-    const vec3 highlight = (reflectance + (1.0 - reflectance) * highlight_fresnel) * ggx *
-                           visibility * n_dot_l * KeyShadow() *
-                           materials.materials[index].light_color.rgb;
+    const float visibility = 1.0 / (VisibilityTerm(a2, n_dot_v) * VisibilityTerm(a2, n_dot_l));
+    const vec3 highlight = Schlick(reflectance, ray, halfway) * Ggx(a2, n_dot_h) * visibility *
+                           n_dot_l * KeyShadow() * materials.materials[index].light_color.rgb;
 
     // The ambient radiance along the reflection, in world space.
     const float gloss = 1.0 - rough;

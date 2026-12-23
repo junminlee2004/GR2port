@@ -11,6 +11,7 @@
 #include "view_place.glsl"
 #include "point_lights.glsl"
 #include "frame_texel.glsl"
+#include "highlight.glsl"
 
 #include "texture_slots.glsl"
 layout(set = 0, binding = 0) uniform textureCube cubes[];
@@ -39,7 +40,6 @@ layout(push_constant) uniform Constants {
 
 layout(location = 0) out vec4 color;
 
-const float Pi = 3.14159265;
 const vec3 LumaWeights = vec3(0.299, 0.587, 0.114);
 const float ShadowFadeRange = 0.1;
 // The distance the depth under a surface is read behind it, in the first cascade and the others.
@@ -283,9 +283,53 @@ vec3 Tone(vec3 c) {
     return mix(t, t - f + f2 * f2, step(vec3(1.0), t)) / LIGHT.toning;
 }
 
-// The game's LightPass, IBL and Resolve programs in one pass.
-void main() {
+// What the ambient occlusion takes at a place of the frame, less with distance. At the scene's size
+// its sampler is nearest, at half size linear. A frame smaller than the images holds its occlusion
+// in their top left too.
+float Occluded(vec2 uv, vec2 frame_size, float distance_to_eye) {
+    const vec2 image = vec2(textureSize(scene_depth, 0));
+    const vec2 occlusion_image = vec2(textureSize(occlusion, 0));
+    const vec2 occlusion_frame =
+        occlusion_image == image ? frame_size : floor((frame_size + 1.0) * 0.5);
+    const vec2 occlusion_uv =
+        mix(uv,
+            FrameTexel(uv * occlusion_frame, occlusion_frame, occlusion_image) / occlusion_image,
+            lessThan(frame_size, image));
+    return textureLod(occlusion, occlusion_uv, 0.0).r *
+           (1.0 - clamp((distance_to_eye - OcclusionStart) * OcclusionRange, 0.0, 1.0));
+}
+
+// Comic shading: the occluders' shade on the ambient light, bands, then the fades to the gradation
+// and the background.
+vec3 ComicShade(vec3 lit, vec3 ambient, vec3 position, vec3 to_point, float distance_to_eye) {
+    ambient *= LIGHT.ibl_intensity;
+    if (distance_to_eye < LIGHT.occluder_end) {
+        const float strength = LIGHT.occluder_intensity * max(1.0 - dot(lit, LumaWeights), 0.0);
+        ambient *= OccluderShade(position, strength);
+    }
+    vec3 shaded = Tone(max(lit + ambient, vec3(0.0)));
+    const float gradation_amount =
+        clamp((distance_to_eye - LIGHT.gradation_start) * LIGHT.gradation_range, 0.0, 1.0);
+    [[branch]] if (gradation_amount > 0.0) {
+        const vec3 sky_ray = normalize(mat3(LIGHT.view_to_sky) * to_point);
+        const vec3 gradation = mix(mix(LIGHT.gradation_middle.rgb, LIGHT.gradation_low.rgb,
+                                       max(-sky_ray.y, 0.0)),
+                                   LIGHT.gradation_high.rgb, max(sky_ray.y, 0.0));
+        shaded = mix(shaded, gradation, gradation_amount);
+    }
+    const float background_amount =
+        clamp((distance_to_eye - LIGHT.background_start) * LIGHT.background_range, 0.0, 1.0) *
+        LIGHT.background_intensity;
+    if (background_amount > 0.0 && HAS_CUBE(LIGHT.radiance[0])) {
+        const vec3 sky_ray = normalize(mat3(LIGHT.view_to_sky) * to_point);
+        shaded = mix(shaded, ReadCube(LIGHT.radiance[0], sky_ray, LIGHT.background_lod),
+                     background_amount);
+    }
+    return shaded;
+}
+
 #ifdef SPEEDUPS
+void LoadLight() {
     g_light.shadow_projection = light.shadow_projection;
     g_light.inverse_shadow_projection = light.inverse_shadow_projection;
     g_light.irradiance = light.irradiance;
@@ -339,6 +383,13 @@ void main() {
         g_occluders[i] = light.occluder_spheres[i];
     }
 #endif
+}
+#endif
+
+// The game's LightPass, IBL and Resolve programs in one pass.
+void main() {
+#ifdef SPEEDUPS
+    LoadLight();
 #endif
     const ivec2 pixel = ivec2(gl_FragCoord.xy);
     const float depth = texelFetch(scene_depth, pixel, 0).r;
@@ -376,19 +427,7 @@ void main() {
     const vec4 surface = texelFetch(surface_material, pixel, 0);
     const float drawn_line = texelFetch(world_lines, pixel, 0).r;
     const float translucency = surface.b;
-    // What the ambient occlusion takes. At the scene's size its sampler is nearest, at half size
-    // linear. A frame smaller than the images holds its occlusion in their top left too.
-    const vec2 image = vec2(textureSize(scene_depth, 0));
-    const vec2 occlusion_image = vec2(textureSize(occlusion, 0));
-    const vec2 occlusion_frame =
-        occlusion_image == image ? frame_size : floor((frame_size + 1.0) * 0.5);
-    const vec2 occlusion_uv =
-        mix(uv,
-            FrameTexel(uv * occlusion_frame, occlusion_frame, occlusion_image) / occlusion_image,
-            lessThan(frame_size, image));
-    const float occluded =
-        textureLod(occlusion, occlusion_uv, 0.0).r *
-        (1.0 - clamp((distance_to_eye - OcclusionStart) * OcclusionRange, 0.0, 1.0));
+    const float occluded = Occluded(uv, frame_size, distance_to_eye);
     const float key_open = 1.0 - min(occluded * max(1.0 - 4.0 * translucency, 0.0), 1.0);
     const float ambient_open = 1.0 - min(occluded, 1.0);
     // The lines and the hatching in occluded places darken or lighten by the contour colour, with
@@ -481,14 +520,9 @@ void main() {
         const vec3 diffuse = albedo - reflectance;
         const vec3 halfway = normalize(-to_point - travel);
         const float n_dot_h = clamp(dot(normal, halfway), 0.0, 1.0);
-        const float fresnel = pow(clamp(1.0 + dot(to_point, halfway), 0.0, 1.0), 5.0);
-        const float d_term = n_dot_h * n_dot_h * (a2 - 1.0) + 1.0;
-        const float ggx = a2 / (Pi * d_term * d_term);
-        const float visibility =
-            1.0 / ((n_dot_v + sqrt(a2 + (1.0 - a2) * n_dot_v * n_dot_v)) *
-                   (n_dot_l + sqrt(a2 + (1.0 - a2) * n_dot_l * n_dot_l)));
+        const float visibility = 1.0 / (VisibilityTerm(a2, n_dot_v) * VisibilityTerm(a2, n_dot_l));
         const vec3 highlight =
-            key_open * (reflectance + (1.0 - reflectance) * fresnel) * ggx * visibility;
+            key_open * Schlick(reflectance, to_point, halfway) * Ggx(a2, n_dot_h) * visibility;
         lit = LIGHT.light_color.rgb * visible * key_open * n_dot_l * (highlight + diffuse / Pi);
     }
 
@@ -504,7 +538,7 @@ void main() {
     // thin surfaces toward the eye. ~0, or an index past the lights, ends the list.
     if (light_index < MaxPointLights) {
         const float key_reach = 1.0 + LIGHT.shadow_influence * (n_dot_l * visible - 1.0);
-        const float view_term = n_dot_v + sqrt(a2 + (1.0 - a2) * n_dot_v * n_dot_v);
+        const float view_term = VisibilityTerm(a2, n_dot_v);
         // ShadowTrace's screen-space shadow, which each light takes by its share.
         const float traced =
             LIGHT.shadow_trace != 0u ? texelFetch(traced_shadow, pixel, 0).x : 0.0;
@@ -530,13 +564,10 @@ void main() {
             const vec3 diffuse = albedo - reflectance;
             const vec3 middle = normalize(toward - to_point);
             const float n_dot_middle = clamp(dot(normal, middle), 0.0, 1.0);
-            const float edge = pow(clamp(1.0 + dot(to_point, middle), 0.0, 1.0), 5.0);
             const float spread = 1.0 - n_dot_middle * n_dot_middle * (1.0 - a2);
             const float point_ggx = a2 / (Pi * spread * spread);
-            const float point_visibility =
-                1.0 / (view_term *
-                       (n_dot_toward + sqrt(a2 + (1.0 - a2) * n_dot_toward * n_dot_toward)));
-            const vec3 point_highlight = key_open * (reflectance + (1.0 - reflectance) * edge) *
+            const float point_visibility = 1.0 / (view_term * VisibilityTerm(a2, n_dot_toward));
+            const vec3 point_highlight = key_open * Schlick(reflectance, to_point, middle) *
                                          point_ggx * point_visibility;
             lit += point.color * fade *
                    (key_open * n_dot_toward * (point_highlight + diffuse / Pi) + passed * diffuse);
@@ -544,29 +575,6 @@ void main() {
     }
     lit = max(lit, vec3(0.0)) + 6.0 * surface.a * albedo;
 
-    // Comic shading: the occluders' shade, bands, then the fades to the gradation and background.
-    ambient *= LIGHT.ibl_intensity;
-    if (distance_to_eye < LIGHT.occluder_end) {
-        const float strength = LIGHT.occluder_intensity * max(1.0 - dot(lit, LumaWeights), 0.0);
-        ambient *= OccluderShade(position, strength);
-    }
-    vec3 shaded = Tone(max(lit + ambient, vec3(0.0)));
-    const float gradation_amount =
-        clamp((distance_to_eye - LIGHT.gradation_start) * LIGHT.gradation_range, 0.0, 1.0);
-    [[branch]] if (gradation_amount > 0.0) {
-        const vec3 sky_ray = normalize(mat3(LIGHT.view_to_sky) * to_point);
-        const vec3 gradation = mix(mix(LIGHT.gradation_middle.rgb, LIGHT.gradation_low.rgb,
-                                       max(-sky_ray.y, 0.0)),
-                                   LIGHT.gradation_high.rgb, max(sky_ray.y, 0.0));
-        shaded = mix(shaded, gradation, gradation_amount);
-    }
-    const float background_amount =
-        clamp((distance_to_eye - LIGHT.background_start) * LIGHT.background_range, 0.0, 1.0) *
-        LIGHT.background_intensity;
-    if (background_amount > 0.0 && HAS_CUBE(LIGHT.radiance[0])) {
-        const vec3 sky_ray = normalize(mat3(LIGHT.view_to_sky) * to_point);
-        shaded = mix(shaded, ReadCube(LIGHT.radiance[0], sky_ray, LIGHT.background_lod),
-                     background_amount);
-    }
+    const vec3 shaded = ComicShade(lit, ambient, position, to_point, distance_to_eye);
     color = vec4(shaded * (1.0 + (2.0 * LIGHT.contour_color.rgb - 1.0) * line), 1.0);
 }
