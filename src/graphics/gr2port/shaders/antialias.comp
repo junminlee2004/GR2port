@@ -188,34 +188,25 @@ void main() {
         }
 
         // The pixel's offset across the edge: from the nearer end, or the sub-pixel blend.
-        const float luma_nswe = luma_ns + luma_we;
-        const float luma_corners = luma_east + luma_west;
-        const bool below = luma_m < luma_half;
-        const float subpixel_sum = 2.0 * luma_nswe + luma_corners;
-        const float range_inverse = 1.0 / range;
-        const float distance_n_y = position.y - end_n.y;
         const float distance_n_x = position.x - end_n.x;
-        const float subpixel_a = uintBitsToFloat(0x3daaaaabu) * subpixel_sum + -luma_m;
-        const float distance_p_y = end_p.y - position.y;
+        const float distance_n_y = position.y - end_n.y;
         const float distance_p_x = end_p.x - position.x;
-        const float subpixel_b = clamp(abs(subpixel_a) * range_inverse, 0.0, 1.0);
+        const float distance_p_y = end_p.y - position.y;
         const float distance_n = horizontal ? distance_n_x : distance_n_y;
         const float distance_p = horizontal ? distance_p_x : distance_p_y;
-        const float subpixel_c = -2.0 * subpixel_b + 3.0;
-        const float subpixel_d = subpixel_b * subpixel_b;
-        const float span = distance_n + distance_p;
         const bool direction_n = distance_n < distance_p;
+        const bool below = luma_m < luma_half;
         const bool good_n = (0.0 > luma_end_n) != below;
         const bool good_p = (0.0 > luma_end_p) != below;
-        const float subpixel_e = subpixel_d * subpixel_c;
-        const float span_inverse = 1.0 / -span;
-        const float nearer = min(distance_n, distance_p);
-        const float subpixel_f = subpixel_e * subpixel_e;
-        const float pixel_offset = span_inverse * nearer + 0.5;
         const bool good = (good_p && !direction_n) || (good_n && direction_n);
-        const float subpixel_h = 0.75 * subpixel_f;
-        const float offset_good = good ? pixel_offset : 0.0;
-        const float final_offset = max(offset_good, subpixel_h);
+        const float pixel_offset =
+            1.0 / -(distance_n + distance_p) * min(distance_n, distance_p) + 0.5;
+        // 0x3daaaaab is 1/12: the weighted mean of the eight neighbours.
+        const float mean = uintBitsToFloat(0x3daaaaabu) *
+                           (2.0 * (luma_ns + luma_we) + (luma_east + luma_west));
+        const float contrast = clamp(abs(mean + -luma_m) * (1.0 / range), 0.0, 1.0);
+        const float blend = contrast * contrast * (-2.0 * contrast + 3.0);
+        const float final_offset = max(good ? pixel_offset : 0.0, 0.75 * (blend * blend));
         const float moved_y = length_sign * final_offset + position.y;
         const float moved_x = length_sign * final_offset + position.x;
         color = textureLod(COLOR,
