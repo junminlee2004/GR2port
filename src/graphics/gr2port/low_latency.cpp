@@ -96,7 +96,7 @@ bool IsDrawSemaphore(u32 semaphore) {
 }
 
 void Marker(vk::LatencyMarkerNV marker, u64 frame) {
-    if (frame == 0) {
+    if (frame == 0 || Mode() != Setting::Reflex) {
         return;
     }
     std::shared_lock lock{g_swapchain_mutex};
@@ -299,9 +299,7 @@ void AfterWait(u32 semaphore) {
     const Clock::duration waited = Clock::now() - g_wait_start;
     g_draw_ns.fetch_add(Nanoseconds(waited), std::memory_order_relaxed);
     g_handed.store(g_frame, std::memory_order_release);
-    if (Mode() == Setting::Reflex) {
-        Marker(vk::LatencyMarkerNV::eSimulationEnd, g_frame);
-    }
+    Marker(vk::LatencyMarkerNV::eSimulationEnd, g_frame);
     Follow(waited);
 }
 
@@ -314,9 +312,7 @@ void Draws(u64 frame) {
         std::scoped_lock lock{g_captured_mutex};
         g_captured[frame % g_captured.size()] = {frame, handed};
     }
-    if (Mode() == Setting::Reflex) {
-        Marker(vk::LatencyMarkerNV::eRendersubmitStart, handed);
-    }
+    Marker(vk::LatencyMarkerNV::eRendersubmitStart, handed);
 }
 
 u64 FrameOf(u64 frame) {
@@ -360,9 +356,7 @@ void SwapchainGone() {
 }
 
 void Submitted(u64 frame) {
-    if (Mode() == Setting::Reflex) {
-        Marker(vk::LatencyMarkerNV::eRendersubmitEnd, frame);
-    }
+    Marker(vk::LatencyMarkerNV::eRendersubmitEnd, frame);
 }
 
 void BeforePresent(u64 frame) {
@@ -377,9 +371,7 @@ void BeforePresent(u64 frame) {
 }
 
 void AfterPresent(u64 frame) {
-    if (Mode() == Setting::Reflex) {
-        Marker(vk::LatencyMarkerNV::ePresentEnd, frame);
-    }
+    Marker(vk::LatencyMarkerNV::ePresentEnd, frame);
 }
 
 std::string Report(double seconds) {
