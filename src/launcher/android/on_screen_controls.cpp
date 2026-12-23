@@ -23,10 +23,13 @@
 #include "imgui/imgui_layer.h"
 #include "imgui/imgui_texture.h"
 #include "input/input_handler.h"
+#include "launcher/android/jni_text.h"
 
 namespace {
 
 using json = nlohmann::json;
+using Gr2Port::Launcher::Bytes;
+using Gr2Port::Launcher::Utf8;
 using Gr2Port::Settings::OnScreen;
 
 // A sprite that shows: its corners in the window's pixels and in the sheet, 0 to 1 across it.
@@ -96,13 +99,6 @@ void Picture::Draw() {
     list->PopClipRect();
 }
 
-jbyteArray Bytes(JNIEnv* env, const std::string& text) {
-    jbyteArray bytes = env->NewByteArray(static_cast<jsize>(text.size()));
-    env->SetByteArrayRegion(bytes, 0, static_cast<jsize>(text.size()),
-                            reinterpret_cast<const jbyte*>(text.data()));
-    return bytes;
-}
-
 } // namespace
 
 // The settings as UTF-8 JSON, or null when they could not be read.
@@ -129,9 +125,7 @@ Java_io_github_junminlee2004_gr2port_OnScreenControls_nativeChange(JNIEnv* env, 
                                                                    jint hide_after,
                                                                    jbyteArray layout) {
     try {
-        std::string text(static_cast<size_t>(env->GetArrayLength(layout)), '\0');
-        env->GetByteArrayRegion(layout, 0, static_cast<jsize>(text.size()),
-                                reinterpret_cast<jbyte*>(text.data()));
+        std::string text = Utf8(env, layout);
         const auto within = [](jint value, u32 low, u32 high) {
             return std::clamp(static_cast<u32>(std::max(value, 0)), low, high);
         };

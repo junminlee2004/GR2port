@@ -29,6 +29,7 @@
 #include "common/logging/log.h"
 #include "common/path_util.h"
 #include "core/recompiled/build.h"
+#include "launcher/android/jni_text.h"
 #include "launcher/launcher.h"
 
 extern char** environ;
@@ -74,7 +75,7 @@ public:
     }
 
     void Show(const std::string& title) {
-        const jbyteArray bytes = Bytes(title);
+        const jbyteArray bytes = Bytes(env, title);
         env->CallVoidMethod(activity, show, bytes);
         env->DeleteLocalRef(bytes);
     }
@@ -86,7 +87,7 @@ public:
         }
         step = text;
         bar = value;
-        const jbyteArray bytes = Bytes(text);
+        const jbyteArray bytes = Bytes(env, text);
         env->CallVoidMethod(activity, update, bytes, static_cast<jint>(value));
         env->DeleteLocalRef(bytes);
     }
@@ -105,13 +106,6 @@ public:
     }
 
 private:
-    jbyteArray Bytes(const std::string& text) {
-        const jbyteArray bytes = env->NewByteArray(static_cast<jsize>(text.size()));
-        env->SetByteArrayRegion(bytes, 0, static_cast<jsize>(text.size()),
-                                reinterpret_cast<const jbyte*>(text.data()));
-        return bytes;
-    }
-
     JNIEnv* env;
     jobject activity;
     jmethodID unpack;

@@ -31,6 +31,7 @@
 #include "input/game_functions.h"
 #include "input/input_handler.h"
 #include "input/pad_bindings.h"
+#include "launcher/android/jni_text.h"
 #include "launcher/input_config.h"
 
 #include "graphics/gr2port/device.h"
@@ -855,20 +856,6 @@ bool Save() {
         UserSettings.Save();
     }
     return saved;
-}
-
-std::string Utf8(JNIEnv* env, jbyteArray bytes) {
-    std::string text(static_cast<size_t>(env->GetArrayLength(bytes)), '\0');
-    env->GetByteArrayRegion(bytes, 0, static_cast<jsize>(text.size()),
-                            reinterpret_cast<jbyte*>(text.data()));
-    return text;
-}
-
-jbyteArray Bytes(JNIEnv* env, const std::string& text) {
-    jbyteArray bytes = env->NewByteArray(static_cast<jsize>(text.size()));
-    env->SetByteArrayRegion(bytes, 0, static_cast<jsize>(text.size()),
-                            reinterpret_cast<const jbyte*>(text.data()));
-    return bytes;
 }
 
 // The pages as the screen takes them, or null when they could not be made.
