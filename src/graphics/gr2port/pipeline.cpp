@@ -78,13 +78,26 @@ vk::ShaderModule CreateModule(const Device& d, std::span<const u32> code) {
     return d.device.createShaderModule(info, nullptr, d.dispatch).value;
 }
 
+vk::PipelineLayout CreateLayout(const Device& d, vk::ShaderStageFlags stages,
+                                u32 push_constant_bytes,
+                                std::span<const vk::DescriptorSetLayout> set_layouts) {
+    const vk::PushConstantRange push{.stageFlags = stages, .size = push_constant_bytes};
+    const vk::PipelineLayoutCreateInfo info{
+        .setLayoutCount = static_cast<u32>(set_layouts.size()),
+        .pSetLayouts = set_layouts.data(),
+        .pushConstantRangeCount = push_constant_bytes != 0 ? 1u : 0u,
+        .pPushConstantRanges = &push,
+    };
+    return d.device.createPipelineLayout(info, nullptr, d.dispatch).value;
+}
+
 // The stages of the pipeline each thread is building, for the report of a fault: the driver
 // compiles them inside the call that makes the pipeline.
 struct Stage {
     const char* name;
     std::span<const u32> code;
 };
-constexpr size_t MaxStages = 5;
+constexpr size_t MaxStages = 2;
 using Stages = std::array<Stage, MaxStages>;
 thread_local Stages t_building{};
 
@@ -129,11 +142,6 @@ u64 Fnv1a(u64 hash, std::span<const std::byte> bytes) {
     return hash;
 }
 
-// FNV-1a over the code's bytes, which tells the shaders apart in a report.
-u64 CodeSum(std::span<const u32> code) {
-    return Fnv1a(FnvBasis, std::as_bytes(code));
-}
-
 std::string Describe(const Stages& building) {
     std::string stages;
     for (const Stage& stage : building) {
@@ -164,6 +172,10 @@ void ReportBuilds(std::chrono::steady_clock::time_point began) {
 }
 
 } // namespace
+
+u64 CodeSum(std::span<const u32> code) {
+    return Fnv1a(FnvBasis, std::as_bytes(code));
+}
 
 std::string PipelineBeingBuilt() {
     return Describe(t_building);
@@ -246,36 +258,15 @@ vk::Sampler CreateSampler(const Device& d, vk::Filter filter, vk::SamplerAddress
 }
 
 Pipeline CreateGraphicsPipeline(const Device& d, const GraphicsPipelineInfo& info) {
-    const Building building{{"vertex", info.vertex},
-                            {"tessellation control", info.tessellation_control},
-                            {"tessellation evaluation", info.tessellation_evaluation},
-                            {"geometry", info.geometry},
-                            {"fragment", info.fragment}};
+    const Building building{{"vertex", info.vertex}, {"fragment", info.fragment}};
     const auto& dl = d.dispatch;
     Pipeline result;
-    const vk::PushConstantRange push{
-        .stageFlags = vk::ShaderStageFlagBits::eAllGraphics,
-        .size = info.push_constant_bytes,
-    };
-    const vk::PipelineLayoutCreateInfo layout_info{
-        .setLayoutCount = static_cast<u32>(info.set_layouts.size()),
-        .pSetLayouts = info.set_layouts.data(),
-        .pushConstantRangeCount = info.push_constant_bytes != 0 ? 1u : 0u,
-        .pPushConstantRanges = &push,
-    };
-    result.layout = d.device.createPipelineLayout(layout_info, nullptr, dl).value;
+    result.layout = CreateLayout(d, vk::ShaderStageFlagBits::eAllGraphics, info.push_constant_bytes,
+                                 info.set_layouts);
 
     const vk::ShaderModule vertex = CreateModule(d, info.vertex);
     const vk::ShaderModule fragment =
         info.fragment.empty() ? vk::ShaderModule{} : CreateModule(d, info.fragment);
-    const vk::ShaderModule geometry =
-        info.geometry.empty() ? vk::ShaderModule{} : CreateModule(d, info.geometry);
-    const bool tessellated =
-        !info.tessellation_control.empty() && !info.tessellation_evaluation.empty();
-    const vk::ShaderModule control =
-        tessellated ? CreateModule(d, info.tessellation_control) : vk::ShaderModule{};
-    const vk::ShaderModule evaluation =
-        tessellated ? CreateModule(d, info.tessellation_evaluation) : vk::ShaderModule{};
     // window_turn.glsl's constant.
     const vk::SpecializationMapEntry turn_entry{.constantID = 101, .size = sizeof(info.turn)};
     const vk::SpecializationInfo turn_info{
@@ -291,25 +282,6 @@ Pipeline CreateGraphicsPipeline(const Device& d, const GraphicsPipelineInfo& inf
         .pName = "main",
         .pSpecializationInfo = turn,
     }};
-    if (tessellated) {
-        stages.push_back({
-            .stage = vk::ShaderStageFlagBits::eTessellationControl,
-            .module = control,
-            .pName = "main",
-        });
-        stages.push_back({
-            .stage = vk::ShaderStageFlagBits::eTessellationEvaluation,
-            .module = evaluation,
-            .pName = "main",
-        });
-    }
-    if (geometry) {
-        stages.push_back({
-            .stage = vk::ShaderStageFlagBits::eGeometry,
-            .module = geometry,
-            .pName = "main",
-        });
-    }
     if (fragment) {
         stages.push_back({
             .stage = vk::ShaderStageFlagBits::eFragment,
@@ -319,10 +291,7 @@ Pipeline CreateGraphicsPipeline(const Device& d, const GraphicsPipelineInfo& inf
         });
     }
     const vk::PipelineVertexInputStateCreateInfo vertex_input{};
-    const vk::PipelineInputAssemblyStateCreateInfo input_assembly{
-        .topology = tessellated ? vk::PrimitiveTopology::ePatchList : info.topology};
-    const vk::PipelineTessellationStateCreateInfo tessellation{.patchControlPoints =
-                                                                   info.patch_control_points};
+    const vk::PipelineInputAssemblyStateCreateInfo input_assembly{.topology = info.topology};
     const vk::PipelineViewportStateCreateInfo viewport{.viewportCount = 1, .scissorCount = 1};
     const vk::PipelineRasterizationStateCreateInfo rasterization{
         .polygonMode = vk::PolygonMode::eFill,
@@ -420,7 +389,6 @@ Pipeline CreateGraphicsPipeline(const Device& d, const GraphicsPipelineInfo& inf
         .pStages = stages.data(),
         .pVertexInputState = &vertex_input,
         .pInputAssemblyState = &input_assembly,
-        .pTessellationState = tessellated ? &tessellation : nullptr,
         .pViewportState = &viewport,
         .pRasterizationState = &rasterization,
         .pMultisampleState = &multisample,
@@ -437,13 +405,6 @@ Pipeline CreateGraphicsPipeline(const Device& d, const GraphicsPipelineInfo& inf
     if (fragment) {
         d.device.destroyShaderModule(fragment, nullptr, dl);
     }
-    if (geometry) {
-        d.device.destroyShaderModule(geometry, nullptr, dl);
-    }
-    if (tessellated) {
-        d.device.destroyShaderModule(control, nullptr, dl);
-        d.device.destroyShaderModule(evaluation, nullptr, dl);
-    }
     if (pipeline_result != vk::Result::eSuccess) {
         LOG_ERROR(Render_Vulkan, "GR2port: no pipeline: {}", vk::to_string(pipeline_result));
         return result;
@@ -458,17 +419,8 @@ Pipeline CreateComputePipeline(const Device& d, std::span<const u32> code, u32 p
     const Building building{{"compute", code}};
     const auto& dl = d.dispatch;
     Pipeline result;
-    const vk::PushConstantRange push{
-        .stageFlags = vk::ShaderStageFlagBits::eCompute,
-        .size = push_constant_bytes,
-    };
-    const vk::PipelineLayoutCreateInfo layout_info{
-        .setLayoutCount = static_cast<u32>(set_layouts.size()),
-        .pSetLayouts = set_layouts.data(),
-        .pushConstantRangeCount = push_constant_bytes != 0 ? 1u : 0u,
-        .pPushConstantRanges = &push,
-    };
-    result.layout = d.device.createPipelineLayout(layout_info, nullptr, dl).value;
+    result.layout =
+        CreateLayout(d, vk::ShaderStageFlagBits::eCompute, push_constant_bytes, set_layouts);
     const vk::ShaderModule module = CreateModule(d, code);
     const vk::ComputePipelineCreateInfo info{
         .stage =

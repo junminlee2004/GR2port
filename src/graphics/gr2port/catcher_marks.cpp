@@ -22,6 +22,7 @@
 #include "graphics/gr2port/catcher_note.h"
 #include "graphics/gr2port/device_lost.h"
 #include "graphics/gr2port/memory.h"
+#include "graphics/gr2port/pipeline.h"
 
 namespace Gr2Port::Catcher::Marks {
 
@@ -137,15 +138,6 @@ thread_local bool t_marking = false;
 // The pipelines bound last on this thread and their state, graphics then compute.
 thread_local std::array<VkPipeline, 2> t_bound{};
 thread_local std::array<State, 2> t_state{};
-
-// FNV-1a over the code, as the pipeline module's reports sum it.
-u64 Sum(const u32* code, size_t bytes) {
-    u64 sum = 0xcbf29ce484222325;
-    for (const std::byte byte : std::as_bytes(std::span{code, bytes / sizeof(u32)})) {
-        sum = (sum ^ std::to_integer<u64>(byte)) * 0x100000001b3;
-    }
-    return sum;
-}
 
 // The blocks a module's push constants point at, from its SPIR-V: a table for each of a block's
 // arrays, or one of stride 0.
@@ -274,7 +266,7 @@ std::string DescribeStages(std::span<const VkPipelineShaderStageCreateInfo> stag
                        static_cast<const VkShaderModuleCreateInfo*>(stage.pNext);
                    inline_code != nullptr &&
                    inline_code->sType == VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO) {
-            code = {Sum(inline_code->pCode, inline_code->codeSize),
+            code = {CodeSum({inline_code->pCode, inline_code->codeSize / sizeof(u32)}),
                     static_cast<u32>(inline_code->codeSize / sizeof(u32)),
                     Max ? Tables(inline_code->pCode, inline_code->codeSize) : std::vector<Table>{}};
         }
@@ -296,7 +288,8 @@ VKAPI_ATTR VkResult VKAPI_CALL CreateShaderModule(VkDevice device,
                                                   VkShaderModule* module) {
     const VkResult result = g_create_module(device, info, allocator, module);
     if (result == VK_SUCCESS) {
-        Code code{Sum(info->pCode, info->codeSize), static_cast<u32>(info->codeSize / sizeof(u32)),
+        Code code{CodeSum({info->pCode, info->codeSize / sizeof(u32)}),
+                  static_cast<u32>(info->codeSize / sizeof(u32)),
                   Max ? Tables(info->pCode, info->codeSize) : std::vector<Table>{}};
         const std::scoped_lock lock{g_mutex};
         g_modules[*module] = std::move(code);

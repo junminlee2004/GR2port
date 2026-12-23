@@ -15,13 +15,6 @@ namespace Gr2Port {
 
 struct GraphicsPipelineInfo {
     std::span<const u32> vertex;
-    /// None for no tessellation stages; with them, the topology is a list of patches of
-    /// patch_control_points.
-    std::span<const u32> tessellation_control;
-    std::span<const u32> tessellation_evaluation;
-    u32 patch_control_points = 0;
-    /// None for no geometry stage.
-    std::span<const u32> geometry;
     /// None for a depth-only pipeline.
     std::span<const u32> fragment;
     /// Undefined for no colour attachment. colors, when not empty, replaces it with several.
@@ -143,6 +136,9 @@ private:
     std::vector<std::function<void()>> builds;
     std::vector<Pipeline*> pipelines;
 };
+
+/// The FNV-1a sum of a program's code, which tells the shaders apart in reports.
+u64 CodeSum(std::span<const u32> code);
 
 /// The stages of the pipeline the calling thread is building, each with its code's FNV-1a sum and
 /// length, for the report of a fault; empty outside a build.
