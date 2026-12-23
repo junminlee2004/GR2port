@@ -173,6 +173,10 @@ constexpr u32 BloomInterval = SurfacesInterval + 7;
 constexpr u32 PictureInterval = SurfacesInterval + 8;
 constexpr u32 ReportFrames = 600;
 constexpr vk::Format DepthFormat = vk::Format::eD32Sfloat;
+constexpr vk::PipelineStageFlags2 DepthTests = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                                               vk::PipelineStageFlagBits2::eLateFragmentTests;
+constexpr vk::AccessFlags2 DepthWrites = vk::AccessFlagBits2::eDepthStencilAttachmentRead |
+                                         vk::AccessFlagBits2::eDepthStencilAttachmentWrite;
 // The game's own picture: the scene's size when the chosen one finds no room.
 constexpr vk::Extent2D DefaultSceneExtent{1920, 1080};
 // A frame with more indices than this holds what the capture does not expect and is not drawn. The
@@ -1721,15 +1725,11 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     PassTimes::Mark(cmd, PassTimes::Pass::FogScatter);
     Stamp(cmd, slot_index, FogTimestamp);
 
-    const vk::PipelineStageFlags2 depth_tests = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
-                                                vk::PipelineStageFlagBits2::eLateFragmentTests;
-    const vk::AccessFlags2 depth_writes = vk::AccessFlagBits2::eDepthStencilAttachmentRead |
-                                          vk::AccessFlagBits2::eDepthStencilAttachmentWrite;
     // The last frame's bloom read the depth.
     ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eUndefined,
                  vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                 depth_tests | vk::PipelineStageFlagBits2::eFragmentShader,
-                 vk::AccessFlagBits2::eNone, depth_tests, depth_writes,
+                 DepthTests | vk::PipelineStageFlagBits2::eFragmentShader,
+                 vk::AccessFlagBits2::eNone, DepthTests, DepthWrites,
                  vk::ImageAspectFlagBits::eDepth);
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Surfaces);
     World::RecordSurfaces(cmd, header, packet.data, drawn, packet.address,
@@ -1737,7 +1737,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     Stamp(cmd, slot_index, SurfacesTimestamp);
 
     ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                 vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
+                 vk::ImageLayout::eDepthStencilReadOnlyOptimal, DepthTests, DepthWrites,
                  vk::PipelineStageFlagBits2::eFragmentShader |
                      vk::PipelineStageFlagBits2::eComputeShader,
                  vk::AccessFlagBits2::eShaderSampledRead, vk::ImageAspectFlagBits::eDepth);
@@ -1754,7 +1754,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         ImageBarrier(d, cmd, character_depth.image, vk::ImageLayout::eUndefined,
                      vk::ImageLayout::eDepthStencilAttachmentOptimal,
                      vk::PipelineStageFlagBits2::eComputeShader, vk::AccessFlagBits2::eNone,
-                     depth_tests, depth_writes, vk::ImageAspectFlagBits::eDepth);
+                     DepthTests, DepthWrites, vk::ImageAspectFlagBits::eDepth);
         const vk::RenderingAttachmentInfo characters{
             .imageView = character_depth.view,
             .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
@@ -1785,12 +1785,12 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         if (Velocity::CharacterMotion()) {
             ImageBarrier(d, cmd, character_depth.image,
                          vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                         vk::ImageLayout::eDepthStencilAttachmentOptimal, depth_tests, depth_writes,
-                         depth_tests, depth_writes, vk::ImageAspectFlagBits::eDepth);
+                         vk::ImageLayout::eDepthStencilAttachmentOptimal, DepthTests, DepthWrites,
+                         DepthTests, DepthWrites, vk::ImageAspectFlagBits::eDepth);
             RecordCharacterMotion(cmd, header, packet, offset, extent);
         }
         ImageBarrier(d, cmd, character_depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                     vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
+                     vk::ImageLayout::eDepthStencilReadOnlyOptimal, DepthTests, DepthWrites,
                      vk::PipelineStageFlagBits2::eComputeShader,
                      vk::AccessFlagBits2::eShaderSampledRead, vk::ImageAspectFlagBits::eDepth);
         PassTimes::Mark(cmd, PassTimes::Pass::CharacterDepth);
@@ -1824,6 +1824,8 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     // refract: the fog's pass at their slot writes the scene's.
     const bool fogs_once = drawn && Glass::FogsOnce(header, packet.data);
     const vk::ImageView first_view = fogs_once ? Glass::BehindView() : Look::SceneView();
+    // Motion Warp copies the world behind the Character list, so the sky draws before the list.
+    const bool copies_behind = drawn && FrameGeneration::CopiesBehind();
     // The last frame sampled the scene's colour in its meter and its picture.
     ImageBarrier(d, cmd, fogs_once ? Glass::BehindImage() : Look::SceneImage(),
                  vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal,
@@ -1863,7 +1865,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         d, cmd, depth.image, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
         vk::ImageLayout::eDepthStencilAttachmentOptimal,
         vk::PipelineStageFlagBits2::eFragmentShader | vk::PipelineStageFlagBits2::eComputeShader,
-        vk::AccessFlagBits2::eNone, depth_tests, depth_writes, vk::ImageAspectFlagBits::eDepth);
+        vk::AccessFlagBits2::eNone, DepthTests, DepthWrites, vk::ImageAspectFlagBits::eDepth);
     GlobalBarrier(d, cmd, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
                   vk::AccessFlagBits2::eColorAttachmentWrite,
                   vk::PipelineStageFlagBits2::eColorAttachmentOutput,
@@ -1888,8 +1890,6 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         .pDepthAttachment = &depth_attachment,
     };
     cmd.beginRendering(rendering, dl);
-    // Motion Warp copies the world behind the Character list, so the sky draws before the list.
-    const bool copies_behind = drawn && FrameGeneration::CopiesBehind();
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Characters, rendering);
         const std::array sets{Textures::Set(), Shadows::Set(), SelfTranslucent::Set()};
@@ -1908,19 +1908,21 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
             cmd.endRendering(dl);
             // The copy reads the depth behind the list. The draws over the copy test and read it.
             ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                         vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
-                         vk::PipelineStageFlagBits2::eComputeShader | depth_tests |
+                         vk::ImageLayout::eDepthStencilReadOnlyOptimal, DepthTests, DepthWrites,
+                         vk::PipelineStageFlagBits2::eComputeShader | DepthTests |
                              vk::PipelineStageFlagBits2::eFragmentShader,
                          vk::AccessFlagBits2::eShaderSampledRead |
                              vk::AccessFlagBits2::eDepthStencilAttachmentRead,
                          vk::ImageAspectFlagBits::eDepth);
+            auto blur = FrameGeneration::Blur::Game;
+            if (graphics.motion_blur == Settings::Quality::Off) {
+                blur = FrameGeneration::Blur::None;
+            } else if (MotionBlur::Low()) {
+                blur = FrameGeneration::Blur::Low;
+            }
             FrameGeneration::CopyBehind(cmd, fogs_once ? Glass::BehindImage() : Look::SceneImage(),
                                         fogs_once ? Glass::BehindView() : Look::SceneView(),
-                                        depth.view, extent, packet.address, packet.data,
-                                        graphics.motion_blur == Settings::Quality::Off
-                                            ? FrameGeneration::Blur::None
-                                        : MotionBlur::Low() ? FrameGeneration::Blur::Low
-                                                            : FrameGeneration::Blur::Game);
+                                        depth.view, extent, packet.address, packet.data, blur);
             // The effects over the fog draw over the copy too. The Character list is not yet in the
             // depth they test against.
             Effects::RecordTopMost(cmd, header, packet.data, packet.address,
@@ -1929,9 +1931,9 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
             FrameGeneration::EndBehind(cmd);
             ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
                          vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                         vk::PipelineStageFlagBits2::eComputeShader | depth_tests |
+                         vk::PipelineStageFlagBits2::eComputeShader | DepthTests |
                              vk::PipelineStageFlagBits2::eFragmentShader,
-                         vk::AccessFlagBits2::eNone, depth_tests, depth_writes,
+                         vk::AccessFlagBits2::eNone, DepthTests, DepthWrites,
                          vk::ImageAspectFlagBits::eDepth);
             cmd.beginRendering(rendering, dl);
         }
@@ -1988,8 +1990,8 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
             return;
         }
         ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                     vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
-                     depth_tests | vk::PipelineStageFlagBits2::eFragmentShader |
+                     vk::ImageLayout::eDepthStencilReadOnlyOptimal, DepthTests, DepthWrites,
+                     DepthTests | vk::PipelineStageFlagBits2::eFragmentShader |
                          vk::PipelineStageFlagBits2::eTransfer,
                      vk::AccessFlagBits2::eDepthStencilAttachmentRead |
                          vk::AccessFlagBits2::eShaderSampledRead |
@@ -2000,8 +2002,8 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                                extent, group);
         ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
                      vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                     depth_tests | vk::PipelineStageFlagBits2::eFragmentShader,
-                     vk::AccessFlagBits2::eNone, depth_tests, depth_writes,
+                     DepthTests | vk::PipelineStageFlagBits2::eFragmentShader,
+                     vk::AccessFlagBits2::eNone, DepthTests, DepthWrites,
                      vk::ImageAspectFlagBits::eDepth);
     };
     low_particles(Particles::Group::LowOpaque);
@@ -2029,8 +2031,8 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     Stamp(cmd, slot_index, ForwardTimestamp);
     // The effects in front test against the depth, and the fog and the bloom read it.
     ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
-                 vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
-                 depth_tests | vk::PipelineStageFlagBits2::eFragmentShader,
+                 vk::ImageLayout::eDepthStencilReadOnlyOptimal, DepthTests, DepthWrites,
+                 DepthTests | vk::PipelineStageFlagBits2::eFragmentShader,
                  vk::AccessFlagBits2::eDepthStencilAttachmentRead |
                      vk::AccessFlagBits2::eShaderSampledRead,
                  vk::ImageAspectFlagBits::eDepth);
@@ -2489,6 +2491,9 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     Record(slot, index, generated, packet, header);
     slot.scene = packet.slot;
 
+    // Reflex names the frame's submit and its first present by the frame's low latency number.
+    const u64 low_latency = LowLatency::FrameOf(packet.frame);
+    const bool reflex = low_latency != 0 && LowLatency::Mode() == Settings::LowLatency::Reflex;
     const std::array waits{
         vk::SemaphoreSubmitInfo{
             .semaphore = slot.acquired,
@@ -2514,9 +2519,6 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     const vk::CommandBufferSubmitInfo scene_commands{.commandBuffer = slot.commands};
     const vk::CommandBufferSubmitInfo commands{.commandBuffer =
                                                    split ? slot.window_commands : slot.commands};
-    // Reflex names the frame's submit and its first present by the frame's low latency number.
-    const u64 low_latency = LowLatency::FrameOf(packet.frame);
-    const bool reflex = low_latency != 0 && LowLatency::Mode() == Settings::LowLatency::Reflex;
     const vk::LatencySubmissionPresentIdNV latency{.presentID = low_latency};
     const vk::SubmitInfo2 submit{
         .pNext = reflex ? &latency : nullptr,
