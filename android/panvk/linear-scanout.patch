@@ -1,0 +1,116 @@
+SPDX-FileCopyrightText: Copyright 2026 GR2port
+SPDX-License-Identifier: MIT
+
+PanVK: the screen's buffers are plain, not compressed, on MediaTek phones too. MediaTek's allocator
+compresses them although the driver asks it not to, and the display then misreads what the driver
+wrote: the screen is gray as long as the display shows the buffer itself, while a screenshot, which
+the GPU draws, is right. Asking for CPU reads as well gives a plain buffer, as the driver already
+does for Kirin. Android 14 and later take the usage from the image format properties, which now
+name it too. For mali-panvk f43437501d8cd8c0733327adaf87d818d86ce64b
+(.github/workflows/scripts/android-panvk.sh).
+
+--- a/src/panfrost/vulkan/panvk_android.c
++++ b/src/panfrost/vulkan/panvk_android.c
+@@ -426,23 +426,24 @@ panvk_android_is_kbase(VkDevice device)
+ /*
+  * HiSilicon's gralloc (Kirin 990, HarmonyOS 4.2) still returns a compressed scanout buffer with
+  * NO_AFBC + composer usage, and the display came out corrupted; asking for CPU read as well gives
+- * a linear one (mali-panvk PR 21, measured on a P40 Pro). Kept to Kirin: the CPU read usage costs
+- * elsewhere.
++ * a linear one (mali-panvk PR 21, measured on a P40 Pro). MediaTek's newer allocators do the same,
++ * and there the GPU reads such a buffer right while the display does not: the screen is gray as
++ * long as the display shows the buffer itself, and right once the compositor draws it. Kept to
++ * these two: the CPU read usage costs elsewhere.
+  */
+-static bool
+-panvk_android_needs_cpu_read_scanout(VkDevice device)
++bool
++panvk_android_needs_cpu_read_scanout(void)
+ {
+-   static int kirin = -1;
+-   if (kirin < 0) {
++   static int needs = -1;
++   if (needs < 0) {
+       char hw[PROP_VALUE_MAX] = {0};
+-      kirin = __system_property_get("ro.hardware", hw) > 0 && strncmp(hw, "kirin", 5) == 0;
++      __system_property_get("ro.hardware", hw);
++      needs = strncmp(hw, "kirin", 5) == 0 ||
++              (strncmp(hw, "mt", 2) == 0 && hw[2] >= '0' && hw[2] <= '9');
+    }
+-   return kirin && panvk_android_is_kbase(device);
++   return needs;
+ }
+ 
+-/* GRALLOC_USAGE_SW_READ_RARELY and GRALLOC1_CONSUMER_USAGE_CPU_READ: the same bit. */
+-#define PANVK_GRALLOC_USAGE_CPU_READ (1u << 1)
+-
+ VKAPI_ATTR VkResult VKAPI_CALL
+ panvk_GetSwapchainGrallocUsageANDROID(VkDevice device, VkFormat format,
+                                       VkImageUsageFlags imageUsage, int *grallocUsage)
+@@ -451,7 +452,7 @@ panvk_GetSwapchainGrallocUsageANDROID(VkDevice device, VkFormat format,
+       vk_common_GetSwapchainGrallocUsageANDROID(device, format, imageUsage, grallocUsage);
+    if (result == VK_SUCCESS && panvk_android_is_kbase(device)) {
+       *grallocUsage |= MALI_GRALLOC_USAGE_NO_AFBC | GRALLOC_USAGE_HW_COMPOSER;
+-      if (panvk_android_needs_cpu_read_scanout(device))
++      if (panvk_android_needs_cpu_read_scanout())
+          *grallocUsage |= PANVK_GRALLOC_USAGE_CPU_READ;
+    }
+    return result;
+@@ -471,7 +472,7 @@ panvk_GetSwapchainGrallocUsage2ANDROID(VkDevice device, VkFormat format,
+    if (result == VK_SUCCESS && panvk_android_is_kbase(device)) {
+       *grallocProducerUsage |= MALI_GRALLOC_USAGE_NO_AFBC;
+       *grallocConsumerUsage |= GRALLOC_USAGE_HW_COMPOSER;
+-      if (panvk_android_needs_cpu_read_scanout(device))
++      if (panvk_android_needs_cpu_read_scanout())
+          *grallocConsumerUsage |= PANVK_GRALLOC_USAGE_CPU_READ;
+    }
+    return result;
+--- a/src/panfrost/vulkan/panvk_android.h
++++ b/src/panfrost/vulkan/panvk_android.h
+@@ -16,11 +16,16 @@ struct panvk_device;
+ /* ARM gralloc's first private usage bit, and GRALLOC_USAGE_HW_COMPOSER. See panvk_android.c. */
+ #define MALI_GRALLOC_USAGE_NO_AFBC (1u << 29)
+ #define GRALLOC_USAGE_HW_COMPOSER  (1u << 11)
++/* GRALLOC_USAGE_SW_READ_RARELY, GRALLOC1_CONSUMER_USAGE_CPU_READ and
++ * AHARDWAREBUFFER_USAGE_CPU_READ_RARELY: the same bit. */
++#define PANVK_GRALLOC_USAGE_CPU_READ (1u << 1)
+ 
+ #ifdef VK_USE_PLATFORM_ANDROID_KHR
+ 
+ bool panvk_android_is_gralloc_image(const VkImageCreateInfo *pCreateInfo);
+ 
++bool panvk_android_needs_cpu_read_scanout(void);
++
+ VkResult panvk_android_create_gralloc_image(
+    VkDevice device, const VkImageCreateInfo *pCreateInfo,
+    const VkAllocationCallbacks *pAllocator, VkImage *pImage);
+@@ -37,6 +42,12 @@ VkResult panvk_android_allocate_ahb_memory(
+ 
+ #else /* VK_USE_PLATFORM_ANDROID_KHR */
+ 
++static inline bool
++panvk_android_needs_cpu_read_scanout(void)
++{
++   return false;
++}
++
+ static inline bool
+ panvk_android_is_gralloc_image(const VkImageCreateInfo *pCreateInfo)
+ {
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -596,9 +596,13 @@ panvk_physical_device_init(struct panvk_physical_device *device,
+ 
+    /* ARM's gralloc (kbase phones) allocates AFBC for GPU-only usage, in a layout we cannot
+     * import, so image AHardwareBuffers ask for a linear one. See panvk_android.c. */
+-   if (pan_kmod_dev_is_kbase(device->kmod.dev))
++   if (pan_kmod_dev_is_kbase(device->kmod.dev)) {
+       device->vk.android_ahb_image_usage =
+          MALI_GRALLOC_USAGE_NO_AFBC | GRALLOC_USAGE_HW_COMPOSER;
++      /* Android 14's loader and later ones allocate the swapchain's buffers with this usage. */
++      if (panvk_android_needs_cpu_read_scanout())
++         device->vk.android_ahb_image_usage |= PANVK_GRALLOC_USAGE_CPU_READ;
++   }
+ 
+    /* pipeline binary props rely on disk cache init state */
+    panvk_arch_dispatch(arch, get_physical_device_properties, instance, device,
