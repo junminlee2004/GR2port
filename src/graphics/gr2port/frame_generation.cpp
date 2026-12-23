@@ -64,7 +64,7 @@ constexpr vk::Format VotesFormat = vk::Format::eR32Uint;
 constexpr vk::Format MarksFormat = vk::Format::eR16Uint;
 constexpr u32 TileTexels = 8;
 // A cell of the ground's differences takes this many tiles each way
-// (frame_generation_warp.comp's GroundTiles).
+// (warp.glsl's GroundTiles).
 constexpr u32 GroundTiles = 2;
 // Each of Motion Warp's nearest surfaces takes a block of the scene's pixels, as many along a side
 // as fit a scene this wide into this many texels.
@@ -167,7 +167,7 @@ Image g_list_motions;
 Image g_votes;
 Image g_fronts;
 // For each texel of the near image, how much of the bloom there is the Character list's
-// (frame_generation_warp.comp's GLOW).
+// (frame_generation_glow.comp).
 Image g_glow;
 Image g_ground;
 // What each pixel of the picture holds of the Character list and its ink lines, for a frame of
@@ -235,7 +235,7 @@ u64 g_logged_issues = 0;
 bool g_failed_logged = false;
 // The frame's SetCameraSteadiness.
 float g_camera_steadiness = 1.0f;
-// Motion Warp's push constants (frame_generation_warp.comp's Constants).
+// Motion Warp's push constants (warp.glsl's Constants).
 struct WarpPush {
     float share;
     u32 characters;
