@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#include <boost/container/small_vector.hpp>
 #include "common/logging/log.h"
 #include "core/libraries/error_codes.h"
 #include "core/libraries/libs.h"
@@ -274,12 +273,7 @@ s32 PS4_SYSV_ABI sceNgs2SystemRender(OrbisNgs2Handle systemHandle,
     if (!system) {
         return HandleReportInvalid(systemHandle, 1);
     }
-    boost::container::small_vector<Mixer::RenderBuffer, 4> buffers;
-    for (u32 i = 0; i < numBufferInfo; ++i) {
-        buffers.push_back({aBufferInfo[i].buffer, aBufferInfo[i].bufferSize,
-                           aBufferInfo[i].waveformType, aBufferInfo[i].numChannels});
-    }
-    return Mixer::Render(system, buffers.data(), numBufferInfo);
+    return Mixer::Render(system, aBufferInfo, numBufferInfo);
 }
 
 static s32 PS4_SYSV_ABI sceNgs2SystemResetOption(OrbisNgs2SystemOption* outOption) {

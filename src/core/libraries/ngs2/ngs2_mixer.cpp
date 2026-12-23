@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <vector>
+#include "core/libraries/ngs2/ngs2.h"
 #include "core/libraries/ngs2/ngs2_mixer.h"
 #include "core/libraries/ngs2/ngs2_vag_coefs.h"
 #include "core/recompiled/recompiled.h"
@@ -2431,14 +2432,15 @@ void ShapeLfeFilter(Mastering& mastering, u32 sample_rate) {
 }
 
 // A mastering voice: its mix through its low pass, limiter and gain into the buffer of the game.
-void WriteOutput(System& system, Voice& voice, const RenderBuffer* buffers, u32 count) {
+void WriteOutput(System& system, Voice& voice, const OrbisNgs2RenderBufferInfo* buffers,
+                 u32 count) {
     Mastering& mastering = voice.mastering;
-    if (!voice.active || mastering.output >= count || !buffers[mastering.output].data) {
+    if (!voice.active || mastering.output >= count || !buffers[mastering.output].buffer) {
         return;
     }
-    const RenderBuffer& buffer = buffers[mastering.output];
+    const OrbisNgs2RenderBufferInfo& buffer = buffers[mastering.output];
     const u32 grain = system.grain;
-    const u32 channels = std::min(buffer.channels, MaxChannels);
+    const u32 channels = std::min(buffer.numChannels, MaxChannels);
     if (channels == voice.channels) {
         std::memcpy(system.out.data(), voice.input.data(),
                     static_cast<size_t>(channels) * grain * sizeof(float));
@@ -2509,15 +2511,15 @@ void WriteOutput(System& system, Voice& voice, const RenderBuffer* buffers, u32 
     voice.channels = channels;
     ApplyTransition(system, voice);
     voice.channels = kept;
-    const u32 type = buffer.waveform_type;
+    const u32 type = buffer.waveformType;
     for (u32 ch = 0; ch < channels; ++ch) {
         const float* from = &system.out[static_cast<size_t>(ch) * grain];
         for (u32 s = 0; s < grain; ++s) {
-            const size_t at = static_cast<size_t>(s) * buffer.channels + ch;
+            const size_t at = static_cast<size_t>(s) * buffer.numChannels + ch;
             if (type == 0x18) {
-                static_cast<float*>(buffer.data)[at] = from[s];
+                static_cast<float*>(buffer.buffer)[at] = from[s];
             } else if (type == 0x12) {
-                static_cast<s16*>(buffer.data)[at] = static_cast<s16>(Clamp1(from[s]) * 32767.0f);
+                static_cast<s16*>(buffer.buffer)[at] = static_cast<s16>(Clamp1(from[s]) * 32767.0f);
             }
         }
     }
@@ -2642,11 +2644,11 @@ s32 GetState(Voice* voice, void* out, size_t size) {
     return 0;
 }
 
-s32 Render(System* system, const RenderBuffer* buffers, u32 count) {
+s32 Render(System* system, const OrbisNgs2RenderBufferInfo* buffers, u32 count) {
     std::scoped_lock lock{system->mutex};
     for (u32 i = 0; i < count; ++i) {
-        if (buffers[i].data) {
-            std::memset(buffers[i].data, 0, buffers[i].size);
+        if (buffers[i].buffer) {
+            std::memset(buffers[i].buffer, 0, buffers[i].bufferSize);
         }
     }
     // The inputs start empty; each mixing voice counts the mixing voices that feed it.
