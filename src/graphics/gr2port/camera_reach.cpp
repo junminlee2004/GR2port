@@ -16,7 +16,7 @@ namespace {
 // vaddss xmm0, xmm0, [0x18c5ea8]: the camera's distance in xmm0 plus 0.1 m, which the hit's
 // distance in xmm3 is compared with next. The collision state is in r15.
 constexpr Hooks::Entry Reach{0x155f037, 8, {0xc5, 0xfa, 0x58, 0x05, 0x69, 0x6e, 0x36, 0x00}};
-constexpr VAddr ReachNext = 0x155f03f;
+constexpr VAddr ReachNext = Reach.address + Reach.size;
 
 // The frame times in seconds, one float per time group; the state names its group at +0x44.
 constexpr VAddr FrameTimes = 0x1efb100;

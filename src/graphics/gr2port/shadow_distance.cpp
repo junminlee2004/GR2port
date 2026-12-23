@@ -42,13 +42,13 @@ constexpr float SplitShare = 0.9f;
 // FUN_014de070: vucomiss xmm1, [0x18c5680] compares a model's squared distance from the eye with
 // 600 m squared, past which it casts no shadow.
 constexpr Hooks::Entry Farthest{0x14de151, 8, {0xc5, 0xf8, 0x2e, 0x0d, 0x27, 0x75, 0x3e, 0x00}};
-constexpr VAddr FarthestNext = 0x14de159;
+constexpr VAddr FarthestNext = Farthest.address + Farthest.size;
 constexpr float FarthestSquared = 360000.0f;
 
 // FUN_014de070, for a model of casting mode 0: vmulss xmm0, xmm0, [0x18c5684] multiplies its
 // squared radius by 20 squared, the squared distance past which it casts no shadow.
 constexpr Hooks::Entry Radius{0x14de166, 8, {0xc5, 0xfa, 0x59, 0x05, 0x16, 0x75, 0x3e, 0x00}};
-constexpr VAddr RadiusNext = 0x14de16e;
+constexpr VAddr RadiusNext = Radius.address + Radius.size;
 constexpr float RadiusSquared = 400.0f;
 // Max casts the shadows of small props, which end at 20 radii, this many times as far.
 constexpr float MaxRadiusReach = 4.0f;

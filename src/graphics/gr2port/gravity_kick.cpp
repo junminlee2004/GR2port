@@ -16,7 +16,7 @@ namespace {
 // FUN_00896fe0, the gravity kick's update: vmovss xmm3, [0x1efb104] loads the step that scales
 // the sweep's length and its path.
 constexpr Hooks::Entry SweepStep{0x899dbb, 8, {0xc5, 0xfa, 0x10, 0x1d, 0x41, 0x13, 0x66, 0x01}};
-constexpr VAddr SweepStepNext = 0x899dc3;
+constexpr VAddr SweepStepNext = SweepStep.address + SweepStep.size;
 
 // The step of the frame rate the sweep is made for.
 constexpr float SweepStepFloor = 1.0f / 30.0f;

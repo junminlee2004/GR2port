@@ -44,7 +44,7 @@ constexpr VAddr Remainder = 0x1f7c638;
 // Only a node that steps this game frame gets there.
 constexpr Hooks::Entry Stepped{
     0x10f7424, 10, {0x41, 0x80, 0xbc, 0x24, 0xbc, 0x03, 0x00, 0x00, 0x00, 0x90}};
-constexpr VAddr SteppedNext = 0x10f742e;
+constexpr VAddr SteppedNext = Stepped.address + Stepped.size;
 
 // A track samples when its node stepped or its clip changed: setne bl; or bl, r10b; jmp.
 constexpr Hooks::Entry Gate{0x10f77a7, 8, {0x0f, 0x95, 0xc3, 0x44, 0x08, 0xd3, 0xeb, 0x02}};
@@ -53,9 +53,9 @@ constexpr VAddr GateNext = 0x10f77b1;
 // An actor's and a camera's clip time in 1/3000 s: (clip offset + frame in clip) * 100.
 constexpr Hooks::Entry ActorClip{
     0x10f7ac2, 10, {0x41, 0x03, 0x81, 0xb0, 0x00, 0x00, 0x00, 0x6b, 0xc0, 0x64}};
-constexpr VAddr ActorClipNext = 0x10f7acc;
+constexpr VAddr ActorClipNext = ActorClip.address + ActorClip.size;
 constexpr Hooks::Entry CameraClip{0x10f8590, 5, {0x03, 0x07, 0x6b, 0xc0, 0x64}};
-constexpr VAddr CameraClipNext = 0x10f8595;
+constexpr VAddr CameraClipNext = CameraClip.address + CameraClip.size;
 constexpr u32 TicksPerFrame = 100;
 
 // The curve sampler FUN_014eff80(frame, object, name, curves), which only the player calls.
@@ -72,11 +72,11 @@ constexpr u64 MaxTracks = 512;
 // (imul eax, [rax + 0xb0], 100) and the spin (imul edx, [rcx + 0xb0], 100).
 constexpr Hooks::Entry ActorRoot{
     0x10f19e1, 9, {0x03, 0x83, 0xb0, 0x00, 0x00, 0x00, 0x6b, 0xc0, 0x64}};
-constexpr VAddr ActorRootNext = 0x10f19ea;
+constexpr VAddr ActorRootNext = ActorRoot.address + ActorRoot.size;
 constexpr Hooks::Entry ActorProperties{0x10f255f, 7, {0x6b, 0x80, 0xb0, 0x00, 0x00, 0x00, 0x64}};
-constexpr VAddr ActorPropertiesNext = 0x10f2566;
+constexpr VAddr ActorPropertiesNext = ActorProperties.address + ActorProperties.size;
 constexpr Hooks::Entry ActorSpin{0x10f2601, 7, {0x6b, 0x91, 0xb0, 0x00, 0x00, 0x00, 0x64}};
-constexpr VAddr ActorSpinNext = 0x10f2608;
+constexpr VAddr ActorSpinNext = ActorSpin.address + ActorSpin.size;
 
 // The game frame the step cave stamps its remainder with.
 constexpr VAddr GameFrame = 0x1efb08c;

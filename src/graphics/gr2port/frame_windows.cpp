@@ -21,34 +21,34 @@ namespace {
 constexpr Hooks::Entry AttachCount{0xfde981, 6, {0x7f, 0x26, 0xff, 0xc1, 0x89, 0x0a}};
 constexpr u32 AttachMost = 30;
 constexpr VAddr AttachCounted = 0xfde9a9;
-constexpr VAddr AttachCountNext = 0xfde987;
+constexpr VAddr AttachCountNext = AttachCount.address + AttachCount.size;
 
 // FUN_0111e2a0 raises in r8d how many frames Dusty has followed a platform, and follows it while
 // the count is below 2: mov [r14 + 0x210], r8d. The game does not read r8d after it.
 constexpr Hooks::Entry FollowCount{0x111e65b, 7, {0x45, 0x89, 0x86, 0x10, 0x02, 0x00, 0x00}};
-constexpr VAddr FollowCountNext = 0x111e662;
+constexpr VAddr FollowCountNext = FollowCount.address + FollowCount.size;
 constexpr u32 FollowCountOffset = 0x210;
 
 // FUN_015b0340 adds the frame's ticks, which stay in xmm0, to a run's ticks in eax and ends its
 // ledge window at 5000: cmp eax, 4999 before ja, and cmp eax, 5000 before jb.
 constexpr Hooks::Entry LedgeEnd{0x15b0cce, 5, {0x3d, 0x87, 0x13, 0x00, 0x00}};
-constexpr VAddr LedgeEndNext = 0x15b0cd3;
+constexpr VAddr LedgeEndNext = LedgeEnd.address + LedgeEnd.size;
 constexpr u32 LedgeEndLimit = 4999;
 constexpr Hooks::Entry LedgeProbe{0x15b1b25, 5, {0x3d, 0x88, 0x13, 0x00, 0x00}};
-constexpr VAddr LedgeProbeNext = 0x15b1b2a;
+constexpr VAddr LedgeProbeNext = LedgeProbe.address + LedgeProbe.size;
 constexpr u32 LedgeProbeLimit = 5000;
 
 // FUN_0085e330: mov esi, 33330, the microseconds its job queues may run in a frame while the world
 // is stopped. The flags of the compare before it are read after it.
 constexpr Hooks::Entry StoppedBudget{0x861023, 5, {0xbe, 0x32, 0x82, 0x00, 0x00}};
-constexpr VAddr StoppedBudgetNext = 0x861028;
+constexpr VAddr StoppedBudgetNext = StoppedBudget.address + StoppedBudget.size;
 constexpr float StoppedMicroseconds = 33330.0f;
 
 // FUN_01061b80 moves a bird each frame by its speed, a distance per 30 fps frame:
 // vmulss xmm9, xmm1, [r14 + 0x130].
 constexpr Hooks::Entry BirdSpeed{
     0x1062839, 9, {0xc4, 0x41, 0x72, 0x59, 0x8e, 0x30, 0x01, 0x00, 0x00}};
-constexpr VAddr BirdSpeedNext = 0x1062842;
+constexpr VAddr BirdSpeedNext = BirdSpeed.address + BirdSpeed.size;
 constexpr u32 BirdSpeedOffset = 0x130;
 
 constexpr size_t StubBytes = 192;

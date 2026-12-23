@@ -22,7 +22,7 @@ namespace {
 // FUN_016ca930, the script function setWorldPos, with the object in rdi and its new position
 // stored: call FUN_0160d0d0 derives the object's local position from it.
 constexpr Hooks::Entry ScriptMoveCall{0x16caa21, 5, {0xe8, 0xaa, 0x26, 0xf4, 0xff}};
-constexpr VAddr ScriptMoveNext = 0x16caa26;
+constexpr VAddr ScriptMoveNext = ScriptMoveCall.address + ScriptMoveCall.size;
 constexpr VAddr LocalFromWorld = 0x160d0d0;
 
 // FUN_015d7100, a frame of the game, after its last group of scripts and before its camera:
@@ -30,13 +30,13 @@ constexpr VAddr LocalFromWorld = 0x160d0d0;
 // relies on no caller-saved register.
 constexpr Hooks::Entry AfterScripts{0x15d80dd, 7, {0x0f, 0xb6, 0x05, 0x3d, 0x78, 0x70, 0x00}};
 constexpr VAddr AfterScriptsByte = 0x1cdf921;
-constexpr VAddr AfterScriptsNext = 0x15d80e4;
+constexpr VAddr AfterScriptsNext = AfterScripts.address + AfterScripts.size;
 
 // FUN_015d7100's call of FUN_015edda0, which aims the camera. No register survives into the code
 // after it.
 constexpr Hooks::Entry CameraCall{0x15d9030, 5, {0xe8, 0x6b, 0x4d, 0x01, 0x00}};
 constexpr VAddr CameraFunction = 0x15edda0;
-constexpr VAddr CameraCallNext = 0x15d9035;
+constexpr VAddr CameraCallNext = CameraCall.address + CameraCall.size;
 
 // An object's world position, its count of moves, and its flags with the bit for a changed
 // transform.

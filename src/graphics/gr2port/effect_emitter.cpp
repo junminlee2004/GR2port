@@ -19,7 +19,7 @@ namespace {
 // FUN_00768940, in the loop over an effect's draw nodes: mov rax, [rax + 0x10] and
 // mov cl, [rax + 0x71] read the effect's emitter, with the effect at [rsp + 0x70].
 constexpr Hooks::Entry Emitter{0x768d54, 7, {0x48, 0x8b, 0x40, 0x10, 0x8a, 0x48, 0x71}};
-constexpr VAddr EmitterNext = 0x768d5b;
+constexpr VAddr EmitterNext = Emitter.address + Emitter.size;
 constexpr s32 EffectSlot = 0x70;
 // The loop's next draw node. The item count rises only after an item is whole, so the next item
 // writes over the skipped one's part of an item.
@@ -49,7 +49,7 @@ constexpr float GameRate = 30.0f;
 // xmm0, xmm3, xmm0 limits the distance, in emitter sizes in xmm0, to the 1 in xmm3 and vmulss
 // xmm0, xmm8, xmm0 makes it a count of particles. xmm3 is written before it is read again.
 constexpr Hooks::Entry DistanceLimit{0x77631c, 8, {0xc5, 0xe2, 0x5d, 0xc0, 0xc5, 0xba, 0x59, 0xc0}};
-constexpr VAddr DistanceLimitNext = 0x776324;
+constexpr VAddr DistanceLimitNext = DistanceLimit.address + DistanceLimit.size;
 constexpr size_t DistanceStubBytes = 48;
 
 // What the stub keeps of the skipped items: their number, and the last one's effect with its first

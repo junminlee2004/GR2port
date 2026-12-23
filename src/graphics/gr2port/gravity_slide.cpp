@@ -27,14 +27,14 @@ constexpr VAddr FollowSum = 0x8b6089;
 // FUN_008c2900, the slide's turn, with the steering in xmm6 and the amount it eases back by in
 // xmm1: vmovss [r15 + 0x324], xmm2 stores their sum. The game reads the amount in xmm1 later.
 constexpr Hooks::Entry Ease{0x8c2f63, 9, {0xc4, 0xc1, 0x7a, 0x11, 0x97, 0x24, 0x03, 0x00, 0x00}};
-constexpr VAddr EaseNext = 0x8c2f6c;
+constexpr VAddr EaseNext = Ease.address + Ease.size;
 constexpr u32 Steering = 0x324;
 
 // FUN_008b3860 again: vpermilps xmm0, [rsp + 0x170], 0 broadcasts the step that takes Kat's
 // velocity to the point where the ground test looks.
 constexpr Hooks::Entry LookAhead{
     0x8b85bd, 11, {0xc4, 0xe3, 0x79, 0x04, 0x84, 0x24, 0x70, 0x01, 0x00, 0x00, 0x00}};
-constexpr VAddr LookAheadNext = 0x8b85c8;
+constexpr VAddr LookAheadNext = LookAhead.address + LookAhead.size;
 
 // With the gap from that point to the ground in xmm0, the point in xmm1, Kat's position in xmm2
 // and her velocity in xmm13: vmulps xmm0, xmm0, [share] takes 0.3 or 0.4 of the gap. The game adds
@@ -44,18 +44,18 @@ constexpr Hooks::Entry PullLess{0x8b870f, 8, {0xc5, 0xf8, 0x59, 0x05, 0xc9, 0x9f
 constexpr VAddr PullLessShare = 0x18426e0;
 constexpr Hooks::Entry PullMore{0x8b8719, 8, {0xc5, 0xf8, 0x59, 0x05, 0xaf, 0x9f, 0xf8, 0x00}};
 constexpr VAddr PullMoreShare = 0x18426d0;
-constexpr VAddr PullNext = 0x8b8721;
+constexpr VAddr PullNext = PullMore.address + PullMore.size;
 
 // vsubps xmm1, xmm1, [r14 + 0x5f20] subtracts the position from the point, for the speed the game
 // keeps along the new direction.
 constexpr Hooks::Entry KeptMotion{
     0x8b87e1, 9, {0xc4, 0xc1, 0x70, 0x5c, 0x8e, 0x20, 0x5f, 0x00, 0x00}};
-constexpr VAddr KeptMotionNext = 0x8b87ea;
+constexpr VAddr KeptMotionNext = KeptMotion.address + KeptMotion.size;
 
 // The velocity of a bounce off a wall, in xmm0, is a new one: vmovaps [r13 + 0x50], xmm0 stores it.
 // The style's numbers are at rsi + rdx. The game writes xmm1 before it reads it again.
 constexpr Hooks::Entry NewBounce{0x8b9145, 6, {0xc4, 0xc1, 0x78, 0x29, 0x45, 0x50}};
-constexpr VAddr NewBounceNext = 0x8b914b;
+constexpr VAddr NewBounceNext = NewBounce.address + NewBounce.size;
 
 // The slide's velocities at r13: its own, a second one and the bounce. At r14, the velocity the
 // last step moved Kat with: their sum and the shift of her body as she turns, made a velocity.
@@ -77,12 +77,12 @@ constexpr VAddr BounceFadeNext = 0x8b8568;
 // slide's own velocity, which now holds the bounce too. The game writes xmm4 before it reads it
 // again.
 constexpr Hooks::Entry KeepBounce{0x8b873b, 6, {0xc4, 0xc1, 0x60, 0x5c, 0x5d, 0x30}};
-constexpr VAddr KeepBounceNext = 0x8b8741;
+constexpr VAddr KeepBounceNext = KeepBounce.address + KeepBounce.size;
 
 // FUN_00bc5cb0, the job that breaks a panel of glass after Kat touches it: vmovss [rcx + 0x18],
 // xmm0 stores the job's time. The game does not read xmm0 again.
 constexpr Hooks::Entry BreakTime{0xbc5f97, 5, {0xc5, 0xfa, 0x11, 0x41, 0x18}};
-constexpr VAddr BreakTimeNext = 0xbc5f9c;
+constexpr VAddr BreakTimeNext = BreakTime.address + BreakTime.size;
 constexpr u32 JobTime = 0x18;
 
 // The frames beyond the job's time until the ground goes from under Kat: the job sees the touch

@@ -33,15 +33,15 @@ constexpr u32 GrowthFrames = 0x2ec;
 // and vpermilps xmm1, xmm11, 0 the fraction its angles turn. The game later compares xmm11 with
 // the page's threshold that starts the panel's animation.
 constexpr Hooks::Entry Move{0x1775afd, 6, {0xc4, 0xe3, 0x79, 0x04, 0xd7, 0x00}};
-constexpr VAddr MoveNext = 0x1775b03;
+constexpr VAddr MoveNext = Move.address + Move.size;
 constexpr Hooks::Entry Turn{0x1775bc4, 6, {0xc4, 0xc3, 0x79, 0x04, 0xcb, 0x00}};
-constexpr VAddr TurnNext = 0x1775bca;
+constexpr VAddr TurnNext = Turn.address + Turn.size;
 
 // The game keeps three gaps from the camera to the panel in the first float of stack slots. Under
 // 1, 1 and 10 they start the panel's animation, under 0.00001 they end the move once none plays.
 // vmovaps xmm0, [rbp - 0x1c0] follows the last store; rax and xmm0 are free there.
 constexpr Hooks::Entry Gaps{0x17760a0, 8, {0xc5, 0xf8, 0x28, 0x85, 0x40, 0xfe, 0xff, 0xff}};
-constexpr VAddr GapsNext = 0x17760a8;
+constexpr VAddr GapsNext = Gaps.address + Gaps.size;
 constexpr std::array<s32, 2> PointGaps{-0x230, -0x240};
 constexpr s32 AngleGap = -0x250;
 constexpr s32 TurnFraction = -0x1c0;

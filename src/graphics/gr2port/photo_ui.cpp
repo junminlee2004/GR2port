@@ -104,7 +104,7 @@ using GestureDrawFunction = void PS4_SYSV_ABI (*)(void* window);
 // The draw thread's call of a draw item's function: mov rdi, rbx; call [rax + 0x10]. rax holds the
 // item's virtual table.
 constexpr Hooks::Entry ItemCall{0x84d1fc, 6, {0x48, 0x89, 0xdf, 0xff, 0x50, 0x10}};
-constexpr VAddr ItemCallNext = 0x84d202;
+constexpr VAddr ItemCallNext = ItemCall.address + ItemCall.size;
 
 std::atomic<VAddr> g_base{0};
 std::atomic<VAddr> g_camera{0};

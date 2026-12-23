@@ -58,14 +58,14 @@ constexpr std::array TextCalls{
 // The instruction after it branches on flags the stub leaves alone.
 constexpr Hooks::Entry PlatePlace{0x1764d1c, 8, {0xc5, 0xf8, 0x58, 0x05, 0x5c, 0x35, 0x13, 0x00}};
 constexpr VAddr PlateOrigin = 0x1898280;
-constexpr VAddr PlateNext = 0x1764d24;
+constexpr VAddr PlateNext = PlatePlace.address + PlatePlace.size;
 constexpr float PlateLift = 40.0f;
 
 // FUN_013ebe60 returns whether a layout element's bounds lie past one edge of the canvas, as a
 // marker's do beside the 16:9 middle, and leaves the answer in the element. It takes the element's
 // matrix in rsi and the element in rcx.
 constexpr Hooks::Entry BoundsTest{0x13ebe60, 6, {0x55, 0x48, 0x89, 0xe5, 0x41, 0x57}};
-constexpr VAddr BoundsTestNext = 0x13ebe66;
+constexpr VAddr BoundsTestNext = BoundsTest.address + BoundsTest.size;
 constexpr u64 ElementOutside = 0xc;
 
 constexpr size_t StubBytes = 168;

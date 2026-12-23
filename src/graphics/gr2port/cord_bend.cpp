@@ -18,7 +18,7 @@ namespace {
 // vmulss xmm1, xmm1, [rdi] multiplies the pair's gap by the spring's share, and add rdi, 4 moves
 // to the next pair's share.
 constexpr Hooks::Entry SpringShare{0x14f7713, 8, {0xc5, 0xf2, 0x59, 0x0f, 0x48, 0x83, 0xc7, 0x04}};
-constexpr VAddr SpringShareNext = 0x14f771b;
+constexpr VAddr SpringShareNext = SpringShare.address + SpringShare.size;
 
 // The stack bytes a stub moves down by first: the red zone.
 constexpr s32 RedZone = 128;

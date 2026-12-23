@@ -285,9 +285,9 @@ void PS4_SYSV_ABI OnParticleTables(u32, const Hooks::Arguments* arguments, u64) 
 // FUN_00766b70's two calls of memset, which zero the owners and the effects of the ring's slot
 // before the fill. FUN_00771390 frees a buffer's memory, the tables' among others.
 constexpr Hooks::Entry ClearOwners{0x766bd7, 5, {0xe8, 0xd4, 0x17, 0x09, 0x01}};
-constexpr VAddr ClearOwnersNext = 0x766bdc;
+constexpr VAddr ClearOwnersNext = ClearOwners.address + ClearOwners.size;
 constexpr Hooks::Entry ClearEffects{0x766c20, 5, {0xe8, 0x8b, 0x17, 0x09, 0x01}};
-constexpr VAddr ClearEffectsNext = 0x766c25;
+constexpr VAddr ClearEffectsNext = ClearEffects.address + ClearEffects.size;
 constexpr Hooks::Entry FreeBuffer{0x771390, 6, Hooks::FramePrologueR14};
 
 void PS4_SYSV_ABI OnFreeBuffer(u32, const Hooks::Registers*, u64) {

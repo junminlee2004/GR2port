@@ -16,19 +16,19 @@ namespace {
 // FUN_00d25930, with the angle's address in rax: vpermilps xmm11, xmm2, 0xd2, then mov r15d, [rax]
 // loads the angle. The stub reads the angle through xmm11 before it runs the vpermilps.
 constexpr Hooks::Entry Turn{0xd259b4, 9, {0xc4, 0x63, 0x79, 0x04, 0xda, 0xd2, 0x44, 0x8b, 0x38}};
-constexpr VAddr TurnNext = 0xd259bd;
+constexpr VAddr TurnNext = Turn.address + Turn.size;
 
 // FUN_011283f0, with the size of the impulse toward the point in xmm0: vpermilps xmm0, xmm0, 0
 // spreads it to the four lanes. The game tests the flags after it.
 constexpr Hooks::Entry Pull{0x1128968, 6, {0xc4, 0xe3, 0x79, 0x04, 0xc0, 0x00}};
-constexpr VAddr PullNext = 0x112896e;
+constexpr VAddr PullNext = Pull.address + Pull.size;
 
 // FUN_0112c0d0, with the distance the player moved since the last game step in xmm0: vucomiss
 // xmm0, [StillDistance] compares it with 0.05, and the jae after it starts the count of the time
 // the player stands still again. The code after it does not read xmm1.
 constexpr Hooks::Entry Still{0x112c81b, 8, {0xc5, 0xf8, 0x2e, 0x05, 0xdd, 0x5d, 0x79, 0x00}};
 constexpr VAddr StillDistance = 0x18c2600;
-constexpr VAddr StillNext = 0x112c823;
+constexpr VAddr StillNext = Still.address + Still.size;
 
 // The frames per second the turn, the impulse and the distance are made for.
 constexpr float FrameRate = 30.0f;

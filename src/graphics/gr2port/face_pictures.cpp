@@ -32,7 +32,7 @@ using SampleFunction = void PS4_SYSV_ABI (*)(float time, const u8* animation, co
 // FUN_014eea30's call of FUN_007a24d0(time, animation, skeleton, output), which every animated
 // character goes through.
 constexpr Hooks::Entry SampleCall{0x14eeaa1, 5, {0xe8, 0x2a, 0x3a, 0x2b, 0xff}};
-constexpr VAddr SampleNext = 0x14eeaa6;
+constexpr VAddr SampleNext = SampleCall.address + SampleCall.size;
 constexpr VAddr Sample = 0x7a24d0;
 
 // The animation's keys per second, the skeleton's count of channels and the offset, from its own

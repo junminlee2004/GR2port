@@ -19,19 +19,19 @@ namespace {
 // FUN_0109cb20: vmulss xmm0, xmm0, [0x18c1d7c] makes the sway's angle, the sum of two sines times
 // 0.1 rad. The game writes xmm1 before it reads it again.
 constexpr Hooks::Entry Sway{0x109cd07, 8, {0xc5, 0xfa, 0x59, 0x05, 0x6d, 0x50, 0x82, 0x00}};
-constexpr VAddr SwayNext = 0x109cd0f;
+constexpr VAddr SwayNext = Sway.address + Sway.size;
 constexpr VAddr SwayAngle = 0x18c1d7c;
 
 // FUN_0109d030: vmovaps xmm8, [0x188f990] loads the half angle, 0.0375 rad in each lane, of the
 // turn a person in the field for half a second gets each frame. The game writes xmm3 next.
 constexpr Hooks::Entry FieldTurn{0x109d18d, 8, {0xc5, 0x78, 0x28, 0x05, 0xfb, 0x27, 0x7f, 0x00}};
-constexpr VAddr FieldTurnNext = 0x109d195;
+constexpr VAddr FieldTurnNext = FieldTurn.address + FieldTurn.size;
 constexpr VAddr FieldTurnAngle = 0x188f990;
 
 // FUN_00c02370: vbroadcastss xmm0, [rbx + 0x40] loads the angle the task turns its person by
 // each frame.
 constexpr Hooks::Entry Tumble{0xc02769, 6, {0xc4, 0xe2, 0x79, 0x18, 0x43, 0x40}};
-constexpr VAddr TumbleNext = 0xc0276f;
+constexpr VAddr TumbleNext = Tumble.address + Tumble.size;
 
 // FUN_00be33b0, with the task in r13 and its tilt [r13 + 0x30] in xmm0: from vmulss xmm1, xmm0,
 // [0x18bbe98] up to TiltNext, the tilt fades to 0.99 of itself and the angle [r13 + 0x2c] moves a

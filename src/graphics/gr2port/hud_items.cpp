@@ -32,11 +32,11 @@ using WidgetDrawFunction = void PS4_SYSV_ABI (*)(VAddr widget);
 // FUN_0085e330 before its loop over the table: mov rax, [0x1f30620].
 constexpr Hooks::Entry LoopStart{0x861ab0, 7, {0x48, 0x8b, 0x05, 0x69, 0xeb, 0x6c, 0x01}};
 constexpr VAddr LoopStartLoad = 0x1f30620;
-constexpr VAddr LoopStartNext = 0x861ab7;
+constexpr VAddr LoopStartNext = LoopStart.address + LoopStart.size;
 // The loop's call of an active widget's drawing, with the widget in rdi and its index times 8 in
 // rbx: mov rax, [rdi]; call [rax + 0x48].
 constexpr Hooks::Entry WidgetCall{0x861aef, 6, {0x48, 0x8b, 0x07, 0xff, 0x50, 0x48}};
-constexpr VAddr WidgetCallNext = 0x861af5;
+constexpr VAddr WidgetCallNext = WidgetCall.address + WidgetCall.size;
 
 // The HUD's items in a pool: a span of items for each HUD widget that added any, those that follow
 // each other joined.

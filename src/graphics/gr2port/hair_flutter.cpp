@@ -22,12 +22,12 @@ namespace {
 // FUN_01501b20, with the air's mean speed along the chain in xmm0: vsubss xmm1, xmm0,
 // [rbx + 0xa8] subtracts the chain's limit, the speed in a frame above which the hair flutters.
 constexpr Hooks::Entry Limit{0x1501f08, 8, {0xc5, 0xfa, 0x5c, 0x8b, 0xa8, 0x00, 0x00, 0x00}};
-constexpr VAddr LimitNext = 0x1501f10;
+constexpr VAddr LimitNext = Limit.address + Limit.size;
 
 // FUN_01501b20, with the excess in xmm1 and the chain in rbx: vmulss xmm1, xmm1, [0x18c5804]
 // multiplies the excess by 0.4 into the size of the wave's push on the middle node.
 constexpr Hooks::Entry Size{0x1502307, 8, {0xc5, 0xf2, 0x59, 0x0d, 0xf5, 0x34, 0x3c, 0x00}};
-constexpr VAddr SizeNext = 0x150230f;
+constexpr VAddr SizeNext = Size.address + Size.size;
 constexpr float SizeFactor = 0.4f;
 
 // The chain: its node count, its nodes' drags, its wave's rate and its limit. A step advances the
@@ -41,7 +41,7 @@ constexpr float PhaseFactor = 0.8333334f;
 // FUN_01590f20, while Kat floats: vmovss xmm0, [0x18c6904] loads 0.045, the air that
 // FUN_01523db0 then pushes along her hair in each frame.
 constexpr Hooks::Entry FloatPush{0x15931d8, 8, {0xc5, 0xfa, 0x10, 0x05, 0x24, 0x37, 0x33, 0x00}};
-constexpr VAddr FloatPushNext = 0x15931e0;
+constexpr VAddr FloatPushNext = FloatPush.address + FloatPush.size;
 constexpr VAddr FloatPushAmount = 0x18c6904;
 
 // FUN_008f6430, while Kat + 0x5464 is set and Kat + 0x5400 is 0: vaddps xmm0, xmm0, [rax + 0x70];
@@ -49,16 +49,16 @@ constexpr VAddr FloatPushAmount = 0x18c6904;
 // frame's time, to the pushes of Kat's hair's root in rax.
 constexpr Hooks::Entry Swirl{
     0x8fadba, 10, {0xc5, 0xf8, 0x58, 0x40, 0x70, 0xc5, 0xf8, 0x29, 0x40, 0x70}};
-constexpr VAddr SwirlNext = 0x8fadc4;
+constexpr VAddr SwirlNext = Swirl.address + Swirl.size;
 
 // FUN_008f6430 next, with the root's pushes in xmm0: vaddps xmm0, xmm0, [0x1845cc0] adds
 // (0, -0.03, 0, 0) in Jupiter style and vaddps xmm0, xmm0, [0x1845cd0] adds (0, 0.015, 0, 0) in
 // Lunar style, in each frame. xmm1 is written before it is read.
 constexpr Hooks::Entry JupiterPush{0x8faeef, 8, {0xc5, 0xf8, 0x58, 0x05, 0xc9, 0xad, 0xf4, 0x00}};
-constexpr VAddr JupiterPushNext = 0x8faef7;
+constexpr VAddr JupiterPushNext = JupiterPush.address + JupiterPush.size;
 constexpr VAddr JupiterPushAmount = 0x1845cc0;
 constexpr Hooks::Entry LunarPush{0x8faf6f, 8, {0xc5, 0xf8, 0x58, 0x05, 0x59, 0xad, 0xf4, 0x00}};
-constexpr VAddr LunarPushNext = 0x8faf77;
+constexpr VAddr LunarPushNext = LunarPush.address + LunarPush.size;
 constexpr VAddr LunarPushAmount = 0x1845cd0;
 
 // FUN_008f6430 next, while objects are in Kat's stasis field, with her hair's root in rax:
@@ -66,13 +66,13 @@ constexpr VAddr LunarPushAmount = 0x1845cd0;
 // share of the objects' motion in each frame. xmm1 is written before it is read.
 constexpr Hooks::Entry FieldPush{
     0x8fb417, 10, {0xc5, 0xf8, 0x58, 0x40, 0x70, 0xc5, 0xf8, 0x29, 0x40, 0x70}};
-constexpr VAddr FieldPushNext = 0x8fb421;
+constexpr VAddr FieldPushNext = FieldPush.address + FieldPush.size;
 
 // FUN_008f6430 next, with the step's time in xmm0 and her style's gravity per second in xmm1:
 // vpermilps xmm0, xmm0, 0 broadcasts the time, and the game stores the product as the gravity of
 // Kat's hair's root. The game does not read the product again.
 constexpr Hooks::Entry StyleGravity{0x8fbac2, 6, {0xc4, 0xe3, 0x79, 0x04, 0xc0, 0x00}};
-constexpr VAddr StyleGravityNext = 0x8fbac8;
+constexpr VAddr StyleGravityNext = StyleGravity.address + StyleGravity.size;
 
 // 1/30 in all four lanes.
 constexpr VAddr FrameTime = 0x18a0c60;
@@ -81,16 +81,16 @@ constexpr VAddr FrameTime = 0x18a0c60;
 // chains add to their speeds in a step. Other characters' roots keep a constant for a 30 fps
 // frame, so every root stores a 30 fps frame's gravity and this takes the step's share of it.
 constexpr Hooks::Entry RootGravity{0x1506ae5, 6, {0xc4, 0xc1, 0x78, 0x28, 0x46, 0x50}};
-constexpr VAddr RootGravityNext = 0x1506aeb;
+constexpr VAddr RootGravityNext = RootGravity.address + RootGravity.size;
 
 // FUN_01506ac0 next, for each of the root's two wind bones: vmulps xmm0, xmm0, [0x18a0c60] takes
 // 1/30 of the bone's offset as the air that moves past the root in a 30 fps frame. The game adds
 // it to the step's air in each step. xmm5 is written before it is read.
 constexpr Hooks::Entry WindBone{0x1506c68, 8, {0xc5, 0xf8, 0x59, 0x05, 0xf0, 0x9f, 0x39, 0x00}};
-constexpr VAddr WindBoneNext = 0x1506c70;
+constexpr VAddr WindBoneNext = WindBone.address + WindBone.size;
 constexpr Hooks::Entry SecondWindBone{
     0x1506cf2, 8, {0xc5, 0xf8, 0x59, 0x05, 0x66, 0x9f, 0x39, 0x00}};
-constexpr VAddr SecondWindBoneNext = 0x1506cfa;
+constexpr VAddr SecondWindBoneNext = SecondWindBone.address + SecondWindBone.size;
 
 // The frames per second the limit and the pushes are made for.
 constexpr float GameRate = 30.0f;

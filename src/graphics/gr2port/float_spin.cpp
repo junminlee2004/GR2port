@@ -17,7 +17,7 @@ namespace {
 // scale of the turns, 1 in the float and 0.55 otherwise. The game writes xmm3 before it reads it
 // again.
 constexpr Hooks::Entry Turn{0x8e731d, 8, {0xc5, 0xaa, 0x59, 0x95, 0x60, 0xff, 0xff, 0xff}};
-constexpr VAddr TurnNext = 0x8e7325;
+constexpr VAddr TurnNext = Turn.address + Turn.size;
 
 // The frames per second the turn is made for.
 constexpr float FrameRate = 30.0f;

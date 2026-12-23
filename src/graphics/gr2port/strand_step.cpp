@@ -26,7 +26,7 @@ constexpr Hooks::Entry StrandEntry{0x14f66b0, 6, Hooks::FramePrologue};
 // The step's call of FUN_01509a20(speed, size, waves, push), which adds the waves to the push on
 // one node and advances their phases.
 constexpr Hooks::Entry StrandWaveCall{0x14f7181, 5, {0xe8, 0x9a, 0x28, 0x01, 0x00}};
-constexpr VAddr StrandWaveNext = 0x14f7186;
+constexpr VAddr StrandWaveNext = StrandWaveCall.address + StrandWaveCall.size;
 constexpr VAddr StrandWaveFunction = 0x1509a20;
 
 // A strand's fields. With StrandLatePull set, its pull follows the drag and runs once in each of
@@ -60,7 +60,7 @@ constexpr float LinkTurnShare = 0.25f;
 // The step's load of a node's drag: vbroadcastss xmm3, [rax]. A stub first adds the node's offset
 // to the place in xmm1 that the drag acts from.
 constexpr Hooks::Entry StrandDragLoad{0x14f6b99, 5, {0xc4, 0xe2, 0x79, 0x18, 0x18}};
-constexpr VAddr StrandDragNext = 0x14f6b9e;
+constexpr VAddr StrandDragNext = StrandDragLoad.address + StrandDragLoad.size;
 
 // What the strand's drag pointer holds during its step: each node's drag and, fixed distances past
 // it, the x, y and z of the offset that the stub adds.
