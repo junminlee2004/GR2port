@@ -11,12 +11,9 @@
 #include <nlohmann/json.hpp>
 
 #include "common/logging/log.h"
+#include "common/string_util.h"
 #include "core/core_settings.h"
 #include "core/language/language.h"
-
-#ifdef _WIN32
-#include <windows.h>
-#endif
 
 CMRC_DECLARE(gr2port_languages);
 
@@ -103,26 +100,6 @@ void ReplaceValues(std::basic_string<Char>& text, std::span<const std::basic_str
     }
 }
 
-#ifdef _WIN32
-std::wstring Widen(std::string_view text) {
-    const int length =
-        MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
-    std::wstring wide(static_cast<size_t>(length), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(),
-                        length);
-    return wide;
-}
-
-std::string Narrow(std::wstring_view text) {
-    const int length = WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()),
-                                           nullptr, 0, nullptr, nullptr);
-    std::string narrow(static_cast<size_t>(length), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), narrow.data(),
-                        length, nullptr, nullptr);
-    return narrow;
-}
-#endif
-
 } // namespace
 
 std::span<const int> Listed() {
@@ -197,15 +174,15 @@ std::wstring Text(std::wstring_view english, std::span<const std::wstring> value
     std::wstring text;
     {
         std::scoped_lock lock{g_mutex};
-        const std::string* found = Find(Narrow(english));
-        text = found != nullptr ? Widen(*found) : std::wstring{english};
+        const std::string* found = Find(Common::UTF16ToUTF8(english));
+        text = found != nullptr ? Common::UTF8ToUTF16W(*found) : std::wstring{english};
     }
     ReplaceValues(text, values);
     return text;
 }
 
 std::wstring WideName(int console_language) {
-    return Widen(Name(console_language));
+    return Common::UTF8ToUTF16W(Name(console_language));
 }
 #endif
 
