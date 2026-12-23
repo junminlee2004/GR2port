@@ -75,6 +75,75 @@ bool HalfReach(ivec2 tile, out vec2 half_reach) {
 const int Square = 16;
 const int Reach = 12;
 
+// The first pass over the pixels from first to last: CarriedBeside, and CarriedAround in the squares
+// that hold a pixel for the second. whole tells whether they are all of an invocation's.
+void SpreadBeside(ivec2 first, ivec2 last, bool whole) {
+    // Whether the pixels around the invocation's hold some of the list or a line, and some
+    // none: the pixels the second pass marks are within Reach of such an invocation's.
+    bool some = false;
+    bool none = false;
+    // The 8 by 8 pixels from one before the first one hold each pixel's 4 by 4.
+    if (whole && Inside(first - 1) && Inside(first + 3)) {
+        uint rows[8];
+        uint every = 0xffffu;
+        uint any_row = 0u;
+        for (int half_y = 0; half_y < 2; half_y++) {
+            const uint left = Block(first - 1 + ivec2(0, 4 * half_y), CarriedHeld);
+            const uint right = Block(first - 1 + ivec2(4, 4 * half_y), CarriedHeld);
+            for (int y = 0; y < 4; y++) {
+                rows[4 * half_y + y] =
+                    ((left >> (4 * y)) & 15u) | (((right >> (4 * y)) & 15u) << 4);
+            }
+            any_row |= left | right;
+            every &= left & right;
+        }
+        some = any_row != 0u;
+        none = every != 0xffffu;
+        for (int y = 0; some && none && y < Cell; y++) {
+            const uint around = rows[y] | rows[y + 1] | rows[y + 2] | rows[y + 3];
+            for (int x = 0; x < Cell; x++) {
+                if ((around & (15u << x)) != 0u && (rows[y + 1] & (2u << x)) == 0u) {
+                    imageAtomicOr(carried_marked, first + ivec2(x, y), CarriedBeside);
+                }
+            }
+        }
+    } else {
+        for (int y = first.y; y <= last.y; y++) {
+            for (int x = first.x; x <= last.x; x++) {
+                uvec4 held = uvec4(0u);
+                for (int i = 0; i < 4; i++) {
+                    const ivec2 corner = clamp(ivec2(x, y) - 1 + 2 * ivec2(i & 1, i >> 1),
+                                               ivec2(0), frame - 2);
+                    held |= textureGather(carried, vec2(corner + 1) * g_texel, 0);
+                }
+                if ((held & uvec4(CarriedHeld)) == uvec4(0u)) {
+                    none = true;
+                    continue;
+                }
+                some = true;
+                if ((texelFetch(carried, ivec2(x, y), 0).r & CarriedHeld) == 0u) {
+                    none = true;
+                    imageAtomicOr(carried_marked, ivec2(x, y), CarriedBeside);
+                }
+            }
+        }
+    }
+    if (some && none) {
+        const ivec2 low_square = max(first - Reach, ivec2(0)) / Square;
+        const ivec2 high_square = min(first + Cell - 1 + Reach, frame - 1) / Square;
+        for (int y = low_square.y; y <= high_square.y; y++) {
+            for (int x = low_square.x; x <= high_square.x; x++) {
+                imageAtomicOr(carried_marked, Square * ivec2(x, y), CarriedAround);
+            }
+        }
+    }
+}
+
+// Whether the blur has no tap k half reaches away: Low's are a reach and two reaches away.
+bool Untapped(int k) {
+    return low != 0u && (k == 0 || (k & 1) != 0);
+}
+
 void main() {
     g_texel = 1.0 / vec2(textureSize(carried, 0));
     const ivec2 first = Cell * ivec2(gl_GlobalInvocationID.xy);
@@ -98,67 +167,10 @@ void main() {
     }
     const bool whole = last == first + Cell - 1;
     if (second == 0u) {
-        // Whether the pixels around the invocation's hold some of the list or a line, and some
-        // none: the pixels the second pass marks are within Reach of such an invocation's.
-        bool some = false;
-        bool none = false;
-        // The 8 by 8 pixels from one before the first one hold each pixel's 4 by 4.
-        if (whole && Inside(first - 1) && Inside(first + 3)) {
-            uint rows[8];
-            uint every = 0xffffu;
-            uint any_row = 0u;
-            for (int half_y = 0; half_y < 2; half_y++) {
-                const uint left = Block(first - 1 + ivec2(0, 4 * half_y), CarriedHeld);
-                const uint right = Block(first - 1 + ivec2(4, 4 * half_y), CarriedHeld);
-                for (int y = 0; y < 4; y++) {
-                    rows[4 * half_y + y] =
-                        ((left >> (4 * y)) & 15u) | (((right >> (4 * y)) & 15u) << 4);
-                }
-                any_row |= left | right;
-                every &= left & right;
-            }
-            some = any_row != 0u;
-            none = every != 0xffffu;
-            for (int y = 0; some && none && y < Cell; y++) {
-                const uint around = rows[y] | rows[y + 1] | rows[y + 2] | rows[y + 3];
-                for (int x = 0; x < Cell; x++) {
-                    if ((around & (15u << x)) != 0u && (rows[y + 1] & (2u << x)) == 0u) {
-                        imageAtomicOr(carried_marked, first + ivec2(x, y), CarriedBeside);
-                    }
-                }
-            }
-        } else {
-            for (int y = first.y; y <= last.y; y++) {
-                for (int x = first.x; x <= last.x; x++) {
-                    uvec4 held = uvec4(0u);
-                    for (int i = 0; i < 4; i++) {
-                        const ivec2 corner = clamp(ivec2(x, y) - 1 + 2 * ivec2(i & 1, i >> 1),
-                                                   ivec2(0), frame - 2);
-                        held |= textureGather(carried, vec2(corner + 1) * g_texel, 0);
-                    }
-                    if ((held & uvec4(CarriedHeld)) == uvec4(0u)) {
-                        none = true;
-                        continue;
-                    }
-                    some = true;
-                    if ((texelFetch(carried, ivec2(x, y), 0).r & CarriedHeld) == 0u) {
-                        none = true;
-                        imageAtomicOr(carried_marked, ivec2(x, y), CarriedBeside);
-                    }
-                }
-            }
-        }
-        if (some && none) {
-            const ivec2 low_square = max(first - Reach, ivec2(0)) / Square;
-            const ivec2 high_square = min(first + Cell - 1 + Reach, frame - 1) / Square;
-            for (int y = low_square.y; y <= high_square.y; y++) {
-                for (int x = low_square.x; x <= high_square.x; x++) {
-                    imageAtomicOr(carried_marked, Square * ivec2(x, y), CarriedAround);
-                }
-            }
-        }
+        SpreadBeside(first, last, whole);
         return;
     }
+    // The second pass: CarriedBlurred.
     if ((texelFetch(carried, Square * (first / Square), 0).r & CarriedAround) == 0u) {
         return;
     }
@@ -172,7 +184,7 @@ void main() {
         }
         uint blurred = 0u;
         for (int k = -4; k <= 4; k++) {
-            if (low != 0u && (k == 0 || (k & 1) != 0)) {
+            if (Untapped(k)) {
                 continue;
             }
             const ivec2 place = first + ivec2(floor(float(k) * half_reach));
@@ -203,7 +215,7 @@ void main() {
                 continue;
             }
             for (int k = -4; k <= 4; k++) {
-                if (low != 0u && (k == 0 || (k & 1) != 0)) {
+                if (Untapped(k)) {
                     continue;
                 }
                 const ivec2 place = clamp(ivec2(x, y) + ivec2(floor(float(k) * half_reach)),
