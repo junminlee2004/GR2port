@@ -7,7 +7,6 @@
 #include <memory>
 #include <string>
 #include <string_view>
-#include <SDL3/SDL_joystick.h>
 
 #include "common/types.h"
 #include "core/file_sys/ifile.h"
@@ -37,14 +36,6 @@ std::filesystem::path InputOverrideFile();
 
 /// Whether motion sensors may be enabled while the button prompt pack is in use.
 bool MotionAllowed();
-
-/// The prompts of the launcher's Automatic setting: the layout of player 1's pad, "keyboard"
-/// without a pad, "off" for the game's own PlayStation prompts.
-std::string AutomaticLayout();
-
-/// The button prompts GR2 shows on the launcher's Automatic setting while a connected pad plays:
-/// "off" for the game's own PlayStation prompts.
-std::string PadLayout(SDL_JoystickID id);
 
 /// Before the game starts: writes the GR2 packs built into the executable to the user folder's
 /// prompt_mods, each one whose manifest is missing there or different.

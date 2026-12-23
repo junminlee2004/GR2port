@@ -37,7 +37,7 @@
 #include "core/game_check/game_patches.h"
 #include "core/game_check/trophy_list.h"
 #include "core/language/language.h"
-#include "core/prompt_packs/prompt_packs.h"
+#include "core/prompt_packs/pad_layout.h"
 #include "core/user_settings.h"
 #include "input/input_handler.h"
 #include "input/selected_pad.h"
@@ -1435,7 +1435,7 @@ void ShowMouse(const Dialog& dialog, const Settings::Mouse& mouse) {
 
 // The Automatic choice names the prompts it starts the game with, from the pads connected now.
 void ShowAutomaticPrompts(const Dialog& dialog) {
-    const std::string layout = PromptPacks::AutomaticLayout();
+    const std::string layout = PromptPacks::ConnectedPadLayout();
     const std::string_view setting = layout == "off" ? "playstation" : std::string_view{layout};
     const auto choice = std::ranges::find(PromptChoices, setting,
                                           &std::pair<const wchar_t*, std::string_view>::second);
@@ -1466,7 +1466,7 @@ std::string PadPromptsChoice(const Dialog& dialog) {
 std::string PadNamesLayout(const Dialog& dialog) {
     std::string layout = PadPromptsChoice(dialog);
     if (layout == "auto") {
-        layout = PromptPacks::AutomaticLayout();
+        layout = PromptPacks::ConnectedPadLayout();
     }
     return layout == "keyboard" ? std::string("playstation") : layout;
 }

@@ -99,6 +99,11 @@ std::string LayoutOfPad(SDL_JoystickID id) {
     return layout;
 }
 
+std::string PadLayout(SDL_JoystickID id) {
+    const std::string layout = LayoutOfPad(id);
+    return layout.empty() ? "off" : layout;
+}
+
 std::string ConnectedPadLayout(bool* gyro) {
     if (gyro != nullptr) {
         *gyro = false;

@@ -15,7 +15,7 @@
 
 #include "core/core_settings.h"
 #include "core/language/language.h"
-#include "core/prompt_packs/prompt_packs.h"
+#include "core/prompt_packs/pad_layout.h"
 #include "input/pad_speaker.h"
 #include "input/selected_pad.h"
 #include "launcher/audio_devices.h"
