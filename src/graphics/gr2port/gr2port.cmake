@@ -93,6 +93,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/menu_settings.h
     ${CMAKE_CURRENT_LIST_DIR}/merged_draws.cpp
     ${CMAKE_CURRENT_LIST_DIR}/merged_draws.h
+    ${CMAKE_CURRENT_LIST_DIR}/mesh_data.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/mesh_data.h
     ${CMAKE_CURRENT_LIST_DIR}/meshes.cpp
     ${CMAKE_CURRENT_LIST_DIR}/meshes.h
     ${CMAKE_CURRENT_LIST_DIR}/metaballs.cpp
