@@ -6,10 +6,11 @@
 # the app to load in place of the device's own (android-apk.sh's ANDROID_PANVK). It is built as the
 # project's build.sh does, but for Android 11 (API 30), the app's oldest, not Android 12. Such a
 # build lacks the libui gralloc backend, which a driver that libadrenotools loads cannot reach
-# anyway, and reads Arm's and MediaTek's buffer handles instead.
+# anyway, and reads Arm's and MediaTek's buffer handles instead. The patches of android/panvk go in
+# first.
 #   android-panvk.sh SRC BUILD
-# SRC: the project's source at the commit below. BUILD: receives libvulkan_panfrost.so and the
-# project's notices. ANDROID_NDK_HOME names the NDK.
+# SRC: the project's source at the commit below, which gets the patches it does not have yet. BUILD:
+# receives libvulkan_panfrost.so and the project's notices. ANDROID_NDK_HOME names the NDK.
 # Needs Linux, Meson (which fetches libdrm, zlib and Expat), Ninja, glslangValidator, pkg-config,
 # Python with mako, packaging and yaml, and LLVM, clang, libclc and the SPIR-V LLVM translator of
 # one major version, whose llvm-config LLVM_CONFIG names (default llvm-config).
@@ -21,6 +22,13 @@ BUILD=$2
 [ -f "$SRC/build.sh" ] && [ -f "$SRC/src/panfrost/vulkan/panvk_android.c" ] && [ -n "$BUILD" ] ||
     { echo "usage: $0 SRC BUILD" >&2; exit 1; }
 [ -n "$ANDROID_NDK_HOME" ] || { echo "$0: ANDROID_NDK_HOME does not name the NDK" >&2; exit 1; }
+TREE=$(cd "$(dirname "$0")/../../.." && pwd)
+for patch in "$TREE"/android/panvk/*.patch; do
+    # One that reverses cleanly is in already.
+    if ! patch -d "$SRC" -p1 -R -f -s --dry-run < "$patch" > /dev/null 2>&1; then
+        patch -d "$SRC" -p1 < "$patch"
+    fi
+done
 mkdir -p "$BUILD"
 BUILD=$(cd "$BUILD" && pwd)
 BIN=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin

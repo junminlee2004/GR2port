@@ -398,7 +398,7 @@ jobs:
       uses: actions/cache/restore@v5
       with:
         path: ${{ env.DEPS }}/panvk
-        key: android-panvk-${{ env.PANVK_COMMIT }}-ndk-${{ env.NDK_VERSION }}-${{ hashFiles('.github/workflows/scripts/android-panvk.sh') }}
+        key: android-panvk-${{ env.PANVK_COMMIT }}-ndk-${{ env.NDK_VERSION }}-${{ hashFiles('.github/workflows/scripts/android-panvk.sh', 'android/panvk/**') }}
 
     # PanVK for Mali GPUs on Arm's kernel driver: JimVulkan's mali-panvk r11 (Mesa 27.0.0-devel),
     # for Android 11. It reads Arm's and MediaTek's buffer handles itself, as MediaTek phones need.

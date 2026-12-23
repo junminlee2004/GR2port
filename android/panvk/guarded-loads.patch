@@ -1,0 +1,124 @@
+SPDX-FileCopyrightText: Copyright 2026 GR2port
+SPDX-License-Identifier: MIT
+
+PanVK: a vertex program no longer reads memory ahead of the test that guards the read. From the
+Mali-G720 on, a vertex program holds a copy of itself for each kind of output, and the reads that
+the copies share move above all three. One behind a null check of its address moved above the check
+too, read address 0 and lost the device: the bones of a shadow caster without any, the indices of a
+HUD draw without any. Such a read now stays in its copy; one that every vertex makes still moves.
+Each copy also drops the other copies' outputs in every block, not in its first alone, which had
+left a program with a branch whole in all three. For mali-panvk
+f43437501d8cd8c0733327adaf87d818d86ce64b (.github/workflows/scripts/android-panvk.sh).
+
+--- a/src/compiler/nir/nir_opt_gcm.c
++++ b/src/compiler/nir/nir_opt_gcm.c
+@@ -1714,7 +1714,23 @@
+    return ap && ap == bp && ap->type == nir_cf_node_if;
+ }
+ 
++/**
++ * May full GVN merge a and b?
++ *
++ * The merged instruction goes to a block above both, where it runs whether or
++ * not either of their blocks does. An instruction that can't be speculated,
++ * such as a load after a null check of its address, only merges when one of the
++ * two already runs before the other.
++ */
+ static bool
++full_gvn(const nir_instr *a, const nir_instr *b)
++{
++   return nir_instr_can_speculate((nir_instr *)a) ||
++          nir_block_dominates(a->block, b->block) ||
++          nir_block_dominates(b->block, a->block);
++}
++
++static bool
+ opt_gcm_impl(nir_shader *shader, nir_function_impl *impl, bool value_number)
+ {
+    nir_metadata_require(impl, nir_metadata_block_index |
+@@ -1780,7 +1796,7 @@
+          continue;
+ 
+       if (nir_instr_set_add_or_rewrite(&gvn_set, instr, NULL, NULL,
+-                                       value_number ? NULL : weak_gvn)) {
++                                       value_number ? full_gvn : weak_gvn)) {
+          state.progress = true;
+          nir_instr_remove(instr);
+       }
+--- a/src/panfrost/compiler/bifrost/bifrost_nir.c
++++ b/src/panfrost/compiler/bifrost/bifrost_nir.c
+@@ -1293,7 +1293,7 @@
+    b->cursor = nir_before_impl(impl);
+    nir_def *shader_output = nir_load_shader_output_pan(b);
+ 
+-   nir_block *out_blocks[VA_SHADER_OUTPUT_COUNT] = {NULL};
++   nir_if *out_ifs[VA_SHADER_OUTPUT_COUNT] = {NULL};
+ 
+    for (enum va_shader_output out = 0; out < VA_SHADER_OUTPUT_COUNT; ++out) {
+       nir_def *cond =
+@@ -1303,21 +1303,21 @@
+                                      NULL);
+       nir_pop_if(b, NULL);
+ 
+-      out_blocks[out] = nir_if_first_then_block(nif);
++      out_ifs[out] = nif;
+    }
+ 
+    /* After messing around with the CFG, reindex blocks. */
+    nir_index_blocks(impl);
+ 
+    /* This is more or less what nir_inline_sysval does, except that it uses a
+-    * different constant depending on which of the out_blocks the intrinsic
++    * different constant depending on which of the out_ifs the intrinsic
+     * instruction is in.
+     */
+    for (enum va_shader_output out = 0; out < VA_SHADER_OUTPUT_COUNT; ++out) {
+-      nir_block *out_block = out_blocks[out];
+-      assert(out_block);
++      nir_if *out_if = out_ifs[out];
++      assert(out_if);
+ 
+-      nir_foreach_block_in_cf_node_safe(block, &out_block->cf_node) {
++      nir_foreach_block_in_cf_node_safe(block, &out_if->cf_node) {
+          nir_foreach_instr_safe(instr, block) {
+             if (instr->type != nir_instr_type_intrinsic)
+                continue;
+@@ -1338,9 +1338,38 @@
+    return true;
+ }
+ 
++/* Loads outside any control flow run in every invocation, so their copies in
++ * the predicated blocks may still be hoisted before those blocks.
++ */
++static bool
++bifrost_mark_unconditional_loads(nir_shader *nir)
++{
++   nir_function_impl *impl = nir_shader_get_entrypoint(nir);
++
++   foreach_list_typed(nir_cf_node, node, node, &impl->body) {
++      if (node->type != nir_cf_node_block)
++         continue;
++
++      nir_foreach_instr(instr, nir_cf_node_as_block(node)) {
++         if (instr->type != nir_instr_type_intrinsic)
++            continue;
++
++         nir_intrinsic_instr *intr = nir_instr_as_intrinsic(instr);
++         if (nir_intrinsic_has_access(intr) && nir_intrinsic_can_reorder(intr))
++            nir_intrinsic_set_access(
++               intr, nir_intrinsic_access(intr) | ACCESS_CAN_SPECULATE);
++      }
++   }
++
++   nir_progress(true, impl, nir_metadata_all);
++
++   return true;
++}
++
+ static void
+ bifrost_handle_unified_idvs_shader(nir_shader *nir)
+ {
++   NIR_PASS(_, nir, bifrost_mark_unconditional_loads);
+    NIR_PASS(_, nir, bifrost_make_unified_idvs_shader);
+ 
+    /* Clean up from specializing inside the previous pass. */
