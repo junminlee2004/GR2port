@@ -436,6 +436,14 @@ void FieldEffector(uint effector, uint effector_description, inout vec3 moved,
     velocity = vec3(dvx * w24.w + velocity.x, dvy * w24.w + velocity.y, dvz * w24.w + velocity.z);
 }
 
+// Column `column` of the scene's view projection (0 for clip x, 1 for y) times a place, without the
+// translation.
+float ClipSum(uint column, vec3 p) {
+    float sum = SceneFloat(column) * p.x;
+    sum = SceneFloat(column + 4u) * p.y + sum;
+    return SceneFloat(column + 8u) * p.z + sum;
+}
+
 // The particle's place before the step as the colliders' depth test sees it: its clip place over w,
 // its linear depth, the scene's there and just past it, whether it is behind the scene, and the
 // projection's terms the tests share.
@@ -832,14 +840,10 @@ void ColliderEffector(uint effector, uint effector_description, uint k, uint see
             const float to_w = 1.0 / cw;
             const float new_z = to_w * (view.offset.z + cz);
             if (!(max(abs(view.z), abs(new_z)) > 1.0)) {
-                float cx = SceneFloat(0u) * moved.x;
-                cx = SceneFloat(4u) * moved.y + cx;
-                cx = SceneFloat(8u) * moved.z + cx;
+                float cx = ClipSum(0u, moved);
                 const float new_x = to_w * (view.offset.x + cx);
                 if (!(max(abs(view.x), abs(new_x)) > 1.0)) {
-                    float cy = SceneFloat(1u) * moved.x;
-                    cy = SceneFloat(5u) * moved.y + cy;
-                    cy = SceneFloat(9u) * moved.z + cy;
+                    float cy = ClipSum(1u, moved);
                     const float new_y = to_w * (view.offset.y + cy);
                     if (!(max(abs(view.y), abs(new_y)) > 1.0)) {
                         const float u = 0.5 * new_x + 0.5;
@@ -1143,15 +1147,11 @@ void WindEffector(uint effector, uint effect, DepthView view, inout vec3 moved,
     if (to_w * (view.offset.z + cz) < -0.3) {
         return;
     }
-    float cx = SceneFloat(0u) * moved.x;
-    cx = SceneFloat(4u) * moved.y + cx;
-    cx = SceneFloat(8u) * moved.z + cx;
+    float cx = ClipSum(0u, moved);
     if (abs(to_w * (view.offset.x + cx)) > 1.5) {
         return;
     }
-    float cy = SceneFloat(1u) * moved.x;
-    cy = SceneFloat(5u) * moved.y + cy;
-    cy = SceneFloat(9u) * moved.z + cy;
+    float cy = ClipSum(1u, moved);
     if (abs(to_w * (view.offset.y + cy)) > 1.5) {
         return;
     }
