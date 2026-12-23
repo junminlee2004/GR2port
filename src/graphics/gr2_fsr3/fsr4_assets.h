@@ -64,7 +64,7 @@ struct Fsr4LoadResult {
 
 /**
  * Reads the model set of `preset` (GR2_FSR4_PRESET_*) for `output_size` from `folder` and checks
- * every file: present and complete, the model data sizes, SPIR-V with one GLCompute entry point,
+ * every file: present and complete, the initializer's size, SPIR-V with one GLCompute entry point,
  * capabilities and extensions the device enables, the Lite descriptor layout, and a scratch buffer
  * the device can bind. Any thread.
  */

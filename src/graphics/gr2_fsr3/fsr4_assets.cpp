@@ -31,11 +31,6 @@ static_assert(Fsr4ShaderCount == GR2_FSR4_SHADER_COUNT);
 // Far above the size of any shader or model data file of a Lite model set.
 constexpr std::uintmax_t MaxFileBytes = 64_MB;
 
-// File index and exact size of the initializer.
-constexpr std::array<std::pair<std::size_t, std::size_t>, 1> ModelDataSizes{{
-    {Fsr4ShaderCount, GR2_FSR4_INITIALIZER_BYTES},
-}};
-
 constexpr u32 Subgroup(vk::SubgroupFeatureFlagBits bit) {
     return static_cast<u32>(bit);
 }
@@ -266,12 +261,11 @@ Fsr4LoadResult LoadFsr4Assets(const std::filesystem::path& folder, u32 preset,
                                     missing.size(), files.size(), folder_name, missing.front());
         return result;
     }
-    for (const auto& [index, expected] : ModelDataSizes) {
-        if (files[index].size() != expected) {
-            result.notice = fmt::format("FSR 4: {} holds {} bytes, expected {}", names.files[index],
-                                        files[index].size(), expected);
-            return result;
-        }
+    if (files[Fsr4ShaderCount].size() != GR2_FSR4_INITIALIZER_BYTES) {
+        result.notice =
+            fmt::format("FSR 4: {} holds {} bytes, expected {}", names.files[Fsr4ShaderCount],
+                        files[Fsr4ShaderCount].size(), GR2_FSR4_INITIALIZER_BYTES);
+        return result;
     }
 
     Fsr4Assets assets{};
