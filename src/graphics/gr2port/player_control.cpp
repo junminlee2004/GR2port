@@ -59,8 +59,9 @@ std::atomic<u32> g_kept_type{0};
 std::atomic<u32> g_camera{100};
 std::atomic<u32> g_motion{100};
 
-float& GameValue(VAddr address) {
-    return *reinterpret_cast<float*>(g_base + address - Hooks::CodeBase);
+template <typename T>
+T& GameValue(VAddr address) {
+    return *reinterpret_cast<T*>(g_base + address - Hooks::CodeBase);
 }
 
 u32 Percent(float value) {
@@ -70,10 +71,10 @@ u32 Percent(float value) {
 // Whether the health is below the health bar's alarm. It is 0 until the player's first frame, so 0
 // counts as unknown.
 bool LowHealth() {
-    const s32 most = *reinterpret_cast<const s32*>(g_base + MostHealth - Hooks::CodeBase);
-    const s32 health = *reinterpret_cast<const s32*>(g_base + Health - Hooks::CodeBase);
+    const s32 most = GameValue<s32>(MostHealth);
+    const s32 health = GameValue<s32>(Health);
     return health > 0 && most > 0 &&
-           static_cast<float>(health) / static_cast<float>(most) < GameValue(AlarmShare);
+           static_cast<float>(health) / static_cast<float>(most) < GameValue<float>(AlarmShare);
 }
 
 Input::LightBar::Transformation PlayerTransformation(u64 player) {
@@ -88,9 +89,9 @@ Input::LightBar::Transformation PlayerTransformation(u64 player) {
 void PS4_SYSV_ABI OnControls(u32, const Hooks::Registers* registers, u64) {
     EpisodeMenu::OnPlayerControls();
     // A save's options and the game's defaults replace the sensitivities as they load.
-    GameValue(CameraSensitivity) = static_cast<float>(g_camera.load()) / 100.0f;
-    GameValue(MotionSensitivity) = static_cast<float>(g_motion.load()) / 100.0f;
-    const u32 type = *reinterpret_cast<const u32*>(g_base + ControlType - Hooks::CodeBase);
+    GameValue<float>(CameraSensitivity) = static_cast<float>(g_camera.load()) / 100.0f;
+    GameValue<float>(MotionSensitivity) = static_cast<float>(g_motion.load()) / 100.0f;
+    const u32 type = GameValue<u32>(ControlType);
     const u32 style = *reinterpret_cast<const u32*>(registers->rdi + StyleOffset);
     if (type >= Input::GameFunctions::TypeCount || style > 2) {
         return;
@@ -108,8 +109,8 @@ void PS4_SYSV_ABI OnControls(u32, const Hooks::Registers* registers, u64) {
 
 // The sensitivities the player picked on the System pages become the settings'.
 void PS4_SYSV_ABI OnKeepValues(u32, const Hooks::Arguments*, u64) {
-    const u32 camera = Percent(GameValue(CameraSensitivity));
-    const u32 motion = Percent(GameValue(MotionSensitivity));
+    const u32 camera = Percent(GameValue<float>(CameraSensitivity));
+    const u32 motion = Percent(GameValue<float>(MotionSensitivity));
     const bool camera_changed = g_camera.exchange(camera) != camera;
     const bool motion_changed = g_motion.exchange(motion) != motion;
     if (camera_changed || motion_changed) {
