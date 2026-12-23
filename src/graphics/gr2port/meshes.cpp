@@ -297,6 +297,18 @@ void ForEachShape(VAddr model, F&& f) {
 u32 g_missed_unloads = 0;
 u32 g_lost_handles = 0;
 
+// Unloads the mesh of handle if it is shape's; false when it is not. With g_mutex held.
+bool Drop(VAddr shape, u32 handle) {
+    if (handle >= g_meshes.Size() ||
+        g_meshes[handle].shape.load(std::memory_order_relaxed) != shape) {
+        return false;
+    }
+    g_meshes[handle].ready.store(false, std::memory_order_relaxed);
+    g_meshes[handle].shape.store(0, std::memory_order_release);
+    g_unloaded.push_back(handle);
+    return true;
+}
+
 void PS4_SYSV_ABI OnBuilt(u32, const Hooks::Arguments*, u64 model) {
     if (model == 0) {
         return;
@@ -305,12 +317,7 @@ void PS4_SYSV_ABI OnBuilt(u32, const Hooks::Arguments*, u64 model) {
     ForEachShape(model, [](VAddr shape) {
         // The handle field starts as heap contents, which can be the handle of an earlier
         // shape at this address.
-        const u32 earlier = Load<u32>(shape + ShapeHandle);
-        if (earlier < g_meshes.Size() &&
-            g_meshes[earlier].shape.load(std::memory_order_relaxed) == shape) {
-            g_meshes[earlier].ready.store(false, std::memory_order_relaxed);
-            g_meshes[earlier].shape.store(0, std::memory_order_release);
-            g_unloaded.push_back(earlier);
+        if (Drop(shape, Load<u32>(shape + ShapeHandle))) {
             g_missed_unloads++;
         }
         u32 handle = MostHandles;
@@ -344,14 +351,9 @@ void PS4_SYSV_ABI OnUnload(u32, const Hooks::Registers* registers, u64) {
     std::scoped_lock lock{g_mutex};
     ForEachShape(model, [](VAddr shape) {
         const u32 handle = Load<u32>(shape + ShapeHandle);
-        if (handle >= g_meshes.Size() ||
-            g_meshes[handle].shape.load(std::memory_order_relaxed) != shape) {
-            g_lost_handles += handle != MostHandles;
-            return;
+        if (!Drop(shape, handle) && handle != MostHandles) {
+            g_lost_handles++;
         }
-        g_meshes[handle].ready.store(false, std::memory_order_relaxed);
-        g_meshes[handle].shape.store(0, std::memory_order_release);
-        g_unloaded.push_back(handle);
     });
 }
 
@@ -836,6 +838,29 @@ void Retire(u64 frame, u64 completed) {
     });
 }
 
+// Evicts static meshes that no draw has asked for in EvictSeconds, at most EvictsPerScan of them.
+void EvictUnused(u64 frame, u32 seconds) {
+    u32 evicts = 0;
+    const u32 high = [] {
+        std::scoped_lock lock{g_mutex};
+        return g_unused;
+    }();
+    for (u32 handle = 0; handle < high && evicts < EvictsPerScan; handle++) {
+        Mesh& mesh = g_meshes[handle];
+        const Resident& resident = g_resident[handle];
+        if (!mesh.ready.load(std::memory_order_relaxed) || resident.skinned || resident.cloth ||
+            resident.vertices.allocation == nullptr ||
+            seconds - mesh.used.load(std::memory_order_relaxed) < EvictSeconds) {
+            continue;
+        }
+        mesh.ready.store(false, std::memory_order_relaxed);
+        mesh.eviction.store(Evicting, std::memory_order_release);
+        // The packet of this frame, or the one the capture is writing, can still draw it.
+        g_evictions.push_back({handle, frame + 1, resident.vertices.allocation});
+        evicts++;
+    }
+}
+
 } // namespace
 
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
@@ -1222,25 +1247,7 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
             .count());
     g_seconds.store(seconds, std::memory_order_relaxed);
     if (frame % ScanFrames == 0 && Textures::Squeezed()) {
-        u32 evicts = 0;
-        const u32 high = [] {
-            std::scoped_lock lock{g_mutex};
-            return g_unused;
-        }();
-        for (u32 handle = 0; handle < high && evicts < EvictsPerScan; handle++) {
-            Mesh& mesh = g_meshes[handle];
-            const Resident& resident = g_resident[handle];
-            if (!mesh.ready.load(std::memory_order_relaxed) || resident.skinned || resident.cloth ||
-                resident.vertices.allocation == nullptr ||
-                seconds - mesh.used.load(std::memory_order_relaxed) < EvictSeconds) {
-                continue;
-            }
-            mesh.ready.store(false, std::memory_order_relaxed);
-            mesh.eviction.store(Evicting, std::memory_order_release);
-            // The packet of this frame, or the one the capture is writing, can still draw it.
-            g_evictions.push_back({handle, frame + 1, resident.vertices.allocation});
-            evicts++;
-        }
+        EvictUnused(frame, seconds);
     }
     Compact(cmd, frame);
     if (Textures::Reduced()) {
