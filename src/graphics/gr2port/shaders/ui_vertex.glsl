@@ -49,8 +49,8 @@ layout(location = 14) flat out uvec3 sprite_constants;
 void SpriteValues(UiDraw draw) {
     const bool blanked = IsNull(draw.pixel_constants);
     sprite_texture =
-        uvec2(draw.draw_textures[0], draw.draw_samplers[0] | (blanked ? 0x80000000u : 0u) |
-                                         ((draw.flags & DrawAdds) != 0u ? 0x40000000u : 0u));
+        uvec2(draw.draw_textures[0], draw.draw_samplers[0] | (blanked ? SpriteBlanked : 0u) |
+                                         ((draw.flags & DrawAdds) != 0u ? SpriteAdds : 0u));
     sprite_constants = uvec3(0u);
     if (!blanked) {
         UiWords constants = UiWords(draw.pixel_constants);

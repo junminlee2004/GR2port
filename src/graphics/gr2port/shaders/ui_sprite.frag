@@ -18,7 +18,7 @@ void UI_SHADE() {
 #ifdef SPEEDUPS
     // The vertex program passes what the sprite reads of the draw. A blanked block's pixels are
     // dropped, as PixelConstants drops them.
-    if ((g_sprite_texture.y & 0x80000000u) != 0u) {
+    if ((g_sprite_texture.y & SpriteBlanked) != 0u) {
         discard;
     }
     const vec4 sprite = Sprite(g_sprite_texture, uintBitsToFloat(g_sprite_constants), attr0,
@@ -29,7 +29,7 @@ void UI_SHADE() {
 #endif
     color0 = Export(Premultiply(sprite.rgb, sprite.a));
 #ifdef SPEEDUPS
-    if ((g_sprite_texture.y & 0x40000000u) != 0u) {
+    if ((g_sprite_texture.y & SpriteAdds) != 0u) {
         color0.a = 0.0;
     }
 #endif

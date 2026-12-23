@@ -52,3 +52,7 @@ layout(push_constant) uniform Push {
 const uint DrawBytes = 160u;
 // Scene::UiDrawAdds, of UiDraw's flags.
 const uint DrawAdds = 128u;
+// Bits ui_vertex.glsl sets over the sampler in sprite_texture: a blanked block, and a draw that
+// adds.
+const uint SpriteBlanked = 0x80000000u;
+const uint SpriteAdds = 0x40000000u;
