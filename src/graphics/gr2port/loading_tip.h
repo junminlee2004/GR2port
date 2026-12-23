@@ -6,7 +6,7 @@
 #include <cstddef>
 
 #include "common/types.h"
-#include "graphics/gr2port/graphics_menu.h"
+#include "graphics/gr2port/menu_kit.h"
 
 namespace Xbyak {
 class CodeGenerator;
@@ -23,6 +23,6 @@ inline constexpr char KeyPrefix[] = "gr2port_tip_";
 void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// The record of a key that starts with KeyPrefix, made from a record that find gives, or 0.
-u64 FindText(u64 texts, const char* key, GraphicsMenu::FindTextFunction find);
+u64 FindText(u64 texts, const char* key, MenuKit::FindTextFunction find);
 
 } // namespace Gr2Port::LoadingTip

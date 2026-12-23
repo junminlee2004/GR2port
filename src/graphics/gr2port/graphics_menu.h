@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "common/types.h"
+#include "graphics/gr2port/menu_kit.h"
 
 namespace Xbyak {
 class CodeGenerator;
@@ -22,9 +23,6 @@ struct Values;
 // when some take effect only at the next start.
 namespace Gr2Port::GraphicsMenu {
 
-using FindTextFunction = u64 PS4_SYSV_ABI (*)(u64 texts, const char* key);
-using DrawFunction = void PS4_SYSV_ABI (*)(u64 handle, u64 context);
-
 /// The start of the keys of the menu's texts.
 inline constexpr char KeyPrefix[] = "gr2port_gfx_";
 
@@ -33,10 +31,10 @@ inline constexpr char KeyPrefix[] = "gr2port_gfx_";
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// The record of a key that starts with KeyPrefix, made from a record that find gives, or 0.
-u64 FindText(u64 texts, const char* key, FindTextFunction find);
+u64 FindText(u64 texts, const char* key, MenuKit::FindTextFunction find);
 
 /// After the game drew a clip with context: draws the menu's rows that follow that clip.
-void AfterDrawClip(u64 handle, u64 context, DrawFunction draw);
+void AfterDrawClip(u64 handle, u64 context, MenuKit::DrawFunction draw);
 
 /// Renderer: the vendor of its GPU, which decides whether the page offers DLSS.
 void SetGpuVendor(u32 vendor);

@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include "common/types.h"
+#include "graphics/gr2port/menu_kit.h"
 
 namespace Xbyak {
 class CodeGenerator;
@@ -16,8 +17,6 @@ class CodeGenerator;
 // A page lists its own and the added ones, as many at a time as it has places, beside a scroll
 // bar. A value acts at once and goes to config.json when the page closes.
 namespace Gr2Port::PageSliders {
-
-using DrawFunction = void PS4_SYSV_ABI (*)(u64 handle, u64 context);
 
 /// The start of the keys of the sliders' captions, before the English caption, and the key of
 /// the record they take their style from: the game's Camera Sensitivity.
@@ -44,7 +43,7 @@ void Slide(u64 system, u32 mode);
 
 /// After the game drew the clip the System Menu's own rows draw after: draws the sliders of the
 /// page on screen.
-void Draw(u64 system, u64 context, DrawFunction draw);
+void Draw(u64 system, u64 context, MenuKit::DrawFunction draw);
 
 /// Before the System Menu ends its rows: ends the sliders.
 void End(u64 system);

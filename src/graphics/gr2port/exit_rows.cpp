@@ -144,14 +144,12 @@ constexpr size_t PressTrack = 3;
 constexpr u64 TextScale = 0x120;
 constexpr u64 TextHidden = 0x160;
 
-using FindTextFunction = u64 PS4_SYSV_ABI (*)(u64 texts, const char* key);
 using MakeButtonFunction = void PS4_SYSV_ABI (*)(float width, float left, float right,
                                                  Button* button, const char* asset, const char* key,
                                                  const char* selected_key, u8 selected, u8 flag,
                                                  u8 disabled);
 using ButtonFunction = void PS4_SYSV_ABI (*)(Button* button);
 using SelectFunction = void PS4_SYSV_ABI (*)(Button* button, char selected);
-using DrawFunction = void PS4_SYSV_ABI (*)(u64 handle, u64 context);
 using ObjectFunction = u64 PS4_SYSV_ABI (*)(u64 object);
 using HeapFreeFunction = void PS4_SYSV_ABI (*)(u64 heap, u64 block);
 using MeasureFunction = void PS4_SYSV_ABI (*)(float* width, float* height, u64 style,

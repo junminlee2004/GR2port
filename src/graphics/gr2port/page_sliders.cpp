@@ -748,7 +748,7 @@ void Slide(u64 system, u32 mode) {
     }
 }
 
-void Draw(u64 system, u64 context, DrawFunction draw) {
+void Draw(u64 system, u64 context, MenuKit::DrawFunction draw) {
     const Listing* const listing = Shown(system);
     if (listing == nullptr) {
         return;

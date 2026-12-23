@@ -2067,7 +2067,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     return true;
 }
 
-u64 FindText(u64 texts, const char* key, FindTextFunction find) {
+u64 FindText(u64 texts, const char* key, MenuKit::FindTextFunction find) {
     const std::string_view name{key};
     std::scoped_lock lock{g_records_mutex};
     if (const auto found = g_records.find(name); found != g_records.end()) {
@@ -2128,7 +2128,7 @@ u64 FindText(u64 texts, const char* key, FindTextFunction find) {
     return reinterpret_cast<u64>(made.first->second.data());
 }
 
-void AfterDrawClip(u64 handle, u64 context, DrawFunction draw) {
+void AfterDrawClip(u64 handle, u64 context, MenuKit::DrawFunction draw) {
     const u64 system = g_system;
     if (system == 0 || g_broken || Load<u64>(Game(SystemObject)) != system) {
         return;

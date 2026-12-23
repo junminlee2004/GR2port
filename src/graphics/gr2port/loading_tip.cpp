@@ -98,7 +98,7 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     }
 }
 
-u64 FindText(u64 texts, const char* key, GraphicsMenu::FindTextFunction find) {
+u64 FindText(u64 texts, const char* key, MenuKit::FindTextFunction find) {
     if (std::strcmp(key, TipKey) != 0) {
         return Core::Recompiled::Call(find, texts, key);
     }

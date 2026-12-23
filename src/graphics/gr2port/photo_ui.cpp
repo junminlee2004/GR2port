@@ -294,7 +294,7 @@ bool RouteItems(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     return true;
 }
 
-u64 FindText(u64 texts, const char* key, GraphicsMenu::FindTextFunction find) {
+u64 FindText(u64 texts, const char* key, MenuKit::FindTextFunction find) {
     const auto row = std::ranges::find_if(
         Rows, [key](const ListRow& listed) { return std::strcmp(key, listed.key) == 0; });
     if (row == Rows.end()) {

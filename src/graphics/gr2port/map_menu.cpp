@@ -331,7 +331,7 @@ u64 PS4_SYSV_ABI OnEndMap(u64 map) {
 
 } // namespace
 
-u64 FindText(u64 texts, const char* key, GraphicsMenu::FindTextFunction find) {
+u64 FindText(u64 texts, const char* key, MenuKit::FindTextFunction find) {
     const size_t index = std::strcmp(key, Keys[1]) == 0 ? 1 : 0;
     std::scoped_lock lock{g_records_mutex};
     if (g_records[index].empty()) {
@@ -345,7 +345,7 @@ u64 FindText(u64 texts, const char* key, GraphicsMenu::FindTextFunction find) {
     return reinterpret_cast<u64>(g_records[index].data());
 }
 
-void AfterDrawClip(u64 handle, u64 context, GraphicsMenu::DrawFunction draw) {
+void AfterDrawClip(u64 handle, u64 context, MenuKit::DrawFunction draw) {
     if (g_row.enabled != 0 && handle == g_first) {
         Core::Recompiled::Call(draw, g_row.handle, context);
     }

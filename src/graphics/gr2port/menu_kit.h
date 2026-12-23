@@ -137,6 +137,10 @@ struct alignas(16) TextStyle {
 };
 static_assert(sizeof(TextStyle) == 0x70);
 
+/// The game's function that finds a text by its key, and a clip handle's draw function.
+using FindTextFunction = u64 PS4_SYSV_ABI (*)(u64 texts, const char* key);
+using DrawFunction = void PS4_SYSV_ABI (*)(u64 handle, u64 context);
+
 /// Keeps the base the game's executable loaded at; Game takes addresses from it.
 void SetBase(VAddr module_base);
 
