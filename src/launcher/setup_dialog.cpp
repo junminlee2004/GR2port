@@ -29,6 +29,7 @@
 #include <shellapi.h>
 
 #include "common/path_util.h"
+#include "common/string_util.h"
 #include "common/types.h"
 #include "core/core_settings.h"
 #include "core/game_check/dump_reference.h"
@@ -964,24 +965,6 @@ int Tell(HWND window, const wchar_t* text, const wchar_t* title, UINT style) {
     return MessageBoxW(window, Language::Text(text).c_str(), Language::Text(title).c_str(), style);
 }
 
-std::wstring Wide(std::string_view text) {
-    std::wstring wide(
-        MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0),
-        L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(),
-                        static_cast<int>(wide.size()));
-    return wide;
-}
-
-std::string Utf8(std::wstring_view text) {
-    std::string narrow(WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()),
-                                           nullptr, 0, nullptr, nullptr),
-                       '\0');
-    WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), narrow.data(),
-                        static_cast<int>(narrow.size()), nullptr, nullptr);
-    return narrow;
-}
-
 std::wstring Text(HWND control) {
     std::wstring text(static_cast<size_t>(GetWindowTextLengthW(control)) + 1, L'\0');
     text.resize(
@@ -1013,8 +996,10 @@ void ShowOnline(Dialog& dialog) {
         ShowAvatar(dialog, nullptr);
         return;
     }
-    SetWindowTextW(Item(dialog, IdOnlineId), Wide(dialog.player->shadnet_npid).c_str());
-    SetWindowTextW(Item(dialog, IdPassword), Wide(dialog.player->shadnet_password).c_str());
+    SetWindowTextW(Item(dialog, IdOnlineId),
+                   Common::UTF8ToUTF16W(dialog.player->shadnet_npid).c_str());
+    SetWindowTextW(Item(dialog, IdPassword),
+                   Common::UTF8ToUTF16W(dialog.player->shadnet_password).c_str());
     const std::unique_ptr<Gdiplus::Bitmap> saved = Avatar::Make(Avatar::Path());
     ShowAvatar(dialog, saved.get());
 }
@@ -1042,16 +1027,16 @@ void ShowMoreSettings(Dialog& dialog, bool open) {
 
 // The proxy online play connects through. More Settings opens on one that is set.
 void ShowProxy(Dialog& dialog, const Settings::Proxy& proxy) {
-    SetWindowTextW(Item(dialog, IdProxyHost), Wide(proxy.host).c_str());
+    SetWindowTextW(Item(dialog, IdProxyHost), Common::UTF8ToUTF16W(proxy.host).c_str());
     SetWindowTextW(Item(dialog, IdProxyPort), std::to_wstring(proxy.port).c_str());
-    SetWindowTextW(Item(dialog, IdProxyUsername), Wide(proxy.username).c_str());
-    SetWindowTextW(Item(dialog, IdProxyPassword), Wide(proxy.password).c_str());
+    SetWindowTextW(Item(dialog, IdProxyUsername), Common::UTF8ToUTF16W(proxy.username).c_str());
+    SetWindowTextW(Item(dialog, IdProxyPassword), Common::UTF8ToUTF16W(proxy.password).c_str());
     ShowMoreSettings(dialog, Settings::ProxyOn(proxy));
 }
 
 // A port that is none reads as the default one.
 Settings::Proxy ReadProxy(const Dialog& dialog) {
-    const auto read = [&dialog](int id) { return Utf8(Text(Item(dialog, id))); };
+    const auto read = [&dialog](int id) { return Common::UTF16ToUTF8(Text(Item(dialog, id))); };
     Settings::Proxy proxy;
     proxy.host = read(IdProxyHost);
     proxy.host.erase(0, proxy.host.find_first_not_of(' '));
@@ -1099,8 +1084,8 @@ void SaveOnline(HWND window, const Dialog& dialog) {
     if (dialog.player == nullptr) {
         return;
     }
-    dialog.player->shadnet_npid = Utf8(Text(Item(dialog, IdOnlineId)));
-    dialog.player->shadnet_password = Utf8(Text(Item(dialog, IdPassword)));
+    dialog.player->shadnet_npid = Common::UTF16ToUTF8(Text(Item(dialog, IdOnlineId)));
+    dialog.player->shadnet_password = Common::UTF16ToUTF8(Text(Item(dialog, IdPassword)));
     dialog.player->shadnet_enabled =
         !dialog.player->shadnet_npid.empty() && !dialog.player->shadnet_password.empty();
     UserSettings.Save();
@@ -1297,7 +1282,7 @@ void ShowWholeRead(const Dialog& dialog, const std::vector<GameCheck::WholeArchi
     using State = GameCheck::WholeArchive::State;
     for (int i = 0; i < VerifyRows && i < static_cast<int>(archives.size()); ++i) {
         const GameCheck::WholeArchive& archive = archives[static_cast<size_t>(i)];
-        const std::wstring name = Wide(archive.name);
+        const std::wstring name = Common::UTF8ToUTF16W(archive.name);
         Phrase text{L""};
         switch (archive.state) {
         case State::Waiting:
@@ -1498,7 +1483,7 @@ void ShowAudioBackend(Dialog& dialog, u32 backend, const AudioDevices::Chosen& c
         for (const std::string& name : dialog.audio_devices) {
             AddText(Item(dialog, combo), name == AudioDevices::Default
                                              ? Phrase{L"Default Device"}
-                                             : Phrase{L"{0}", {Wide(name)}});
+                                             : Phrase{L"{0}", {Common::UTF8ToUTF16W(name)}});
         }
     }
     const auto index = [&](const std::string& name) {
@@ -1682,8 +1667,8 @@ std::vector<Pad> ListPads() {
         return pads;
     }
     for (int i = 0; i < count; ++i) {
-        pads.push_back(
-            {Wide(Input::SelectedPad::NameOf(ids[i])), Input::SelectedPad::GuidOf(ids[i])});
+        pads.push_back({Common::UTF8ToUTF16W(Input::SelectedPad::NameOf(ids[i])),
+                        Input::SelectedPad::GuidOf(ids[i])});
     }
     SDL_free(ids);
     return pads;
@@ -1691,7 +1676,8 @@ std::vector<Pad> ListPads() {
 
 // GR2Launcher shows the last 16 digits of a GUID.
 Phrase PadId(std::string_view guid) {
-    return {L"ID: {0}", {Wide(guid.substr(guid.size() > 16 ? guid.size() - 16 : 0))}};
+    return {L"ID: {0}",
+            {Common::UTF8ToUTF16W(guid.substr(guid.size() > 16 ? guid.size() - 16 : 0))}};
 }
 
 void ShowActivePadId(const Dialog& dialog) {
@@ -2608,7 +2594,7 @@ void Build(HWND window, Dialog& dialog) {
     KeepTabOrder(graphics_order);
     set_scroll(graphics_page, GraphicsPageBottom);
     for (const Settings::Preset& preset : Settings::Presets) {
-        AddText(Item(dialog, IdPreset), Wide(preset.name));
+        AddText(Item(dialog, IdPreset), Common::UTF8ToUTF16W(preset.name));
     }
     AddText(Item(dialog, IdPreset), L"Custom");
 
@@ -2803,7 +2789,7 @@ void Build(HWND window, Dialog& dialog) {
 
     const HWND online_page = dialog.pages[OnlinePage];
     const Phrase sign_up{L"Sign up for shadNet: <a href=\"{0}\">{0}</a>",
-                         {Wide(GamePatches::ShadNetSignUp)}};
+                         {Common::UTF8ToUTF16W(GamePatches::ShadNetSignUp)}};
     KeepTabOrder({
         MakeControl(dialog, online_page, page_origin, WC_LINK, sign_up, WS_TABSTOP, IdSignUp,
                     LabelLeft, FullscreenTop, ExtrasList.right - LabelLeft, CheckHeight),
@@ -2877,7 +2863,7 @@ void Build(HWND window, Dialog& dialog) {
     dialog.more_scroll = Scaled(dialog, OnlineMoreBottom) - page_origin.y - 1;
 
     const Phrase trophies{L"Sign in to <a href=\"{0}\">shadNet Trophies</a> to view your trophies.",
-                          {Wide(GamePatches::ShadNetTrophies)}};
+                          {Common::UTF8ToUTF16W(GamePatches::ShadNetTrophies)}};
     MakeControl(dialog, dialog.pages[TrophiesPage], page_origin, WC_LINK, trophies, WS_TABSTOP,
                 IdTrophies, LabelLeft, FullscreenTop, ExtrasList.right - LabelLeft, CheckHeight);
     MakeControl(dialog, dialog.pages[TrophiesPage], page_origin, WC_BUTTONW, L"Show Trophy Pop-ups",
@@ -2944,7 +2930,7 @@ void Build(HWND window, Dialog& dialog) {
                 above = dialog.extra_items[i];
             }
         }
-        std::wstring name = Wide(extra.name);
+        std::wstring name = Common::UTF8ToUTF16W(extra.name);
         TVINSERTSTRUCTW insert{};
         insert.hParent = above;
         insert.hInsertAfter = TVI_LAST;
@@ -3041,19 +3027,20 @@ void Build(HWND window, Dialog& dialog) {
         AddText(Item(dialog, IdHdr), name);
     }
     for (const std::string_view name : AudioDevices::Backends) {
-        AddText(Item(dialog, IdAudioBackend), Phrase{L"{0}", {Wide(name)}});
+        AddText(Item(dialog, IdAudioBackend), Phrase{L"{0}", {Common::UTF8ToUTF16W(name)}});
     }
     for (const GamePatches::FrameRate& rate : GamePatches::FrameRates) {
         AddText(Item(dialog, IdFrameRate), std::to_wstring(rate.fps) + L" FPS");
     }
     for (const GamePatches::Aspect& aspect : GamePatches::Aspects) {
-        AddText(Item(dialog, IdAspect), Wide(aspect.name));
+        AddText(Item(dialog, IdAspect), Common::UTF8ToUTF16W(aspect.name));
     }
     for (const GamePatches::RenderSize& size : GamePatches::RenderSizes) {
-        AddText(Item(dialog, IdRenderSize), Wide(size.name));
+        AddText(Item(dialog, IdRenderSize), Common::UTF8ToUTF16W(size.name));
     }
     for (const GamePatches::RenderSize& size : GamePatches::RenderSizes) {
-        AddText(Item(dialog, IdRenderSize), Phrase{L"{0} - internal", {Wide(size.name)}});
+        AddText(Item(dialog, IdRenderSize),
+                Phrase{L"{0} - internal", {Common::UTF8ToUTF16W(size.name)}});
     }
     AddText(Item(dialog, IdDynamicResolution), L"Off");
     for (const wchar_t* fps : DynamicResolutionTargets) {
@@ -3335,9 +3322,9 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
                     pad ? std::string_view{}
                         : InputOwner(inputs, keys, dialog.hotkeys, {}, TrophyListName);
                 !owner.empty()) {
-                const std::array<std::wstring, 3> values{CombinationText(inputs, false, {}),
-                                                         Language::Text(Wide(owner)),
-                                                         Language::Text(L"Trophy List in Game")};
+                const std::array<std::wstring, 3> values{
+                    CombinationText(inputs, false, {}), Language::Text(Common::UTF8ToUTF16W(owner)),
+                    Language::Text(L"Trophy List in Game")};
                 MessageBoxW(
                     window,
                     Language::Text(L"{0} is already used by {1}; {2} keeps its key.", values)
