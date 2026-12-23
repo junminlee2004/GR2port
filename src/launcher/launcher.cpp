@@ -621,7 +621,7 @@ bool Run() {
             ShowWindow(window, SW_SHOW);
             SetForegroundWindow(window);
             PadNavigation::Start();
-            ShowDriverNotice(window);
+            ShowNvidiaDriverNotice(window);
             ShowIntelDriverNotice(window);
             ShowFolderNotice(window);
             // Another thread asks; UpdateTimer looks for the answer.

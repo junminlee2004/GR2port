@@ -9,7 +9,7 @@ namespace Gr2Port::Launcher {
 
 /// Over owner: tells a player with an NVIDIA RTX GPU to update a driver too old for DLSS, until
 /// Don't show again is ticked.
-void ShowDriverNotice(HWND owner);
+void ShowNvidiaDriverNotice(HWND owner);
 
 /// Over owner: tells a player with an Intel Iris Xe GPU to go to driver 32.0.101.6881, since newer
 /// ones can show the game a black screen, until Don't show again is picked.

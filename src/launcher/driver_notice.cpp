@@ -79,7 +79,7 @@ std::wstring Dotted(u64 version) {
 
 } // namespace
 
-void ShowDriverNotice(HWND owner) {
+void ShowNvidiaDriverNotice(HWND owner) {
     if (!CoreSettings.IsNvidiaDriverNotice()) {
         return;
     }
