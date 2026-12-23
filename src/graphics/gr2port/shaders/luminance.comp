@@ -20,6 +20,12 @@ layout(push_constant) uniform Constants {
     uvec2 offset;
 };
 
+// A colour's log luminance, in the units of Meter's sum.
+int LogLuminance(vec3 color) {
+    const float luminance = dot(color, vec3(0.299, 0.587, 0.114));
+    return int(round(log(max(luminance, 1e-6)) * MeterScale));
+}
+
 // The game's luminance program: one pixel of each 8x8 tile, at an offset that changes each frame.
 // All tiles add to one sum, here with an atomic in fixed point. With SUBGROUP a subgroup's tiles
 // add first, a tile past the picture as 0, and one of them takes the atomic.
@@ -29,8 +35,7 @@ void main() {
     int value = 0;
     if (all(lessThan(tile, size))) {
         const ivec2 pixel = ivec2(min(tile + offset, size - 1u));
-        const float luminance = dot(texelFetch(scene, pixel, 0).rgb, vec3(0.299, 0.587, 0.114));
-        value = int(round(log(max(luminance, 1e-6)) * MeterScale));
+        value = LogLuminance(texelFetch(scene, pixel, 0).rgb);
     }
     const int sum = subgroupAdd(value);
     if (subgroupElect()) {
@@ -41,7 +46,6 @@ void main() {
         return;
     }
     const ivec2 pixel = ivec2(min(tile + offset, size - 1u));
-    const float luminance = dot(texelFetch(scene, pixel, 0).rgb, vec3(0.299, 0.587, 0.114));
-    atomicAdd(meter.log_sum, int(round(log(max(luminance, 1e-6)) * MeterScale)));
+    atomicAdd(meter.log_sum, LogLuminance(texelFetch(scene, pixel, 0).rgb));
 #endif
 }
