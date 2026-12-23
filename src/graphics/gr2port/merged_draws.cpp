@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -65,23 +66,17 @@ constexpr auto Lists = [] {
     return lists;
 }();
 
-// A list's commands, as the packet holds them: where they start, the list's first and their
-// count.
-const Scene::Command* CommandsOf(const SceneRing::Commands& commands, const List& list) {
-    return list.casters == NoCasters ? commands.draws.data() : commands.casters.data();
-}
-
-u32 FirstOf(const Scene::Header& header, const List& list) {
-    return list.casters == NoCasters
-               ? Scene::FirstCommand(header, list.list)
-               : Scene::FirstCasterCommand(header, list.casters / Scene::CasterLists,
-                                           list.casters % Scene::CasterLists);
-}
-
-u32 CountOf(const Scene::Header& header, const List& list) {
-    return list.casters == NoCasters ? header.draw_commands[static_cast<u32>(list.list)]
-                                     : header.caster_commands[list.casters / Scene::CasterLists]
-                                                             [list.casters % Scene::CasterLists];
+// A list's commands, as the packet holds them.
+std::span<const Scene::Command> CommandsOf(const Scene::Header& header,
+                                           const SceneRing::Commands& commands, const List& list) {
+    if (list.casters == NoCasters) {
+        return {commands.draws.data() + Scene::FirstCommand(header, list.list),
+                header.draw_commands[static_cast<u32>(list.list)]};
+    }
+    const u32 cascade = list.casters / Scene::CasterLists;
+    const u32 casters = list.casters % Scene::CasterLists;
+    return {commands.casters.data() + Scene::FirstCasterCommand(header, cascade, casters),
+            header.caster_commands[cascade][casters]};
 }
 
 // As merged_draws.comp's MergedDraw: a draw's indices in the meshes' index buffer, their start in
@@ -254,16 +249,14 @@ void ListPieces(Slot& slot, const Scene::Header& header, const SceneRing::Comman
         if (!Tested(l)) {
             continue;
         }
-        const Scene::Command* const list =
-            CommandsOf(commands, Lists[l]) + FirstOf(header, Lists[l]);
         const u32 first_run = run_count;
         Run run{};
-        for (u32 i = 0; i < CountOf(header, Lists[l]); i++) {
-            const u32 triangles = IndicesOf(list[i]) / 3;
+        for (const Scene::Command& command : CommandsOf(header, commands, Lists[l])) {
+            const u32 triangles = IndicesOf(command) / 3;
             if (triangles == 0) {
                 continue;
             }
-            const u32 window = list[i].first_instance / WindowRecords * WindowRecords;
+            const u32 window = command.first_instance / WindowRecords * WindowRecords;
             if (run.end == run.first || run.window != window) {
                 if (run.end != run.first) {
                     runs[run_count++] = run;
@@ -273,14 +266,14 @@ void ListPieces(Slot& slot, const Scene::Header& header, const SceneRing::Comman
             for (u32 first = 0; first < triangles; first += PieceTriangles) {
                 const u32 count = std::min(triangles - first, PieceTriangles);
                 out[written++] = {
-                    .first_index = list[i].first_index + 3 * first,
+                    .first_index = command.first_index + 3 * first,
                     .triangles = count,
-                    .record = list[i].first_instance - window,
+                    .record = command.first_instance - window,
                     .window = window,
                     // Even lists cull back faces.
                     .culled = l % 2 == 0 ? 1u : 0u,
                     .list_place = list_place,
-                    .rounded = static_cast<u32>(list[i].vertex_offset),
+                    .rounded = static_cast<u32>(command.vertex_offset),
                 };
                 list_place += count;
             }
@@ -357,10 +350,8 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header,
     u32 triangles = 0;
     for (u32 l = 0; l < Lists.size(); l++) {
         const List& list = Lists[l];
-        const Scene::Command* const commands =
-            CommandsOf(packet_commands, list) + FirstOf(header, list);
-        for (u32 i = 0; i < CountOf(header, list); i++) {
-            const u32 count = IndicesOf(commands[i]);
+        for (const Scene::Command& command : CommandsOf(header, packet_commands, list)) {
+            const u32 count = IndicesOf(command);
             if (Tested(l)) {
                 pieces += (count / 3 + PieceTriangles - 1) / PieceTriangles;
                 triangles += count / 3;
@@ -392,11 +383,8 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header,
         if (Tested(l)) {
             continue;
         }
-        const Scene::Command* const commands =
-            CommandsOf(packet_commands, Lists[l]) + FirstOf(header, Lists[l]);
         std::vector<Segment>& segments = slot.segments[l];
-        for (u32 i = 0; i < CountOf(header, Lists[l]); i++) {
-            const Scene::Command& command = commands[i];
+        for (const Scene::Command& command : CommandsOf(header, packet_commands, Lists[l])) {
             const u32 count = IndicesOf(command);
             if (count == 0) {
                 continue;
@@ -452,10 +440,6 @@ void RecordDrawn(vk::CommandBuffer cmd, const Scene::Header& header, u64 address
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
     constexpr auto Write = vk::AccessFlagBits2::eShaderStorageWrite;
     constexpr auto Read = vk::AccessFlagBits2::eShaderStorageRead;
-    const auto barrier = [&](vk::PipelineStageFlags2 from, vk::AccessFlags2 written,
-                             vk::PipelineStageFlags2 to, vk::AccessFlags2 read) {
-        GlobalBarrier(*g_device, cmd, from, written, to, read);
-    };
     const auto dispatch = [&](const Pipeline& pipeline, const auto& push, u32 groups) {
         cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline, dl);
         cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push),
@@ -463,9 +447,10 @@ void RecordDrawn(vk::CommandBuffer cmd, const Scene::Header& header, u64 address
         cmd.dispatch(groups, 1, 1, dl);
     };
     // The deformers' vertices are read, and the earlier frames' lists and draws written over.
-    barrier(Compute | vk::PipelineStageFlagBits2::eIndexInput |
-                vk::PipelineStageFlagBits2::eDrawIndirect,
-            Write, Compute, Read | Write);
+    GlobalBarrier(*g_device, cmd,
+                  Compute | vk::PipelineStageFlagBits2::eIndexInput |
+                      vk::PipelineStageFlagBits2::eDrawIndirect,
+                  Write, Compute, Read | Write);
     const vk::Viewport view = Upscaler::SceneViewport(extent);
     const std::array<float, 2> scale{0.5f * view.width, 0.5f * view.height};
     const std::array<float, 2> middle{view.x + scale[0], view.y + scale[1]};
@@ -480,7 +465,7 @@ void RecordDrawn(vk::CommandBuffer cmd, const Scene::Header& header, u64 address
         .greatest_scale = std::max({scale[0], std::abs(scale[1]), middle[0], middle[1]}),
     };
     dispatch(g_test_pipeline, test, slot.piece_count);
-    barrier(Compute, Write, Compute, Read | Write);
+    GlobalBarrier(*g_device, cmd, Compute, Write, Compute, Read | Write);
     const PlacePush place{
         .places = g_places.address,
         .runs = slot.runs.address,
@@ -490,7 +475,7 @@ void RecordDrawn(vk::CommandBuffer cmd, const Scene::Header& header, u64 address
         .first_index = slot.plain_indices,
     };
     dispatch(g_place_pipeline, place, 1);
-    barrier(Compute, Write, Compute, Read | Write);
+    GlobalBarrier(*g_device, cmd, Compute, Write, Compute, Read | Write);
     const IndexPush index{
         .mesh_indices = Meshes::IndexAddress(),
         .pieces = slot.pieces.address,
@@ -500,9 +485,10 @@ void RecordDrawn(vk::CommandBuffer cmd, const Scene::Header& header, u64 address
         .merged_place = slot.plain_indices,
     };
     dispatch(g_index_pipeline, index, slot.piece_count);
-    barrier(Compute, Write,
-            vk::PipelineStageFlagBits2::eIndexInput | vk::PipelineStageFlagBits2::eDrawIndirect,
-            vk::AccessFlagBits2::eIndexRead | vk::AccessFlagBits2::eIndirectCommandRead);
+    GlobalBarrier(*g_device, cmd, Compute, Write,
+                  vk::PipelineStageFlagBits2::eIndexInput |
+                      vk::PipelineStageFlagBits2::eDrawIndirect,
+                  vk::AccessFlagBits2::eIndexRead | vk::AccessFlagBits2::eIndirectCommandRead);
 }
 
 namespace {
