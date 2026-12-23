@@ -159,11 +159,6 @@ struct BackingChunkMemo {
 struct BackingWriteMemo {
     std::array<BackingChunkMemo, 4> entries{};
     size_t next{};
-    u64 calls{};
-    u64 hits{};
-    u64 hit_bytes{};
-    u64 miss_bytes{};
-    u64 multi{};
 };
 static constinit thread_local BackingWriteMemo tls_backing_write_memo{};
 
@@ -174,17 +169,13 @@ bool MemoryManager::TryWriteBacking(void* address, const void* data, u64 size) {
         // Per-thread chunk memo, revalidated by the map generation under the shared lock; the
         // map only mutates under the exclusive lock.
         auto& memo = tls_backing_write_memo;
-        ++memo.calls;
         for (const auto& e : memo.entries) {
             if (e.generation == vma_generation && virtual_addr >= e.base &&
                 virtual_addr + size <= e.end) {
-                ++memo.hits;
-                memo.hit_bytes += size;
                 std::memcpy(e.backing + (virtual_addr - e.base), data, size);
                 return true;
             }
         }
-        memo.miss_bytes += size;
     }
     ASSERT_MSG(IsValidMapping(virtual_addr, size), "Attempted to access invalid address {:#x}",
                virtual_addr);
@@ -219,8 +210,6 @@ bool MemoryManager::TryWriteBacking(void* address, const void* data, u64 size) {
                         BackingChunkMemo{vma_generation, chunk_base, chunk_end,
                                          impl.BackingBase() + phys_handle->second.base};
                     memo.next = (memo.next + 1) % memo.entries.size();
-                } else {
-                    ++memo.multi;
                 }
             }
             memcpy(backing, data, copy_size);
@@ -232,13 +221,6 @@ bool MemoryManager::TryWriteBacking(void* address, const void* data, u64 size) {
              HasPhysicalBacking(vma_it->second));
 
     return true;
-}
-
-MemoryManager::BackingWriteStats MemoryManager::DrainBackingWriteStats() {
-    auto& memo = tls_backing_write_memo;
-    const BackingWriteStats out{memo.calls, memo.hits, memo.hit_bytes, memo.miss_bytes, memo.multi};
-    memo.calls = memo.hits = memo.hit_bytes = memo.miss_bytes = memo.multi = 0;
-    return out;
 }
 
 PAddr MemoryManager::PoolExpand(PAddr search_start, PAddr search_end, u64 size, u64 alignment) {

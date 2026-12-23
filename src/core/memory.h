@@ -248,15 +248,6 @@ public:
     void CopySparseMemory(VAddr source, u8* dest, u64 size);
 
     bool TryWriteBacking(void* address, const void* data, u64 size);
-    struct BackingWriteStats {
-        u64 calls;
-        u64 hits;
-        u64 hit_bytes;
-        u64 miss_bytes;
-        u64 multi;
-    };
-    /// Returns and resets the calling thread's backing write memo counters.
-    static BackingWriteStats DrainBackingWriteStats();
 
     void SetupMemoryRegions(u64 flexible_size, bool use_extended_mem1, bool use_extended_mem2);
 
