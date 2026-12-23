@@ -84,33 +84,6 @@ std::array<Pipeline, 2> g_blending;
 // program matches bit for bit.
 Pipeline g_pane_fog;
 
-// The program with its constant id 0 set to value, as a specialization sets it; the graphics
-// pipeline helper takes none. Empty when the program has no such 32-bit constant.
-std::vector<u32> Specialized(std::span<const u32> code, u32 value) {
-    constexpr u32 OpDecorate = 71;
-    constexpr u32 OpSpecConstant = 50;
-    constexpr u32 SpecId = 1;
-    constexpr std::size_t HeaderWords = 5;
-    std::vector<u32> result(code.begin(), code.end());
-    u32 target = 0;
-    for (std::size_t i = HeaderWords; i < result.size();) {
-        const u32 words = result[i] >> 16;
-        const u32 opcode = result[i] & 0xffff;
-        if (words == 0 || i + words > result.size()) {
-            break;
-        }
-        if (opcode == OpDecorate && words == 4 && result[i + 2] == SpecId && result[i + 3] == 0) {
-            target = result[i + 1];
-        } else if (opcode == OpSpecConstant && words == 4 && target != 0 &&
-                   result[i + 2] == target) {
-            result[i + 3] = value;
-            return result;
-        }
-        i += words;
-    }
-    return {};
-}
-
 } // namespace
 
 bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Format depth_format) {
@@ -162,8 +135,8 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
     }
     // Without refraction the scene in the target is what shows through: the first pass multiplies
     // it by the panes' share and writes their depth, the second adds their light on that depth.
-    const std::vector<u32> through = Specialized(GLASS_FRAG, ThroughOutput);
-    const std::vector<u32> light = Specialized(GLASS_FRAG, LightOutput);
+    const std::vector<u32> through = WithConstant(GLASS_FRAG, 0, ThroughOutput);
+    const std::vector<u32> light = WithConstant(GLASS_FRAG, 0, LightOutput);
     if (through.empty() || light.empty()) {
         return false;
     }

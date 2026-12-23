@@ -106,6 +106,10 @@ Pipeline CreateComputePipeline(const Device& device, std::span<const u32> code,
                                std::span<const vk::DescriptorSetLayout> set_layouts = {},
                                const vk::SpecializationInfo* specialization = nullptr);
 
+/// The SPIR-V code with its 32-bit specialization constant id set to value, as a specialization
+/// sets it. Empty when the code has no such constant.
+std::vector<u32> WithConstant(std::span<const u32> code, u32 id, u32 value);
+
 /// The SPIR-V code with its boolean specialization constant id made true by default, or none
 /// when the code has no such constant.
 std::vector<u32> WithConstantTrue(std::span<const u32> code, u32 id);
