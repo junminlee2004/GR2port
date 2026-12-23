@@ -25,17 +25,12 @@ struct Trophy {
     std::filesystem::path icon;
 };
 
-struct List {
-    std::string title;
-    std::vector<Trophy> trophies;
-};
-
 /// Extracts the trophy files of the game GameCheck found to the user folder, unless they are
 /// there. The game does the same when it starts.
 void Extract();
 
-/// The trophy lists in the user folder, with the names and descriptions of a console language
-/// where the game has them.
-std::vector<List> Read(s32 console_language);
+/// The trophies of every list in the user folder, with the names and descriptions of a console
+/// language where the game has them.
+std::vector<Trophy> Read(s32 console_language);
 
 } // namespace Gr2Port::Trophies

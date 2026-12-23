@@ -352,11 +352,7 @@ void ShowTrophies(HWND owner) {
     wcscpy_s(dialog_template.title, L"Trophies");
 
     Viewer viewer;
-    for (Trophies::List& list : Trophies::Read(Language::Current())) {
-        for (Trophies::Trophy& trophy : list.trophies) {
-            viewer.trophies.push_back(std::move(trophy));
-        }
-    }
+    viewer.trophies = Trophies::Read(Language::Current());
     DialogBoxIndirectParamW(GetModuleHandleW(nullptr), &dialog_template.header, owner, &ViewerProc,
                             reinterpret_cast<LPARAM>(&viewer));
     if (viewer.pictures != nullptr) {

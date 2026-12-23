@@ -98,18 +98,18 @@ void Extract() {
     }
 }
 
-std::vector<List> Read(s32 console_language) {
-    const std::filesystem::path trophies = Common::FS::GetUserPath(Common::FS::PathType::TrophyDir);
+std::vector<Trophy> Read(s32 console_language) {
+    const std::filesystem::path root = Common::FS::GetUserPath(Common::FS::PathType::TrophyDir);
     std::vector<std::filesystem::path> folders;
     std::error_code ec;
-    for (const auto& entry : std::filesystem::directory_iterator(trophies, ec)) {
+    for (const auto& entry : std::filesystem::directory_iterator(root, ec)) {
         if (std::filesystem::is_directory(entry.path() / "Xml", ec)) {
             folders.push_back(entry.path());
         }
     }
     std::ranges::sort(folders);
 
-    std::vector<List> lists;
+    std::vector<Trophy> trophies;
     for (const std::filesystem::path& folder : folders) {
         // The language's own file where the game has one, else the list's main file.
         std::filesystem::path names =
@@ -125,9 +125,7 @@ std::vector<List> Read(s32 console_language) {
         progress += ".xml";
         const std::map<s32, u64> earned = Earned(progress);
 
-        List list;
         const pugi::xml_node conf = document.child("trophyconf");
-        list.title = conf.child("title-name").text().as_string();
         for (const pugi::xml_node& node : conf.children("trophy")) {
             Trophy trophy;
             trophy.id = node.attribute("id").as_int(-1);
@@ -145,13 +143,10 @@ std::vector<List> Read(s32 console_language) {
                 trophy.earned = true;
                 trophy.earned_at = time->second;
             }
-            list.trophies.push_back(std::move(trophy));
-        }
-        if (!list.trophies.empty()) {
-            lists.push_back(std::move(list));
+            trophies.push_back(std::move(trophy));
         }
     }
-    return lists;
+    return trophies;
 }
 
 } // namespace Gr2Port::Trophies

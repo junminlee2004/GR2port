@@ -137,12 +137,10 @@ void ShowTrophies(QWidget* owner) {
     dialog.setFont(DialogFont());
 
     Viewer viewer;
+    viewer.trophies = Trophies::Read(Language::Current());
     size_t earned = 0;
-    for (Trophies::List& list : Trophies::Read(Language::Current())) {
-        for (Trophies::Trophy& trophy : list.trophies) {
-            earned += trophy.earned ? 1 : 0;
-            viewer.trophies.push_back(std::move(trophy));
-        }
+    for (const Trophies::Trophy& trophy : viewer.trophies) {
+        earned += trophy.earned ? 1 : 0;
     }
     const size_t total = viewer.trophies.size();
 

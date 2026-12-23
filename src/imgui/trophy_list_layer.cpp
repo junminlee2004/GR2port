@@ -97,11 +97,7 @@ std::string TimeText(u64 seconds) {
 }
 
 ListLayer::ListLayer() {
-    for (Trophies::List& list : Trophies::Read(Language::Current())) {
-        for (Trophies::Trophy& trophy : list.trophies) {
-            trophies.push_back(std::move(trophy));
-        }
-    }
+    trophies = Trophies::Read(Language::Current());
     for (const Trophies::Trophy& trophy : trophies) {
         icons.push_back(ImGui::RefCountedTexture::DecodePngFile(trophy.icon));
         earned += trophy.earned ? 1 : 0;
