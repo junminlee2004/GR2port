@@ -121,37 +121,6 @@ enum WaveformType : u32 {
     WaveformAtrac9 = 0x40,
 };
 
-struct ParamHeader {
-    u16 size;
-    s16 next;
-    u32 id;
-};
-
-struct WaveformFormat {
-    u32 type;
-    u32 channels;
-    u32 sample_rate;
-    u32 config;
-    u32 frame_offset;
-    u32 frame_margin;
-};
-
-struct WaveformBlock {
-    u32 data_offset;
-    u32 data_size;
-    u32 repeats;
-    u32 skip_samples;
-    u32 samples;
-    u32 reserved;
-    u64 user_data;
-};
-
-struct EnvelopePoint {
-    u32 curve;
-    u32 duration;
-    float height;
-};
-
 struct SamplerState {
     u32 flags;
     float envelope_height;
@@ -162,16 +131,6 @@ struct SamplerState {
     u64 user_data;
     const void* waveform;
 };
-
-struct FxContext {
-    float** channels;
-    u64 user_data[3];
-    u32 flags;
-    u32 num_channels;
-    u32 grain_samples;
-    u32 sample_rate;
-};
-using FxHandler = s32 PS4_SYSV_ABI (*)(FxContext* context);
 
 // What the effect handler of the game is told about the voice. The paused and stopped bits are
 // those of the voice state.
@@ -381,12 +340,12 @@ struct Delay {
 };
 
 struct QueuedBlock {
-    WaveformBlock block;
+    OrbisNgs2WaveformBlock block;
     const u8* data;
 };
 
 struct Envelope {
-    std::array<EnvelopePoint, MaxEnvelopePoints> points{};
+    std::array<OrbisNgs2EnvelopePoint, MaxEnvelopePoints> points{};
     u32 forward{};
     u32 release{};
     // The game gave the voice an envelope, which shapes it and ends it after a stop.
@@ -400,7 +359,7 @@ struct Envelope {
 };
 
 struct Sampler {
-    WaveformFormat format{};
+    OrbisNgs2WaveformFormat format{};
     float pitch{1.0f};
     std::vector<QueuedBlock> blocks;
     // The game marked the last block list as one that more blocks follow.
@@ -445,7 +404,7 @@ struct Voice {
     // The events being applied in this render.
     u32 events{};
     // The effect handler of the game and its three values.
-    FxHandler fx{};
+    OrbisNgs2UserFxProcessHandler fx{};
     std::array<u64, 3> fx_data{};
     bool fx_first{};
     // A mixing voice the game has controlled renders, in use or not, until an event ends it.
@@ -564,9 +523,9 @@ void EndVoice(Voice& voice) {
 }
 
 void StartBlock(Sampler& sampler) {
-    const WaveformBlock& block = sampler.blocks.front().block;
+    const OrbisNgs2WaveformBlock& block = sampler.blocks.front().block;
     sampler.offset = 0;
-    sampler.skip = block.skip_samples;
+    sampler.skip = block.numSkipSamples;
     sampler.block_samples = 0;
     sampler.at9_frame = 0;
     sampler.vag_history = {};
@@ -574,7 +533,7 @@ void StartBlock(Sampler& sampler) {
     if (sampler.at9) {
         static_cast<Atrac9Handle*>(sampler.at9)->Frame.IndexInSuperframe = 0;
     }
-    sampler.state.user_data = block.user_data;
+    sampler.state.user_data = block.userData;
 }
 
 void SetupSampler(Voice& voice, const void* param) {
@@ -586,19 +545,19 @@ void SetupSampler(Voice& voice, const void* param) {
         voice.sampler = std::make_unique<Sampler>();
     }
     Sampler& sampler = *voice.sampler;
-    sampler.format = Read<WaveformFormat>(param, 8);
+    sampler.format = Read<OrbisNgs2WaveformFormat>(param, 8);
     sampler.pitch = 1.0f;
-    voice.channels = std::clamp<u32>(sampler.format.channels, 1, MaxChannels);
+    voice.channels = std::clamp<u32>(sampler.format.numChannels, 1, MaxChannels);
     sampler.fifo.assign(static_cast<size_t>(voice.channels) * FifoFrames, 0.0f);
     ResetDecode(sampler);
     sampler.at9_info = {};
-    if (sampler.format.type == WaveformAtrac9) {
+    if (sampler.format.waveformType == WaveformAtrac9) {
         // The configuration word holds the four configuration bytes, first byte highest.
         std::array<u8, 4> config = {
-            static_cast<u8>(sampler.format.config >> 24),
-            static_cast<u8>(sampler.format.config >> 16),
-            static_cast<u8>(sampler.format.config >> 8),
-            static_cast<u8>(sampler.format.config),
+            static_cast<u8>(sampler.format.configData >> 24),
+            static_cast<u8>(sampler.format.configData >> 16),
+            static_cast<u8>(sampler.format.configData >> 8),
+            static_cast<u8>(sampler.format.configData),
         };
         if (sampler.at9) {
             Atrac9ReleaseHandle(sampler.at9);
@@ -618,7 +577,7 @@ void AddBlocks(Voice& voice, const void* param) {
     const u8* data = Read<const u8*>(param, 8);
     const u32 flags = Read<u32>(param, 0x10);
     const u32 count = Read<u32>(param, 0x14);
-    const auto* blocks = Read<const WaveformBlock*>(param, 0x18);
+    const auto* blocks = Read<const OrbisNgs2WaveformBlock*>(param, 0x18);
     sampler.more_follow = (flags & 1) != 0;
     const bool idle = sampler.blocks.empty();
     for (u32 i = 0; blocks && i < count; ++i) {
@@ -632,7 +591,7 @@ void AddBlocks(Voice& voice, const void* param) {
 void SetEnvelope(Envelope& envelope, const void* param) {
     const u32 forward = Read<u32>(param, 8);
     const u32 release = Read<u32>(param, 0xc);
-    const auto* points = Read<const EnvelopePoint*>(param, 0x10);
+    const auto* points = Read<const OrbisNgs2EnvelopePoint*>(param, 0x10);
     if (!points || forward + release > MaxEnvelopePoints) {
         envelope.forward = 0;
         envelope.release = 0;
@@ -772,7 +731,7 @@ void KickEvent(Voice& voice, u32 event) {
 }
 
 void ControlOne(Voice& voice, const void* param, Resolver resolve) {
-    const u32 id = Read<ParamHeader>(param, 0).id;
+    const u32 id = Read<OrbisNgs2VoiceParamHeader>(param, 0).id;
     switch (id) {
     case ParamMatrixLevels: {
         const u32 matrix = Read<u32>(param, 8);
@@ -892,7 +851,7 @@ void ControlOne(Voice& voice, const void* param, Resolver resolve) {
         break;
     }
     case ParamSubmixerUserFx:
-        voice.fx = Read<FxHandler>(param, 8);
+        voice.fx = Read<OrbisNgs2UserFxProcessHandler>(param, 8);
         voice.fx_data = {Read<u64>(param, 0x10), Read<u64>(param, 0x18), Read<u64>(param, 0x20)};
         break;
     case ParamMasteringOutput:
@@ -926,12 +885,12 @@ void CompactFifo(Sampler& sampler, u32 channels) {
 // the samples the block skips at its start and those past its sample count.
 void PushFrames(System& system, Voice& voice, u32 count) {
     Sampler& sampler = *voice.sampler;
-    const WaveformBlock& block = sampler.blocks.front().block;
+    const OrbisNgs2WaveformBlock& block = sampler.blocks.front().block;
     u32 first = std::min(sampler.skip, count);
     sampler.skip -= first;
     u32 keep = count - first;
-    if (block.samples != 0) {
-        keep = std::min(keep, block.samples - std::min(block.samples, sampler.block_samples));
+    if (block.numSamples != 0) {
+        keep = std::min(keep, block.numSamples - std::min(block.numSamples, sampler.block_samples));
     }
     sampler.block_samples += keep;
     sampler.state.decoded_samples += count;
@@ -953,8 +912,8 @@ void PushFrames(System& system, Voice& voice, u32 count) {
 // Moves on from the finished block in front to its next repeat or the next block. Returns false
 // when no data is left.
 bool NextBlock(Sampler& sampler) {
-    const WaveformBlock& block = sampler.blocks.front().block;
-    if (block.repeats == 0xffffffff || sampler.repeats_done < block.repeats) {
+    const OrbisNgs2WaveformBlock& block = sampler.blocks.front().block;
+    if (block.numRepeats == 0xffffffff || sampler.repeats_done < block.numRepeats) {
         ++sampler.repeats_done;
         StartBlock(sampler);
         return true;
@@ -975,17 +934,17 @@ bool DecodeSome(System& system, Voice& voice) {
         return false;
     }
     const QueuedBlock& queued = sampler.blocks.front();
-    const WaveformBlock& block = queued.block;
-    const u32 left = block.data_size > sampler.offset ? block.data_size - sampler.offset : 0;
+    const OrbisNgs2WaveformBlock& block = queued.block;
+    const u32 left = block.dataSize > sampler.offset ? block.dataSize - sampler.offset : 0;
     if (left == 0 || !queued.data ||
-        (block.samples != 0 && sampler.block_samples >= block.samples)) {
+        (block.numSamples != 0 && sampler.block_samples >= block.numSamples)) {
         return NextBlock(sampler);
     }
-    const u8* src = queued.data + block.data_offset + sampler.offset;
+    const u8* src = queued.data + block.dataOffset + sampler.offset;
     const u32 channels = voice.channels;
     float* decode = system.decode.data();
     sampler.state.waveform = src;
-    if (sampler.format.type == WaveformAtrac9) {
+    if (sampler.format.waveformType == WaveformAtrac9) {
         const Atrac9CodecInfo& info = sampler.at9_info;
         int used = 0;
         if (info.frameSamples <= 0 || info.frameSamples > 256 ||
@@ -993,7 +952,7 @@ bool DecodeSome(System& system, Voice& voice) {
             Atrac9DecodeF32(sampler.at9, src, static_cast<int>(left), decode, &used, 1) != 0 ||
             used <= 0) {
             // Data the decoder rejects: the block gives nothing more.
-            sampler.offset = block.data_size;
+            sampler.offset = block.dataSize;
             return true;
         }
         // The decoder scales by 32767, the samples of the other types by 32768.
@@ -1017,18 +976,18 @@ bool DecodeSome(System& system, Voice& voice) {
             sampler.state.decoded_size += size;
         }
         PushFrames(system, voice, static_cast<u32>(info.frameSamples));
-        if (sampler.at9_frame != 0 && block.samples != 0 &&
-            sampler.block_samples >= block.samples) {
+        if (sampler.at9_frame != 0 && block.numSamples != 0 &&
+            sampler.block_samples >= block.numSamples) {
             // The block ends inside a superframe, which counts as decoded whole.
             sampler.state.decoded_size += static_cast<u32>(info.superframeSize);
             sampler.at9_frame = 0;
         }
-    } else if (sampler.format.type == WaveformVag) {
+    } else if (sampler.format.waveformType == WaveformVag) {
         // Frames of 16 bytes and 28 samples, one per channel in turn. The predictor index is
         // the high nibble of byte 0 with the high nibble of byte 1 above it; flag 7 in the low
         // nibble of byte 1 is a silent frame.
         if (left < 16 * channels) {
-            sampler.offset = block.data_size;
+            sampler.offset = block.dataSize;
             return true;
         }
         for (u32 ch = 0; ch < channels; ++ch) {
@@ -1055,17 +1014,17 @@ bool DecodeSome(System& system, Voice& voice) {
         sampler.offset += 16 * channels;
         sampler.state.decoded_size += 16 * channels;
         PushFrames(system, voice, 28);
-    } else if (IsPcm(sampler.format.type)) {
-        const u32 bytes = PcmBytes(sampler.format.type);
+    } else if (IsPcm(sampler.format.waveformType)) {
+        const u32 bytes = PcmBytes(sampler.format.waveformType);
         const u32 frames = std::min<u32>(left / (bytes * channels), 256);
         if (frames == 0) {
-            sampler.offset = block.data_size;
+            sampler.offset = block.dataSize;
             return true;
         }
         for (u32 i = 0; i < frames; ++i) {
             for (u32 ch = 0; ch < channels; ++ch) {
                 decode[ch * 256 + i] =
-                    PcmSample(sampler.format.type, src + (i * channels + ch) * bytes);
+                    PcmSample(sampler.format.waveformType, src + (i * channels + ch) * bytes);
             }
         }
         sampler.offset += frames * bytes * channels;
@@ -1073,7 +1032,7 @@ bool DecodeSome(System& system, Voice& voice) {
         PushFrames(system, voice, frames);
     } else {
         // A type the mixer does not decode: silence for as long as the block says.
-        sampler.offset = block.data_size;
+        sampler.offset = block.dataSize;
     }
     return true;
 }
@@ -1452,7 +1411,7 @@ bool RunEnvelope(System& system, Voice& voice) {
             std::fill(gain + at, gain + grain, height);
             break;
         }
-        const EnvelopePoint& point = envelope.points[envelope.point];
+        const OrbisNgs2EnvelopePoint& point = envelope.points[envelope.point];
         const u32 count = envelope.done < point.duration
                               ? std::min(grain - at, point.duration - envelope.done)
                               : 0;
@@ -1526,7 +1485,7 @@ bool RenderSampler(System& system, Voice& voice) {
     Sampler& sampler = *voice.sampler;
     const u32 grain = system.grain;
     const u32 rate =
-        sampler.format.sample_rate != 0 ? sampler.format.sample_rate : system.sample_rate;
+        sampler.format.sampleRate != 0 ? sampler.format.sampleRate : system.sample_rate;
     // Frames stepped for each sample made, in 2.14 fixed point.
     const float ratio = sampler.pitch * 16384.0f * static_cast<float>(rate) /
                         static_cast<float>(system.sample_rate);
@@ -1785,15 +1744,17 @@ void RunUserFx(System& system, Voice& voice) {
     for (u32 ch = 0; ch < MaxChannels; ++ch) {
         planes[ch] = &system.out[static_cast<size_t>(ch) * system.grain];
     }
-    FxContext context{};
-    context.channels = planes.data();
-    std::copy(voice.fx_data.begin(), voice.fx_data.end(), context.user_data);
+    OrbisNgs2UserFxProcessContext context{};
+    context.aChannelData = planes.data();
+    context.userData0 = voice.fx_data[0];
+    context.userData1 = voice.fx_data[1];
+    context.userData2 = voice.fx_data[2];
     context.flags = (voice.fx_first ? FxFirst : 0) | (voice.flags & (StatePaused | StateStopped)) |
                     ((voice.events & RequestStopImmediate) ? FxStoppedNow : 0) |
                     ((voice.events & RequestKill) ? FxKilled : 0);
-    context.num_channels = voice.channels;
-    context.grain_samples = system.grain;
-    context.sample_rate = system.sample_rate;
+    context.numChannels = voice.channels;
+    context.numGrainSamples = system.grain;
+    context.sampleRate = system.sample_rate;
     Core::Recompiled::Call(voice.fx, &context);
     voice.fx_first = false;
 }
@@ -2614,7 +2575,7 @@ s32 Control(Voice* voice, const void* params, Resolver resolve) {
     const u8* param = static_cast<const u8*>(params);
     while (param) {
         ControlOne(*voice, param, resolve);
-        const s16 next = Read<ParamHeader>(param, 0).next;
+        const s16 next = Read<OrbisNgs2VoiceParamHeader>(param, 0).next;
         if (next == 0) {
             break;
         }
