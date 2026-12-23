@@ -524,9 +524,8 @@ struct Base {
 };
 
 // The bases of slot, of the members as they are.
-std::vector<Base> ReadBases(
-    const nlohmann::json& slot, const std::string& archive,
-    std::map<std::pair<std::string, std::string>, std::vector<u8>>& members) {
+std::vector<Base> ReadBases(const nlohmann::json& slot, const std::string& archive,
+                            MemberData& members) {
     std::vector<Base> bases;
     if (!slot.contains("bases")) {
         return bases;
@@ -629,9 +628,8 @@ Gnf::Part PartOf(const std::vector<Base>& bases, const Gnf::Texture& texture) {
 
 } // namespace
 
-std::set<std::pair<std::string, std::string>> Members(const std::filesystem::path& slots_json,
-                                                      bool keyboard) {
-    std::set<std::pair<std::string, std::string>> members;
+std::set<MemberKey> Members(const std::filesystem::path& slots_json, bool keyboard) {
+    std::set<MemberKey> members;
     if (const auto all = ReadSlots(slots_json)) {
         for (const nlohmann::json& slot : *all) {
             if (keyboard || !slot.value("keyboard_only", false)) {
@@ -643,10 +641,8 @@ std::set<std::pair<std::string, std::string>> Members(const std::filesystem::pat
 }
 
 void Compose(const std::filesystem::path& slots_json, std::span<const u8> font,
-             const std::map<std::string, Label>& labels,
-             std::map<std::pair<std::string, std::string>, std::vector<u8>>& members, u32 threads,
-             const std::set<std::string>* only,
-             const std::map<std::pair<std::string, std::string>, std::vector<u8>>* blank) {
+             const std::map<std::string, Label>& labels, MemberData& members, u32 threads,
+             const std::set<std::string>* only, const MemberData* blank) {
     const auto all = ReadSlots(slots_json);
     if (!all) {
         return;

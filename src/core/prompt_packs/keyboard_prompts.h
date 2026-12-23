@@ -15,6 +15,15 @@
 
 #include "common/types.h"
 
+namespace PromptPacks {
+
+/// A member: its archive's name and its path in the archive.
+using MemberKey = std::pair<std::string, std::string>;
+/// The bytes of members.
+using MemberData = std::map<MemberKey, std::vector<u8>>;
+
+} // namespace PromptPacks
+
 // Keyboard button prompts that follow the player's bindings. The keyboard pack's textures are the
 // game's with every key blank, and its slots.json says where each label goes and how it is drawn.
 // Its control list of the pause menu has the sticks' lines 28 pixels higher than the game's.
@@ -34,16 +43,13 @@ std::map<std::string, Label> BoundLabels(const std::filesystem::path& input_conf
 
 /// The members the slots draw into, by lower-case archive and path. If keyboard is false, without
 /// the slots marked keyboard_only.
-std::set<std::pair<std::string, std::string>> Members(const std::filesystem::path& slots_json,
-                                                      bool keyboard);
+std::set<MemberKey> Members(const std::filesystem::path& slots_json, bool keyboard);
 
 /// Draws labels into members at the slots of slots_json, a dash for a button without one; font is
 /// the game's DIN Round Bold. If only is given, draws just the textures that show those buttons,
 /// on their copies in blank, without the keyboard_only slots: a pad layout has its own picture.
 void Compose(const std::filesystem::path& slots_json, std::span<const u8> font,
-             const std::map<std::string, Label>& labels,
-             std::map<std::pair<std::string, std::string>, std::vector<u8>>& members, u32 threads,
-             const std::set<std::string>* only = nullptr,
-             const std::map<std::pair<std::string, std::string>, std::vector<u8>>* blank = nullptr);
+             const std::map<std::string, Label>& labels, MemberData& members, u32 threads,
+             const std::set<std::string>* only = nullptr, const MemberData* blank = nullptr);
 
 } // namespace PromptPacks::Keyboard

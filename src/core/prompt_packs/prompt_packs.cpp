@@ -152,7 +152,7 @@ struct PackSet {
     bool text_icons{};
     // The members that labels of the player's bindings are drawn into, whichever the bindings are,
     // by archive and path.
-    std::set<std::pair<std::string, std::string>> labels;
+    std::set<MemberKey> labels;
 };
 
 // A mod pack of Gravity Rush 2 and the setting that turns it on.
@@ -839,8 +839,8 @@ PackSet LoadLayoutPacks(const std::string& game, const std::string& layout, bool
 
 // The members that labels are drawn into: the photo functions', and those of the slots of the
 // keyboard pack, which are fewer when the keyboard prompts do not show.
-std::set<std::pair<std::string, std::string>> LabelMembers(bool keyboard) {
-    std::set<std::pair<std::string, std::string>> members;
+std::set<MemberKey> LabelMembers(bool keyboard) {
+    std::set<MemberKey> members;
     for (const auto& key :
          Keyboard::Members(Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "prompt_mods" /
                                "GR2" / "keyboard" / "slots.json",
@@ -890,7 +890,7 @@ PackSet LoadPacks() {
     // Every layout's members that keep their size follow the input device. A member any layout
     // resizes, such as the text, stays the start layout's.
     if (IsAutomatic()) {
-        std::set<std::pair<std::string, std::string>> resized;
+        std::set<MemberKey> resized;
         for (const std::string_view name : LiveLayouts) {
             if (name == layout) {
                 set.live_start = static_cast<u32>(set.live.size());
@@ -1210,8 +1210,6 @@ struct Archive {
     std::unordered_map<std::string, std::vector<u8>> read;
 };
 
-using MemberKey = std::pair<std::string, std::string>; // Archive, member path.
-
 // Reads the table of contents and finds the entry of every path the packs ask for.
 bool IndexArchive(Archive& archive) {
     const auto toc = ReadToc(*archive.file, archive.toc_bytes);
@@ -1273,9 +1271,9 @@ std::optional<std::vector<u8>> ReadOriginal(std::map<std::string, Archive>& arch
 // Applies a pack on top of the members replaced before it, or changes nothing when one fails to
 // verify. A pack may list a path once for each version of it that it accepts; the one that matches
 // the current content applies.
-bool ApplyPack(const Pack& pack, std::map<std::string, Archive>& archives,
-               std::map<MemberKey, std::vector<u8>>& members, std::vector<MemberKey>& order) {
-    std::map<MemberKey, std::vector<u8>> updates;
+bool ApplyPack(const Pack& pack, std::map<std::string, Archive>& archives, MemberData& members,
+               std::vector<MemberKey>& order) {
+    MemberData updates;
     for (const Member& member : pack.members) {
         MemberKey key{member.archive, member.path};
         if (updates.contains(key)) {
@@ -1530,16 +1528,16 @@ void AddEntries(const Archive& archive, Overlay& overlay) {
 // The members a set of packs replaces, in the order the overlay appends them, and whether the UI's
 // texts hold the keyboard prompts' Control Layout page.
 struct Composed {
-    std::map<MemberKey, std::vector<u8>> members;
+    MemberData members;
     std::vector<MemberKey> order;
     bool titles{};
 };
 
 // Adds the keyboard prompts' Control Layout texts to each language's UI text, as the packs left it.
 // False when a text file does not take them, and then none has them.
-bool AddTitles(const PackSet& set, std::map<std::string, Archive>& archives,
-               std::map<MemberKey, std::vector<u8>>& members, std::vector<MemberKey>& order) {
-    std::map<MemberKey, std::vector<u8>> texts;
+bool AddTitles(const PackSet& set, std::map<std::string, Archive>& archives, MemberData& members,
+               std::vector<MemberKey>& order) {
+    MemberData texts;
     for (const auto& [name, shown] : TextArchives) {
         Archive& archive = archives.at(std::string(name));
         for (const auto& [language, title] : set.titles) {
@@ -1576,8 +1574,8 @@ bool AddTitles(const PackSet& set, std::map<std::string, Archive>& archives,
 
 // Puts the Back prompt in the key guides of each language's UI text. A file that does not take it
 // stays as the packs and AddTitles left it.
-void AddBackPrompts(std::map<std::string, Archive>& archives,
-                    std::map<MemberKey, std::vector<u8>>& members, std::vector<MemberKey>& order) {
+void AddBackPrompts(std::map<std::string, Archive>& archives, MemberData& members,
+                    std::vector<MemberKey>& order) {
     for (const auto& [name, shown] : TextArchives) {
         Archive& archive = archives.at(std::string(name));
         for (const std::string_view language : TextLanguages) {
@@ -1604,8 +1602,7 @@ void AddBackPrompts(std::map<std::string, Archive>& archives,
 }
 
 // Gives the touch pad's functions icons of their own in each language's texts.
-void AddTouchPadIcons(std::map<std::string, Archive>& archives,
-                      std::map<MemberKey, std::vector<u8>>& members,
+void AddTouchPadIcons(std::map<std::string, Archive>& archives, MemberData& members,
                       std::vector<MemberKey>& order) {
     for (const auto& [name, shown] : TextArchives) {
         const Archive& archive = archives.at(std::string(name));
@@ -1633,8 +1630,8 @@ void AddTouchPadIcons(std::map<std::string, Archive>& archives,
 }
 
 // Adds the icons of TextIcons that members lacks, as copies of the icons they stand for.
-void CopyTextIcons(std::map<std::string, Archive>& archives,
-                   std::map<MemberKey, std::vector<u8>>& members, std::vector<MemberKey>& order) {
+void CopyTextIcons(std::map<std::string, Archive>& archives, MemberData& members,
+                   std::vector<MemberKey>& order) {
     for (const TextIcon& icon : TextIcons) {
         MemberKey key{std::string(KeyFontArchive), icon.path};
         const MemberKey from{std::string(KeyFontArchive), icon.from};
@@ -1655,7 +1652,7 @@ void CopyTextIcons(std::map<std::string, Archive>& archives,
 // functions into the members, on up to threads threads.
 Composed ComposeMembers(const PackSet& set, std::map<std::string, Archive>& archives, u32 threads) {
     Composed composed;
-    std::map<MemberKey, std::vector<u8>>& members = composed.members;
+    MemberData& members = composed.members;
     std::vector<MemberKey>& order = composed.order;
     for (const Pack& pack : set.packs) {
         if (pack.code_state == CodeState::Pending || pack.code_state == CodeState::Failed) {
@@ -1697,7 +1694,7 @@ Composed ComposeMembers(const PackSet& set, std::map<std::string, Archive>& arch
             }
         }
     }
-    std::map<MemberKey, std::vector<u8>> blank;
+    MemberData blank;
     std::optional<std::vector<u8>> font;
     if (set.pad_blank) {
         std::vector<MemberKey> blank_order;
@@ -1734,7 +1731,7 @@ Composed ComposeMembers(const PackSet& set, std::map<std::string, Archive>& arch
             if (!set.pad_blank || !font || empty == blank.end()) {
                 return std::nullopt;
             }
-            std::map<MemberKey, std::vector<u8>> drawn{{key, empty->second}};
+            MemberData drawn{{key, empty->second}};
             const std::set<std::string> only{"L1"};
             Keyboard::Compose(set.pad_blank->dir / "slots.json", *font,
                               {{"L1", Keyboard::Label{text, {}, {}}}}, drawn, 1, &only, &blank);
