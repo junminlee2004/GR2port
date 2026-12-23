@@ -41,6 +41,7 @@
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/hud_items.h"
 #include "graphics/gr2port/hud_parts.h"
+#include "graphics/gr2port/kat_steps.h"
 #include "graphics/gr2port/layout_clock.h"
 #include "graphics/gr2port/loading_tip.h"
 #include "graphics/gr2port/low_energy_alert.h"
@@ -215,6 +216,7 @@ void Install(VAddr module_base) {
         ComicCamera::Install(module_base, c, StubAreaSize);
         SlideCamera::Install(module_base, c, StubAreaSize);
         SpeedStreaks::Install(module_base, c, StubAreaSize);
+        KatSteps::Install(module_base, c, StubAreaSize);
         LayoutClock::Install(module_base, c, StubAreaSize);
         ScriptedMoves::Install(module_base, c, StubAreaSize);
         CordBend::Install(module_base, c, StubAreaSize);

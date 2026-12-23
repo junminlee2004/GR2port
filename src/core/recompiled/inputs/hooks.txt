@@ -415,6 +415,38 @@
 0x861aef 6
 # field_of_view.cpp MoveEffect: the entry of the effects' move, which the camera manager's screen effects take
 0xd6a470 6
+# kat_steps.cpp Steps: what each frame adds to a value of Kat's moves, or keeps of it
+0x906cd8 5
+0x906d00 5
+0x8b66e2 9
+0x8b6752 11
+0x88d1bd 9
+0x8917dd 9
+0x8734f6 9
+0x8734ff 9
+0x8b0625 6
+0x8e8db5 5
+0x88cd26 6
+# kat_steps.cpp ConstantSteps, LandingKeptAtMost, ConstantFactors: the same from constants
+0x15aca52 8
+0x8e9e2b 8
+0x15ac9f4 8
+0x1585e5a 8
+0x901844 8
+# kat_steps.cpp WallPresses, WallRests, SwayKept, SwayPull: Kat against a wall too steep to stand on
+0x15a2e08 10
+0x15c0e76 8
+0x15cb608 9
+0x15a2dde 8
+0x15c0e5c 8
+0x15cac9e 8
+0x15c9ad3 8
+0x15c9aed 8
+# kat_steps.cpp HopFall, TurnKept, HopKept, Fall: the Lunar Style hop and run, a push's turn, the Quake Stomp's hop
+0x8abbe2 9
+0x906e65 5
+0x873431 9
+0x8ad730 9
 # gravity_slide.cpp StayStuck, Stick: the test that keeps a slide on the ground
 0x8b11b3 10
 0x8b12de 6

@@ -151,6 +151,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/cord_bend.h
     ${CMAKE_CURRENT_LIST_DIR}/crowd_reach.cpp
     ${CMAKE_CURRENT_LIST_DIR}/crowd_reach.h
+    ${CMAKE_CURRENT_LIST_DIR}/kat_steps.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/kat_steps.h
     ${CMAKE_CURRENT_LIST_DIR}/layout_clock.cpp
     ${CMAKE_CURRENT_LIST_DIR}/layout_clock.h
     ${CMAKE_CURRENT_LIST_DIR}/marker_fit.cpp
