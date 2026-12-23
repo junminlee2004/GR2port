@@ -1138,6 +1138,15 @@ void ShowGame(const Dialog& dialog, const Settings::Game& game) {
     ShowExtras(dialog, game);
 }
 
+// Sets value to the enum value of the row the combo box shows, when it shows one of its count rows.
+template <typename Enum>
+void ReadEnum(const QComboBox* combo, size_t count, Enum& value) {
+    const int index = combo->currentIndex();
+    if (index >= 0 && index < static_cast<int>(count)) {
+        value = static_cast<Enum>(index);
+    }
+}
+
 // Extras keep only the choices that differ from the patch file's flags. A switch under one that
 // is on keeps no choice of its own: the patch above does all it does.
 Settings::Game ReadGame(const Dialog& dialog) {
@@ -1156,10 +1165,8 @@ Settings::Game ReadGame(const Dialog& dialog) {
         game.render_size = std::string(GamePatches::RenderSizes[size % sizes].name);
         game.render_internal = size >= sizes;
     }
-    const int dynamic = dialog.dynamic_resolution->currentIndex();
-    if (dynamic >= 0 && dynamic <= static_cast<int>(DynamicResolutionTargets.size())) {
-        game.dynamic_resolution = static_cast<Settings::DynamicResolution>(dynamic);
-    }
+    ReadEnum(dialog.dynamic_resolution, DynamicResolutionTargets.size() + 1,
+             game.dynamic_resolution);
     game.dlc_entitlements = dialog.dlc->isChecked();
     game.halloween_items = dialog.halloween->isChecked();
     game.screenshot_popup = !dialog.screenshot_popup->isChecked();
@@ -1277,19 +1284,13 @@ void ShowUpscaler(const Dialog& dialog, const Settings::Graphics& graphics) {
 Settings::Graphics ReadGraphics(const Dialog& dialog) {
     Settings::Graphics graphics = dialog.values.graphics;
     ReadChoice(dialog.shadows, Settings::ShadowQualities, graphics.shadows);
-    const int fog = dialog.fog->currentIndex();
-    if (fog >= 0 && fog < static_cast<int>(FogChoices.size())) {
-        graphics.fog = static_cast<Settings::Quality>(fog);
-    }
+    ReadEnum(dialog.fog, FogChoices.size(), graphics.fog);
     graphics.fog_shadows = dialog.fog_shadows->isChecked();
     ReadChoice(dialog.occlusion, Settings::OcclusionQualities, graphics.ambient_occlusion);
     ReadChoice(dialog.motion_blur, Settings::MotionBlurQualities, graphics.motion_blur);
     graphics.antialiasing = dialog.antialias->isChecked();
     graphics.bloom = dialog.bloom->isChecked();
-    if (const int outlines = dialog.outlines->currentIndex();
-        outlines >= 0 && outlines < static_cast<int>(OutlineChoices.size())) {
-        graphics.outlines = static_cast<Settings::Outlines>(outlines);
-    }
+    ReadEnum(dialog.outlines, OutlineChoices.size(), graphics.outlines);
     graphics.decals = dialog.decals->isChecked();
     graphics.glass_refraction = dialog.glass_refraction->isChecked();
     graphics.half_resolution_particles = dialog.particles->currentIndex() == 1;
@@ -1311,10 +1312,7 @@ Settings::Graphics ReadGraphics(const Dialog& dialog) {
     if (upscaler >= 0 && upscaler < static_cast<int>(upscalers.size())) {
         graphics.upscaler = upscalers[static_cast<std::size_t>(upscaler)];
     }
-    const int upscale_quality = dialog.upscale_quality->currentIndex();
-    if (upscale_quality >= 0 && upscale_quality < static_cast<int>(UpscaleQualityChoices.size())) {
-        graphics.upscale_quality = static_cast<Settings::UpscaleQuality>(upscale_quality);
-    }
+    ReadEnum(dialog.upscale_quality, UpscaleQualityChoices.size(), graphics.upscale_quality);
     graphics.upscale_sharpening =
         static_cast<u32>(dialog.upscale_sharpening->value()) * Settings::UpscaleSharpeningStep;
     // Off keeps the version.
@@ -1325,10 +1323,7 @@ Settings::Graphics ReadGraphics(const Dialog& dialog) {
         graphics.frame_generation_version =
             static_cast<Settings::FrameGenerationVersion>(frame_generation - 1);
     }
-    const int low_latency = dialog.low_latency->currentIndex();
-    if (low_latency >= 0 && low_latency < static_cast<int>(LowLatencyChoices.size())) {
-        graphics.low_latency = static_cast<Settings::LowLatency>(low_latency);
-    }
+    ReadEnum(dialog.low_latency, LowLatencyChoices.size(), graphics.low_latency);
     const int texture_streaming = dialog.texture_streaming_list->currentIndex();
     if (texture_streaming >= 0 &&
         texture_streaming < static_cast<int>(dialog.texture_streaming.size())) {
@@ -1480,19 +1475,13 @@ Settings::Display ReadDisplay(const Dialog& dialog) {
         display.height = dialog.modes.sizes[size].height;
     }
     display.refresh_rate = ShownRate(dialog);
-    const int vsync = dialog.vsync->currentIndex();
-    if (vsync >= 0 && vsync < static_cast<int>(VSyncNames.size())) {
-        display.vsync = static_cast<Settings::VSync>(vsync);
-    }
+    ReadEnum(dialog.vsync, VSyncNames.size(), display.vsync);
     display.hdr = dialog.hdr->currentIndex() == 0;
     display.hdr_peak_nits = Settings::HdrPeakLevels.Nits(dialog.hdr_peak->value());
     display.hdr_paper_white_nits = Settings::HdrPaperWhiteLevels.Nits(dialog.hdr_white->value());
     display.contrast = Settings::ContrastLevels.Percent(dialog.contrast->value());
     display.saturation = Settings::SaturationLevels.Percent(dialog.saturation->value());
-    if (const int catcher = dialog.crash_catcher->currentIndex();
-        catcher >= 0 && catcher < static_cast<int>(CrashCatcherChoices.size())) {
-        display.gpu_crash_catcher = static_cast<Settings::CrashCatcher>(catcher);
-    }
+    ReadEnum(dialog.crash_catcher, CrashCatcherChoices.size(), display.gpu_crash_catcher);
     display.experimental_speedups = dialog.speedups->isChecked();
     return display;
 }
