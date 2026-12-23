@@ -31,10 +31,8 @@ void main() {
     }
     const vec3 tint =
         mix(leaves.leaves[leaf].tip_color.rgb, leaves.leaves[leaf].root_color.rgb, surface.w);
-    const vec2 lean = surface.xy;
-    const vec3 n = normalize(vec3(lean, sqrt(max(0.0, 1.0 - dot(lean, lean)))));
     g_albedo = vec4(color.rgb * tint, 1.0);
-    g_normal = PackNormal(n);
+    g_normal = PackNormal(FacingNormal(surface.xy));
     g_surface = vec4(leaves.leaves[leaf].roughness, leaves.leaves[leaf].metallic,
                      leaves.leaves[leaf].translucency, 0.0);
 }

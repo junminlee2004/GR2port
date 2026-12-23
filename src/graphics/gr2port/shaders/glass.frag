@@ -57,9 +57,7 @@ float KeyShadow() {
 vec2 Refracted(vec3 ray, vec3 n, float ratio, vec2 projection) {
     const vec3 bent = refract(ray, n, ratio);
     const vec2 uv = vec2(0.5) + vec2(0.5, -0.5) * projection * bent.xy / -bent.z;
-    const vec2 frame = light.scene_size;
-    const vec2 image = vec2(textureSize(behind_glass, 0));
-    return mix(uv, FrameTexel(uv * frame, frame, image) / image, lessThan(frame, image));
+    return ImageCoord(uv, light.scene_size, vec2(textureSize(behind_glass, 0)));
 }
 
 // The game's G2_BG_Glass pixel program (0x1b8712c): the scene behind the pane, refracted through

@@ -11,6 +11,7 @@
 
 #include "scene.glsl"
 #include "surface.glsl"
+#include "view_place.glsl"
 
 layout(set = 1, binding = 0) uniform sampler2D scene_depth;
 
@@ -38,14 +39,11 @@ layout(location = 2) out vec4 g_surface;
 // The place in the view of the surface under the pixel, which has this depth.
 vec3 Position(float depth) {
     const vec4 inverse_projection = light.inverse_projection;
-    // Reverse depth to the game's OpenGL depth.
-    const float distance_to_eye =
-        1.0 / (inverse_projection.z * (1.0 - 2.0 * depth) + inverse_projection.w);
     // The upscaler's jitter moved the surface this depth belongs to by its offset.
     const vec2 uv_on_screen =
         (gl_FragCoord.xy - vec2(light.jitter[0], light.jitter[1])) / light.scene_size;
-    const vec2 ndc = vec2(2.0 * uv_on_screen.x - 1.0, 1.0 - 2.0 * uv_on_screen.y);
-    return vec3(inverse_projection.xy * distance_to_eye * ndc, -distance_to_eye);
+    return PlaceInView(inverse_projection.xy, ClipPlace(uv_on_screen),
+                       DistanceToEye(inverse_projection, depth));
 }
 
 #ifdef SPEEDUPS

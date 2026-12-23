@@ -24,6 +24,7 @@ layout(push_constant) uniform Constants {
 };
 
 #include "frame_texel.glsl"
+#include "view_place.glsl"
 
 // The strength of the lines, the length of the samples' walk in pixels, how far a pixel's distance
 // may change before its history is dropped, and the frames the history averages.
@@ -102,13 +103,9 @@ void main() {
     const vec2 inverse_image = 1.0 / image;
     const vec2 center = vec2(pixel) + 0.5;
     const vec2 uv = center * inverse_size;
-    const vec2 ndc = vec2(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y);
-    // Reverse depth to the game's OpenGL depth.
-    const float distance_to_eye =
-        1.0 / (inverse_projection.z * (1.0 - 2.0 * depth) + inverse_projection.w);
-    const vec3 position = vec3(inverse_projection.xy * distance_to_eye * ndc, -distance_to_eye);
-    const vec4 previous = view_to_previous * vec4(position, 1.0);
-    const vec2 motion = previous.xy / previous.w - ndc;
+    const float distance_to_eye = DistanceToEye(inverse_projection, depth);
+    const vec2 motion =
+        CameraMotion(inverse_projection.xy, view_to_previous, ClipPlace(uv), distance_to_eye);
     const vec2 history_pixel = center + 0.5 * vec2(motion.x, -motion.y) * vec2(size);
     const float scaled_distance = distance_to_eye / depth_range;
     const float edge = comic != 0u ? ComicEdge(pixel, size, depth) : 0.0;

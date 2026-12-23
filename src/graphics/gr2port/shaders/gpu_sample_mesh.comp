@@ -43,14 +43,11 @@ mat3x4 SkinMatrix(Words constants, uint palette_bones, uint vertex_index, bool i
 }
 
 vec3 MovedPoint(mat3x4 rows, vec3 scale, vec3 point) {
-    const vec3 scaled = scale * point;
-    return vec3(SkinnedRow(rows[0], scaled), SkinnedRow(rows[1], scaled),
-                SkinnedRow(rows[2], scaled));
+    return SkinnedPoint(rows, scale * point);
 }
 
 vec3 MovedDirection(mat3x4 rows, vec3 direction) {
-    return vec3(SkinnedDirection(rows[0], direction), SkinnedDirection(rows[1], direction),
-                SkinnedDirection(rows[2], direction));
+    return SkinnedVector(rows, direction);
 }
 #else
 // Row `row` of the mesh's matrix times a scaled point, with 1 as its fourth component. The scale
