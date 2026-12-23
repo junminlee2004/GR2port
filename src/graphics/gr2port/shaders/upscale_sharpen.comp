@@ -6,6 +6,7 @@
 // with its noise removal. It takes the antialias program's set.
 
 #version 460
+#extension GL_GOOGLE_include_directive : require
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
@@ -23,13 +24,7 @@ const float LobeLimit = 0.25 - 1.0 / 16.0;
 // Keeps the limiters finite on a ring of pure black or white.
 const float Smallest = 1.0 / 65536.0;
 
-// The program's encoding: 12.92 x below 0.0031308, else 1.055 x^(1/2.4) - 0.055.
-float Encode(float x) {
-    const float curve = uintBitsToFloat(0x3f870a3du) *
-                            exp2(uintBitsToFloat(0x3ed55555u) * log2(max(0.0, x))) +
-                        uintBitsToFloat(0xbd6147aeu);
-    return uintBitsToFloat(0x3b4d2e1cu) > x ? uintBitsToFloat(0x414eb852u) * x : curve;
-}
+#include "picture_encode.glsl"
 
 vec3 Encoded(vec3 color) {
     return clamp(vec3(Encode(color.r), Encode(color.g), Encode(color.b)), 0.0, 1.0);
