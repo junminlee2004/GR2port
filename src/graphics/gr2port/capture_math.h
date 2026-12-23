@@ -5,12 +5,19 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstring>
 
 #include "common/types.h"
 #include "graphics/gr2port/game_memory.h"
 
 // What the capture's parts share: reads of guest memory and the game's matrices.
 namespace Gr2Port::Capture {
+
+// Copies bytes of the game's memory at address to out.
+inline void LoadBytes(void* out, VAddr address, size_t bytes) {
+    std::memcpy(out, reinterpret_cast<const void*>(address), bytes);
+}
 
 using Matrix = std::array<float, 16>;
 

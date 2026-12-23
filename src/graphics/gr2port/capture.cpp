@@ -1342,8 +1342,7 @@ public:
             nearest->taken = true;
             u8* const at = palettes + u64{header.palette_rows} * 16;
             std::memcpy(at, nearest->world_view_projection.data(), MatrixBytes);
-            std::memcpy(at + MatrixBytes, reinterpret_cast<const void*>(nearest->palette),
-                        unit.bones * BoneBytes);
+            LoadBytes(at + MatrixBytes, nearest->palette, unit.bones * BoneBytes);
             const u64 address = palettes_address + u64{header.palette_rows} * 16;
             header.palette_rows += rows;
             characters[unit.character].last_clip_history =
@@ -1624,8 +1623,8 @@ public:
                 past_room.glass_materials++;
                 return;
             }
-            std::memcpy(&glass_materials[header.glass_materials],
-                        reinterpret_cast<const void*>(material), sizeof(Scene::GlassMaterial));
+            LoadBytes(&glass_materials[header.glass_materials], material,
+                      sizeof(Scene::GlassMaterial));
             material_index = ++header.glass_materials;
         }
         u32 stencil = 0;
@@ -1657,7 +1656,7 @@ public:
         if (world || category.lambert) {
             ReverseDepth(projected);
         }
-        std::memcpy(draw.world_view, reinterpret_cast<const void*>(constants), MatrixBytes);
+        LoadBytes(draw.world_view, constants, MatrixBytes);
         std::memcpy(draw.world_view_projection, projected.data(), MatrixBytes);
         std::memcpy(draw.color_scale, color_scale, sizeof(draw.color_scale));
         std::memcpy(draw.texcoord_transform, texcoord_transform, sizeof(draw.texcoord_transform));
@@ -1907,12 +1906,10 @@ public:
         }
         const u32 i = header.contours++;
         Scene::Contour& contour = contours[i];
-        std::memcpy(contour.vertex_constants, reinterpret_cast<const void*>(vertex_constants),
-                    sizeof(contour.vertex_constants));
-        std::memcpy(contour.geometry_constants, reinterpret_cast<const void*>(geometry_constants),
-                    sizeof(contour.geometry_constants));
-        std::memcpy(contour.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
-                    sizeof(contour.pixel_constants));
+        LoadBytes(contour.vertex_constants, vertex_constants, sizeof(contour.vertex_constants));
+        LoadBytes(contour.geometry_constants, geometry_constants,
+                  sizeof(contour.geometry_constants));
+        LoadBytes(contour.pixel_constants, pixel_constants, sizeof(contour.pixel_constants));
         contour.vertices = vertices;
         contour.stride = mesh->stride;
         contour.position = mesh->position;
@@ -2057,15 +2054,13 @@ public:
         const u32 i = effects.water_draws++;
         Scene::WaterDraw& out =
             reinterpret_cast<Scene::WaterDraw*>(packet + Scene::WaterDrawsOffset(room))[i];
-        std::memcpy(out.vertex_constants, reinterpret_cast<const void*>(vertex_constants),
-                    sizeof(out.vertex_constants));
-        std::memcpy(out.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
-                    sizeof(out.pixel_constants));
+        LoadBytes(out.vertex_constants, vertex_constants, sizeof(out.vertex_constants));
+        LoadBytes(out.pixel_constants, pixel_constants, sizeof(out.pixel_constants));
         out.pixel_constants[WaterPointLightsWord] = PointLightCount(view);
         out.pixel_constants[WaterBarrierCountWord] =
             std::min(Load<u32>(view + ViewWaterBarrierCount), WaterMaxBarriers);
-        std::memcpy(out.pixel_constants + WaterBarrierWord,
-                    reinterpret_cast<const void*>(view + ViewWaterBarriers), WaterBarrierBytes);
+        LoadBytes(out.pixel_constants + WaterBarrierWord, view + ViewWaterBarriers,
+                  WaterBarrierBytes);
         out.mesh.vertices = vertices;
         out.mesh.skin = 0;
         out.mesh.palette = 0;
@@ -2133,8 +2128,7 @@ public:
             return;
         }
         std::array<u32, sizeof(Scene::MetaballDraw::vertex_constants) / sizeof(u32)> constants;
-        std::memcpy(constants.data(), reinterpret_cast<const void*>(vertex_constants),
-                    sizeof(constants));
+        LoadBytes(constants.data(), vertex_constants, sizeof(constants));
         const auto sphere = Load<std::array<float, 4>>(item + MetaballSphere);
         u32 neighbours = 0;
         for (const MetaballSphereOf& other : spheres) {
@@ -2162,8 +2156,7 @@ public:
         Scene::MetaballDraw& out =
             reinterpret_cast<Scene::MetaballDraw*>(packet + Scene::MetaballDrawsOffset(room))[i];
         std::memcpy(out.vertex_constants, constants.data(), sizeof(out.vertex_constants));
-        std::memcpy(out.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
-                    sizeof(out.pixel_constants));
+        LoadBytes(out.pixel_constants, pixel_constants, sizeof(out.pixel_constants));
         const VAddr displacement = Load<VAddr>(item + MetaballDisplacement);
         out.mesh = {
             .vertices = vertices,
@@ -2233,21 +2226,19 @@ public:
             return;
         }
         std::array<u32, sizeof(Scene::EnemyDraw::pixel_constants) / sizeof(u32)> pixels{};
-        std::memcpy(pixels.data(), reinterpret_cast<const void*>(pixel_constants),
-                    core ? EnemyCorePixelBytes : EnemyPixelBytes);
+        LoadBytes(pixels.data(), pixel_constants, core ? EnemyCorePixelBytes : EnemyPixelBytes);
         if (!core) {
             // The body programs turn the pixel's position into screen coordinates with these.
             RescaleInverseSize(pixels[10], pixels[11]);
             RescaleInverseSize(pixels[110], pixels[111]);
-            std::memcpy(pixels.data() + EnemyShWord,
-                        reinterpret_cast<const void*>(frame_graph + FrameGraphSh), EnemyShBytes);
+            LoadBytes(pixels.data() + EnemyShWord, frame_graph + FrameGraphSh, EnemyShBytes);
             pixels[EnemyPointLightsWord] = PointLightCount(view);
         }
         if (core && core_lists == Scene::EnemyAlphaLists) {
             const VAddr alpha = Load<VAddr>(item + EnemyCoreAlpha);
             if (alpha != 0) {
-                std::memcpy(pixels.data() + EnemyCorePixelBytes / sizeof(u32),
-                            reinterpret_cast<const void*>(alpha), EnemyCoreAlphaBytes);
+                LoadBytes(pixels.data() + EnemyCorePixelBytes / sizeof(u32), alpha,
+                          EnemyCoreAlphaBytes);
             }
         }
         const VAddr vb = shape + ShapeVertexBuffer;
@@ -2267,8 +2258,8 @@ public:
         const u32 i = header.enemies++;
         Scene::EnemyDraw& out =
             reinterpret_cast<Scene::EnemyDraw*>(packet + Scene::EnemyDrawsOffset(room))[i];
-        std::memcpy(out.vertex_constants, reinterpret_cast<const void*>(vertex_constants),
-                    core ? EnemyCoreVertexBytes : EnemyVertexBytes);
+        LoadBytes(out.vertex_constants, vertex_constants,
+                  core ? EnemyCoreVertexBytes : EnemyVertexBytes);
         std::memcpy(out.pixel_constants, pixels.data(), sizeof(out.pixel_constants));
         Scene::EnemyMesh enemy_mesh{
             .vertices = vertices,
@@ -2384,10 +2375,8 @@ public:
         const u32 i = header.character_glass++;
         Scene::CharacterGlassDraw& out = reinterpret_cast<Scene::CharacterGlassDraw*>(
             packet + Scene::CharacterGlassDrawsOffset(room))[i];
-        std::memcpy(out.vertex_constants, reinterpret_cast<const void*>(vertex_constants),
-                    CharacterGlassVertexBytes);
-        std::memcpy(out.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
-                    CharacterGlassPixelBytes);
+        LoadBytes(out.vertex_constants, vertex_constants, CharacterGlassVertexBytes);
+        LoadBytes(out.pixel_constants, pixel_constants, CharacterGlassPixelBytes);
         Scene::EnemyMesh glass_mesh{
             .vertices = vertices,
             .skin = skin.stream,
@@ -2457,10 +2446,8 @@ public:
         const u32 i = effects.draws++;
         Scene::EffectDraw& out =
             reinterpret_cast<Scene::EffectDraw*>(packet + Scene::EffectDrawsOffset(room))[i];
-        std::memcpy(out.vertex_constants, reinterpret_cast<const void*>(vertex_constants),
-                    sizeof(out.vertex_constants));
-        std::memcpy(out.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
-                    sizeof(out.pixel_constants));
+        LoadBytes(out.vertex_constants, vertex_constants, sizeof(out.vertex_constants));
+        LoadBytes(out.pixel_constants, pixel_constants, sizeof(out.pixel_constants));
         out.pixel_constants[EffectPointLightsWord] = point_lights;
         out.mesh.vertices = vertices;
         out.mesh.skin = skin.stream;
@@ -2533,9 +2520,9 @@ public:
         std::memcpy(out.world_view, world_view.data(), MatrixBytes);
         std::memcpy(out.world_view_projection, world_view_projection.data(), MatrixBytes);
         std::memcpy(out.view_to_decal, view_to_decal.data(), MatrixBytes);
-        std::memcpy(out.color_scale, reinterpret_cast<const void*>(record + WorldDecalScales),
-                    sizeof(out.color_scale) + sizeof(out.normal_scale) +
-                        sizeof(out.color_transform) + sizeof(out.normal_transform));
+        LoadBytes(out.color_scale, record + WorldDecalScales,
+                  sizeof(out.color_scale) + sizeof(out.normal_scale) + sizeof(out.color_transform) +
+                      sizeof(out.normal_transform));
         out.parallax[0] = -world_view[8] / axis;
         out.parallax[1] = -world_view[9] / axis;
         out.parallax[2] = -world_view[10] / axis;
@@ -2589,7 +2576,7 @@ public:
             return;
         }
         Scene::BranchJob& job = branch_jobs[header.branch_jobs++];
-        std::memcpy(job.world, reinterpret_cast<const void*>(constants), 3 * MatrixBytes);
+        LoadBytes(job.world, constants, 3 * MatrixBytes);
         job.source = mesh->vertices;
         job.destination = copy.vertices;
         job.state = copy.state;
@@ -2623,19 +2610,16 @@ public:
         const u32 segments = std::max(static_cast<u32>(std::ceil(Load<float>(hull))), 1u);
         const u32 i = header.branches++;
         Scene::Branch& branch = branches[i];
-        std::memcpy(branch.world_view_projection, reinterpret_cast<const void*>(domain),
-                    MatrixBytes);
-        std::memcpy(branch.eye, reinterpret_cast<const void*>(domain + BranchEye),
-                    sizeof(branch.eye) + sizeof(branch.uv_range) + sizeof(branch.tip_color) +
-                        sizeof(branch.root_color));
+        LoadBytes(branch.world_view_projection, domain, MatrixBytes);
+        LoadBytes(branch.eye, domain + BranchEye,
+                  sizeof(branch.eye) + sizeof(branch.uv_range) + sizeof(branch.tip_color) +
+                      sizeof(branch.root_color));
         branch.vertices = address;
         branch.stride = mesh->stride;
         branch.segments = segments;
         branch.texture = texture;
-        std::memcpy(&branch.tip_width, reinterpret_cast<const void*>(domain + BranchWidths),
-                    2 * sizeof(float));
-        std::memcpy(&branch.alpha_reference, reinterpret_cast<const void*>(pixel),
-                    BranchPixelCount * sizeof(float));
+        LoadBytes(&branch.tip_width, domain + BranchWidths, 2 * sizeof(float));
+        LoadBytes(&branch.alpha_reference, pixel, BranchPixelCount * sizeof(float));
         g_branch_commands[i] = {
             .vertex_count = vertices / PatchVertices * segments * QuadVertices,
             .instance_count = 1,
@@ -2665,19 +2649,16 @@ public:
         }
         const u32 i = header.leaves++;
         Scene::Leaf& leaf = leaves[i];
-        std::memcpy(leaf.world_view_projection, reinterpret_cast<const void*>(domain), MatrixBytes);
-        std::memcpy(leaf.world, reinterpret_cast<const void*>(domain + LeafWorld), 2 * MatrixBytes);
-        std::memcpy(leaf.tip_color, reinterpret_cast<const void*>(pixel),
-                    sizeof(leaf.tip_color) + sizeof(leaf.root_color));
+        LoadBytes(leaf.world_view_projection, domain, MatrixBytes);
+        LoadBytes(leaf.world, domain + LeafWorld, 2 * MatrixBytes);
+        LoadBytes(leaf.tip_color, pixel, sizeof(leaf.tip_color) + sizeof(leaf.root_color));
         leaf.vertices = address;
         leaf.stride = mesh->stride;
         leaf.position = mesh->position;
         leaf.texture = texture;
-        std::memcpy(&leaf.tessellation, reinterpret_cast<const void*>(hull), 2 * sizeof(float));
-        std::memcpy(&leaf.direction, reinterpret_cast<const void*>(domain + LeafShape),
-                    LeafShapeValues * sizeof(float));
-        std::memcpy(&leaf.alpha_reference, reinterpret_cast<const void*>(pixel + LeafPixelValues),
-                    LeafPixelCount * sizeof(float));
+        LoadBytes(&leaf.tessellation, hull, 2 * sizeof(float));
+        LoadBytes(&leaf.direction, domain + LeafShape, LeafShapeValues * sizeof(float));
+        LoadBytes(&leaf.alpha_reference, pixel + LeafPixelValues, LeafPixelCount * sizeof(float));
         g_leaf_commands[header.leaf_commands++] = {
             .vertex_count = LeafVertices(hull, vertices),
             .instance_count = 1,
@@ -2712,15 +2693,13 @@ public:
         const u32 i = header.leaves++;
         // The fields the shadow stages read, in order: the packet is write-combined.
         Scene::Leaf& leaf = leaves[i];
-        std::memcpy(leaf.world, reinterpret_cast<const void*>(domain + LeafShadowWorld),
-                    MatrixBytes);
+        LoadBytes(leaf.world, domain + LeafShadowWorld, MatrixBytes);
         leaf.vertices = address;
         leaf.stride = mesh->stride;
         leaf.position = mesh->position;
         leaf.texture = texture;
-        std::memcpy(&leaf.tessellation, reinterpret_cast<const void*>(hull), 2 * sizeof(float));
-        std::memcpy(&leaf.direction, reinterpret_cast<const void*>(domain + LeafShadowShape),
-                    LeafShapeValues * sizeof(float));
+        LoadBytes(&leaf.tessellation, hull, 2 * sizeof(float));
+        LoadBytes(&leaf.direction, domain + LeafShadowShape, LeafShapeValues * sizeof(float));
         leaf.alpha_reference = Load<float>(pixel);
         leaf.punch_through = Load<float>(pixel + 4);
         for (u32 c = 0; c < Scene::Cascades; c++) {
@@ -2780,27 +2759,22 @@ public:
         }
         const u32 tufts = vertices / 2;
         Scene::Grass& out = grass[header.grass];
-        std::memcpy(out.world, reinterpret_cast<const void*>(constants), 2 * MatrixBytes);
+        LoadBytes(out.world, constants, 2 * MatrixBytes);
         std::memcpy(out.world_view, world_view.data(), MatrixBytes);
         std::memcpy(out.world_view_projection, world_view_projection.data(), MatrixBytes);
-        std::memcpy(out.extra_force, reinterpret_cast<const void*>(constants + GrassExtraForce),
-                    sizeof(out.extra_force));
+        LoadBytes(out.extra_force, constants + GrassExtraForce, sizeof(out.extra_force));
         out.tufts = mesh->vertices;
         out.tuft_count = tufts;
-        std::memcpy(&out.clip_min, reinterpret_cast<const void*>(constants + GrassClipRange),
-                    2 * sizeof(float));
-        std::memcpy(&out.coherency, reinterpret_cast<const void*>(constants + GrassShapeValues),
-                    GrassShapeValueCount * sizeof(float));
+        LoadBytes(&out.clip_min, constants + GrassClipRange, 2 * sizeof(float));
+        LoadBytes(&out.coherency, constants + GrassShapeValues,
+                  GrassShapeValueCount * sizeof(float));
         out.cluster_scale = view.cluster_scale;
         out.phase = moving ? g_grass_phase : 0.0f;
-        std::memcpy(out.draw_world_view_projection, reinterpret_cast<const void*>(geometry),
-                    MatrixBytes);
-        std::memcpy(out.eye, reinterpret_cast<const void*>(geometry + GrassEye), sizeof(out.eye));
-        std::memcpy(out.tip_color, reinterpret_cast<const void*>(pixel),
-                    sizeof(out.tip_color) + sizeof(out.root_color));
+        LoadBytes(out.draw_world_view_projection, geometry, MatrixBytes);
+        LoadBytes(out.eye, geometry + GrassEye, sizeof(out.eye));
+        LoadBytes(out.tip_color, pixel, sizeof(out.tip_color) + sizeof(out.root_color));
         out.width = Load<float>(geometry + GrassWidth);
-        std::memcpy(&out.alpha_reference, reinterpret_cast<const void*>(pixel + GrassPixelValues),
-                    GrassPixelCount * sizeof(float));
+        LoadBytes(&out.alpha_reference, pixel + GrassPixelValues, GrassPixelCount * sizeof(float));
         out.color_map = color_map;
         out.normal_map = Textures::Get(normal);
         header.grass++;
@@ -2908,7 +2882,7 @@ public:
                                  ScaleAtMost(reinterpret_cast<const float*>(world), 1.25f);
         const u32 i = header.casters++;
         Scene::Caster& caster = casters[i];
-        std::memcpy(caster.world, reinterpret_cast<const void*>(world), MatrixBytes);
+        LoadBytes(caster.world, world, MatrixBytes);
         caster.vertices = vertices;
         caster.stride = mesh->stride;
         caster.position = mesh->position;
@@ -3164,9 +3138,8 @@ public:
             return;
         }
         Scene::SoftBodyJob job{.reset = simulate == 0};
-        std::memcpy(job.constants, reinterpret_cast<const void*>(constants),
-                    (job.reset ? ResetWords : SimulateWords) * 4);
-        std::memcpy(job.write, reinterpret_cast<const void*>(write), WriteWords * 4);
+        LoadBytes(job.constants, constants, (job.reset ? ResetWords : SimulateWords) * 4);
+        LoadBytes(job.write, write, WriteWords * 4);
         const u32 particles = job.constants[job.reset ? ResetParticles : SimulateParticles];
         const u32 stride = job.constants[job.reset ? ResetStride : SimulateStride];
         const u32 vertices = job.write[WriteVertices];
@@ -3508,13 +3481,10 @@ private:
             return 0;
         }
         Scene::Decal& decal = decals[header.decals];
-        std::memcpy(&decal, reinterpret_cast<const void*>(constants + DecalPositions),
-                    DecalConstantBytes);
+        LoadBytes(&decal, constants + DecalPositions, DecalConstantBytes);
         decal.texture = texture;
         decal.color_alpha = Load<u32>(pixel_constants + AlphaStepFlag) == 0 ? 1 : 0;
-        std::memcpy(decal.gradation,
-                    reinterpret_cast<const void*>(pixel_constants + GradationColor),
-                    sizeof(decal.gradation));
+        LoadBytes(decal.gradation, pixel_constants + GradationColor, sizeof(decal.gradation));
         return ++header.decals;
     }
 
@@ -3530,10 +3500,9 @@ private:
         const auto handle = [item](u64 field) { return Textures::Get(Load<VAddr>(item + field)); };
         const bool layered = mesh.vertex_color != 0;
         Scene::Material& out = materials[header.materials];
-        std::memcpy(&out, reinterpret_cast<const void*>(pixel_constants), MainPixelConstantBytes);
-        std::memcpy(out.gradation_low,
-                    reinterpret_cast<const void*>(vertex_constants + MainGradation),
-                    sizeof(out.gradation_low) + sizeof(out.gradation_high));
+        LoadBytes(&out, pixel_constants, MainPixelConstantBytes);
+        LoadBytes(out.gradation_low, vertex_constants + MainGradation,
+                  sizeof(out.gradation_low) + sizeof(out.gradation_high));
         out.normal_map = mesh.tangent != 0 ? handle(MainNormalMap) : 0;
         out.layered_color = layered ? handle(MainLayeredColor) : 0;
         out.layered_normal = layered && mesh.tangent != 0 ? handle(MainLayeredNormal) : 0;
@@ -3560,14 +3529,12 @@ private:
             }
         };
         Scene::LayerMaterial& layers = layer_materials[header.layer_materials];
-        std::memcpy(layers.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
-                    sizeof(layers.pixel_constants));
+        LoadBytes(layers.pixel_constants, pixel_constants, sizeof(layers.pixel_constants));
         handles(LayerColorMaps, layers.color_maps);
         handles(LayerNormalMaps, layers.normal_maps);
         Scene::Material& out = materials[header.materials];
-        std::memcpy(out.gradation_low,
-                    reinterpret_cast<const void*>(vertex_constants + MainGradation),
-                    sizeof(out.gradation_low) + sizeof(out.gradation_high));
+        LoadBytes(out.gradation_low, vertex_constants + MainGradation,
+                  sizeof(out.gradation_low) + sizeof(out.gradation_high));
         out.hatching = (Load<u32>(item + MainFlags) & MainFlagNoHatching) == 0 ? hatching : 0;
         out.flags = Scene::MaterialLayers;
         out.layer_material = header.layer_materials++;
@@ -3585,8 +3552,7 @@ private:
         }
         const auto handle = [item](u64 field) { return Textures::Get(Load<VAddr>(item + field)); };
         Scene::LayerMaterial& gem = layer_materials[header.layer_materials];
-        std::memcpy(gem.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
-                    GemPixelBytes);
+        LoadBytes(gem.pixel_constants, pixel_constants, GemPixelBytes);
         gem.color_maps[0] = handle(GemColorMap);
         gem.normal_maps[0] = handle(GemNormalMap);
         Scene::Material& out = materials[header.materials];
@@ -3606,10 +3572,9 @@ private:
         }
         const auto handle = [item](u64 field) { return Textures::Get(Load<VAddr>(item + field)); };
         Scene::LayerMaterial& rooms = layer_materials[header.layer_materials];
-        std::memcpy(rooms.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
-                    RoomsPixelBytes);
-        std::memcpy(rooms.pixel_constants + RoomsPixelBytes / sizeof(u32),
-                    reinterpret_cast<const void*>(vertex_constants + RoomsEye), 4 * sizeof(float));
+        LoadBytes(rooms.pixel_constants, pixel_constants, RoomsPixelBytes);
+        LoadBytes(rooms.pixel_constants + RoomsPixelBytes / sizeof(u32),
+                  vertex_constants + RoomsEye, 4 * sizeof(float));
         rooms.color_maps[0] = handle(RoomsPlaneMap);
         rooms.normal_maps[0] = handle(RoomsNormalMap);
         rooms.normal_maps[1] = Textures::GetCube(Load<VAddr>(item + RoomsCubeMap));
@@ -3710,11 +3675,9 @@ private:
                      std::pair<u32, u32> clip) {
         const auto handle = [item](u64 field) { return Textures::Get(Load<VAddr>(item + field)); };
         Scene::Character& out = characters[header.characters];
-        std::memcpy(out.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
-                    sizeof(out.pixel_constants));
-        std::memcpy(out.bend_position,
-                    reinterpret_cast<const void*>(vertex_constants + CharacterBendPosition),
-                    sizeof(out.bend_position));
+        LoadBytes(out.pixel_constants, pixel_constants, sizeof(out.pixel_constants));
+        LoadBytes(out.bend_position, vertex_constants + CharacterBendPosition,
+                  sizeof(out.bend_position));
         out.bend_range = Load<float>(vertex_constants + CharacterBend);
         out.bend_bias = Load<float>(vertex_constants + CharacterBend + 4);
         out.normal_map = handle(CharacterNormalMap);
@@ -3734,8 +3697,7 @@ private:
             return Textures::GetCube(Load<VAddr>(item + field));
         };
         Scene::Character& out = characters[header.characters];
-        std::memcpy(out.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
-                    InteriorPixelBytes);
+        LoadBytes(out.pixel_constants, pixel_constants, InteriorPixelBytes);
         out.bend_bias = 0.0f;
         out.normal_map = cube(InteriorCube0);
         out.reflection = cube(InteriorCube1);
@@ -3748,11 +3710,9 @@ private:
     // WorldViewProj in its vertex constants.
     u32 AddLambert(VAddr vertex_constants, VAddr pixel_constants) {
         Scene::Character& out = characters[header.characters];
-        std::memcpy(out.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
-                    LambertPixelBytes);
-        std::memcpy(out.pixel_constants + LambertPixelBytes / sizeof(u32),
-                    reinterpret_cast<const void*>(vertex_constants + MatrixBytes),
-                    Scene::Cascades * MatrixBytes);
+        LoadBytes(out.pixel_constants, pixel_constants, LambertPixelBytes);
+        LoadBytes(out.pixel_constants + LambertPixelBytes / sizeof(u32),
+                  vertex_constants + MatrixBytes, Scene::Cascades * MatrixBytes);
         return ++header.characters;
     }
 
@@ -3844,8 +3804,7 @@ private:
                 known = {palette, bones, g_known_frame, 0};
                 return 0;
             }
-            std::memcpy(palettes + u64{header.palette_rows} * 16,
-                        reinterpret_cast<const void*>(palette), bones * BoneBytes);
+            LoadBytes(palettes + u64{header.palette_rows} * 16, palette, bones * BoneBytes);
             known = {palette, bones, g_known_frame,
                      palettes_address + u64{header.palette_rows} * 16};
             header.palette_rows += rows;
@@ -4110,8 +4069,7 @@ void ForEachItem(s32 count, u64 matrices, u64 pixel_constants, ItemAt item_at, V
 // Writes the cascades into the packet's shadow block and the header's cascade fields.
 void WriteShadows(VAddr view, u8* packet, Writer& writer) {
     auto* shadows = reinterpret_cast<Scene::Shadows*>(packet + Scene::ShadowsOffset);
-    std::memcpy(shadows->inverse_view, reinterpret_cast<const void*>(view + ViewInverse),
-                MatrixBytes);
+    LoadBytes(shadows->inverse_view, view + ViewInverse, MatrixBytes);
     u32 mask = 0;
     for (u32 c = 0; c < Scene::Cascades; c++) {
         const VAddr cascade = view + ViewCascades + c * CascadeBytes;
@@ -4123,8 +4081,8 @@ void WriteShadows(VAddr view, u8* packet, Writer& writer) {
             if (matrix == 0) {
                 matrix = cascade + CascadeViewProjection;
             }
-            std::memcpy(shadows->view_projection[c * Scene::CasterTables + table],
-                        reinterpret_cast<const void*>(matrix), MatrixBytes);
+            LoadBytes(shadows->view_projection[c * Scene::CasterTables + table], matrix,
+                      MatrixBytes);
             writer.SetCasterClip(c, table, reinterpret_cast<const float*>(matrix));
         }
     }
@@ -4146,8 +4104,8 @@ void WriteShadows(VAddr view, u8* packet, Writer& writer) {
         }
     }
     std::memcpy(shadows->light_direction, direction.data(), sizeof(direction));
-    std::memcpy(shadows->key_light_color, reinterpret_cast<const void*>(view + ViewKeyLight),
-                sizeof(shadows->key_light_color) + sizeof(shadows->key_light_direction));
+    LoadBytes(shadows->key_light_color, view + ViewKeyLight,
+              sizeof(shadows->key_light_color) + sizeof(shadows->key_light_direction));
 }
 
 // The two heaviest records of a list that accept selects, as the frame graph picks them.
@@ -4206,8 +4164,7 @@ std::pair<VAddr, VAddr> BlendingSkies(VAddr view) {
     g_last_sky_count = 0;
     for (const VAddr sky : {first, second}) {
         if (sky != 0) {
-            std::memcpy(g_last_skies[g_last_sky_count++].data(), reinterpret_cast<const void*>(sky),
-                        SkyBytes);
+            LoadBytes(g_last_skies[g_last_sky_count++].data(), sky, SkyBytes);
         }
     }
     return {first, second};
@@ -4230,7 +4187,7 @@ void WriteSky(VAddr frame_graph, VAddr view, u8* packet, Writer& writer) {
     const Matrix inverse =
         Multiply(Load<Matrix>(view + ViewInverseProjection), Multiply(camera, rotation));
     std::memcpy(sky.inverse_view_projection, inverse.data(), sizeof(inverse));
-    std::memcpy(sky.transforms[0], reinterpret_cast<const void*>(first), MatrixBytes);
+    LoadBytes(sky.transforms[0], first, MatrixBytes);
     const float first_weight = Load<float>(first + SkyWeight);
     const u32 second_cube = second != 0 ? Textures::GetCube(Load<VAddr>(second + SkyCube)) : 0;
     float opacity = Load<float>(view + ViewCloudOpacity);
@@ -4240,7 +4197,7 @@ void WriteSky(VAddr frame_graph, VAddr view, u8* packet, Writer& writer) {
         const float share = second_weight / (second_weight + first_weight);
         opacity *= std::abs(share - 0.5f) * 2.0f;
         if (second_cube != 0) {
-            std::memcpy(sky.transforms[1], reinterpret_cast<const void*>(second), MatrixBytes);
+            LoadBytes(sky.transforms[1], second, MatrixBytes);
             sky.cubes[1] = second_cube;
             sky.blend = share;
         }
@@ -4344,10 +4301,8 @@ void WriteGrade(VAddr view, u8* packet) {
         grade.bloom_high[i] = high[i] == low[i] ? high[i] + BloomLevelStep : high[i];
     }
     grade.bloom_correction[0] = 1.0f / Load<float>(view + ViewBloomPower);
-    std::memcpy(&grade.bloom_correction[1],
-                reinterpret_cast<const void*>(view + ViewBloomCorrection), 3 * sizeof(float));
-    std::memcpy(grade.bloom_depths, reinterpret_cast<const void*>(view + ViewBloomDepths),
-                sizeof(grade.bloom_depths));
+    LoadBytes(&grade.bloom_correction[1], view + ViewBloomCorrection, 3 * sizeof(float));
+    LoadBytes(grade.bloom_depths, view + ViewBloomDepths, sizeof(grade.bloom_depths));
     const float strength = Load<float>(view + ViewBloomStrength);
     const auto color = Load<std::array<float, 3>>(view + ViewBloomColor);
     for (u32 i = 0; i < 3; i++) {
@@ -4438,8 +4393,7 @@ FogHeader WriteFog(VAddr frame_graph, VAddr view, u8* packet) {
     for (u32 i = 0; i < 3; i++) {
         fog.light_direction[i] = number(ViewSunView + i * 4);
     }
-    std::memcpy(fog.noise, reinterpret_cast<const void*>(frame_graph + FrameGraphFogScroll),
-                3 * sizeof(float));
+    LoadBytes(fog.noise, frame_graph + FrameGraphFogScroll, 3 * sizeof(float));
     fog.noise[3] = 0.2f * number(ViewFogNoise);
     const auto phase = [](float g, float* out) {
         out[0] = (1.0f - g * g) * 0.07957747f;
@@ -4477,9 +4431,8 @@ FogHeader WriteFog(VAddr frame_graph, VAddr view, u8* packet) {
     fog.apply_depth[1] = (depth_range + depth_start) * scale;
     fog.apply_depth[2] = depth_start;
     fog.apply_depth[3] = 1.0f / (fog_distance - depth_start);
-    std::memcpy(fog.apply_color, reinterpret_cast<const void*>(view + ViewFogColor),
-                sizeof(fog.apply_color));
-    std::memcpy(fog.eye, reinterpret_cast<const void*>(view + ViewRotatedEye), 3 * sizeof(float));
+    LoadBytes(fog.apply_color, view + ViewFogColor, sizeof(fog.apply_color));
+    LoadBytes(fog.eye, view + ViewRotatedEye, 3 * sizeof(float));
     fog.eye[3] = 1.0f;
     fog.puddle_height = number(ViewPuddle);
     fog.puddle_density = 0.1f * number(ViewPuddle + 4);
@@ -4554,10 +4507,8 @@ void WriteMotionBlur(VAddr frame_graph, VAddr view, u8* packet) {
     std::memcpy(blur.target_size, size.data(), sizeof(blur.target_size));
     std::memcpy(blur.tile_target_size, size.data(), sizeof(blur.tile_target_size));
     std::memcpy(blur.blur_target_size, size.data(), sizeof(blur.blur_target_size));
-    std::memcpy(blur.inverse_z, reinterpret_cast<const void*>(view + ViewInverseConstants + 8),
-                sizeof(blur.inverse_z));
-    std::memcpy(blur.inverse_view, reinterpret_cast<const void*>(view + ViewInverseConstants),
-                sizeof(blur.inverse_view));
+    LoadBytes(blur.inverse_z, view + ViewInverseConstants + 8, sizeof(blur.inverse_z));
+    LoadBytes(blur.inverse_view, view + ViewInverseConstants, sizeof(blur.inverse_view));
     std::memcpy(packet + Scene::MotionBlurOffset, &blur, sizeof(blur));
 }
 
@@ -4571,8 +4522,7 @@ void WriteCamera(VAddr view, u8* packet) {
     const Matrix world_to_clip =
         Multiply(Load<Matrix>(view + ViewMatrix), Load<Matrix>(view + ViewProjection));
     std::memcpy(camera.world_to_clip, world_to_clip.data(), sizeof(world_to_clip));
-    std::memcpy(camera.inverse_view, reinterpret_cast<const void*>(view + ViewInverse),
-                sizeof(camera.inverse_view));
+    LoadBytes(camera.inverse_view, view + ViewInverse, sizeof(camera.inverse_view));
     std::memcpy(packet + Scene::CameraOffset, &camera, sizeof(camera));
 }
 
@@ -4585,7 +4535,7 @@ u32 WriteLight(VAddr frame_graph, VAddr view, u8* packet) {
     Scene::Light light{};
     const auto number = [view](u64 field) { return Load<float>(view + field); };
     const auto copy = [view](float* out, u64 field, size_t bytes) {
-        std::memcpy(out, reinterpret_cast<const void*>(view + field), bytes);
+        LoadBytes(out, view + field, bytes);
     };
     const auto inverse_view = Load<Matrix>(view + ViewInverse);
     for (u32 c = 0; c < Scene::Cascades; c++) {
@@ -4642,8 +4592,7 @@ u32 WriteLight(VAddr frame_graph, VAddr view, u8* packet) {
     light.occluders = spheres != 0 ? std::clamp<s32>(Load<s32>(view + ViewOccluderCount), 0,
                                                      static_cast<s32>(Scene::MaxOccluders))
                                    : 0;
-    std::memcpy(light.occluder_spheres, reinterpret_cast<const void*>(spheres),
-                light.occluders * sizeof(light.occluder_spheres[0]));
+    LoadBytes(light.occluder_spheres, spheres, light.occluders * sizeof(light.occluder_spheres[0]));
     for (u32 i = 0; i < light.occluders; i++) {
         // How far from the eye deferred.frag's OccluderTerm can shade for this sphere, with a
         // margin for the rounding of the pixels' places.
@@ -4667,8 +4616,7 @@ u32 WriteLight(VAddr frame_graph, VAddr view, u8* packet) {
         const float second_weight = Load<float>(second + AmbientLightWeight);
         light.ibl_blend = second_weight / (second_weight + Load<float>(first + AmbientLightWeight));
     }
-    std::memcpy(light.sh, reinterpret_cast<const void*>(frame_graph + FrameGraphSh),
-                sizeof(light.sh));
+    LoadBytes(light.sh, frame_graph + FrameGraphSh, sizeof(light.sh));
     light.grid_scale[0] = number(ViewProjectionX);
     light.grid_scale[1] = number(ViewProjectionY);
     light.grid_start = number(ViewGridNear);
@@ -4676,8 +4624,8 @@ u32 WriteLight(VAddr frame_graph, VAddr view, u8* packet) {
     const VAddr point_lights = Load<VAddr>(view + ViewPointLights);
     if (point_lights != 0) {
         light.point_lights = PointLightCount(view);
-        std::memcpy(packet + Scene::PointLightsOffset, reinterpret_cast<const void*>(point_lights),
-                    light.point_lights * sizeof(Scene::PointLight));
+        LoadBytes(packet + Scene::PointLightsOffset, point_lights,
+                  light.point_lights * sizeof(Scene::PointLight));
         if (light.point_lights != 0 && !g_logged_point_light) {
             g_logged_point_light = true;
             const auto first = Load<Scene::PointLight>(point_lights);
@@ -4718,15 +4666,14 @@ void WriteEffectors(VAddr view, u8* packet, Writer& writer) {
     const u32 count = Load<u32>(view + ViewSphereCount);
     const VAddr spheres = Load<VAddr>(view + ViewSpheres);
     const u32 copied = spheres != 0 ? std::min(count, Scene::MaxSpheres) : 0;
-    std::memcpy(effectors->view, reinterpret_cast<const void*>(view + ViewMatrix),
-                sizeof(effectors->view));
+    LoadBytes(effectors->view, view + ViewMatrix, sizeof(effectors->view));
     effectors->depth = GridFar - start;
     effectors->start = start;
     effectors->slice = (GridFar - start) * 0.1f;
     effectors->count = copied;
     effectors->projection_x = Load<float>(view + ViewProjectionX);
     effectors->projection_y = Load<float>(view + ViewProjectionY);
-    std::memcpy(effectors->spheres, reinterpret_cast<const void*>(spheres), copied * SphereBytes);
+    LoadBytes(effectors->spheres, spheres, copied * SphereBytes);
     writer.SetSpheres(count);
 }
 

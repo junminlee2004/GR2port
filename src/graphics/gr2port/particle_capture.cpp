@@ -29,6 +29,7 @@ namespace Gr2Port::ParticleCapture {
 namespace {
 
 using Capture::Linear;
+using Capture::LoadBytes;
 using Capture::Matrix;
 using Capture::Multiply;
 
@@ -426,8 +427,8 @@ void ReadMapTransform(VAddr map, float* out) {
     if (map == 0) {
         return;
     }
-    std::memcpy(out, reinterpret_cast<const void*>(map + MapOffset), 2 * sizeof(float));
-    std::memcpy(out + 2, reinterpret_cast<const void*>(map + MapRepeat), 2 * sizeof(float));
+    LoadBytes(out, map + MapOffset, 2 * sizeof(float));
+    LoadBytes(out + 2, map + MapRepeat, 2 * sizeof(float));
 }
 
 // The gradation at low and high when high does not lie under low; returns whether it does not.
@@ -469,14 +470,12 @@ void WriteSurfaceMaterial(Scene::ParticleDraw& record, VAddr material, VAddr obj
     const VAddr layered_color = Load<VAddr>(material + SurfaceLayeredColorMap);
     const VAddr layered_normal = Load<VAddr>(material + SurfaceLayeredNormalMap);
     std::array<float, 40> pixel{};
-    std::memcpy(&pixel[0], reinterpret_cast<const void*>(material + SurfaceColorScale),
-                3 * sizeof(float));
+    LoadBytes(&pixel[0], material + SurfaceColorScale, 3 * sizeof(float));
     pixel[3] = (Load<u32>(material + SurfaceFlags) & SurfaceFlagPunchThrough) != 0
                    ? std::clamp(Load<float>(material + SurfacePunchThrough),
                                 SurfacePunchThroughLeast, SurfacePunchThroughMost)
                    : -1.0f;
-    std::memcpy(&pixel[4], reinterpret_cast<const void*>(material + SurfaceLayeredColorScale),
-                3 * sizeof(float));
+    LoadBytes(&pixel[4], material + SurfaceLayeredColorScale, 3 * sizeof(float));
     pixel[7] = 1.0f;
     ReadMapTransform(color_map, &pixel[8]);
     ReadMapTransform(layered_color, &pixel[12]);
@@ -486,11 +485,9 @@ void WriteSurfaceMaterial(Scene::ParticleDraw& record, VAddr material, VAddr obj
     // The system's attribute fades the particle out by the screen door.
     const float remaining = 1.0f - Load<float>(system + SystemAttribute);
     pixel[28] = 1.0f - remaining * remaining * remaining * remaining;
-    std::memcpy(&pixel[29], reinterpret_cast<const void*>(material + SurfaceValues),
-                3 * sizeof(float));
+    LoadBytes(&pixel[29], material + SurfaceValues, 3 * sizeof(float));
     pixel[32] = Load<float>(material + SurfaceEmissive) * SurfaceEmissiveScale;
-    std::memcpy(&pixel[33], reinterpret_cast<const void*>(material + SurfaceLayeredValues),
-                4 * sizeof(float));
+    LoadBytes(&pixel[33], material + SurfaceLayeredValues, 4 * sizeof(float));
     pixel[37] = Load<float>(material + SurfaceLayeredEmissive) * SurfaceEmissiveScale;
     pixel[38] = Load<float>(material + SurfaceHatching);
     pixel[39] = SurfaceLastConstant;
@@ -507,17 +504,16 @@ void WriteSurfaceMaterial(Scene::ParticleDraw& record, VAddr material, VAddr obj
 // it identity matrices: the refraction maps the view's directions by the material's radius.
 void WriteGemMaterial(Scene::ParticleDraw& record, VAddr material) {
     std::array<float, 72> pixel{};
-    std::memcpy(&pixel[0], reinterpret_cast<const void*>(material + GemColorScale),
-                3 * sizeof(float));
+    LoadBytes(&pixel[0], material + GemColorScale, 3 * sizeof(float));
     pixel[3] = 1.0f;
-    std::memcpy(&pixel[4], reinterpret_cast<const void*>(material + GemColor), 3 * sizeof(float));
+    LoadBytes(&pixel[4], material + GemColor, 3 * sizeof(float));
     pixel[7] = 1.0f;
     pixel[8] = 1.0f;
     pixel[9] = 1.0f;
     const float radius = std::abs(Load<float>(material + GemRadius));
     pixel[12] = 1.0f / std::max(GemLeastRadius, radius);
     pixel[13] = 1.0f / std::max(GemLeastRadius, radius * GemAspect);
-    std::memcpy(&pixel[14], reinterpret_cast<const void*>(material + GemValues), 4 * sizeof(float));
+    LoadBytes(&pixel[14], material + GemValues, 4 * sizeof(float));
     pixel[18] = Load<float>(material + GemEmissive) * GemEmissiveScale;
     pixel[19] = GemRefractionScale / Load<float>(material + GemRefraction);
     std::memcpy(record.pixel_constants, pixel.data(), sizeof(pixel));
@@ -539,10 +535,8 @@ void WriteEffectMaterial(Scene::ParticleDraw& record, VAddr material, VAddr obje
     std::memcpy(record.vertex_constants, vertex.data(), sizeof(vertex));
 
     std::array<float, 72> pixel{};
-    std::memcpy(&pixel[0], reinterpret_cast<const void*>(context + ContextScreen),
-                4 * sizeof(float));
-    std::memcpy(&pixel[4], reinterpret_cast<const void*>(material + EffectVectors),
-                16 * sizeof(float));
+    LoadBytes(&pixel[0], context + ContextScreen, 4 * sizeof(float));
+    LoadBytes(&pixel[4], material + EffectVectors, 16 * sizeof(float));
     for (u32 i = 0; i < EffectColorMaps.size(); i++) {
         const VAddr map = Load<VAddr>(material + EffectColorMaps[i]);
         ReadMapTransform(map, &pixel[20 + i * 4]);
@@ -564,12 +558,9 @@ void WriteEffectMaterial(Scene::ParticleDraw& record, VAddr material, VAddr obje
         pixel[64 + i] = Linear(Load<float>(material + EffectBaseColor + i * 4));
     }
     pixel[43] = Load<float>(material + EffectSoftness);
-    std::memcpy(&pixel[47], reinterpret_cast<const void*>(material + EffectLineValues),
-                6 * sizeof(float));
-    std::memcpy(&pixel[53], reinterpret_cast<const void*>(context + ContextLight),
-                3 * sizeof(float));
-    std::memcpy(&pixel[56], reinterpret_cast<const void*>(context + ContextLightDirection),
-                3 * sizeof(float));
+    LoadBytes(&pixel[47], material + EffectLineValues, 6 * sizeof(float));
+    LoadBytes(&pixel[53], context + ContextLight, 3 * sizeof(float));
+    LoadBytes(&pixel[56], context + ContextLightDirection, 3 * sizeof(float));
     pixel[59] = Load<float>(object + ObjectAlpha) * Load<float>(material + EffectAlphaScale);
     const float clip_x = Load<float>(context + ContextClip);
     const float clip_y = Load<float>(context + ContextClip + 4);
@@ -609,8 +600,7 @@ Scene::ParticleShadowProgram ShadowProgram(u32 kind, s32 mesh_type, VAddr materi
 // through the rotation at ContextProjection. Without a grid the packet takes no point lights.
 void WriteLight(VAddr context, u8* packet, bool has_grid) {
     std::array<float, 16> light{};
-    std::memcpy(&light[0], reinterpret_cast<const void*>(context + ContextLight),
-                4 * sizeof(float));
+    LoadBytes(&light[0], context + ContextLight, 4 * sizeof(float));
     const auto direction = Load<std::array<float, 3>>(context + ContextLightDirection);
     const Matrix rotation = Load<Matrix>(context + ContextProjection);
     std::array<float, 3> turned{};
@@ -623,8 +613,7 @@ void WriteLight(VAddr context, u8* packet, bool has_grid) {
     for (u32 i = 0; i < 3; i++) {
         light[4 + i] = length > 0.0f ? turned[i] / length : 0.0f;
     }
-    std::memcpy(&light[8], reinterpret_cast<const void*>(context + ContextLightLast),
-                4 * sizeof(float));
+    LoadBytes(&light[8], context + ContextLightLast, 4 * sizeof(float));
     const u32 point_lights =
         has_grid ? std::min(Load<u32>(context + ContextPointLightCount), MaxLitPointLights) : 0;
     std::memcpy(&light[LightPointLightsWord], &point_lights, sizeof(point_lights));
@@ -644,13 +633,11 @@ void WriteFog(VAddr context, u8* packet) {
     fog[1] = linear_b;
     fog[2] = clip_x;
     fog[3] = 1.0f / reach;
-    std::memcpy(&fog[4], reinterpret_cast<const void*>(context + ContextFogValues),
-                4 * sizeof(float));
+    LoadBytes(&fog[4], context + ContextFogValues, 4 * sizeof(float));
     fog[8] = Load<float>(context + ContextFogValue);
     fog[9] = Load<float>(context + ContextFogScale) * FogScaleFactor;
     fog[10] = reach;
-    std::memcpy(&fog[12], reinterpret_cast<const void*>(context + ContextCamera),
-                3 * sizeof(float));
+    LoadBytes(&fog[12], context + ContextCamera, 3 * sizeof(float));
     fog[15] = 1.0f;
     fog[16] = 1.0f / Load<float>(context + ContextProjection);
     fog[17] = 1.0f / Load<float>(context + ContextProjectionY);
@@ -674,11 +661,10 @@ void WriteLiveDescriptions(VAddr library, u8* packet, Scene::ParticleHeader& out
         }
         const u32 index = Load<u32>(library + LibraryLiveIndex + slot * LibraryLiveStride);
         indices[out.live_descriptions] = index;
-        std::memcpy(packet + Scene::ParticleLiveOffset +
-                        out.live_descriptions * Scene::ParticleDescriptionBytes,
-                    reinterpret_cast<const void*>(out.description_source +
-                                                  index * Scene::ParticleDescriptionBytes),
-                    Scene::ParticleDescriptionBytes);
+        LoadBytes(packet + Scene::ParticleLiveOffset +
+                      out.live_descriptions * Scene::ParticleDescriptionBytes,
+                  out.description_source + index * Scene::ParticleDescriptionBytes,
+                  Scene::ParticleDescriptionBytes);
         out.live_descriptions++;
     }
 }
@@ -710,18 +696,15 @@ void WriteDraw(Scene::ParticleDraw& record, const Camera& camera, VAddr material
     record.constants[69] = camera.clip[1];
     record.constants[70] = camera.clip[1] - camera.clip[0];
     record.constants[71] = 0.0f;
-    std::memcpy(&record.constants[72], reinterpret_cast<const void*>(material + MaterialAttribute),
-                4 * sizeof(float));
-    std::memcpy(&record.constants[76], reinterpret_cast<const void*>(material + MaterialAttribute2),
-                3 * sizeof(float));
+    LoadBytes(&record.constants[72], material + MaterialAttribute, 4 * sizeof(float));
+    LoadBytes(&record.constants[76], material + MaterialAttribute2, 3 * sizeof(float));
     const u32 attribute = Load<u32>(system + SystemAttribute);
     std::memcpy(&record.constants[79], &attribute, sizeof(attribute));
     std::memcpy(&record.constants[80], &first, sizeof(first));
     std::memcpy(&record.constants[81], &instances, sizeof(instances));
     record.constants[82] = 0.0f;
     record.constants[83] = 0.0f;
-    std::memcpy(&record.constants[84], reinterpret_cast<const void*>(material + MaterialFxUsed),
-                4 * sizeof(float));
+    LoadBytes(&record.constants[84], material + MaterialFxUsed, 4 * sizeof(float));
     for (u32 t = 0; t < 4; t++) {
         record.textures[t] = MaterialTexture(material, t);
     }
@@ -795,8 +778,7 @@ void AddSample(u8* packet, Scene::ParticleHeader& out, u64& palette_bytes,
     const u64 palettes = Scene::ParticleSamplePalettesOffset(g_room);
     sample.palette_offset = palettes + palette_bytes;
     if (skinned) {
-        std::memcpy(packet + palettes + palette_bytes, reinterpret_cast<const void*>(palette),
-                    skin_bytes);
+        LoadBytes(packet + palettes + palette_bytes, palette, skin_bytes);
         palette_bytes += skin_bytes;
     }
 }
@@ -1474,8 +1456,7 @@ void Write(VAddr fx, VAddr view, u8* packet, Scene::Header& header) {
     }
     // The move's constants, which the game has just set: the pool's size is among them.
     const u32 words = std::min(Load<u32>(move + ComputeConstantWords), Scene::ParticleSceneWords);
-    std::memcpy(packet + Scene::ParticleSceneOffset,
-                reinterpret_cast<const void*>(move + ComputeConstants), words * 4);
+    LoadBytes(packet + Scene::ParticleSceneOffset, move + ComputeConstants, words * 4);
     out.particles = Load<u32>(move + ComputeConstants + Scene::ParticlePoolWord * 4);
     if (!g_logged) {
         g_logged = true;
