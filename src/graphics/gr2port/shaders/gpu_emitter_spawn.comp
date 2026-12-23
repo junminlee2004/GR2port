@@ -433,6 +433,51 @@ Rules ReadRules(uint effect, uint description) {
     return rules;
 }
 
+struct WorldSpawn {
+    vec3 spot;
+    vec3 velocity;
+    // The random state after it, and the turn of turn mode 3.
+    uint state;
+    vec4 range_turn;
+};
+
+// A new particle in the world, but for its size and life: its draws turned by q, scaled and moved
+// to `from`, then its place moved along the first shape and its velocity by the second, at share of
+// them or a random one.
+WorldSpawn SpawnInWorld(Rules rules, Draw draw, vec4 q, float scale, vec3 from, vec3 inherited,
+                        float share) {
+    WorldSpawn made;
+    const vec3 turned_velocity = SpawnTurned(q, draw.velocity);
+    made.velocity =
+        vec3(scale * turned_velocity.x + inherited.x, scale * turned_velocity.y + inherited.y,
+             scale * turned_velocity.z + inherited.z);
+    const vec3 turned_offset = SpawnTurned(q, draw.offset);
+    made.spot = vec3(scale * turned_offset.x + from.x, scale * turned_offset.y + from.y,
+                     scale * turned_offset.z + from.z);
+    made.state = draw.state;
+    made.range_turn = vec4(0.0);
+    if (rules.turn_mode == 3u) {
+        made.state = NextState(made.state);
+        made.range_turn = RangeTurn(made.state, rules.turn_low, rules.turn_range);
+    }
+    if (rules.shape_on) {
+        const float s = rules.ordered ? share : StateRandom(made.state);
+        const vec3 point =
+            SpawnTurned(q, rules.shape_size.xyz * ShapePoint(rules.shape, rules.shape_size.w * s));
+        made.spot = vec3(point.x * scale + made.spot.x, point.y * scale + made.spot.y,
+                         point.z * scale + made.spot.z);
+        if (rules.shape2_on) {
+            const float s2 = rules.ordered ? share : StateRandom(rules.shape2_seed + made.state);
+            const vec3 point2 = SpawnTurned(
+                q, rules.shape2_size.xyz * ShapePoint(rules.shape2, rules.shape2_size.w * s2));
+            made.velocity =
+                vec3(point2.x * scale + made.velocity.x, point2.y * scale + made.velocity.y,
+                     point2.z * scale + made.velocity.z);
+        }
+    }
+    return made;
+}
+
 // Spawns from a parent's particles, each with a block of per particles of the ring. Its first is a
 // header: words 0 to 3 the parent's place before, 8 the carried share, 9 the parent's time left as
 // last seen, 11 its age, 13 the head of the rest. A birth leaves a gap at the head (word 12 bits 24
@@ -582,49 +627,21 @@ void SpawnFromParent(Rules rules, Spawner emitter, inout Emitted emitted) {
                 const float scale = along * size_change + size_from;
                 const vec3 from = vec3(along * back.x + place.x, along * back.y + place.y,
                                        along * back.z + place.z);
-                const vec3 turned_velocity = SpawnTurned(q, draw.velocity);
-                vec3 velocity = vec3(scale * turned_velocity.x + inherited.x,
-                                     scale * turned_velocity.y + inherited.y,
-                                     scale * turned_velocity.z + inherited.z);
-                const vec3 turned_offset = SpawnTurned(q, draw.offset);
-                vec3 spot = vec3(scale * turned_offset.x + from.x, scale * turned_offset.y + from.y,
-                                 scale * turned_offset.z + from.z);
-                uint state = draw.state;
-                vec4 range_turn = vec4(0.0);
-                if (rules.turn_mode == 3u) {
-                    state = NextState(state);
-                    range_turn = RangeTurn(state, rules.turn_low, rules.turn_range);
-                }
-                if (rules.shape_on) {
-                    const float share = float(cursor) * to_share_count;
-                    const float s = rules.ordered ? share : StateRandom(state);
-                    const vec3 point = SpawnTurned(
-                        q, rules.shape_size.xyz * ShapePoint(rules.shape, rules.shape_size.w * s));
-                    spot = vec3(point.x * scale + spot.x, point.y * scale + spot.y,
-                                point.z * scale + spot.z);
-                    if (rules.shape2_on) {
-                        const float s2 =
-                            rules.ordered ? share : StateRandom(rules.shape2_seed + state);
-                        const vec3 point2 =
-                            SpawnTurned(q, rules.shape2_size.xyz *
-                                               ShapePoint(rules.shape2, rules.shape2_size.w * s2));
-                        velocity =
-                            vec3(point2.x * scale + velocity.x, point2.y * scale + velocity.y,
-                                 point2.z * scale + velocity.z);
-                    }
-                }
+                const float share = float(cursor) * to_share_count;
+                const WorldSpawn world =
+                    SpawnInWorld(rules, draw, q, scale, from, inherited, share);
                 const vec4 turn =
-                    SpawnTurn(rules.turn_mode, velocity, along * rules.move_change + rules.move,
-                              from, range_turn, state);
+                    SpawnTurn(rules.turn_mode, world.velocity, along * rules.move_change + rules.move,
+                              from, world.range_turn, world.state);
                 const float size = (rules.fixed_size ? 1.0 : scale) * draw.size;
-                const float life_out = RandomIn(rules.life_low, rules.life_range, state);
+                const float life_out = RandomIn(rules.life_low, rules.life_range, world.state);
                 const uint slot = 1u + (cursor + base);
-                SetParticleVector(slot, 0u, vec4(spot, size));
+                SetParticleVector(slot, 0u, vec4(world.spot, size));
                 const uint generation = bitfieldExtract(ParticleWord(slot, 12u), 28, 3);
-                SetParticleVector(slot, 4u, vec4(velocity, life_out));
+                SetParticleVector(slot, 4u, vec4(world.velocity, life_out));
                 SetParticleVector(slot, 8u, turn);
                 SetParticleWords(slot, 12u,
-                                 uvec4((((1u + generation) & 7u) << 28) | ids, state, 0u, 0u));
+                                 uvec4((((1u + generation) & 7u) << 28) | ids, world.state, 0u, 0u));
                 cursor = next_cursor;
             }
         }
@@ -732,33 +749,13 @@ void SpawnFromPlace(Rules rules, Spawner emitter, inout Emitted emitted) {
             // In the world: turned, scaled and placed by the emitter.
             const float scale = back.w * along + now.w;
             from = vec3(back.x * along + now.x, back.y * along + now.y, back.z * along + now.z);
-            const vec3 turned_velocity = SpawnTurned(turn, draw.velocity);
-            velocity = vec3(scale * turned_velocity.x + inherited.x,
-                            scale * turned_velocity.y + inherited.y,
-                            scale * turned_velocity.z + inherited.z);
-            const vec3 turned_offset = SpawnTurned(turn, draw.offset);
-            spot = vec3(scale * turned_offset.x + from.x, scale * turned_offset.y + from.y,
-                        scale * turned_offset.z + from.z);
+            const WorldSpawn world =
+                SpawnInWorld(rules, draw, turn, scale, from, inherited, share);
+            spot = world.spot;
+            velocity = world.velocity;
+            state = world.state;
+            range_turn = world.range_turn;
             size = (rules.fixed_size ? 1.0 : scale) * draw.size;
-            if (rules.turn_mode == 3u) {
-                state = NextState(state);
-                range_turn = RangeTurn(state, rules.turn_low, rules.turn_range);
-            }
-            if (rules.shape_on) {
-                const float s = rules.ordered ? share : StateRandom(state);
-                const vec3 point = SpawnTurned(
-                    turn, rules.shape_size.xyz * ShapePoint(rules.shape, rules.shape_size.w * s));
-                spot = vec3(point.x * scale + spot.x, point.y * scale + spot.y,
-                            point.z * scale + spot.z);
-                if (rules.shape2_on) {
-                    const float s2 = rules.ordered ? share : StateRandom(rules.shape2_seed + state);
-                    const vec3 point2 =
-                        SpawnTurned(turn, rules.shape2_size.xyz *
-                                              ShapePoint(rules.shape2, rules.shape2_size.w * s2));
-                    velocity = vec3(point2.x * scale + velocity.x, point2.y * scale + velocity.y,
-                                    point2.z * scale + velocity.z);
-                }
-            }
         } else {
             // In the emitter's frame: the draws as they are.
             if (rules.turn_mode == 3u) {
