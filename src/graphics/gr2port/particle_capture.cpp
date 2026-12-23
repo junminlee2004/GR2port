@@ -3,8 +3,6 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
-#include <bit>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -19,6 +17,7 @@
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/meshes.h"
 #include "graphics/gr2port/particle_capture.h"
+#include "graphics/gr2port/particle_tables.h"
 #include "graphics/gr2port/particles.h"
 #include "graphics/gr2port/scene_ring.h"
 #include "graphics/gr2port/shape_layout.h"
@@ -32,6 +31,9 @@ using Capture::Linear;
 using Capture::LoadBytes;
 using Capture::Matrix;
 using Capture::Multiply;
+using ParticleTables::BufferData;
+using ParticleTables::ManagerRing;
+using ParticleTables::OwnerBytes;
 
 // The particle manager: its renderer and the curves waiting to go into the atlas.
 constexpr u64 FxRenderer = 0x8;
@@ -269,20 +271,14 @@ constexpr u8 TargetHalfSize = 9;
 constexpr s32 NoTextureKey = -0x7ee3623b;
 // The engine's manager: buffers and counts of the frame, and the compute object of the move.
 constexpr u64 ManagerLibrary = 0x2c0;
-constexpr u64 ManagerEffects = 0x300;
-constexpr u64 ManagerOwners = 0x320;
 constexpr u64 ManagerParticleCount = 0x168;
 constexpr u64 ManagerObjectCount = 0x16c;
 constexpr u64 ManagerEffectCount = 0x170;
 constexpr u64 ManagerLiveEffects = 0x404;
-constexpr u64 ManagerRing = 0x6f8;
 constexpr u64 ManagerMove = 0x728;
 // A compute object's first constants and their size in words.
 constexpr u64 ComputeConstants = 0x500;
 constexpr u64 ComputeConstantWords = 0x700;
-// A buffer object: its descriptor and its data.
-constexpr u64 BufferDescriptor = 0x28;
-constexpr u64 DescriptorData = 0x10;
 // The library: what it changes when effects load, and the buffers and curves the renderer mirrors.
 constexpr u64 LibraryPending = 0x2050;
 constexpr u64 LibraryApplied = 0x3058;
@@ -326,11 +322,6 @@ Matrix Transposed(const Matrix& m) {
         }
     }
     return out;
-}
-
-VAddr BufferData(VAddr buffer_object) {
-    const VAddr descriptor = Load<VAddr>(buffer_object + BufferDescriptor);
-    return descriptor != 0 ? Load<VAddr>(descriptor + DescriptorData) : 0;
 }
 
 VAddr ReferenceTexture(VAddr reference) {
@@ -1106,179 +1097,6 @@ void LogCensus(const Scene::ParticleHeader& out) {
     g_census_frames = 0;
 }
 
-} // namespace
-
-void OnSetup(VAddr fx) {
-    const VAddr renderer = Load<VAddr>(fx + FxRenderer);
-    if (renderer == 0) {
-        return;
-    }
-    const VAddr manager = Load<VAddr>(renderer + RendererManager);
-    const VAddr library = manager != 0 ? Load<VAddr>(manager + ManagerLibrary) : 0;
-    if (library != 0 &&
-        (Load<u32>(library + LibraryPending) != 0 || Load<u32>(library + LibraryApplied) != 0)) {
-        g_generation++;
-    }
-    const VAddr first = Load<VAddr>(fx + FxCurves);
-    const VAddr last = Load<VAddr>(fx + FxCurvesEnd);
-    for (VAddr at = first; at < last; at += 8) {
-        const VAddr curve = Load<VAddr>(at);
-        if (curve == 0) {
-            continue;
-        }
-        if (Load<VAddr>(curve) != 0) {
-            g_loaded_curves++;
-            continue;
-        }
-        const VAddr texture = Load<VAddr>(curve + CurveTexture);
-        const u32 columns = Load<u32>(curve + CurveColumns);
-        const VAddr memory = texture != 0 ? Load<VAddr>(texture + TextureMemory) : 0;
-        const VAddr texels = memory != 0 ? Load<VAddr>(memory) : 0;
-        if (texels != 0 && columns != 0) {
-            Particles::QueueCurve(Load<u32>(curve + CurveDestination), columns, texels,
-                                  Load<u32>(texture + TextureBytes) >> TextureRowShift);
-            g_curves++;
-        }
-    }
-}
-
-namespace {
-
-// The simulation's tables, of effects and of owners, are zeros but for the effects that run: the
-// engine's manager zeros both each frame, FUN_00766b70, then fills the record of each running
-// effect and the owners of its emitters, FUN_00763370. A table's lines of 64 bytes, a bit each.
-constexpr u64 TableLine = 64;
-using TableLines = std::array<u64, Scene::MaxParticleOwners * sizeof(u64) / TableLine / 64>;
-static_assert(Scene::MaxParticleEffectBytes <= Scene::MaxParticleOwners * sizeof(u64));
-static_assert(Scene::ParticleEffectBytes % TableLine == 0);
-constexpr u32 MaxEffects = Scene::MaxParticleEffectBytes / Scene::ParticleEffectBytes;
-// An effect's record holds its first emitter's object, and the effect's emitters are that object
-// and the ones below it, at most as many as a byte counts. An owner is two words, the effect's
-// number first.
-constexpr u64 EffectFirstObject = 0xb8;
-constexpr u32 MaxEffectEmitters = 0xff;
-constexpr u64 OwnerBytes = 8;
-
-void Mark(TableLines& lines, u64 first, u64 last) {
-    for (u64 line = first; line <= last; line++) {
-        lines[line / 64] |= u64{1} << (line % 64);
-    }
-}
-
-// The lines a fill wrote, and the tables it wrote them in.
-struct Fill {
-    VAddr effects = 0;
-    VAddr owners = 0;
-    u32 calls = 0;
-    // The effects did not name one pair of tables, or named places past the packet's room.
-    bool broken = false;
-    TableLines effect_lines{};
-    TableLines owner_lines{};
-};
-// The fill in progress, on the thread that fills.
-Fill g_filling;
-// The last fill that ended, which the capture reads: the sequence is odd while it changes.
-Fill g_filled;
-std::atomic<u32> g_filled_sequence{0};
-
-// A table of the simulation that is zeros but for the lines marked, as long as the engine has freed
-// as many buffers as freed counts. Each slot of the manager's ring has its two tables.
-struct ZeroedTable {
-    VAddr table = 0;
-    u64 bytes = 0;
-    u32 freed = 0;
-    TableLines lines{};
-};
-std::array<ZeroedTable, 8> g_zeroed_tables;
-u32 g_next_zeroed = 0;
-// The tables the manager zeroed for the fill in progress, on the thread that fills.
-std::array<ZeroedTable, 2> g_zeroing;
-u32 g_zeroing_count = 0;
-// How many buffers the engine has freed.
-std::atomic<u32> g_freed{0};
-
-// What the packet of one of the ring's slots holds of a table: a bit for each line that may not
-// be all zeros. A slot's packet keeps what the last frame in it wrote.
-struct HeldTable {
-    const u8* packet = nullptr;
-    u32 generation = 0;
-    u64 bytes = 0;
-    TableLines lines;
-};
-
-// Whether held is for the packet the draw thread writes: its slot's memory, as the ring's
-// generation tells, since a slot's new memory may come at an old one's address.
-bool Holds(const HeldTable& held, const u8* packet, u64 bytes) {
-    return held.packet == packet && held.generation == SceneRing::WritingGeneration() &&
-           held.bytes == bytes;
-}
-std::array<HeldTable, SceneRing::Slots> g_held_owners;
-std::array<HeldTable, SceneRing::Slots> g_held_effects;
-
-// Makes the bytes at out, in the packet of the slot held is for, those at in, by reading all of
-// them: writes the lines that are not zeros and zeros the ones the packet holds that are no
-// longer. The packet is write-combined, and most of what it would take is zeros it holds already.
-void CopyTable(HeldTable& held, const u8* packet, u8* out, VAddr source, u64 bytes) {
-    const auto* const in = reinterpret_cast<const u8*>(source);
-    if (!Holds(held, packet, bytes)) {
-        // What the packet holds is not known: any line of the table may hold something.
-        std::memcpy(out, in, bytes);
-        held.packet = packet;
-        held.generation = SceneRing::WritingGeneration();
-        held.bytes = bytes;
-        held.lines.fill(0);
-        if (bytes != 0) {
-            Mark(held.lines, 0, (bytes - 1) / TableLine);
-        }
-        return;
-    }
-    const u64 whole = bytes / TableLine;
-    for (u64 line = 0; line < whole; line++) {
-        std::array<u64, TableLine / sizeof(u64)> words;
-        std::memcpy(words.data(), in + line * TableLine, TableLine);
-        const bool set = (words[0] | words[1] | words[2] | words[3] | words[4] | words[5] |
-                          words[6] | words[7]) != 0;
-        u64& bits = held.lines[line / 64];
-        const u64 bit = u64{1} << (line % 64);
-        if (set) {
-            std::memcpy(out + line * TableLine, words.data(), TableLine);
-            bits |= bit;
-        } else if ((bits & bit) != 0) {
-            std::memset(out + line * TableLine, 0, TableLine);
-            bits &= ~bit;
-        }
-    }
-    std::memcpy(out + whole * TableLine, in + whole * TableLine, bytes - whole * TableLine);
-}
-
-// As CopyTable, for a table that is zeros but for the lines written, which are whole ones of the
-// table: reads only those.
-void CopyTable(HeldTable& held, const u8* packet, u8* out, VAddr source, u64 bytes,
-               const TableLines& written) {
-    const auto* const in = reinterpret_cast<const u8*>(source);
-    if (!Holds(held, packet, bytes)) {
-        std::memcpy(out, in, bytes);
-        held.packet = packet;
-        held.generation = SceneRing::WritingGeneration();
-        held.bytes = bytes;
-        held.lines = written;
-        return;
-    }
-    for (u64 word = 0; word < written.size(); word++) {
-        // The lines the packet holds that the fill left zeros, then the lines it wrote.
-        for (u64 stale = held.lines[word] & ~written[word]; stale != 0; stale &= stale - 1) {
-            std::memset(out + (word * 64 + std::countr_zero(stale)) * TableLine, 0, TableLine);
-        }
-        for (u64 fresh = written[word]; fresh != 0; fresh &= fresh - 1) {
-            const u64 at = (word * 64 + std::countr_zero(fresh)) * TableLine;
-            if (at < bytes) {
-                std::memcpy(out + at, in + at, TableLine);
-            }
-        }
-        held.lines[word] = written[word];
-    }
-}
-
 // The frame's input to the simulation: the slot of the ring the game filled last. False, with the
 // header's particles marked refused, when there is none or it does not fit.
 bool WriteInput(VAddr manager, u8* packet, Scene::ParticleHeader& out, Scene::Header& header) {
@@ -1292,15 +1110,14 @@ bool WriteInput(VAddr manager, u8* packet, Scene::ParticleHeader& out, Scene::He
     }
     const s32 ring_next = Load<s32>(ring);
     const u32 slot = static_cast<u32>((ring_next - 1 + ring_size) % ring_size);
-    const VAddr effects = BufferData(Load<VAddr>(manager + ManagerEffects + slot * 8));
-    const VAddr owners = BufferData(Load<VAddr>(manager + ManagerOwners + slot * 8));
+    const ParticleTables::Tables tables = ParticleTables::TablesOf(manager, slot);
     const u64 effect_bytes =
         u64{Load<u32>(manager + ManagerEffectCount)} * Scene::ParticleEffectBytes;
     out.objects = Load<u32>(manager + ManagerObjectCount);
     out.live_effects = Load<u16>(manager + ManagerLiveEffects);
     out.particle_bytes = u64{Load<u32>(manager + ManagerParticleCount)} * Scene::ParticleBytes;
     out.object_bytes = u64{out.objects} * Scene::ParticleObjectBytes;
-    if (effects == 0 || owners == 0 || effect_bytes > Scene::MaxParticleEffectBytes ||
+    if (tables.effects == 0 || tables.owners == 0 || effect_bytes > Scene::MaxParticleEffectBytes ||
         out.objects > Scene::MaxParticleOwners) {
         out.refused = 1;
         header.particles = out;
@@ -1309,31 +1126,11 @@ bool WriteInput(VAddr manager, u8* packet, Scene::ParticleHeader& out, Scene::He
             LOG_ERROR(Render_Vulkan,
                       "GR2port particles: the input does not fit: effects {:#x} ({} bytes), owners "
                       "{:#x} ({})",
-                      effects, effect_bytes, owners, out.objects);
+                      tables.effects, effect_bytes, tables.owners, out.objects);
         }
         return false;
     }
-    // The lines the last fill wrote, when it filled these tables and no fill ended meanwhile.
-    static Fill filled;
-    const u32 sequence = g_filled_sequence.load(std::memory_order_acquire);
-    std::memcpy(static_cast<void*>(&filled), &g_filled, sizeof(filled));
-    const bool known =
-        (sequence & 1) == 0 && g_filled_sequence.load(std::memory_order_acquire) == sequence &&
-        !filled.broken && filled.effects == effects && filled.owners == owners &&
-        effect_bytes % TableLine == 0 && u64{out.objects} * sizeof(u64) % TableLine == 0;
-    const u32 writing = SceneRing::WritingSlot();
-    u8* const effects_out = packet + Scene::ParticleEffectsOffset;
-    u8* const owners_out = packet + Scene::ParticleOwnersOffset;
-    const u64 owner_bytes = u64{out.objects} * sizeof(u64);
-    if (known) {
-        CopyTable(g_held_effects[writing], packet, effects_out, effects, effect_bytes,
-                  filled.effect_lines);
-        CopyTable(g_held_owners[writing], packet, owners_out, owners, owner_bytes,
-                  filled.owner_lines);
-    } else {
-        CopyTable(g_held_effects[writing], packet, effects_out, effects, effect_bytes);
-        CopyTable(g_held_owners[writing], packet, owners_out, owners, owner_bytes);
-    }
+    ParticleTables::Write(packet, tables, effect_bytes, u64{out.objects} * OwnerBytes);
     // The move's constants, which the game has just set: the pool's size is among them.
     const u32 words = std::min(Load<u32>(move + ComputeConstantWords), Scene::ParticleSceneWords);
     LoadBytes(packet + Scene::ParticleSceneOffset, move + ComputeConstants, words * 4);
@@ -1536,106 +1333,38 @@ void WriteItems(VAddr view, VAddr context, VAddr table, u32 point_lights, u8* pa
 
 } // namespace
 
-void OnEffectFilled(u32 effect, VAddr record, VAddr owners) {
-    Fill& fill = g_filling;
-    const VAddr effects = record - u64{effect} * Scene::ParticleEffectBytes;
-    if (fill.calls++ == 0) {
-        fill.effects = effects;
-        fill.owners = owners;
-    } else if (fill.effects != effects || fill.owners != owners) {
-        fill.broken = true;
-    }
-    if (effect >= MaxEffects) {
-        fill.broken = true;
+void OnSetup(VAddr fx) {
+    const VAddr renderer = Load<VAddr>(fx + FxRenderer);
+    if (renderer == 0) {
         return;
     }
-    constexpr u64 RecordLines = Scene::ParticleEffectBytes / TableLine;
-    Mark(fill.effect_lines, effect * RecordLines, effect * RecordLines + RecordLines - 1);
-    if (owners == 0) {
-        return;
+    const VAddr manager = Load<VAddr>(renderer + RendererManager);
+    const VAddr library = manager != 0 ? Load<VAddr>(manager + ManagerLibrary) : 0;
+    if (library != 0 &&
+        (Load<u32>(library + LibraryPending) != 0 || Load<u32>(library + LibraryApplied) != 0)) {
+        g_generation++;
     }
-    // The function wrote the effect's number into the owner of each of its emitters, from the
-    // first one down: the owners that hold it there are the ones it wrote, or zeros.
-    const u32 first = Load<u32>(record + EffectFirstObject);
-    if (first >= Scene::MaxParticleOwners) {
-        fill.broken = true;
-        return;
-    }
-    u32 emitters = 0;
-    while (emitters < MaxEffectEmitters && emitters <= first &&
-           Load<u32>(owners + u64{first - emitters} * OwnerBytes) == effect) {
-        emitters++;
-    }
-    if (emitters != 0) {
-        Mark(fill.owner_lines, u64{first - emitters + 1} * OwnerBytes / TableLine,
-             u64{first} * OwnerBytes / TableLine);
-    }
-}
-
-void OnTablesFilled(VAddr manager) {
-    // The fill wrote the slot the ring names, as FUN_00766b70 reads it.
-    const VAddr ring = Load<VAddr>(manager + ManagerRing);
-    const s32 slot = ring != 0 ? Load<s32>(ring) : -1;
-    Fill& fill = g_filling;
-    if (slot < 0 || slot >= Load<s32>(ring + 4)) {
-        fill.broken = true;
-    } else {
-        const VAddr effects = BufferData(Load<VAddr>(manager + ManagerEffects + slot * 8));
-        const VAddr owners = BufferData(Load<VAddr>(manager + ManagerOwners + slot * 8));
-        fill.broken = fill.broken || effects == 0 || owners == 0 ||
-                      (fill.calls != 0 && (fill.effects != effects || fill.owners != owners));
-        fill.effects = effects;
-        fill.owners = owners;
-    }
-    // A table the manager zeroed for this fill is zeros but for the lines the fill wrote.
-    for (u32 i = 0; i < g_zeroing_count && !fill.broken; i++) {
-        ZeroedTable& zeroed = g_zeroing[i];
-        if (zeroed.table == fill.effects || zeroed.table == fill.owners) {
-            zeroed.lines = zeroed.table == fill.effects ? fill.effect_lines : fill.owner_lines;
-            g_zeroed_tables[g_next_zeroed] = zeroed;
-            g_next_zeroed = (g_next_zeroed + 1) % g_zeroed_tables.size();
+    const VAddr first = Load<VAddr>(fx + FxCurves);
+    const VAddr last = Load<VAddr>(fx + FxCurvesEnd);
+    for (VAddr at = first; at < last; at += 8) {
+        const VAddr curve = Load<VAddr>(at);
+        if (curve == 0) {
+            continue;
+        }
+        if (Load<VAddr>(curve) != 0) {
+            g_loaded_curves++;
+            continue;
+        }
+        const VAddr texture = Load<VAddr>(curve + CurveTexture);
+        const u32 columns = Load<u32>(curve + CurveColumns);
+        const VAddr memory = texture != 0 ? Load<VAddr>(texture + TextureMemory) : 0;
+        const VAddr texels = memory != 0 ? Load<VAddr>(memory) : 0;
+        if (texels != 0 && columns != 0) {
+            Particles::QueueCurve(Load<u32>(curve + CurveDestination), columns, texels,
+                                  Load<u32>(texture + TextureBytes) >> TextureRowShift);
+            g_curves++;
         }
     }
-    g_zeroing_count = 0;
-    g_filled_sequence.fetch_add(1, std::memory_order_acq_rel);
-    std::memcpy(static_cast<void*>(&g_filled), &fill, sizeof(fill));
-    g_filled_sequence.fetch_add(1, std::memory_order_release);
-    fill = {};
-}
-
-void* PS4_SYSV_ABI ClearTable(void* table, s32 value, u64 bytes) {
-    const VAddr address = reinterpret_cast<VAddr>(table);
-    const u32 freed = g_freed.load(std::memory_order_acquire);
-    const auto zeroed = std::ranges::find(g_zeroed_tables, address, &ZeroedTable::table);
-    if (address != 0 && zeroed != g_zeroed_tables.end() && value == 0 && zeroed->bytes == bytes &&
-        zeroed->freed == freed) {
-        auto* const out = static_cast<u8*>(table);
-        for (u64 word = 0; word < zeroed->lines.size(); word++) {
-            for (u64 written = zeroed->lines[word]; written != 0; written &= written - 1) {
-                const u64 at = (word * 64 + std::countr_zero(written)) * TableLine;
-                if (at < bytes) {
-                    std::memset(out + at, 0, std::min(TableLine, bytes - at));
-                }
-            }
-        }
-    } else {
-        std::memset(table, value, bytes);
-    }
-    // The coming fill writes the table anew.
-    if (zeroed != g_zeroed_tables.end()) {
-        zeroed->table = 0;
-    }
-    if (value == 0 && g_zeroing_count < g_zeroing.size()) {
-        ZeroedTable& zeroing = g_zeroing[g_zeroing_count++];
-        zeroing.table = address;
-        zeroing.bytes = bytes;
-        zeroing.freed = freed;
-    }
-    return table;
-}
-
-void OnBufferFreed() {
-    g_freed.fetch_add(1, std::memory_order_acq_rel);
 }
 
 void Write(VAddr fx, VAddr view, u8* packet, Scene::Header& header) {

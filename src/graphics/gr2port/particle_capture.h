@@ -17,20 +17,4 @@ void OnSetup(VAddr fx);
 /// blocks of the packet and their numbers to header. view is the frame's view.
 void Write(VAddr fx, VAddr view, u8* packet, Scene::Header& header);
 
-/// When the engine's manager has filled one effect of the simulation's tables, FUN_00763370:
-/// effect is the effect's number, record its record in the table of effects, owners the table of
-/// owners or null.
-void OnEffectFilled(u32 effect, VAddr record, VAddr owners);
-
-/// When manager, the engine's, has filled the simulation's tables, FUN_00766b70.
-void OnTablesFilled(VAddr manager);
-
-/// In place of the memset with which FUN_00766b70 zeros a table of the simulation before it fills
-/// it: when the table holds zeros but for the lines its last fill wrote, zeros those lines alone.
-void* PS4_SYSV_ABI ClearTable(void* table, s32 value, u64 bytes);
-
-/// When the engine frees the memory of a buffer, FUN_00771390: a table found at an address since
-/// may be another one.
-void OnBufferFreed();
-
 } // namespace Gr2Port::ParticleCapture
