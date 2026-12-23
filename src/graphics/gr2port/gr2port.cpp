@@ -75,6 +75,7 @@
 #include "graphics/gr2port/smoke_and_dust.h"
 #include "graphics/gr2port/sound_delay.h"
 #include "graphics/gr2port/special_cameras.h"
+#include "graphics/gr2port/speed_streaks.h"
 #include "graphics/gr2port/stand_ins.h"
 #include "graphics/gr2port/stick_tilt.h"
 #include "graphics/gr2port/textures.h"
@@ -212,6 +213,7 @@ void Install(VAddr module_base) {
         PartHits::Install(module_base, c, StubAreaSize);
         ComicCamera::Install(module_base, c, StubAreaSize);
         SlideCamera::Install(module_base, c, StubAreaSize);
+        SpeedStreaks::Install(module_base, c, StubAreaSize);
         LayoutClock::Install(module_base, c, StubAreaSize);
         ScriptedMoves::Install(module_base, c, StubAreaSize);
         CordBend::Install(module_base, c, StubAreaSize);
