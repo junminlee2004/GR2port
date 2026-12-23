@@ -710,7 +710,7 @@ void ShowOnline(Dialog& dialog) {
     }
     dialog.online_id->setText(QString::fromStdString(dialog.player->shadnet_npid));
     dialog.password->setText(QString::fromStdString(dialog.player->shadnet_password));
-    ShowAvatar(dialog, Avatar::Make(Avatar::Path(dialog.player->user_id)));
+    ShowAvatar(dialog, Avatar::Make(Avatar::Path()));
 }
 
 // Opens or closes More Settings: its controls show below it and the page grows to hold them.
@@ -777,8 +777,7 @@ void SaveOnline(const Dialog& dialog) {
     dialog.player->shadnet_enabled =
         !dialog.player->shadnet_npid.empty() && !dialog.player->shadnet_password.empty();
     UserSettings.Save();
-    if (!dialog.avatar.isNull() &&
-        !Avatar::Save(dialog.avatar, Avatar::Path(dialog.player->user_id))) {
+    if (!dialog.avatar.isNull() && !Avatar::Save(dialog.avatar, Avatar::Path())) {
         Tell(dialog, "The profile picture could not be saved.", "Profile Picture");
     }
 }

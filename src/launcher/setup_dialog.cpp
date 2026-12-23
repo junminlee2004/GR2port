@@ -1015,8 +1015,7 @@ void ShowOnline(Dialog& dialog) {
     }
     SetWindowTextW(Item(dialog, IdOnlineId), Wide(dialog.player->shadnet_npid).c_str());
     SetWindowTextW(Item(dialog, IdPassword), Wide(dialog.player->shadnet_password).c_str());
-    const std::unique_ptr<Gdiplus::Bitmap> saved =
-        Avatar::Make(Avatar::Path(dialog.player->user_id));
+    const std::unique_ptr<Gdiplus::Bitmap> saved = Avatar::Make(Avatar::Path());
     ShowAvatar(dialog, saved.get());
 }
 
@@ -1105,8 +1104,7 @@ void SaveOnline(HWND window, const Dialog& dialog) {
     dialog.player->shadnet_enabled =
         !dialog.player->shadnet_npid.empty() && !dialog.player->shadnet_password.empty();
     UserSettings.Save();
-    if (dialog.avatar != nullptr &&
-        !Avatar::Save(*dialog.avatar, Avatar::Path(dialog.player->user_id))) {
+    if (dialog.avatar != nullptr && !Avatar::Save(*dialog.avatar, Avatar::Path())) {
         Tell(window, L"The profile picture could not be saved.", L"Profile Picture",
              MB_OK | MB_ICONWARNING);
     }

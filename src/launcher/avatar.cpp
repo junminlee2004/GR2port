@@ -60,7 +60,7 @@ bool PngEncoder(CLSID& clsid) {
 
 } // namespace
 
-std::filesystem::path Path(int user_id) {
+std::filesystem::path Path() {
     return Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "gr2_avatar.png";
 }
 

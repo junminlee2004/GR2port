@@ -14,7 +14,7 @@ namespace Gr2Port::Launcher::Avatar {
 inline constexpr int Side = 128;
 
 /// userdata/gr2_avatar.png, the player's picture, which the game uploads for any user.
-std::filesystem::path Path(int user_id);
+std::filesystem::path Path();
 
 /// The picture from the image file, turned as its EXIF data says; null when it does not load.
 QImage Make(const std::filesystem::path& source);
