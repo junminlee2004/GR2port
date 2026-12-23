@@ -48,12 +48,18 @@ constexpr u32 TypeMask = 0xf;
 constexpr u64 StringLength = 0x10;
 constexpr u64 StringCharacters = 0x18;
 
-// A script function that adds step to a counter once each time it runs: the lines and the
-// instruction count that name it in the game's scripts, and a string constant it holds.
-struct Timer {
+// What names a function of the game's scripts: its first and last line and its instruction count.
+struct ScriptFunction {
     u32 first_line;
     u32 last_line;
     u32 code_size;
+    bool operator==(const ScriptFunction&) const = default;
+};
+
+// A script function that adds step to a counter once each time it runs, and a string
+// constant it holds.
+struct Timer {
+    ScriptFunction script;
     std::string_view name;
     double step;
 };
@@ -61,15 +67,15 @@ struct Timer {
 constexpr std::array Timers{
     // ep04_com_a.lua, _RESET_TIMER_DAT.Check: the 1200 calls to the next shuffle of the targets in
     // Episode 4's contest with Fi. Two tasks call it once a frame each.
-    Timer{1056, 1068, 20, "_RESET_TIMER_DAT", -1.0},
+    Timer{{1056, 1068, 20}, "_RESET_TIMER_DAT", -1.0},
     // le_rainbow.lua, LeRainbow._setCountTime's task: the 18000 calls the rainbow stays up.
-    Timer{233, 245, 19, "time", 1.0},
+    Timer{{233, 245, 19}, "time", 1.0},
     // ep06_e.lua: once a frame each burning fire adds a rate to des_point, the damage to Lei Elgona
     // out of 100. The rate is one of four, by how many enemies are left.
-    Timer{708, 777, 111, "des_point", 0.001},
-    Timer{708, 777, 111, "des_point", 0.0015},
-    Timer{708, 777, 111, "des_point", 0.002},
-    Timer{708, 777, 111, "des_point", 0.003},
+    Timer{{708, 777, 111}, "des_point", 0.001},
+    Timer{{708, 777, 111}, "des_point", 0.0015},
+    Timer{{708, 777, 111}, "des_point", 0.002},
+    Timer{{708, 777, 111}, "des_point", 0.003},
 };
 
 // The step constant of a loaded timer function.
@@ -79,95 +85,81 @@ struct Loaded {
     double step;
 };
 
-// A count of 30 fps frames in a script function that runs every frame: the function's first and
-// last line and instruction count, and the index of the instruction that steps the count. The rest
-// of the function keeps running every frame.
+// A count of 30 fps frames in a script function that runs every frame, and the index of the
+// instruction that steps the count. The rest of the function keeps running every frame.
 struct FrameCount {
-    u32 first_line;
-    u32 last_line;
-    u32 code_size;
+    ScriptFunction script;
     u32 pc;
 };
 
 constexpr std::array FrameCounts{
     // ep11_com_a.lua: holds the camera on a target for a number of seconds.
-    FrameCount{1938, 1945, 13, 8},
+    FrameCount{{1938, 1945, 13}, 8},
     // sm91.lua: two holds of the camera on a target, 60 frames each.
-    FrameCount{109, 116, 18, 16},
-    FrameCount{149, 154, 14, 12},
+    FrameCount{{109, 116, 18}, 16},
+    FrameCount{{149, 154, 14}, 12},
     // ep90_a.lua, ep90_header.lua and ep91_a.lua: how long the camera stick has moved while the
     // camera holds a target, which lets go of it after 10 frames.
-    FrameCount{239, 282, 84, 42},
-    FrameCount{914, 966, 120, 61},
-    FrameCount{173, 225, 120, 61},
+    FrameCount{{239, 282, 84}, 42},
+    FrameCount{{914, 966, 120}, 61},
+    FrameCount{{173, 225, 120}, 61},
     // sm01_b.lua, sm01_c.lua and sm01_d.lua: the 300 frames to the enemies' next attack.
-    FrameCount{125, 801, 1086, 515},
-    FrameCount{206, 1291, 1792, 367},
-    FrameCount{118, 472, 557, 369},
+    FrameCount{{125, 801, 1086}, 515},
+    FrameCount{{206, 1291, 1792}, 367},
+    FrameCount{{118, 472, 557}, 369},
     // cm11.lua and sm07_com_a.lua: the caution meter that rises while Kat is in a bomb's sensor and
     // falls while she is out of it, by a speed a frame.
-    FrameCount{970, 1160, 184, 31},
-    FrameCount{970, 1160, 184, 54},
-    FrameCount{677, 865, 155, 51},
-    FrameCount{677, 865, 155, 72},
+    FrameCount{{970, 1160, 184}, 31},
+    FrameCount{{970, 1160, 184}, 54},
+    FrameCount{{677, 865, 155}, 51},
+    FrameCount{{677, 865, 155}, 72},
     // sm40_a.lua: the 20 frames out of range before the dog stops following.
-    FrameCount{694, 730, 62, 42},
+    FrameCount{{694, 730, 62}, 42},
     // sm41_b.lua: the frames before the markers on the last boxes appear.
-    FrameCount{156, 457, 516, 294},
+    FrameCount{{156, 457, 516}, 294},
     // sm44_c2.lua: the frames Kat stays near the father, up to FOLLOW_CLEAR_TIME.
-    FrameCount{148, 456, 472, 212},
+    FrameCount{{148, 456, 472}, 212},
     // ep12_u.lua: the 600 frames Kat can stay in two or more of a moving wall's four sensors before
     // the walls crush her, and the 5 frames out of them that start the 600 again.
-    FrameCount{984, 1029, 99, 66},
-    FrameCount{984, 1029, 99, 77},
+    FrameCount{{984, 1029, 99}, 66},
+    FrameCount{{984, 1029, 99}, 77},
     // ep10_e.lua: the 30 frames between the shots of a cannon that shells Kat.
-    FrameCount{1398, 1511, 155, 146},
+    FrameCount{{1398, 1511, 155}, 146},
     // sm19_b.lua: the 300 frames between the cries Kat hears within CRYING_DISTANCE.
-    FrameCount{131, 1002, 1107, 632},
+    FrameCount{{131, 1002, 1107}, 632},
     // ep07_j.lua: the frames between the timed captions of a fight, and the 900 between its hints.
-    FrameCount{197, 310, 155, 77},
-    FrameCount{197, 310, 155, 85},
+    FrameCount{{197, 310, 155}, 77},
+    FrameCount{{197, 310, 155}, 85},
     // sm40_c.lua: the seconds, 30 frames each, before a photo hint shows and between its repeats.
-    FrameCount{1040, 1079, 51, 38},
+    FrameCount{{1040, 1079, 51}, 38},
 };
 
-// A script function whose passes each stand for a 30 fps frame, where a held count would not do:
-// the function's first and last line and instruction count. Its waits last until a frame that
-// completes a 30 fps frame.
-struct WholeFrames {
-    u32 first_line;
-    u32 last_line;
-    u32 code_size;
-};
-
+// The script functions whose passes each stand for a 30 fps frame, where a held count would not do.
+// Their waits last until a frame that completes a 30 fps frame.
 constexpr std::array WholeFrameFunctions{
     // sm33_c.lua: the frames Kat stays 15 m or more from the girl, out of sight. A caption comes
     // when the count equals 150 and a restart when it equals 300; a held count would repeat them.
-    WholeFrames{219, 277, 90},
+    ScriptFunction{219, 277, 90},
     // dm04_f.lua: while Kat stands on a damaging floor, each pass takes a 30th of FLOOR_DAMAGE_RATE
     // times her full life.
-    WholeFrames{529, 562, 43},
+    ScriptFunction{529, 562, 43},
     // HeaderCommon.lua, the main task of a mission part's sandbox, which starts the Ingame task.
     // The patches hold EventCommon.lua's task, which starts the NPCs, to whole frames. Held alike,
     // Ingame comes after the NPCs, as at 30 fps; ahead of them, Episode 7 never finishes loading.
-    WholeFrames{62, 152, 150},
+    ScriptFunction{62, 152, 150},
 };
 
 // cage_controller.lua, Cage._move: each pass of its loop moves the cage one 30 fps frame's step
 // with setTransform, whose call returns to the first instruction, and ends in a wait, whose call
 // returns to the second.
-constexpr u32 CageFirstLine = 1261;
-constexpr u32 CageLastLine = 1459;
-constexpr u32 CageCodeSize = 339;
+constexpr ScriptFunction CageMove{1261, 1459, 339};
 constexpr u64 CageStepSet = 117;
 constexpr u64 CageStepEnd = 148;
 
 // ep07_e.lua, the task that leads Raven along the race's path. One pass measures her speed, as 30
 // times the way she came since the pass before, and the task sets each of her spurts as a multiple
 // of it. The call that measures the way returns to the instruction.
-constexpr u32 RaceFirstLine = 468;
-constexpr u32 RaceLastLine = 668;
-constexpr u32 RaceCodeSize = 398;
+constexpr ScriptFunction RaceTask{468, 668, 398};
 constexpr u64 RaceWayMeasured = 303;
 
 // VectorGetLength, the native under the scripts' Vector.Length.
@@ -315,6 +307,12 @@ std::array<Passes, 64> g_passes{};
 float g_last_frame = 1.0f;
 float g_moved_frames = 1.0f;
 
+// What names a loaded function.
+ScriptFunction Identify(u64 function) {
+    return {Load<u32>(function + FirstLine), Load<u32>(function + LastLine),
+            Load<u32>(function + CodeSize)};
+}
+
 bool IsString(u64 constant, std::string_view text) {
     if ((Load<u32>(constant + ConstantType) & TypeMask) != StringType) {
         return false;
@@ -400,21 +398,19 @@ void AddStepped(u64 function, u32* instruction, u32 counting, u32 held, bool who
     g_stepped_count.fetch_add(1, std::memory_order_relaxed);
 }
 
-void AddFrameCount(u64 function, u32 first_line, u32 last_line, u32 code_size) {
-    if (first_line == CageFirstLine && last_line == CageLastLine && code_size == CageCodeSize) {
+void AddFrameCount(u64 function, const ScriptFunction& named) {
+    if (named == CageMove) {
         AddStepped(function, nullptr, 0, 0, false);
         return;
     }
-    for (const WholeFrames& whole : WholeFrameFunctions) {
-        if (whole.first_line == first_line && whole.last_line == last_line &&
-            whole.code_size == code_size) {
+    for (const ScriptFunction& whole : WholeFrameFunctions) {
+        if (whole == named) {
             AddStepped(function, nullptr, 0, 0, true);
             return;
         }
     }
     for (const FrameCount& count : FrameCounts) {
-        if (count.first_line != first_line || count.last_line != last_line ||
-            count.code_size != code_size) {
+        if (count.script != named) {
             continue;
         }
         u32* const code = Load<u32*>(function + Code);
@@ -427,15 +423,12 @@ void AddFrameCount(u64 function, u32 first_line, u32 last_line, u32 code_size) {
 
 void PS4_SYSV_ABI OnLoaded(u32, const Hooks::Arguments* arguments, u64) {
     const u64 function = arguments->rsi;
-    const u32 first_line = Load<u32>(function + FirstLine);
-    const u32 last_line = Load<u32>(function + LastLine);
-    const u32 code_size = Load<u32>(function + CodeSize);
+    const ScriptFunction named = Identify(function);
     if (g_counts_hooked) {
-        AddFrameCount(function, first_line, last_line, code_size);
+        AddFrameCount(function, named);
     }
     for (const Timer& timer : Timers) {
-        if (timer.first_line != first_line || timer.last_line != last_line ||
-            timer.code_size != code_size) {
+        if (timer.script != named) {
             continue;
         }
         double* const constant = StepConstant(function, timer);
@@ -534,10 +527,7 @@ void PS4_SYSV_ABI OnVectorLength(u32, const Hooks::Arguments* arguments, u64) {
         return;
     }
     const u64 function = CalledFunction(caller);
-    if (Load<u32>(function + FirstLine) != RaceFirstLine ||
-        Load<u32>(function + LastLine) != RaceLastLine ||
-        Load<u32>(function + CodeSize) != RaceCodeSize ||
-        NextInstruction(caller, function) != RaceWayMeasured) {
+    if (Identify(function) != RaceTask || NextInstruction(caller, function) != RaceWayMeasured) {
         return;
     }
     double* const length = reinterpret_cast<double*>(Load<u64>(state + StateTop) - ConstantBytes);
@@ -591,9 +581,8 @@ bool IsStepped(u64 function) {
 
 // Whether the patches' wait holds the function to whole frames.
 bool IsListed(u64 function) {
-    const u64 key =
-        (((u64{Load<u32>(function + FirstLine)} << 24) | Load<u32>(function + LastLine)) << 16) |
-        Load<u32>(function + CodeSize);
+    const ScriptFunction named = Identify(function);
+    const u64 key = (((u64{named.first_line} << 24) | named.last_line) << 16) | named.code_size;
     const auto* const list =
         reinterpret_cast<const u64*>(g_base + ListedFunctions - Hooks::CodeBase);
     return std::binary_search(list, list + ListedCount, key);
