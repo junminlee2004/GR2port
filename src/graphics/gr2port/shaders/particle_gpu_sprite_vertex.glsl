@@ -73,9 +73,13 @@ vec3 EulerUp(vec4 q) {
                 q.z * q.y + (q.x * q.w + (q.y * q.z + q.x * q.w)));
 }
 
-// The quaternion's turn of up (0, 1, 0), in the order of steps of the axis and angle mode, whose
-// z is s times the axis' z.
-vec3 AxisUp(vec4 q, float s, float axis_z) {
+// Up (0, 1, 0) turned by the turn's angle (w) about its unit axis (x, y and the z that goes with
+// them), in the order of steps of the axis and angle mode.
+vec3 AxisUp(vec4 turn) {
+    const float turns = uintBitsToFloat(0x3e22f983u) * (0.5 * turn.w);
+    const float s = TurnSin(turns);
+    const float axis_z = sqrt(turn.y * -turn.y + (-turn.x * turn.x + 1.0));
+    const vec4 q = vec4(turn.x * s, s * turn.y, s * axis_z, TurnCos(turns));
     const float minus_z = -s * axis_z + 0.0;
     const float minus_2z = -s * axis_z + minus_z;
     return vec3(q.y * q.x + (minus_2z * q.w + q.y * q.x),
@@ -260,11 +264,7 @@ vec4 ParticleSpriteVertex() {
             vec3 up = turn.xyz;
             if (mode != 1u) {
                 if (mode == 2u) {
-                    const float turns = uintBitsToFloat(0x3e22f983u) * (0.5 * turn.w);
-                    const float s = TurnSin(turns);
-                    const float axis_z = sqrt(turn.y * -turn.y + (-turn.x * turn.x + 1.0));
-                    const vec4 q = vec4(turn.x * s, s * turn.y, s * axis_z, TurnCos(turns));
-                    up = AxisUp(q, s, axis_z);
+                    up = AxisUp(turn);
                 } else if (mode == 5u) {
                     up = EulerUp(EulerTurn(turn.xyz));
                 } else {

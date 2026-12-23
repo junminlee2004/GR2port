@@ -205,11 +205,7 @@ vec3 RibbonUp(uint mode, vec4 turn) {
         return turn.xyz;
     }
     if (mode == 2u) {
-        const float turns = uintBitsToFloat(0x3e22f983u) * (0.5 * turn.w);
-        const float s = TurnSin(turns);
-        const float axis_z = sqrt(turn.y * -turn.y + (-turn.x * turn.x + 1.0));
-        const vec4 q = vec4(turn.x * s, s * turn.y, s * axis_z, TurnCos(turns));
-        return AxisUp(q, s, axis_z);
+        return AxisUp(turn);
     }
     if (mode == 5u) {
         return EulerUp(EulerTurn(turn.xyz));
