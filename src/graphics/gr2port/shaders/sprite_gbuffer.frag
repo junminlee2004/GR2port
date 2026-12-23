@@ -28,9 +28,7 @@ void main() {
     const vec2 position = GamePosition(draw);
     const vec4 combined = CombinedMaps(draw, floatBitsToUint(attr10.y), attr2.xy, attr3.xy,
                                        attr4.xy, attr5.xy);
-    if (uintBitsToFloat(0x34000000u) > combined.a) {
-        discard;
-    }
+    DiscardFaint(combined.a);
     const vec2 place = vec2(position.x * (1.0 / draw.constants[ScreenSize]),
                             position.y * (1.0 / draw.constants[ScreenSize + 1u]));
     const float fade = DepthFade(draw, place, attr1.x);

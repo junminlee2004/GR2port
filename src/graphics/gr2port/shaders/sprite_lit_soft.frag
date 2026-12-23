@@ -38,18 +38,14 @@ void main() {
     const uint material = GpuMaterial(draw, set, floatBitsToUint(attr10.z));
     const Layers layers = CombinerLayers(draw, set, attr2.xy, attr3.xy, attr4.xy, attr5.xy);
     const vec4 combined = Combined(draw, layers);
-    if (uintBitsToFloat(0x34000000u) > combined.a) {
-        discard;
-    }
+    DiscardFaint(combined.a);
     const uint curve_offset = floatBitsToUint(attr10.x);
     const float fade_scale = FadeScale(draw, material, curve_offset, attr6.w);
     const vec2 threshold = DissolveThreshold(material, curve_offset, attr6.w);
     const float particle_alpha =
         Eroded(draw, material, curve_offset, attr6.w, attr0.a * combined.a, attr2.xy, attr1.w,
                attr1.x, threshold.x);
-    if (uintBitsToFloat(0x34000000u) > particle_alpha) {
-        discard;
-    }
+    DiscardFaint(particle_alpha);
     // The normal's x and y from -1 to 1 and its blue from the layer c_gpufxUsed.x's bit 21 picks
     // (7 for the vertex's z and w and no blue), turned by the angle; its z is 1 less the blue's
     // and the turned x and y's squares.

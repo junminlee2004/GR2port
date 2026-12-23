@@ -36,9 +36,7 @@ void main() {
     const Layers layers = CombinerLayers(draw, floatBitsToUint(attr10.y), attr2.xy, attr3.xy,
                                          attr4.xy, attr5.xy);
     const vec4 combined = Combined(draw, layers);
-    if (uintBitsToFloat(0x34000000u) > combined.a) {
-        discard;
-    }
+    DiscardFaint(combined.a);
     // The view normal, or where c_gpufxUsed.x's bit 21 picks a layer (below 7), the layer from -1
     // to 1 through the tangent frame, negated.
     const vec3 normal = attr6.xyz;

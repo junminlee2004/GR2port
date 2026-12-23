@@ -24,13 +24,9 @@ void main() {
     ParticleDraw draw = Draw();
     const vec4 combined = CombinedMaps(draw, floatBitsToUint(attr10.y), attr2.xy, attr3.xy,
                                        attr4.xy, attr5.xy);
-    if (uintBitsToFloat(0x34000000u) > combined.a) {
-        discard;
-    }
+    DiscardFaint(combined.a);
     const vec4 curved = UnfadedCurved(draw, combined.rgb, attr0.a * combined.a, attr2.zw, attr3.z,
                                       floatBitsToUint(attr10.x));
-    if (uintBitsToFloat(0x34000000u) > curved.a) {
-        discard;
-    }
+    DiscardFaint(curved.a);
     color0 = Premultiplied(draw, curved.rgb, curved.a);
 }

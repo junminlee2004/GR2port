@@ -28,25 +28,19 @@ void main() {
     const uint set = floatBitsToUint(attr10.y);
     const uint material = GpuMaterial(draw, set, floatBitsToUint(attr10.z));
     const vec4 combined = CombinedMaps(draw, set, attr2.xy, attr3.xy, attr4.xy, attr5.xy);
-    if (uintBitsToFloat(0x34000000u) > combined.a) {
-        discard;
-    }
+    DiscardFaint(combined.a);
     const uint curve_offset = floatBitsToUint(attr10.x);
     const vec2 threshold = DissolveThreshold(material, curve_offset, attr6.w);
     const float particle_alpha =
         Eroded(draw, material, curve_offset, attr6.w, attr0.a * combined.a, attr2.xy, attr1.w,
                attr1.x, threshold.x);
-    if (uintBitsToFloat(0x34000000u) > particle_alpha) {
-        discard;
-    }
+    DiscardFaint(particle_alpha);
     const vec4 curved =
         UnfadedCurved(draw, combined.rgb, particle_alpha, attr2.zw, attr3.z, curve_offset);
     float alpha = curved.a;
     if (0.0 <= threshold.x) {
         alpha = alpha < threshold.x ? 0.0 : 1.0;
     }
-    if (uintBitsToFloat(0x34000000u) > alpha) {
-        discard;
-    }
+    DiscardFaint(alpha);
     color0 = Premultiplied(draw, curved.rgb, alpha);
 }

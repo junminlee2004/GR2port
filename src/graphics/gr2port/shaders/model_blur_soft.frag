@@ -63,13 +63,9 @@ void main() {
     const vec2 threshold = DissolveThreshold(material, curve_offset, attr6.w);
     const float particle_alpha = ErodedAlpha(draw, material, curve_offset, attr6.w, attr0.w,
                                              attr2.xy, attr1.w, attr1.x, threshold.x);
-    if (uintBitsToFloat(0x34000000u) > particle_alpha) {
-        discard;
-    }
+    DiscardFaint(particle_alpha);
     const float edge_fade = EdgeFade(material, curve_offset, attr6.w, attr6.z);
-    if (uintBitsToFloat(0x34000000u) > edge_fade) {
-        discard;
-    }
+    DiscardFaint(edge_fade);
     const float fade =
         clamp(DepthDistance(draw, position * inverse_size, attr1.x) * fade_scale, 0.0, 1.0);
     color0 = MaterialColor(draw, color, edge_fade * particle_alpha, fade, threshold, attr2.zw,

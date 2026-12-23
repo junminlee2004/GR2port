@@ -34,9 +34,7 @@ void main() {
     const Layers layers = CombinerLayers(draw, floatBitsToUint(attr10.y), attr2.xy, attr3.xy,
                                          attr4.xy, attr5.xy);
     const vec4 combined = Combined(draw, layers);
-    if (uintBitsToFloat(0x34000000u) > combined.a) {
-        discard;
-    }
+    DiscardFaint(combined.a);
     // The normal's x and y from -1 to 1 and its blue from the layer c_gpufxUsed.x's bit 21 picks
     // (7 for the vertex's z and w and no blue), turned by the angle; its z is 1 less the blue's
     // and the turned x and y's squares.

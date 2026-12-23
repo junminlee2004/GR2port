@@ -60,6 +60,13 @@ vec2 BackgroundCoord(vec2 place) {
                       vec2(textureSize(sampler2D(background_texture, curve_sampler), 0)));
 }
 
+// The game's programs drop a pixel whose alpha is below 2^-23.
+void DiscardFaint(float alpha) {
+    if (uintBitsToFloat(0x34000000u) > alpha) {
+        discard;
+    }
+}
+
 // How far the scene lies behind the particle, from 0 to 1. The game binds a white depth texture for
 // materials whose c_materialAttr.y is 0.
 float DepthFade(ParticleDraw draw, vec2 place, float distance) {
@@ -122,13 +129,9 @@ float ApplyCurve(ParticleDraw draw, inout vec3 color, float particle_alpha, floa
 float ApplyCurveOrDiscard(ParticleDraw draw, inout vec3 color, float particle_alpha, float fade,
                           vec2 vector, float value, uint curve_offset) {
     float alpha = ApplyCurve(draw, color, particle_alpha, fade, vector, value, curve_offset);
-    if (uintBitsToFloat(0x34000000u) > alpha) {
-        discard;
-    }
+    DiscardFaint(alpha);
     alpha = draw.constants[MaterialAttr2 + 3u] * alpha;
-    if (uintBitsToFloat(0x34000000u) > alpha) {
-        discard;
-    }
+    DiscardFaint(alpha);
     return alpha;
 }
 

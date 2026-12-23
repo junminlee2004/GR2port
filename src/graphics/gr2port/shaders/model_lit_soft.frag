@@ -43,22 +43,16 @@ void main() {
     const uint material = GpuMaterial(draw, set, floatBitsToUint(attr10.z));
     const Layers layers = CombinerLayers(draw, set, attr2.xy, attr3.xy, attr4.xy, attr5.xy);
     const vec4 combined = Combined(draw, layers);
-    if (uintBitsToFloat(0x34000000u) > combined.a) {
-        discard;
-    }
+    DiscardFaint(combined.a);
     const uint curve_offset = floatBitsToUint(attr10.x);
     const float fade_scale = FadeScale(draw, material, curve_offset, attr6.w);
     const vec2 threshold = DissolveThreshold(material, curve_offset, attr6.w);
     const float particle_alpha =
         Eroded(draw, material, curve_offset, attr6.w, attr0.a * combined.a, attr2.xy, attr1.w,
                attr1.x, threshold.x);
-    if (uintBitsToFloat(0x34000000u) > particle_alpha) {
-        discard;
-    }
+    DiscardFaint(particle_alpha);
     const float edge_fade = EdgeFade(material, curve_offset, attr6.w, attr6.z);
-    if (uintBitsToFloat(0x34000000u) > edge_fade) {
-        discard;
-    }
+    DiscardFaint(edge_fade);
     // The view normal, or where c_gpufxUsed.x's bit 21 picks a layer (below 7), the layer from -1
     // to 1 through the tangent frame, negated.
     const vec3 normal = attr6.xyz;

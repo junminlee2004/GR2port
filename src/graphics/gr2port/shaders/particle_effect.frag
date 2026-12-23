@@ -71,13 +71,9 @@ void main() {
         const uint material = set_first + floatBitsToUint(attr6.z);
         const uint curve_offset = floatBitsToUint(attr6.x);
         const vec2 threshold = DissolveThreshold(material, curve_offset, attr2.x);
-        if (uintBitsToFloat(0x34000000u) > alpha) {
-            discard;
-        }
+        DiscardFaint(alpha);
         const float edge_fade = EdgeFade(material, curve_offset, attr2.x, attr3.z);
-        if (uintBitsToFloat(0x34000000u) > edge_fade) {
-            discard;
-        }
+        DiscardFaint(edge_fade);
         alpha = edge_fade * alpha;
         // Above a threshold of 0 the alpha below it goes, and where the dissolve's full mark
         // reaches 1 - 2^-23 the rest is whole.
@@ -88,9 +84,7 @@ void main() {
         }
         premultiplied = alpha * scaled;
     }
-    if (uintBitsToFloat(0x34000000u) > alpha) {
-        discard;
-    }
+    DiscardFaint(alpha);
     color0 = vec4(unpackHalf2x16(packHalf2x16(premultiplied.rg)),
                   unpackHalf2x16(packHalf2x16(vec2(premultiplied.b, alpha))));
     gl_FragDepth = 1.0 - layers.depth;
