@@ -32,6 +32,7 @@ if (WIN32)
         ${CMAKE_CURRENT_LIST_DIR}/save_import.h
         ${CMAKE_CURRENT_LIST_DIR}/setup_dialog.cpp
         ${CMAKE_CURRENT_LIST_DIR}/setup_dialog.h
+        ${CMAKE_CURRENT_LIST_DIR}/setup_layout.h
         ${CMAKE_CURRENT_LIST_DIR}/trophy_viewer.cpp
         ${CMAKE_CURRENT_LIST_DIR}/trophy_viewer.h
         ${CMAKE_CURRENT_LIST_DIR}/updater.cpp
@@ -95,6 +96,7 @@ elseif (UNIX AND NOT ANDROID)
         ${CMAKE_CURRENT_LIST_DIR}/qt/video_card.h
         ${CMAKE_CURRENT_LIST_DIR}/save_import.cpp
         ${CMAKE_CURRENT_LIST_DIR}/save_import.h
+        ${CMAKE_CURRENT_LIST_DIR}/setup_layout.h
         ${CMAKE_CURRENT_LIST_DIR}/updater.cpp
         ${CMAKE_CURRENT_LIST_DIR}/updater.h)
 

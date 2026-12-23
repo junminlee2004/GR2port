@@ -63,6 +63,7 @@
 #include "launcher/qt/trophy_viewer.h"
 #include "launcher/qt/video_card.h"
 #include "launcher/save_import.h"
+#include "launcher/setup_layout.h"
 
 #include "graphics/gr2port/settings.h"
 
@@ -73,37 +74,13 @@ namespace {
 using Settings::Gigabytes;
 using Settings::IndexOf;
 
-// A rectangle by its edges; the right and bottom edges lie outside it.
-struct Area {
-    int left;
-    int top;
-    int right;
-    int bottom;
-};
-
 // Pixels at 96 DPI in the dialog's client area, as in the Windows launcher, but with each page's
 // controls PageDrop lower and the window as much taller.
 constexpr int PageDrop = 8;
-constexpr int ClientWidth = 602;
 constexpr int ClientHeight = 461 + PageDrop;
-constexpr int BannerHeight = 50;
 constexpr Area TabArea{9, 59, 595, 434 + PageDrop};
-constexpr int CheckLeft = 198;
-constexpr int CheckWidth = 220;
-constexpr int CheckHeight = 17;
-constexpr int FullscreenTop = 88;
-constexpr int ExclusiveTop = 111;
-constexpr int LabelLeft = 18;
-constexpr int LabelWidth = 170;
-constexpr int ComboLeft = 198;
-constexpr int ComboWidth = 225;
-constexpr int ComboHeight = 22;
 // The rows a combo box's list shows, as the Windows launcher's 240 pixel lists do.
 constexpr int ComboListRows = 14;
-// Below the pages; Place drops them by PageDrop with the pages' bottom.
-constexpr Area DefaultsButton{10, 437, 143, 459};
-constexpr Area OkButton{433, 437, 506, 459};
-constexpr Area CancelButton{514, 437, 587, 459};
 
 enum Page : size_t {
     DisplayPage,
@@ -123,68 +100,9 @@ constexpr std::array<std::string_view, PageCount> PageNames{
     "Display",  "Graphics",         "Controller", "Mouse && Keyboard", "DLC", "Online",
     "Trophies", "Cheats && Extras", "Paths"};
 
-// The Cheats & Extras tab: the screenshots' section above the list of extras.
-constexpr Area ScreenshotGroup{18, 88, 577, 136};
-constexpr int ScreenshotPopupTop = 109;
-constexpr Area ExtrasList{18, 144, 577, 424};
-constexpr int OnlineIdTop = 121;
-constexpr int PasswordTop = 150;
-constexpr int AvatarTop = 192;
-constexpr Area AvatarChooseButton{338, 252, 448, 274};
-// More Settings, when open, shows the proxy's group, and the page scrolls down to OnlineMoreBottom.
-constexpr Area MoreSettingsButton{18, 356, 218, 379};
-constexpr Area ProxyGroup{18, 388, 577, 565};
-constexpr int ProxyHostTop = 410;
-constexpr int ProxyPortTop = 439;
-constexpr int ProxyUsernameTop = 468;
-constexpr int ProxyPasswordTop = 497;
-constexpr int ProxyPortWidth = 70;
-constexpr int ProxyNoteTop = 527;
-constexpr int ProxyNoteHeight = 32;
-constexpr int OnlineMoreBottom = 573;
-
-// The Paths tab: the game's folder, and the user folder's two modes with the folder of each.
-constexpr Area GameFolderGroup{18, 88, 577, 146};
-constexpr int GameFolderTop = 111;
-constexpr Area BrowseButton{477, 110, 565, 133};
-constexpr Area UserFolderGroup{18, 156, 577, 258};
-constexpr int PortableTop = 177;
-constexpr int GlobalTop = 219;
-constexpr int FolderPathInset = 18;
-constexpr int FolderPathDrop = 18;
-constexpr int PathsNoteTop = 262;
-constexpr Area ImportSaveButton{18, 281, 288, 304};
-// Verify Game Files: its button with a note beside it, then a line for each archive.
-constexpr Area VerifyGroup{18, 310, 577, 424};
-constexpr Area VerifyButton{30, 329, 210, 352};
-constexpr int VerifyNoteLeft = 218;
-constexpr int VerifyNoteTop = 327;
-constexpr int VerifyRowTop = 360;
 constexpr size_t VerifyRows = 4;
 constexpr int VerifyTimerMs = 200;
 constexpr int VerifyBarSteps = 100;
-
-// The Controller tab, in two columns of group boxes.
-constexpr Area ControllerGroup{18, 88, 290, 280};
-constexpr Area ActivePadGroup{300, 88, 577, 154};
-constexpr Area DefaultPadGroup{300, 160, 577, 280};
-constexpr Area SetDefaultPadButton{312, 220, 565, 243};
-constexpr Area RemoveDefaultPadButton{312, 249, 565, 272};
-constexpr int GroupInset = 12;
-constexpr int ToggleTop = 108;
-constexpr int ToggleStep = 18;
-constexpr int GyroDeadzoneTop = 234;
-constexpr int PadTop = 108;
-constexpr int PadIdTop = 134;
-constexpr int DefaultPadNameTop = 180;
-constexpr int DefaultPadIdTop = 198;
-constexpr int InfoHeight = 15;
-constexpr int SliderTop = 16;
-constexpr int SliderHeight = 26;
-constexpr int SliderOverhang = 6;
-constexpr int SliderValueWidth = 36;
-// The value of an HDR slider: Automatic, or nits.
-constexpr int NitValueWidth = 110;
 
 struct Toggle {
     std::string_view text;
@@ -249,10 +167,6 @@ constexpr std::array Axes{
 
 // The sliders of the System Menu's Camera Configuration page, in its order. A slider goes from 0 to
 // 100 with 50 for the game's default; its setting holds twice that, in percent of the default.
-constexpr Area SensitivityGroup{18, 518, 577, 704};
-constexpr int SensitivityPlaces = 100;
-constexpr int SensitivityStep = 2;
-
 struct Sensitivity {
     std::string_view text;
     int top;
@@ -265,33 +179,6 @@ constexpr std::array Sensitivities{
     Sensitivity{"Special Attack Camera Sensitivity", 620, &Settings::Mouse::special_attack_camera},
     Sensitivity{"Panther Mode Camera Sensitivity", 662, &Settings::Mouse::panther_camera},
 };
-
-// The Mouse && Keyboard tab. The camera speeds are in percent of the base speed.
-constexpr int SpeedLow = 10;
-constexpr int SpeedHigh = 300;
-constexpr int MouseDpiTop = 226;
-constexpr int PromptsTop = 274;
-// The same setting on the Controller tab.
-constexpr int PadPromptsTop = 712;
-constexpr int MouseNoteTop = 328;
-constexpr int TouchSwipeTop = 384;
-constexpr int TouchSwipeNoteTop = 404;
-constexpr Area KeyBindingsButton{18, 444, 178, 467};
-constexpr Area PadBindingsButton{433, 712, 577, 734};
-constexpr Area PadTestButton{433, 740, 577, 762};
-constexpr int ControllerPageBottom = 770;
-constexpr int MousePageBottom = 475;
-constexpr int TrophyPopupsTop = 118;
-constexpr Area TrophyViewerButton{18, 146, 178, 169};
-// The inputs that open the trophy list in the game: a heading, the keys' row and the pad's row.
-constexpr int TrophyListTop = 192;
-constexpr int TrophyKeysTop = 214;
-constexpr int TrophyButtonsTop = 244;
-constexpr int TrophyInputsWidth = 150;
-constexpr int TrophyChangeLeft = 356;
-constexpr int TrophyChangeWidth = 110;
-constexpr int TrophyClearLeft = 472;
-constexpr int TrophyClearWidth = 90;
 
 // The button prompts setting's values, in the order of the combo box.
 constexpr std::array<std::pair<std::string_view, std::string_view>, 7> PromptChoices{{
@@ -436,11 +323,6 @@ constexpr std::array<std::string_view, 6> ShadowDistanceChoices{"50%",  "75%",  
 constexpr int OwnShadowDistance = 2;
 // In the order of Settings::Outlines.
 constexpr std::array<std::string_view, 3> OutlineChoices{"Off", "PS4 Original", "Comic"};
-
-// Labels fit their longest translation.
-constexpr int ChoiceLabelWidth = 170;
-constexpr int ChoiceLeft = 194;
-constexpr int ChoiceWidth = 150;
 
 // English text and the values its {N} markers name, shown in the language in use.
 struct Phrase {
