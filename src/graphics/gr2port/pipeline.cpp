@@ -26,6 +26,7 @@
 #include "common/logging/log.h"
 #include "common/path_util.h"
 #include "graphics/gr2port/pipeline.h"
+#include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/textures.h"
 
 namespace Gr2Port {
@@ -480,6 +481,10 @@ Pipeline CreateComputePipeline(const Device& d, std::span<const u32> code, u32 p
     }
     result.pipeline = pipeline;
     return result;
+}
+
+std::span<const u32> PickCode(std::span<const u32> code, std::span<const u32> speedups) {
+    return Settings::Speedups() ? speedups : code;
 }
 
 std::vector<u32> WithConstant(std::span<const u32> code, u32 id, u32 value) {

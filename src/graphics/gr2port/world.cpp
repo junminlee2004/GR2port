@@ -230,8 +230,7 @@ Pipeline CreateSurfacePipeline(const Device& d, vk::Format depth_format,
     const std::array texture_set{Textures::SetLayout()};
     const Pipeline pipeline = CreateGraphicsPipeline(
         d, {
-               .vertex = Settings::Speedups() ? std::span<const u32>{WORLD_SPEEDUPS_VERT}
-                                              : std::span<const u32>{WORLD_VERT},
+               .vertex = PickCode(WORLD_VERT, WORLD_SPEEDUPS_VERT),
                .fragment = fragment,
                .colors = SurfaceFormats,
                .depth = depth_format,
@@ -397,12 +396,9 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
                            CreateSurfacePipeline(device, depth_format, tested, Back),
                            CreateSurfacePipeline(device, depth_format, tested, None)};
     const std::array decal_sets{Textures::SetLayout(), g_set_layout};
-    const std::span<const u32> decal_vertex = Settings::Speedups()
-                                                  ? std::span<const u32>{WORLD_DECAL_SPEEDUPS_VERT}
-                                                  : std::span<const u32>{WORLD_DECAL_VERT};
+    const std::span<const u32> decal_vertex = PickCode(WORLD_DECAL_VERT, WORLD_DECAL_SPEEDUPS_VERT);
     const std::span<const u32> decal_fragment =
-        Settings::Speedups() ? std::span<const u32>{WORLD_DECAL_SPEEDUPS_FRAG}
-                             : std::span<const u32>{WORLD_DECAL_FRAG};
+        PickCode(WORLD_DECAL_FRAG, WORLD_DECAL_SPEEDUPS_FRAG);
     g_decals = CreateGraphicsPipeline(device, {
                                                   .vertex = decal_vertex,
                                                   .fragment = decal_fragment,
@@ -431,9 +427,7 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
                                            .set_layouts = decal_sets,
                                        });
     const std::array light_sets{Textures::SetLayout(), Shadows::SetLayout(), g_set_layout};
-    const std::span<const u32> light_fragment = Settings::Speedups()
-                                                    ? std::span<const u32>{DEFERRED_SPEEDUPS_FRAG}
-                                                    : std::span<const u32>{DEFERRED_FRAG};
+    const std::span<const u32> light_fragment = PickCode(DEFERRED_FRAG, DEFERRED_SPEEDUPS_FRAG);
     g_light = CreateGraphicsPipeline(device, {
                                                  .vertex = FULLSCREEN_VERT,
                                                  .fragment = light_fragment,

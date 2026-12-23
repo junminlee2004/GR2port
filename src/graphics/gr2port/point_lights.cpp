@@ -82,11 +82,8 @@ bool Start(const Device& device, Memory& memory, u32 frames_in_flight) {
     g_device = &device;
     g_memory = &memory;
     g_frames_in_flight = frames_in_flight;
-    g_pipeline =
-        CreateComputePipeline(device,
-                              Settings::Speedups() ? std::span<const u32>{LIGHT_GRID_SPEEDUPS_COMP}
-                                                   : std::span<const u32>{LIGHT_GRID_COMP},
-                              sizeof(GridPush));
+    g_pipeline = CreateComputePipeline(device, PickCode(LIGHT_GRID_COMP, LIGHT_GRID_SPEEDUPS_COMP),
+                                       sizeof(GridPush));
     g_grid = memory.CreateBuffer(GridBytes(g_entries), GridUsage, Placement::Device);
     g_wanted = memory.CreateBuffer(u64{frames_in_flight} * sizeof(u32),
                                    vk::BufferUsageFlagBits::eTransferDst, Placement::Readback);

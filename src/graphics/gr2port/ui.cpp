@@ -536,47 +536,42 @@ std::span<const u32> MergedVertexCode(u32 program) {
     }
 }
 
-// A program's code, or with the experimental speedups (Settings::Speedups) its variant of them.
-std::span<const u32> Pick(std::span<const u32> code, std::span<const u32> speedups) {
-    return Settings::Speedups() ? speedups : code;
-}
-
 std::span<const u32> PixelCode(u32 program) {
     switch (static_cast<Scene::UiPixelProgram>(program)) {
     case Scene::UiPixelProgram::Color:
-        return Pick(UI_COLOR_FRAG, UI_COLOR_SPEEDUPS_FRAG);
+        return PickCode(UI_COLOR_FRAG, UI_COLOR_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Copy:
-        return Pick(UI_COPY_FRAG, UI_COPY_SPEEDUPS_FRAG);
+        return PickCode(UI_COPY_FRAG, UI_COPY_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Gamma:
-        return Pick(UI_GAMMA_FRAG, UI_GAMMA_SPEEDUPS_FRAG);
+        return PickCode(UI_GAMMA_FRAG, UI_GAMMA_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Threshold:
-        return Pick(UI_THRESHOLD_FRAG, UI_THRESHOLD_SPEEDUPS_FRAG);
+        return PickCode(UI_THRESHOLD_FRAG, UI_THRESHOLD_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Movie:
-        return Pick(UI_MOVIE_FRAG, UI_MOVIE_SPEEDUPS_FRAG);
+        return PickCode(UI_MOVIE_FRAG, UI_MOVIE_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Sprite:
-        return Pick(UI_SPRITE_FRAG, UI_SPRITE_SPEEDUPS_FRAG);
+        return PickCode(UI_SPRITE_FRAG, UI_SPRITE_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Frame:
-        return Pick(UI_FRAME_FRAG, UI_FRAME_SPEEDUPS_FRAG);
+        return PickCode(UI_FRAME_FRAG, UI_FRAME_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Masked:
-        return Pick(UI_MASKED_FRAG, g_masked_ending.empty()
-                                        ? std::span<const u32>{UI_MASKED_SPEEDUPS_FRAG}
-                                        : g_masked_ending);
+        return PickCode(UI_MASKED_FRAG, g_masked_ending.empty()
+                                            ? std::span<const u32>{UI_MASKED_SPEEDUPS_FRAG}
+                                            : g_masked_ending);
     case Scene::UiPixelProgram::Blur:
-        return Pick(UI_BLUR_FRAG, UI_BLUR_SPEEDUPS_FRAG);
+        return PickCode(UI_BLUR_FRAG, UI_BLUR_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::BlurHistory:
-        return Pick(UI_BLUR_HISTORY_FRAG, UI_BLUR_HISTORY_SPEEDUPS_FRAG);
+        return PickCode(UI_BLUR_HISTORY_FRAG, UI_BLUR_HISTORY_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Photo:
-        return Pick(UI_PHOTO_FRAG, UI_PHOTO_SPEEDUPS_FRAG);
+        return PickCode(UI_PHOTO_FRAG, UI_PHOTO_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Mask:
-        return Pick(UI_MASK_FRAG, UI_MASK_SPEEDUPS_FRAG);
+        return PickCode(UI_MASK_FRAG, UI_MASK_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::MaskSprite:
-        return Pick(UI_MASK_SPRITE_FRAG, UI_MASK_SPRITE_SPEEDUPS_FRAG);
+        return PickCode(UI_MASK_SPRITE_FRAG, UI_MASK_SPRITE_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Stroke:
-        return Pick(UI_STROKE_FRAG, UI_STROKE_SPEEDUPS_FRAG);
+        return PickCode(UI_STROKE_FRAG, UI_STROKE_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::SpriteMatrix:
-        return Pick(UI_SPRITE_MATRIX_FRAG, UI_SPRITE_MATRIX_SPEEDUPS_FRAG);
+        return PickCode(UI_SPRITE_MATRIX_FRAG, UI_SPRITE_MATRIX_SPEEDUPS_FRAG);
     default:
-        return Pick(UI_COLOR_CONTROL_FRAG, UI_COLOR_CONTROL_SPEEDUPS_FRAG);
+        return PickCode(UI_COLOR_CONTROL_FRAG, UI_COLOR_CONTROL_SPEEDUPS_FRAG);
     }
 }
 

@@ -726,31 +726,27 @@ bool Thread::Make(bool first) {
         const std::array warp_set_layouts{Textures::SetLayout(),
                                           FrameGeneration::CharacterSetLayout()};
         interior_warp_pipeline = CreateGraphicsPipeline(
-            d,
-            {
-                .vertex = Settings::Speedups() ? std::span<const u32>{CHARACTER_WARP_SPEEDUPS_VERT}
-                                               : std::span<const u32>{CHARACTER_WARP_VERT},
-                .fragment = INTERIOR_WARP_FRAG,
-                .color = Ui::TargetFormat,
-                .depth = FrameGeneration::CharacterDepthFormat,
-                .cull = vk::CullModeFlagBits::eBack,
-                .depth_test = true,
-                .push_constant_bytes = character_push,
-                .set_layouts = warp_set_layouts,
-            });
+            d, {
+                   .vertex = PickCode(CHARACTER_WARP_VERT, CHARACTER_WARP_SPEEDUPS_VERT),
+                   .fragment = INTERIOR_WARP_FRAG,
+                   .color = Ui::TargetFormat,
+                   .depth = FrameGeneration::CharacterDepthFormat,
+                   .cull = vk::CullModeFlagBits::eBack,
+                   .depth_test = true,
+                   .push_constant_bytes = character_push,
+                   .set_layouts = warp_set_layouts,
+               });
         character_warp_pipeline = CreateGraphicsPipeline(
-            d,
-            {
-                .vertex = Settings::Speedups() ? std::span<const u32>{CHARACTER_WARP_SPEEDUPS_VERT}
-                                               : std::span<const u32>{CHARACTER_WARP_VERT},
-                .fragment = CHARACTER_DEPTH_WARP_FRAG,
-                .color = Ui::TargetFormat,
-                .depth = FrameGeneration::CharacterDepthFormat,
-                .cull = vk::CullModeFlagBits::eBack,
-                .depth_test = true,
-                .push_constant_bytes = character_push,
-                .set_layouts = warp_set_layouts,
-            });
+            d, {
+                   .vertex = PickCode(CHARACTER_WARP_VERT, CHARACTER_WARP_SPEEDUPS_VERT),
+                   .fragment = CHARACTER_DEPTH_WARP_FRAG,
+                   .color = Ui::TargetFormat,
+                   .depth = FrameGeneration::CharacterDepthFormat,
+                   .cull = vk::CullModeFlagBits::eBack,
+                   .depth_test = true,
+                   .push_constant_bytes = character_push,
+                   .set_layouts = warp_set_layouts,
+               });
     }
     interior_pipeline =
         CreateGraphicsPipeline(d, {

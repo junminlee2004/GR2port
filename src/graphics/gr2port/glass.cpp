@@ -108,8 +108,7 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
     g_scene_set = sets[1];
     const std::array set_layouts{Textures::SetLayout(), Shadows::SetLayout(), g_layout};
     GraphicsPipelineInfo info{
-        .vertex = Settings::Speedups() ? std::span<const u32>{GLASS_SPEEDUPS_VERT}
-                                       : std::span<const u32>{GLASS_VERT},
+        .vertex = PickCode(GLASS_VERT, GLASS_SPEEDUPS_VERT),
         .fragment = GLASS_FRAG,
         .color = scene_format,
         .depth = depth_format,

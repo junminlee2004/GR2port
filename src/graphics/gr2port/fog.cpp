@@ -512,9 +512,7 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format) {
         .dataSize = sizeof(grid),
         .pData = grid.data(),
     };
-    const std::span<const u32> density = Settings::Speedups()
-                                             ? std::span<const u32>{FOG_DENSITY_SPEEDUPS_COMP}
-                                             : std::span<const u32>{FOG_DENSITY_COMP};
+    const std::span<const u32> density = PickCode(FOG_DENSITY_COMP, FOG_DENSITY_SPEEDUPS_COMP);
     g_cells_pipeline =
         CreateComputePipeline(device, density, sizeof(CellPush), cell_sets, &grid_info);
     g_shadow_pipeline =

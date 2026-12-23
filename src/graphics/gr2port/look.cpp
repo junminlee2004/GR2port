@@ -748,21 +748,20 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
     if (vision_fragment.empty()) {
         return false;
     }
-    g_glow = CreateGraphicsPipeline(
-        device, {
-                    .vertex = Settings::Speedups() ? std::span<const u32>{CHARACTER_SPEEDUPS_VERT}
-                                                   : std::span<const u32>{CHARACTER_VERT},
-                    .fragment = vision_fragment,
-                    .color = SceneFormat,
-                    .depth = depth_format,
-                    .cull = vk::CullModeFlagBits::eBack,
-                    .depth_test = true,
-                    .depth_write = false,
-                    .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                    .blend = &GlowBlend,
-                    .push_constant_bytes = sizeof(GlowPush),
-                    .set_layouts = texture_set,
-                });
+    g_glow = CreateGraphicsPipeline(device,
+                                    {
+                                        .vertex = PickCode(CHARACTER_VERT, CHARACTER_SPEEDUPS_VERT),
+                                        .fragment = vision_fragment,
+                                        .color = SceneFormat,
+                                        .depth = depth_format,
+                                        .cull = vk::CullModeFlagBits::eBack,
+                                        .depth_test = true,
+                                        .depth_write = false,
+                                        .depth_compare = vk::CompareOp::eGreaterOrEqual,
+                                        .blend = &GlowBlend,
+                                        .push_constant_bytes = sizeof(GlowPush),
+                                        .set_layouts = texture_set,
+                                    });
     const std::array antialias_set{g_antialias_layout};
     g_antialias = CreateComputePipeline(device, ANTIALIAS_COMP, sizeof(u64), antialias_set);
     g_antialias_off =
@@ -1108,8 +1107,7 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
         const std::array scene_set{g_pair_layout};
         DestroyPipeline(*g_device, g_composite);
         const std::span<const u32> composite_fragment =
-            Settings::Speedups() ? std::span<const u32>{COMPOSITE_SPEEDUPS_FRAG}
-                                 : std::span<const u32>{COMPOSITE_FRAG};
+            PickCode(COMPOSITE_FRAG, COMPOSITE_SPEEDUPS_FRAG);
         const u32 composite_push_bytes =
             Settings::Speedups() ? sizeof(KnotsCompositePush) : sizeof(CompositePush);
         g_composite =
@@ -1123,15 +1121,14 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
         DestroyPipeline(*g_device, g_fused_composite);
         const std::array fused_set{g_fused_layout};
         g_fused_composite = CreateGraphicsPipeline(
-            *g_device, {
-                           .vertex = FULLSCREEN_VERT,
-                           .fragment = Settings::Speedups()
-                                           ? std::span<const u32>{TONEMAP_COMPOSITE_SPEEDUPS_FRAG}
-                                           : std::span<const u32>{TONEMAP_COMPOSITE_FRAG},
-                           .color = picture_format,
-                           .push_constant_bytes = composite_push_bytes,
-                           .set_layouts = fused_set,
-                       });
+            *g_device,
+            {
+                .vertex = FULLSCREEN_VERT,
+                .fragment = PickCode(TONEMAP_COMPOSITE_FRAG, TONEMAP_COMPOSITE_SPEEDUPS_FRAG),
+                .color = picture_format,
+                .push_constant_bytes = composite_push_bytes,
+                .set_layouts = fused_set,
+            });
         DestroyPipeline(*g_device, g_fused_hudless);
         if (Settings::Speedups()) {
             const std::array both{picture_format, picture_format};
