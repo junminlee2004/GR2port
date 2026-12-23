@@ -447,6 +447,9 @@
 0x906e65 5
 0x873431 9
 0x8ad730 9
+# kick_landing.cpp GravityTime, StageTime: the two timers of a Surge Kick's landing
+0x884aac 5
+0x880f73 5
 # gravity_slide.cpp StayStuck, Stick: the test that keeps a slide on the ground
 0x8b11b3 10
 0x8b12de 6
