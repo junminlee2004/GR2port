@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <vector>
+
 #include "common/types.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/scene.h"
@@ -29,5 +31,9 @@ void Collect(u32 slot);
 
 /// On the render thread, after the device is lost: drops its buffer and the copy in flight.
 void DeviceGone();
+
+/// The pixels, extent.width * extent.height of 4 bytes in RGBA order, as a PNG. Empty when the
+/// encoder fails.
+std::vector<u8> EncodePng(const std::vector<u8>& pixels, vk::Extent2D extent);
 
 } // namespace Gr2Port::Screenshot

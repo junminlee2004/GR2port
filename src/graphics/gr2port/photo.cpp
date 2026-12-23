@@ -11,8 +11,8 @@
 #include "common/io_file.h"
 #include "common/logging/log.h"
 #include "common/path_util.h"
-#include "common/stb.h"
 #include "graphics/gr2port/photo.h"
+#include "graphics/gr2port/screenshot.h"
 #include "graphics/gr2port/ui.h"
 
 namespace Gr2Port::Photo {
@@ -44,15 +44,7 @@ void SavePicture(std::vector<u8> pixels, vk::Extent2D extent) {
         for (size_t i = 0; i < pixels.size(); i += PixelBytes) {
             pixels[i + 3] = 0xff;
         }
-        std::vector<u8> png;
-        stbi_write_png_to_func(
-            [](void* context, void* data, int size) {
-                auto* out = static_cast<std::vector<u8>*>(context);
-                const auto* bytes = static_cast<const u8*>(data);
-                out->insert(out->end(), bytes, bytes + size);
-            },
-            &png, static_cast<int>(extent.width), static_cast<int>(extent.height), PixelBytes,
-            pixels.data(), static_cast<int>(extent.width * PixelBytes));
+        const std::vector<u8> png = Screenshot::EncodePng(pixels, extent);
         const auto path = Common::FS::GetUserPath(Common::FS::PathType::LogDir) / "pt_photo.png";
         Common::FS::IOFile file{path, Common::FS::FileAccessMode::Create};
         if (file.IsOpen()) {

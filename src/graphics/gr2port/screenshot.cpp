@@ -95,15 +95,7 @@ void Save(std::vector<u8> pixels, vk::Extent2D extent, std::filesystem::path pat
         for (size_t i = 0; i < pixels.size(); i += PixelBytes) {
             pixels[i + 3] = 0xff;
         }
-        std::vector<u8> png;
-        stbi_write_png_to_func(
-            [](void* context, void* data, int size) {
-                auto* out = static_cast<std::vector<u8>*>(context);
-                const auto* bytes = static_cast<const u8*>(data);
-                out->insert(out->end(), bytes, bytes + size);
-            },
-            &png, static_cast<int>(extent.width), static_cast<int>(extent.height), PixelBytes,
-            pixels.data(), static_cast<int>(extent.width * PixelBytes));
+        std::vector<u8> png = EncodePng(pixels, extent);
         const std::string shown = Common::FS::PathToUTF8String(path);
         std::error_code error;
         std::filesystem::create_directories(path.parent_path(), error);
@@ -189,6 +181,19 @@ void Collect(u32 slot) {
 void DeviceGone() {
     g_buffer = {};
     g_slot = NoSlot;
+}
+
+std::vector<u8> EncodePng(const std::vector<u8>& pixels, vk::Extent2D extent) {
+    std::vector<u8> png;
+    stbi_write_png_to_func(
+        [](void* context, void* data, int size) {
+            auto* out = static_cast<std::vector<u8>*>(context);
+            const auto* bytes = static_cast<const u8*>(data);
+            out->insert(out->end(), bytes, bytes + size);
+        },
+        &png, static_cast<int>(extent.width), static_cast<int>(extent.height), PixelBytes,
+        pixels.data(), static_cast<int>(extent.width * PixelBytes));
+    return png;
 }
 
 } // namespace Gr2Port::Screenshot

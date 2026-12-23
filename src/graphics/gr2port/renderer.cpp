@@ -23,7 +23,6 @@
 #include "common/io_file.h"
 #include "common/logging/log.h"
 #include "common/path_util.h"
-#include "common/stb.h"
 #include "common/thread.h"
 #include "core/game_check/game_patches.h"
 #include "graphics/gr2port/capture.h"
@@ -1287,15 +1286,7 @@ void Thread::SaveSnapshot() {
                             turned.data() + (size_t{extent.height} * at.y + at.x) * 4, 4);
             }
         }
-        std::vector<u8> png;
-        stbi_write_png_to_func(
-            [](void* context, void* data, int size) {
-                auto* out = static_cast<std::vector<u8>*>(context);
-                const auto* bytes = static_cast<const u8*>(data);
-                out->insert(out->end(), bytes, bytes + size);
-            },
-            &png, static_cast<int>(extent.width), static_cast<int>(extent.height), 4, pixels.data(),
-            static_cast<int>(extent.width * 4));
+        const std::vector<u8> png = Screenshot::EncodePng(pixels, extent);
         const auto path = Common::FS::GetUserPath(Common::FS::PathType::LogDir) / "pt_frame.png";
         Common::FS::IOFile file{path, Common::FS::FileAccessMode::Create};
         if (file.IsOpen()) {
