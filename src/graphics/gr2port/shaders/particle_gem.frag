@@ -32,9 +32,7 @@ const uint NormalStrength = 14u;
 const uint Surface = 15u;
 const uint IndexRatio = 19u;
 
-float LowBitCleared(float x) {
-    return uintBitsToFloat(floatBitsToUint(x) & ~1u);
-}
+#include "game_math.glsl"
 
 void main() {
     ParticleDraw draw = Draw();

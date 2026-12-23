@@ -95,11 +95,7 @@ void SetVector(Address records, uint record, uint size, uint byte_offset, vec3 v
     words.words[at + 2u] = floatBitsToUint(value.z);
 }
 
-// The game's conversion to an unsigned integer: NaN gives 0, other values are clamped to the uint
-// range.
-uint GameUint(float value) {
-    return isnan(value) ? 0u : uint(clamp(value, 0.0, 4294967040.0));
-}
+#include "game_math.glsl"
 
 // The remainder as the game's program computes it: the dividend itself for a divisor of 0.
 uint GameRemainder(uint dividend, uint divisor) {

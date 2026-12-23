@@ -24,9 +24,7 @@ const uint SpecularPower = 16u;
 const uint LightWorldDir = 17u;
 const uint LightColor = 20u;
 
-float LowBitCleared(float x) {
-    return uintBitsToFloat(floatBitsToUint(x) & ~1u);
-}
+#include "game_math.glsl"
 
 void main() {
     const Address draw = CoreDrawAddress();

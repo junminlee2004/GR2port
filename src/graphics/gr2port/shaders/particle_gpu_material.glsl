@@ -88,11 +88,7 @@ uint GameIntBits(float value) {
     return isnan(value) ? 0u : uint(int(clamp(value, -2147483648.0, 2147483520.0)));
 }
 
-// The game's conversion to an unsigned integer: NaN gives 0, other values are clamped to the
-// uint range.
-uint GameUint(float value) {
-    return isnan(value) ? 0u : uint(clamp(value, 0.0, 4294967040.0));
-}
+#include "game_math.glsl"
 
 // x modulo 4 with x's sign, as the game's fmod computes it.
 float Modulo4(float x) {

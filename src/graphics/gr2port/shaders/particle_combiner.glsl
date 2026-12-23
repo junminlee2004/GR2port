@@ -40,10 +40,7 @@ layout(location = 11) flat in vec4 flat_moves;
 layout(location = 12) flat in vec2 flat_last_moves;
 #endif
 
-// The game's programs clear the lowest bit of a texture coordinate's x before reading a map.
-float LowBitCleared(float x) {
-    return uintBitsToFloat(floatBitsToUint(x) & ~1u);
-}
+#include "game_math.glsl"
 
 // A map at the place with a bias of 0. Where its bit of c_gpufxUsed.z (3 for T0 down to 0 for
 // T3) is set, the map holds only its w, in red, and its x, y and z are 1.

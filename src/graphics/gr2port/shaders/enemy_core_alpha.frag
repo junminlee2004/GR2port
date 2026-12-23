@@ -24,9 +24,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Cor
 };
 const uint CoreAlphaOffset = 384u;
 
-float LowBitCleared(float x) {
-    return uintBitsToFloat(floatBitsToUint(x) & ~1u);
-}
+#include "game_math.glsl"
 
 void main() {
     const Address draw = CoreDrawAddress();

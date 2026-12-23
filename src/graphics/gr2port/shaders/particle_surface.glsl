@@ -18,9 +18,7 @@ const uint MaskTransform = 24u;
 const uint Values = 29u;
 const uint MaskMap = 2u;
 
-float LowBitCleared(float x) {
-    return uintBitsToFloat(floatBitsToUint(x) & ~1u);
-}
+#include "game_math.glsl"
 
 // A map's place: its repeat times the mesh's coordinates, plus its offset. The programs clear the
 // lowest bit of the x.

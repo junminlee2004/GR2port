@@ -139,20 +139,7 @@ void SetParticleVector(uint particle, uint word, vec4 value) {
     SetParticleWords(particle, word, floatBitsToUint(value));
 }
 
-// The game's unsigned division: all ones for a divisor of 0.
-uint GameDivide(uint n, uint d) {
-    return d != 0u ? n / d : 0xffffffffu;
-}
-
-// The remainder that goes with GameDivide: n itself for a divisor of 0.
-uint GameModulo(uint n, uint d) {
-    return n - GameDivide(n, d) * d;
-}
-
-// The game's float to uint: NaN gives 0, the rest clamps.
-uint GameUintOf(float value) {
-    return isnan(value) ? 0u : uint(clamp(value, 0.0, 4294967040.0));
-}
+#include "game_math.glsl"
 
 // The next state of the game's random sequence, a 20-bit shift register fed by bits 0 and 3.
 uint NextState(uint state) {
@@ -269,13 +256,13 @@ vec3 ShapePoint(uint shape, float s) {
         const float cos_up = TurnCos(up);
         p = vec3(cos_up * TurnCos(around), cos_up * TurnSin(around), TurnSin(up));
     } else if (shape == 6u || shape == 7u) {
-        const uint side = GameUintOf(uintBitsToFloat(0x438a8000u) * s) & 3u;
+        const uint side = GameUint(uintBitsToFloat(0x438a8000u) * s) & 3u;
         const float sign = side > 1u ? -1.0 : 1.0;
         const float along = 2.0 * s + -1.0;
         p = (side > 1u ? side - 2u : side) != 0u ? vec3(along, 0.0, sign) : vec3(sign, 0.0, along);
     } else if (shape == 8u || shape == 9u) {
         const float a = fract(uintBitsToFloat(0x441d1463u) * s);
-        const uint face = GameUintOf(uintBitsToFloat(0x438c8000u) * a) % 6u;
+        const uint face = GameUint(uintBitsToFloat(0x438c8000u) * a) % 6u;
         const uint axis = face > 2u ? face - 3u : face;
         const float sign = face > 2u ? -1.0 : 1.0;
         const float u = 2.0 * a + -1.0;
@@ -490,7 +477,7 @@ void main() {
             // precise: the driver would otherwise make another lerp of move + along * change.
             precise vec3 move_change = past_move - move;
             const uint seed_base =
-                GameUintOf(uintBitsToFloat(0x49800000u) * EffectFloat(effect, 37u));
+                GameUint(uintBitsToFloat(0x49800000u) * EffectFloat(effect, 37u));
             const uint seed_offset = EffectWord(effect, 32u);
             const bool fixed_size = (flags & 0x100u) != 0u;
             // Each shape plus 0x8000 (0x7fff for the second) is on; the second only with the
@@ -888,7 +875,7 @@ void main() {
                 carried = carry;
                 parent_word = 0u;
                 // The count spawned, kept by word 50's bit 0 or a first shape up to 0x8000.
-                spawned = GameUintOf(count);
+                spawned = GameUint(count);
                 if ((DescriptionWord(description, 50u) & 1u) == 0u && !(0x8000u >= shape_word)) {
                     spawned = 0u;
                 }

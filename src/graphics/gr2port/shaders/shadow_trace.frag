@@ -55,11 +55,7 @@ uint GridWord(uint word, uint entries) {
     return word < end ? grid.words[min(word, end - 1u)] : 0xffffffffu;
 }
 
-// The game's conversion to an unsigned integer: NaN gives 0, other values are clamped to the uint
-// range.
-uint GameUint(float value) {
-    return isnan(value) ? 0u : uint(clamp(value, 0.0, 4294967040.0));
-}
+#include "game_math.glsl"
 
 // The scene's depth at a pixel, turned back to the game's.
 float SceneDepth(uvec2 pixel) {

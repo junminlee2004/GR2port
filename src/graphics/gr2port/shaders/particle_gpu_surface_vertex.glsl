@@ -11,10 +11,7 @@ float VertexConstant(uint word) {
     return DrawFloat(116u + word);
 }
 
-// The game's unsigned division: all ones for a divisor of 0.
-uint GameDivide(uint n, uint d) {
-    return d != 0u ? n / d : 0xffffffffu;
-}
+#include "game_math.glsl"
 
 // The window of map 0 to 3 that its texture coordinates span. Its time is the age t through the
 // power curve, or with flag 2 the time elapsed. With flag bits 6 and 7 the window scrolls, a random
