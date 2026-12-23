@@ -224,6 +224,30 @@ void WrittenBarrier(vk::CommandBuffer cmd) {
                       vk::AccessFlagBits2::eShaderStorageWrite);
 }
 
+// The occlusion's texels of a frame: below Original half its size, rounded up.
+vk::Extent2D OcclusionExtent(vk::Extent2D frame) {
+    return g_half_occlusion ? vk::Extent2D{(frame.width + 1) / 2, (frame.height + 1) / 2} : frame;
+}
+
+// The texels of a frame's first depth level, with at least one in the top level.
+vk::Extent2D LevelExtent(vk::Extent2D frame) {
+    return {std::max(frame.width / 2, DepthLevelMinSize),
+            std::max(frame.height / 2, DepthLevelMinSize)};
+}
+
+// Runs a compute program with groups of LinesGroupPixels over extent.
+template <typename Push>
+void Dispatch(vk::CommandBuffer cmd, const Pipeline& pipeline, vk::DescriptorSet set,
+              const Push& push, vk::Extent2D extent) {
+    const auto& dl = g_device->dispatch;
+    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline, dl);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, pipeline.layout, 0, set, {}, dl);
+    cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
+                      dl);
+    cmd.dispatch((extent.width + LinesGroupPixels - 1) / LinesGroupPixels,
+                 (extent.height + LinesGroupPixels - 1) / LinesGroupPixels, 1, dl);
+}
+
 Pipeline CreateSurfacePipeline(const Device& d, vk::Format depth_format,
                                std::span<const u32> fragment, vk::CullModeFlags cull) {
     static_assert(sizeof(SurfacePush) <= Catcher::Counts::Offset);
@@ -491,8 +515,7 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
     }
     const auto& dl = g_device->dispatch;
     // Half the scene's size rounds up, for a texel at each second pixel.
-    const vk::Extent2D occlusion_extent =
-        g_half_occlusion ? vk::Extent2D{(extent.width + 1) / 2, (extent.height + 1) / 2} : extent;
+    const vk::Extent2D occlusion_extent = OcclusionExtent(extent);
     const std::array<std::pair<std::array<Image, LineImages>*, vk::Extent2D>, 2> histories{{
         {&g_lines, extent},
         {&g_occlusion, occlusion_extent},
@@ -518,8 +541,7 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
     }
     g_memory->Destroy(g_depth_levels);
     // At least one texel in the top level.
-    const vk::Extent2D level_extent{std::max(extent.width / 2, DepthLevelMinSize),
-                                    std::max(extent.height / 2, DepthLevelMinSize)};
+    const vk::Extent2D level_extent = LevelExtent(extent);
     // Velocity::Record or the occlusion pass writes every texel of the levels, and the occlusion
     // pass alone reads them.
     g_depth_levels =
@@ -729,7 +751,6 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
 }
 
 void RecordLines(vk::CommandBuffer cmd, u64 address, bool comic, vk::Extent2D extent) {
-    const auto& dl = g_device->dispatch;
     const vk::Extent2D history = g_lines_drawn[(g_lines_image + 1) % LineImages];
     const FramePush push{
         .light = address + Scene::LightOffset,
@@ -740,13 +761,7 @@ void RecordLines(vk::CommandBuffer cmd, u64 address, bool comic, vk::Extent2D ex
         .history_size = {static_cast<float>(history.width), static_cast<float>(history.height)},
     };
     g_lines_drawn[g_lines_image] = extent;
-    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_lines_pipeline.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_lines_pipeline.layout, 0,
-                           g_lines_sets[g_lines_image], {}, dl);
-    cmd.pushConstants(g_lines_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push),
-                      &push, dl);
-    cmd.dispatch((extent.width + LinesGroupPixels - 1) / LinesGroupPixels,
-                 (extent.height + LinesGroupPixels - 1) / LinesGroupPixels, 1, dl);
+    Dispatch(cmd, g_lines_pipeline, g_lines_sets[g_lines_image], push, extent);
     WrittenBarrier(cmd);
 }
 
@@ -773,13 +788,7 @@ vk::DescriptorSet BeginDepthLevels(vk::CommandBuffer cmd) {
 
 void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bool behind,
                      bool levels) {
-    const auto& dl = g_device->dispatch;
-    const auto groups = [](u32 pixels) {
-        return (pixels + LinesGroupPixels - 1) / LinesGroupPixels;
-    };
-    // The texels of the frame's first level, as Resize sizes the levels for the scene's images.
-    const vk::Extent2D level{std::max(extent.width / 2, DepthLevelMinSize),
-                             std::max(extent.height / 2, DepthLevelMinSize)};
+    const vk::Extent2D level = LevelExtent(extent);
     const LevelPush level_push{
         .frame_size = {static_cast<s32>(extent.width), static_cast<s32>(extent.height)},
         .level_size = {static_cast<s32>(level.width), static_cast<s32>(level.height)},
@@ -787,25 +796,14 @@ void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bo
     if (!levels) {
         const vk::DescriptorSet set = BeginDepthLevels(cmd);
         // A group of the first level's dispatch also writes its texels of the levels above.
-        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_depth_level_pipeline.pipeline, dl);
-        cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_depth_level_pipeline.layout, 0,
-                               set, {}, dl);
-        cmd.pushConstants(g_depth_level_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0,
-                          sizeof(level_push), &level_push, dl);
-        cmd.dispatch(groups(level.width), groups(level.height), 1, dl);
+        Dispatch(cmd, g_depth_level_pipeline, set, level_push, level);
     }
     GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
                   vk::AccessFlagBits2::eShaderStorageWrite,
                   vk::PipelineStageFlagBits2::eComputeShader,
                   vk::AccessFlagBits2::eShaderSampledRead);
-    // The occlusion's texels of a frame: half its size rounds up, as Resize sizes the images.
-    const auto texels = [](vk::Extent2D frame) {
-        return g_half_occlusion ? vk::Extent2D{(frame.width + 1) / 2, (frame.height + 1) / 2}
-                                : frame;
-    };
-    const vk::Extent2D occlusion_extent = texels(extent);
     const vk::Extent2D history = g_occlusion_drawn[(g_lines_image + 1) % LineImages];
-    const vk::Extent2D history_texels = texels(history);
+    const vk::Extent2D history_texels = OcclusionExtent(history);
     const FramePush push{
         .light = address + Scene::LightOffset,
         .frame = g_lines_frame,
@@ -817,12 +815,8 @@ void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bo
         .level_size = level_push.level_size,
     };
     g_occlusion_drawn[g_lines_image] = extent;
-    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_occlusion_pipeline.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_occlusion_pipeline.layout, 0,
-                           g_occlusion_sets[g_lines_image], {}, dl);
-    cmd.pushConstants(g_occlusion_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0,
-                      sizeof(push), &push, dl);
-    cmd.dispatch(groups(occlusion_extent.width), groups(occlusion_extent.height), 1, dl);
+    Dispatch(cmd, g_occlusion_pipeline, g_occlusion_sets[g_lines_image], push,
+             OcclusionExtent(extent));
     WrittenBarrier(cmd);
 }
 
