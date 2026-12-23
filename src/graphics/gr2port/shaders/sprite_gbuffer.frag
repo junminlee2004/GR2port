@@ -31,8 +31,9 @@ void main() {
     DiscardFaint(combined.a);
     const vec2 place = FramePlace(draw, position);
     const float fade = DepthFade(draw, place, attr1.x);
-    color0 = CombinedColor(draw, attr0.rgb * combined.rgb, attr0.a * combined.a, fade, attr2.zw,
-                           attr3.z, floatBitsToUint(attr10.x));
+    const vec4 curved = CurvedColor(draw, attr0.rgb * combined.rgb, attr0.a * combined.a, fade,
+                                    attr2.zw, attr3.z, floatBitsToUint(attr10.x));
+    color0 = Premultiplied(draw, curved.rgb, curved.a);
     color1 = vec4(unpackHalf2x16(packHalf2x16(GBufferNormal(attr6.xyz))), 0.0, 0.0);
     // 1, 1, 1 and 0.1 as a half.
     color2 = vec4(1.0, 1.0, 1.0, 0.0999755859375);

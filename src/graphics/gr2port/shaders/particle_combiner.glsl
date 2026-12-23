@@ -231,13 +231,6 @@ vec4 CurvedColor(ParticleDraw draw, vec3 color, float particle_alpha, float fade
     return vec4(color, alpha);
 }
 
-// CurvedColor premultiplied.
-vec4 CombinedColor(ParticleDraw draw, vec3 color, float particle_alpha, float fade, vec2 vector,
-                   float value, uint curve_offset) {
-    const vec4 curved = CurvedColor(draw, color, particle_alpha, fade, vector, value, curve_offset);
-    return Premultiplied(draw, curved.rgb, curved.a);
-}
-
 // The colour and alpha through ApplyCurve with no fade, the alpha times c_materialAttr2.w.
 vec4 UnfadedCurved(ParticleDraw draw, vec3 color, float alpha, vec2 vector, float value,
                    uint curve_offset) {
