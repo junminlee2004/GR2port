@@ -30,4 +30,9 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 /// Any thread: the casting share and cascade ends of quality from the game's next frame on.
 void SetQuality(Settings::Quality quality);
 
+/// Any thread: the first cascade that draws the simpler copies of static casters
+/// (Meshes::Mesh::shadow_chunks): the last, and from Medium down the second, whose edges move by
+/// up to a cell of the copies' grid and where a part thinner than a cell can cast no shadow.
+u32 SimplerFrom();
+
 } // namespace Gr2Port::ShadowDistance
