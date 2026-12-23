@@ -951,8 +951,8 @@ void ClearItems(HWND combo) {
     g_items.erase(combo);
 }
 
-int Tell(HWND window, const wchar_t* text, const wchar_t* title, UINT style) {
-    return MessageBoxW(window, Language::Text(text).c_str(), Language::Text(title).c_str(), style);
+int Tell(HWND window, const Phrase& text, const wchar_t* title, UINT style) {
+    return MessageBoxW(window, text.Shown().c_str(), Language::Text(title).c_str(), style);
 }
 
 std::wstring Text(HWND control) {
@@ -1240,13 +1240,10 @@ void ImportSave(HWND window) {
         Tell(window, L"No savedata found.", L"Import Save", MB_OK | MB_ICONWARNING);
         return;
     }
-    const std::wstring title = Language::Text(L"Import Save");
-    const std::array<std::wstring, 1> from{found.wstring()};
-    if (MessageBoxW(window,
-                    Language::Text(
-                        L"Import save?\n{0}\n\nYour current save folder will be backed up.", from)
-                        .c_str(),
-                    title.c_str(), MB_YESNO | MB_ICONQUESTION) != IDYES) {
+    if (Tell(window,
+             Phrase{L"Import save?\n{0}\n\nYour current save folder will be backed up.",
+                    {found.wstring()}},
+             L"Import Save", MB_YESNO | MB_ICONQUESTION) != IDYES) {
         return;
     }
     SetCursor(LoadCursorA(nullptr, IDC_WAIT));
@@ -1259,11 +1256,9 @@ void ImportSave(HWND window) {
     } else if (backup->empty()) {
         Tell(window, L"The save was imported.", L"Import Save", MB_OK | MB_ICONINFORMATION);
     } else {
-        const std::array<std::wstring, 1> kept{backup->wstring()};
-        MessageBoxW(
-            window,
-            Language::Text(L"The save was imported. Your earlier saves are in\n{0}", kept).c_str(),
-            title.c_str(), MB_OK | MB_ICONINFORMATION);
+        Tell(window,
+             Phrase{L"The save was imported. Your earlier saves are in\n{0}", {backup->wstring()}},
+             L"Import Save", MB_OK | MB_ICONINFORMATION);
     }
 }
 
@@ -3135,10 +3130,8 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
                 break;
             }
             if (!GameCheck::HoldsGame(*folder)) {
-                const std::array<std::wstring, 1> named{folder->wstring()};
-                MessageBoxW(window,
-                            Language::Text(L"No game or update was found in\n{0}", named).c_str(),
-                            Language::Text(L"Game Folder").c_str(), MB_OK | MB_ICONWARNING);
+                Tell(window, Phrase{L"No game or update was found in\n{0}", {folder->wstring()}},
+                     L"Game Folder", MB_OK | MB_ICONWARNING);
                 break;
             }
             SetWindowTextW(Item(dialog, IdGameFolder), folder->c_str());
@@ -3247,14 +3240,12 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
                     pad ? std::string_view{}
                         : InputOwner(inputs, keys, dialog.hotkeys, {}, TrophyListName);
                 !owner.empty()) {
-                const std::array<std::wstring, 3> values{
-                    CombinationText(inputs, false, {}), Language::Text(Common::UTF8ToUTF16W(owner)),
-                    Language::Text(L"Trophy List in Game")};
-                MessageBoxW(
-                    window,
-                    Language::Text(L"{0} is already used by {1}; {2} keeps its key.", values)
-                        .c_str(),
-                    Language::Text(L"Trophies").c_str(), MB_OK | MB_ICONWARNING);
+                Tell(window,
+                     Phrase{L"{0} is already used by {1}; {2} keeps its key.",
+                            {CombinationText(inputs, false, {}),
+                             Language::Text(Common::UTF8ToUTF16W(owner)),
+                             Language::Text(L"Trophy List in Game")}},
+                     L"Trophies", MB_OK | MB_ICONWARNING);
             } else if (!inputs.empty()) {
                 dialog.trophy_list[pad] = std::move(inputs);
                 ShowTrophyList(dialog);
