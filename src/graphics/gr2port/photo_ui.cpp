@@ -224,22 +224,17 @@ bool WindowOpen() {
 
 } // namespace
 
-void Install(VAddr module_base) {
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_base.store(module_base, std::memory_order_relaxed);
+    if (!Hooks::Hooked(
+            Hooks::ObserveEntry(module_base, CameraFrame, c, capacity, &OnCameraFrame, 0))) {
+        LOG_ERROR(Render_Vulkan, "GR2port: the photo mode's frame is not the expected code");
+    }
 }
 
 bool CameraOut() {
     const VAddr base = g_base.load(std::memory_order_relaxed);
     return base != 0 && *Hooks::Code(base, CameraOutByte) != 0;
-}
-
-bool WatchCamera(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
-    if (!Hooks::Hooked(
-            Hooks::ObserveEntry(module_base, CameraFrame, c, capacity, &OnCameraFrame, 0))) {
-        LOG_ERROR(Render_Vulkan, "GR2port: the photo mode's frame is not the expected code");
-        return false;
-    }
-    return true;
 }
 
 u32 Filter() {

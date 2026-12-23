@@ -21,8 +21,8 @@ namespace Gr2Port::PhotoUi {
 /// The start of the keys of the added rows' texts.
 inline constexpr char KeyPrefix[] = "gr2port_photo_";
 
-/// At the executable's load.
-void Install(VAddr module_base);
+/// At the executable's load. Notes the camera each frame of photo mode, for Filter.
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Adds the Hide UI and Rotate Camera rows to the control list. ExitRows' text hook calls
 /// FindText.
@@ -40,9 +40,6 @@ bool CameraOut();
 
 /// The filters of photo mode.
 inline constexpr u32 Filters = 5;
-
-/// Notes the camera each frame of photo mode, for Filter.
-bool WatchCamera(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Any thread: the filter the player picked while the camera is out, else Filters. Hide UI gives
 /// Filters too: the viewfinder's filter would stand alone as a square in the middle of the screen.
