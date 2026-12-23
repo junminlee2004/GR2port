@@ -5,11 +5,9 @@
 // skin stream and the palette of bones, each three rows of a 3x4 matrix.
 
 #include "enemy_vertex.glsl"
-
-// A bone's row as one load of four words.
-layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer EnemyRow {
-    uvec4 row;
-};
+// Its rows only: the mesh's weights, bones and palette are read below.
+#define SKIN_PALETTE_BONES_ONLY
+#include "skin_palette.glsl"
 
 // The skin stream at the vertex: four RGBA16 FLOAT weights, then four RGBA16 SINT bone indices.
 vec4 SkinWeights(EnemyMesh mesh) {
@@ -30,7 +28,7 @@ vec4 BoneRow(EnemyMesh mesh, uint bone, uint row) {
     const uint count = mesh.stride >> 16;
     const bool inside = count == 0u || bone < count;
     const uvec4 words =
-        EnemyRow(AddressAt(mesh.palette, 48u * (inside ? bone : 0u) + 16u * row)).row;
+        SkinRow(AddressAt(mesh.palette, 48u * (inside ? bone : 0u) + 16u * row)).row;
     return inside ? uintBitsToFloat(words) : vec4(0.0);
 }
 
@@ -43,7 +41,10 @@ vec4 BlendedRow(EnemyMesh mesh, vec4 weights, uvec4 bones, uint row) {
     return blended;
 }
 
-// A blended row times the point, with 1 as its fourth component.
-float SkinnedRow(vec4 row, vec3 point) {
-    return row.z * point.z + (row.y * point.y + (row.x * point.x + row.w));
+// The three rows of the vertex's four bones, blended by its weights.
+mat3x4 BlendedBones(EnemyMesh mesh) {
+    const vec4 weights = SkinWeights(mesh);
+    const uvec4 bones = SkinBones(mesh);
+    return mat3x4(BlendedRow(mesh, weights, bones, 0u), BlendedRow(mesh, weights, bones, 1u),
+                  BlendedRow(mesh, weights, bones, 2u));
 }

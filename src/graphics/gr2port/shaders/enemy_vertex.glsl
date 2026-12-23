@@ -9,11 +9,9 @@
 
 #extension GL_EXT_buffer_reference : require
 #include "address.glsl"
-
-layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer EnemyConstants {
-    float constants[];
-};
 #include "enemy_mesh.glsl"
+#include "vertex_matrices.glsl"
+
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer EnemyWords {
     uint words[];
 };
@@ -108,41 +106,22 @@ uvec4 ElementWords(EnemyMesh mesh, uint element) {
     return uvec4(0u, 0u, 0u, one);
 }
 
-// Row `row` of the column-major 4x4 matrix at constant `first` times the point, with 1 as its
-// fourth component, in the order of operations of the game's programs.
-float PointRow(EnemyConstants constants, uint first, uint row, vec3 point) {
-    const uint at = first + row;
-    return constants.constants[at] * point.x +
-           (constants.constants[at + 4u] * point.y +
-            (constants.constants[at + 8u] * point.z + constants.constants[at + 12u]));
+vec4 ElementVec4(EnemyMesh mesh, uint element) {
+    return uintBitsToFloat(ElementWords(mesh, element));
 }
 
-// Row `row` of the matrix's upper 3x3 times the direction.
-float DirectionRow(EnemyConstants constants, uint first, uint row, vec3 direction) {
-    const uint at = first + row;
-    return constants.constants[at] * direction.x +
-           (constants.constants[at + 4u] * direction.y +
-            constants.constants[at + 8u] * direction.z);
+vec3 ElementVec3(EnemyMesh mesh, uint element) {
+    return uintBitsToFloat(ElementWords(mesh, element).xyz);
 }
 
-vec3 TransformPoint(EnemyConstants constants, uint first, vec3 point) {
-    return vec3(PointRow(constants, first, 0u, point), PointRow(constants, first, 1u, point),
-                PointRow(constants, first, 2u, point));
+// The mesh's normal, which is stored from 0 to 1.
+vec3 EnemyNormal(EnemyMesh mesh) {
+    return 2.0 * ElementVec3(mesh, mesh.elements[SemanticNormal]) + -1.0;
 }
 
-vec3 TransformDirection(EnemyConstants constants, uint first, vec3 direction) {
-    return vec3(DirectionRow(constants, first, 0u, direction),
-                DirectionRow(constants, first, 1u, direction),
-                DirectionRow(constants, first, 2u, direction));
-}
-
-// The clip position through the matrix at constant `first`, OpenGL depth (-w near to w far) turned
-// to reverse depth (1 near to 0 far).
-vec4 ClipPosition(EnemyConstants constants, uint first, vec3 point) {
-    const float z = PointRow(constants, first, 2u, point);
-    const float w = PointRow(constants, first, 3u, point);
-    return vec4(PointRow(constants, first, 0u, point), PointRow(constants, first, 1u, point),
-                0.5 * (w - z), w);
+// 16-bit integer texture coordinates, which the game's programs scale by 1/1024.
+vec2 ElementTexcoord(EnemyMesh mesh, uint element) {
+    return vec2(ivec2(ElementWords(mesh, element).xy)) * (1.0 / 1024.0);
 }
 
 #endif

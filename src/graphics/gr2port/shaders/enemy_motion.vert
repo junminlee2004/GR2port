@@ -8,7 +8,7 @@
 #extension GL_GOOGLE_include_directive : require
 
 #define ENEMY_MOTION
-#include "enemy_boss.glsl"
+#include "enemy_body.glsl"
 #include "enemy_skin.glsl"
 #ifdef ENEMY_WARP
 #include "warp_edge.glsl"
@@ -31,7 +31,7 @@ layout(location = 9) out vec3 last_clip;
 
 void main() {
     const Address draw = DrawAddress();
-    EnemyConstants constants = EnemyConstants(draw);
+    VertexConstants constants = VertexConstants(draw);
     EnemyWords words = EnemyWords(draw);
     EnemyMesh mesh = EnemyMesh(AddressAt(draw, EnemyMeshOffset));
     gl_Position = vec4(0.0);
@@ -49,22 +49,15 @@ void main() {
     }
 #endif
     const uint kind = program >> 1;
-    vec3 position = uintBitsToFloat(ElementWords(mesh, mesh.elements[SemanticPosition]).xyz);
+    vec3 position = ElementVec3(mesh, mesh.elements[SemanticPosition]);
     if ((program & 1u) != 0u) {
-        const vec4 weights = SkinWeights(mesh);
-        const uvec4 bones = SkinBones(mesh);
-        const vec4 row0 = BlendedRow(mesh, weights, bones, 0u);
-        const vec4 row1 = BlendedRow(mesh, weights, bones, 1u);
-        const vec4 row2 = BlendedRow(mesh, weights, bones, 2u);
-        position = vec3(SkinnedRow(row0, position), SkinnedRow(row1, position),
-                        SkinnedRow(row2, position));
+        position = SkinnedPoint(BlendedBones(mesh), position);
     }
     // The bodies' displacement along the unskinned normal, placed by texture coordinates 3, the
     // boss's by coordinates 1.
     if (kind != ProgramCore && (words.words[Flags] & FlagDisplace) != 0u) {
-        const vec4 color = uintBitsToFloat(ElementWords(mesh, mesh.elements[SemanticColor]));
-        const vec3 normal =
-            2.0 * uintBitsToFloat(ElementWords(mesh, mesh.elements[SemanticNormal]).xyz) + -1.0;
+        const vec4 color = ElementVec4(mesh, mesh.elements[SemanticColor]);
+        const vec3 normal = EnemyNormal(mesh);
         const vec2 place =
             Texcoord(mesh, kind == ProgramBoss ? SemanticTexcoord1 : SemanticTexcoord3);
         position = Displaced(constants, mesh, position, normal, place, color.r);

@@ -23,17 +23,18 @@ const uint Flags = 65u;
 const uint FlagDisplace = 0x4000u;
 
 const uint SemanticColor = 3u;
+const uint SemanticTexcoord1 = 9u;
 const uint SemanticTexcoord2 = 10u;
 const uint SemanticTexcoord3 = 11u;
+const uint SemanticBinormal = 15u;
 
-// 16-bit integer texture coordinates, which the game's programs scale by 1/1024.
 vec2 Texcoord(EnemyMesh mesh, uint semantic) {
-    return vec2(ivec2(ElementWords(mesh, mesh.elements[semantic]).xy)) * (1.0 / 1024.0);
+    return ElementTexcoord(mesh, mesh.elements[semantic]);
 }
 
 // The position moved along the normal by the displacement map, read through the Texture matrix
 // and taken from -1 to 1, times DispIntensity and the vertex colour's red.
-vec3 Displaced(EnemyConstants constants, EnemyMesh mesh, vec3 position, vec3 normal,
+vec3 Displaced(VertexConstants constants, EnemyMesh mesh, vec3 position, vec3 normal,
                vec2 texcoord, float red) {
     const vec2 place = vec2(constants.constants[Texture] * texcoord.x +
                                 (constants.constants[Texture + 4u] * texcoord.y +
@@ -48,9 +49,4 @@ vec3 Displaced(EnemyConstants constants, EnemyMesh mesh, vec3 position, vec3 nor
             .x;
     const float amount = constants.constants[DispIntensity] * red * (2.0 * height + -1.0);
     return normal * amount + position;
-}
-
-// The vector over its length, in the order of operations of the game's programs.
-vec3 Normalized(vec3 v) {
-    return (1.0 / sqrt(v.z * v.z + (v.y * v.y + v.x * v.x))) * v;
 }
