@@ -31,11 +31,6 @@ void AddGuestCode(VAddr start, u64 size);
 /// Whether address lies in guest code.
 bool IsGuestCode(VAddr address);
 
-/// Recompiled mode, before LoadLibrary: keeps the function at [address, address + size) out of
-/// the recompiled C, so that writes to its code while the game runs take effect. A range given
-/// after LoadLibrary changes nothing.
-void Exclude(VAddr address, u64 size);
-
 /// Recompiled mode: makes a write to guest code at [address, address + size) take effect.
 void Invalidate(VAddr address, u64 size);
 

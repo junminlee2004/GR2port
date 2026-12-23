@@ -72,8 +72,8 @@ u8* g_arena = nullptr;
 u64 g_arena_used = 0;
 std::mutex g_arena_mutex;
 
-// The runtime reads the excluded ranges as it loads the library and keeps a table of 64, which
-// aborts when full. The HUD switches are excluded again with each settings change.
+// Set once the runtime has loaded the library: its hooks and its check of code writes work only
+// from then on.
 bool g_loaded = false;
 
 // A fiber's host stack: the recompiled code takes a frame of it for each guest call.
@@ -204,12 +204,6 @@ void AddGuestCode(VAddr start, u64 size) {
 
 bool IsGuestCode(VAddr address) {
     return guest_cpu_is_guest(address) != 0;
-}
-
-void Exclude(VAddr address, u64 size) {
-    if (!g_loaded) {
-        guest_cpu_recomp_exclude(address, size);
-    }
 }
 
 void Invalidate(VAddr address, u64 size) {
@@ -432,8 +426,6 @@ void AddGuestCode(VAddr, u64) {}
 bool IsGuestCode(VAddr) {
     return false;
 }
-
-void Exclude(VAddr, u64) {}
 
 void Invalidate(VAddr, u64) {}
 
