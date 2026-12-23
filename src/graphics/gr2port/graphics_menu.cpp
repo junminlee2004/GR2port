@@ -300,6 +300,15 @@ Names Choices(std::initializer_list<const char*> names) {
     return Names(names.begin(), names.end());
 }
 
+// The names of choices, in their order.
+Names NamesOf(const auto& choices) {
+    Names names;
+    for (const auto& choice : choices) {
+        names.emplace_back(choice.name);
+    }
+    return names;
+}
+
 Names SwitchNames(const Values&) {
     return Choices({"On", "Off"});
 }
@@ -402,12 +411,22 @@ std::vector<Window::Size> Resolutions(const Values& values) {
     return sizes;
 }
 
+// English text in the language the game shows, with value in the place of its {0}.
+std::string Filled(std::string_view english, std::string_view value) {
+    std::string text = Shown(english);
+    text.replace(text.find("{0}"), 3, value);
+    return text;
+}
+
+std::string SizeName(u32 width, u32 height) {
+    return std::to_string(width) + " x " + std::to_string(height);
+}
+
 // Automatic, with the nits the display tells where it tells them, then the levels.
 Names NitNames(const Settings::NitLevels& levels, float own) {
     Names names{"Automatic"};
     if (own > 0.0f) {
-        names[0] = Shown(AutomaticName);
-        names[0].replace(names[0].find("{0}"), 3, std::to_string(std::lround(own)) + " nits");
+        names[0] = Filled(AutomaticName, std::to_string(std::lround(own)) + " nits");
     }
     for (int choice = 1; choice < levels.Count(); ++choice) {
         names.push_back(std::to_string(levels.Nits(choice)) + " nits");
@@ -426,10 +445,7 @@ Names PercentNames(const Settings::PercentLevels& levels) {
 const auto Table = std::to_array<Setting>({
     {"Preset",
      [](const Values&) {
-         Names names;
-         for (const Settings::Preset& preset : Settings::Presets) {
-             names.emplace_back(preset.name);
-         }
+         Names names = NamesOf(Settings::Presets);
          names.emplace_back("Custom");
          return names;
      },
@@ -698,13 +714,7 @@ const auto Table = std::to_array<Setting>({
      "How far away objects are drawn, and props such as benches and barrels.",
      {Effect::Minor, Effect::Moderate, Effect::Minor}},
     {"Upscaler",
-     [](const Values&) {
-         Names names;
-         for (const UpscalerChoice& choice : UpscalerChoices()) {
-             names.emplace_back(choice.name);
-         }
-         return names;
-     },
+     [](const Values&) { return NamesOf(UpscalerChoices()); },
      [](const Values& values) {
          const std::vector<UpscalerChoice> choices = UpscalerChoices();
          const auto found =
@@ -728,9 +738,9 @@ const auto Table = std::to_array<Setting>({
          for (size_t i = 0; i < names.size(); ++i) {
              const float ratio = Settings::UpscaleRatio(static_cast<Settings::UpscaleQuality>(i));
              names[i] = Shown(names[i]) + " (" +
-                        std::to_string(Settings::SceneSize(picture.width, ratio, round_up)) +
-                        " x " +
-                        std::to_string(Settings::SceneSize(picture.height, ratio, round_up)) + ")";
+                        SizeName(Settings::SceneSize(picture.width, ratio, round_up),
+                                 Settings::SceneSize(picture.height, ratio, round_up)) +
+                        ")";
          }
          return names;
      },
@@ -786,13 +796,7 @@ const auto Table = std::to_array<Setting>({
      "more input delay.",
      {Effect::Major, Effect::Moderate, Effect::Major}},
     {"Low Latency",
-     [](const Values&) {
-         Names names;
-         for (const LowLatencyChoice& choice : LowLatencyChoices()) {
-             names.emplace_back(choice.name);
-         }
-         return names;
-     },
+     [](const Values&) { return NamesOf(LowLatencyChoices()); },
      [](const Values& values) {
          // A mode the GPU lacks runs as Universal, the last choice.
          const std::vector<LowLatencyChoice> choices = LowLatencyChoices();
@@ -808,13 +812,7 @@ const auto Table = std::to_array<Setting>({
      "on any graphics card.",
      {Effect::Minor, Effect::NoEffect, Effect::Major}},
     {"Aspect Ratio",
-     [](const Values&) {
-         Names names;
-         for (const GamePatches::Aspect& aspect : GamePatches::Aspects) {
-             names.emplace_back(aspect.name);
-         }
-         return names;
-     },
+     [](const Values&) { return NamesOf(GamePatches::Aspects); },
      [](const Values& values) { return GamePatches::AspectChoice(values.game.aspect); },
      [](Values& values, int choice) {
          values.game.aspect = std::string(GamePatches::Aspects[choice].name);
@@ -827,15 +825,9 @@ const auto Table = std::to_array<Setting>({
     {"Resolution",
      [](const Values&) {
          // The sizes, then each as an internal resolution.
-         Names names;
+         Names names = NamesOf(GamePatches::RenderSizes);
          for (const GamePatches::RenderSize& size : GamePatches::RenderSizes) {
-             names.emplace_back(size.name);
-         }
-         const std::string internal = Shown(InternalName);
-         for (const GamePatches::RenderSize& size : GamePatches::RenderSizes) {
-             std::string name = internal;
-             name.replace(name.find("{0}"), 3, size.name);
-             names.push_back(std::move(name));
+             names.push_back(Filled(InternalName, size.name));
          }
          return names;
      },
@@ -860,9 +852,7 @@ const auto Table = std::to_array<Setting>({
          // Off, then the target frame rates, whose numbers no language changes.
          Names names{"Off"};
          for (const u32 fps : {30u, 60u, 120u, 144u}) {
-             std::string name = Shown(TargetName);
-             name.replace(name.find("{0}"), 3, std::to_string(fps));
-             names.push_back(std::move(name));
+             names.push_back(Filled(TargetName, std::to_string(fps)));
          }
          return names;
      },
@@ -893,12 +883,9 @@ const auto Table = std::to_array<Setting>({
      [](const Values& values) {
          // Automatic, with the monitor's desktop mode, then the monitor's sizes.
          const Window::Size desktop = Window::MonitorDesktopSize();
-         std::string automatic = Shown(AutomaticName);
-         automatic.replace(automatic.find("{0}"), 3,
-                           std::to_string(desktop.width) + " x " + std::to_string(desktop.height));
-         Names names{std::move(automatic)};
+         Names names{Filled(AutomaticName, SizeName(desktop.width, desktop.height))};
          for (const Window::Size& size : Resolutions(values)) {
-             names.push_back(std::to_string(size.width) + " x " + std::to_string(size.height));
+             names.push_back(SizeName(size.width, size.height));
          }
          return names;
      },
