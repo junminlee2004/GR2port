@@ -181,12 +181,11 @@ u32 Want(const Scene::Room& room, const Scene::Room& used, const Scene::Room& pa
     bool grows = false;
     u32 past_items = 0;
     for (u32 Scene::Room::* count : Scene::RoomCounts) {
-        // Doubled until a quarter of it is spare with what the frame had, so that frames which
-        // grow a little at a time never fill it.
+        // Doubled until more than a quarter of it is spare with what the frame had, so that frames
+        // which grow a little at a time never fill it.
         const u64 all = u64{used.*count} + past.*count;
-        const u64 spare = all / 3 * 4 + all % 3 + 1;
         u64 grown = std::max(room.*count, 1u);
-        while (grown < spare) {
+        while (grown * 3 <= all * 4) {
             grown *= 2;
         }
         wanted.*count = static_cast<u32>(std::min<u64>(grown, ~0u));
