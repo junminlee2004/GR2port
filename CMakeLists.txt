@@ -480,6 +480,10 @@ set(SYSTEM_LIBS src/core/libraries/system/commondialog.cpp
                 src/core/libraries/ngs2/ngs2_report.h
                 src/core/libraries/ngs2/ngs2_mixer.cpp
                 src/core/libraries/ngs2/ngs2_mixer.h
+                src/core/libraries/ngs2/ngs2_mixer_effects.cpp
+                src/core/libraries/ngs2/ngs2_mixer_reverb.cpp
+                src/core/libraries/ngs2/ngs2_mixer_sampler.cpp
+                src/core/libraries/ngs2/ngs2_mixer_state.h
                 src/core/libraries/ngs2/ngs2_vag_coefs.h
                 src/core/libraries/game_live_streaming/gamelivestreaming.cpp
                 src/core/libraries/game_live_streaming/gamelivestreaming.h
