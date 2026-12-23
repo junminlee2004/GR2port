@@ -956,6 +956,12 @@ void AddText(HWND combo, Phrase text) {
     g_items[combo].push_back(std::move(text));
 }
 
+void AddTexts(HWND combo, std::span<const wchar_t* const> texts) {
+    for (const wchar_t* text : texts) {
+        AddText(combo, text);
+    }
+}
+
 void ClearItems(HWND combo) {
     SendMessageW(combo, CB_RESETCONTENT, 0, 0);
     g_items.erase(combo);
@@ -2551,9 +2557,7 @@ void Build(HWND window, Dialog& dialog) {
         graphics_order.push_back(MakeControl(dialog, graphics_page, page_origin, WC_COMBOBOXW, L"",
                                              CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, row.combo,
                                              ChoiceLeft, top, ChoiceWidth, ComboListHeight));
-        for (const wchar_t* choice : row.choices) {
-            AddText(Item(dialog, row.combo), choice);
-        }
+        AddTexts(Item(dialog, row.combo), row.choices);
     }
     for (size_t i = 0; i < GraphicsSwitches.size(); ++i) {
         graphics_order.push_back(
@@ -3010,12 +3014,8 @@ void Build(HWND window, Dialog& dialog) {
     for (const Monitor& monitor : dialog.monitors) {
         AddText(Item(dialog, IdMonitor), monitor.label);
     }
-    for (const wchar_t* name : VSyncNames) {
-        AddText(Item(dialog, IdVSync), name);
-    }
-    for (const wchar_t* name : SwitchChoices) {
-        AddText(Item(dialog, IdHdr), name);
-    }
+    AddTexts(Item(dialog, IdVSync), VSyncNames);
+    AddTexts(Item(dialog, IdHdr), SwitchChoices);
     for (const std::string_view name : AudioDevices::Backends) {
         AddText(Item(dialog, IdAudioBackend), Phrase{L"{0}", {Common::UTF8ToUTF16W(name)}});
     }
@@ -3036,21 +3036,11 @@ void Build(HWND window, Dialog& dialog) {
     for (const wchar_t* fps : DynamicResolutionTargets) {
         AddText(Item(dialog, IdDynamicResolution), Phrase{L"{0} FPS Target", {fps}});
     }
-    for (const wchar_t* name : UpscalerChoices) {
-        AddText(Item(dialog, IdUpscaler), name);
-    }
-    for (const wchar_t* name : UpscaleQualityChoices) {
-        AddText(Item(dialog, IdUpscaleQuality), name);
-    }
-    for (const wchar_t* name : FrameGenerationChoices) {
-        AddText(Item(dialog, IdFrameGeneration), name);
-    }
-    for (const wchar_t* name : LowLatencyChoices) {
-        AddText(Item(dialog, IdLowLatency), name);
-    }
-    for (const wchar_t* name : CrashCatcherChoices) {
-        AddText(Item(dialog, IdCrashCatcher), name);
-    }
+    AddTexts(Item(dialog, IdUpscaler), UpscalerChoices);
+    AddTexts(Item(dialog, IdUpscaleQuality), UpscaleQualityChoices);
+    AddTexts(Item(dialog, IdFrameGeneration), FrameGenerationChoices);
+    AddTexts(Item(dialog, IdLowLatency), LowLatencyChoices);
+    AddTexts(Item(dialog, IdCrashCatcher), CrashCatcherChoices);
     // Each language is named in itself, whatever the language in use.
     for (const int language : Language::Listed()) {
         AddText(Item(dialog, IdLanguage), Phrase{L"{0}", {Language::WideName(language)}});

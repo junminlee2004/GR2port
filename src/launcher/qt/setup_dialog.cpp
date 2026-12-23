@@ -680,6 +680,12 @@ void AddText(Dialog& dialog, QComboBox* combo, Phrase text) {
     dialog.items[combo].push_back(std::move(text));
 }
 
+void AddTexts(Dialog& dialog, QComboBox* combo, std::span<const std::string_view> texts) {
+    for (const std::string_view text : texts) {
+        AddText(dialog, combo, text);
+    }
+}
+
 void ClearItems(Dialog& dialog, QComboBox* combo) {
     combo->clear();
     dialog.items.erase(combo);
@@ -1739,9 +1745,7 @@ void BuildGraphics(Dialog& dialog, QWidget* page) {
                   Place(page, LabelLeft, top, ChoiceLabelWidth, ComboHeight));
         QComboBox* const combo =
             MakeCombo(page, Place(page, ChoiceLeft, top, ChoiceWidth, ComboHeight));
-        for (const std::string_view choice : choices) {
-            AddText(dialog, combo, choice);
-        }
+        AddTexts(dialog, combo, choices);
         return combo;
     };
     dialog.shadows = row("Shadows", ShadowChoices);
@@ -2537,12 +2541,8 @@ void Build(Dialog& dialog) {
     for (const Monitor& monitor : dialog.monitors) {
         AddText(dialog, dialog.monitor, monitor.label);
     }
-    for (const std::string_view name : VSyncNames) {
-        AddText(dialog, dialog.vsync, name);
-    }
-    for (const std::string_view name : SwitchChoices) {
-        AddText(dialog, dialog.hdr, name);
-    }
+    AddTexts(dialog, dialog.vsync, VSyncNames);
+    AddTexts(dialog, dialog.hdr, SwitchChoices);
     for (const std::string_view name : AudioDevices::Backends) {
         AddText(dialog, dialog.audio_backend, Phrase{"{0}", {std::string{name}}});
     }
@@ -2565,9 +2565,7 @@ void Build(Dialog& dialog) {
     for (const Settings::Upscaler upscaler : ListedUpscalers()) {
         AddText(dialog, dialog.upscaler, UpscalerChoices[static_cast<std::size_t>(upscaler)]);
     }
-    for (const std::string_view name : UpscaleQualityChoices) {
-        AddText(dialog, dialog.upscale_quality, name);
-    }
+    AddTexts(dialog, dialog.upscale_quality, UpscaleQualityChoices);
     // Off, then the versions this build offers. Only the last can be left out, so each row's index
     // stays 1 more than its version.
     for (std::size_t i = 0; i < FrameGenerationChoices.size(); ++i) {
@@ -2575,12 +2573,8 @@ void Build(Dialog& dialog) {
             AddText(dialog, dialog.frame_generation, FrameGenerationChoices[i]);
         }
     }
-    for (const std::string_view name : LowLatencyChoices) {
-        AddText(dialog, dialog.low_latency, name);
-    }
-    for (const std::string_view name : CrashCatcherChoices) {
-        AddText(dialog, dialog.crash_catcher, name);
-    }
+    AddTexts(dialog, dialog.low_latency, LowLatencyChoices);
+    AddTexts(dialog, dialog.crash_catcher, CrashCatcherChoices);
     // Each language is listed by its own name.
     for (const int language : Language::Listed()) {
         AddText(dialog, dialog.language, Phrase{"{0}", {Language::Name(language)}});
