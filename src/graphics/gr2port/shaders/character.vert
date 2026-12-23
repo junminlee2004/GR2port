@@ -4,10 +4,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
-// MergedDraws' merged runs: the base instance is the run's first record, and an index holds the
-// draw's record from there in its upper 16 bits and the vertex in its lower 16.
-#define VERTEX_INDEX (uint(gl_VertexIndex) & 0xffffu)
-#define DRAW_RECORD (uint(gl_BaseInstance) + (uint(gl_VertexIndex) >> 16))
+#include "merged_index.glsl"
 #include "scene.glsl"
 #include "vertex.glsl"
 #ifdef CHARACTER_WARP

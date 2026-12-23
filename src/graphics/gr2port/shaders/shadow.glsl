@@ -11,8 +11,7 @@
 #define VERTEX_INDEX uint(gl_VertexIndex)
 #define DRAW_RECORD uint(gl_BaseInstance)
 #else
-#define VERTEX_INDEX (uint(gl_VertexIndex) & 0xffffu)
-#define DRAW_RECORD (uint(gl_BaseInstance) + (uint(gl_VertexIndex) >> 16))
+#include "merged_index.glsl"
 #endif
 #include "scene.glsl"
 #include "shadow_budget.glsl"
