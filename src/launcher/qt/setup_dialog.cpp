@@ -930,10 +930,16 @@ Phrase PadId(std::string_view guid) {
     return {"ID: {0}", {std::string(guid.substr(guid.size() > 16 ? guid.size() - 16 : 0))}};
 }
 
+// The gamepad the Active Gamepad list shows, or null when it shows none.
+const Pad* ActivePad(const Dialog& dialog) {
+    const int shown = dialog.active_pad->currentIndex();
+    return shown >= 0 && shown < static_cast<int>(dialog.pads.size()) ? &dialog.pads[shown]
+                                                                      : nullptr;
+}
+
 void ShowActivePadId(Dialog& dialog) {
-    const int pad = dialog.active_pad->currentIndex();
-    const bool listed = pad >= 0 && pad < static_cast<int>(dialog.pads.size());
-    SetText(dialog, dialog.active_pad_id, listed ? PadId(dialog.pads[pad].guid) : Phrase{"n/a"});
+    const Pad* const pad = ActivePad(dialog);
+    SetText(dialog, dialog.active_pad_id, pad != nullptr ? PadId(pad->guid) : Phrase{"n/a"});
 }
 
 void ShowDefaultPad(Dialog& dialog) {
@@ -951,10 +957,8 @@ void ShowPads(Dialog& dialog) {
     if (!dialog.gamepads_started) {
         dialog.gamepads_started = SDL_InitSubSystem(SDL_INIT_GAMEPAD);
     }
-    const int shown = dialog.active_pad->currentIndex();
-    const std::string kept = shown >= 0 && shown < static_cast<int>(dialog.pads.size())
-                                 ? dialog.pads[shown].guid
-                                 : Input::SelectedPad::Guid();
+    const Pad* const shown = ActivePad(dialog);
+    const std::string kept = shown != nullptr ? shown->guid : Input::SelectedPad::Guid();
     dialog.pads = dialog.gamepads_started ? ListPads() : std::vector<Pad>{};
     ClearItems(dialog, dialog.active_pad);
     if (dialog.pads.empty()) {
@@ -1003,9 +1007,8 @@ void SaveController(const Dialog& dialog) {
     CoreSettings.SetGyroDeadzone(dialog.gyro_deadzone->value(), false);
     CoreSettings.SetDefaultControllerId(dialog.default_pad);
     CoreSettings.Save();
-    const int pad = dialog.active_pad->currentIndex();
-    if (dialog.pad_picked && pad >= 0 && pad < static_cast<int>(dialog.pads.size())) {
-        Input::SelectedPad::Set(dialog.pads[pad].guid);
+    if (const Pad* const pad = ActivePad(dialog); dialog.pad_picked && pad != nullptr) {
+        Input::SelectedPad::Set(pad->guid);
     }
     std::vector<ConfigLine> lines;
     const Deadzones deadzones = ShownDeadzones(dialog);
@@ -1898,16 +1901,14 @@ void BuildController(Dialog& dialog, QWidget* page) {
     });
     // The test starts on the active gamepad, and its sound plays on the Display tab's choices.
     QObject::connect(pad_test, &QPushButton::clicked, dialog.window, [&dialog] {
-        const int pad = dialog.active_pad->currentIndex();
-        const bool listed = pad >= 0 && pad < static_cast<int>(dialog.pads.size());
-        TestPad(dialog.window, listed ? dialog.pads[pad].guid : std::string{},
-                PadPromptsChoice(dialog), static_cast<u32>(dialog.audio_backend->currentIndex()),
+        const Pad* const pad = ActivePad(dialog);
+        TestPad(dialog.window, pad != nullptr ? pad->guid : std::string{}, PadPromptsChoice(dialog),
+                static_cast<u32>(dialog.audio_backend->currentIndex()),
                 dialog.audio_devices[dialog.pad_speaker_device->currentIndex()]);
     });
     QObject::connect(dialog.set_default_pad, &QPushButton::clicked, dialog.window, [&dialog] {
-        const int pad = dialog.active_pad->currentIndex();
-        if (pad >= 0 && pad < static_cast<int>(dialog.pads.size())) {
-            dialog.default_pad = dialog.pads[pad].guid;
+        if (const Pad* const pad = ActivePad(dialog)) {
+            dialog.default_pad = pad->guid;
             ShowDefaultPad(dialog);
         }
     });
