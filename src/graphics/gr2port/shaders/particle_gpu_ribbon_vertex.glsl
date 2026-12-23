@@ -548,16 +548,8 @@ float RibbonUnfused(float a, float b, float c) {
 
 // GameAtan2 with its last step fused, as the game's program has it for the strip's minus side.
 float RibbonAtan2(float x, float y) {
-    const float ratio = (1.0 / max(abs(x), abs(y))) * min(abs(x), abs(y));
-    const float square = ratio * ratio;
-    float p = uintBitsToFloat(0x3caaae29u) * square + uintBitsToFloat(0xbdae5a36u);
-    p = p * square + uintBitsToFloat(0x3e3876e2u);
-    p = p * square + uintBitsToFloat(0xbea91cf3u);
-    p = p * square + uintBitsToFloat(0x3f7ff738u);
-    const float steep = abs(y) < abs(x) ? -2.0 * (ratio * p) + uintBitsToFloat(0x3fc90fd8u) : 0.0;
-    const float below = y < -y ? uintBitsToFloat(0xc0490fdcu) : 0.0;
-    const float angle = fma(p, ratio, below + steep);
-    return min(x, y) < -min(x, y) && max(x, y) >= -max(x, y) ? FlippedSign(angle) : angle;
+    const vec3 steps = Atan2Steps(x, y);
+    return Atan2Signed(x, y, fma(steps.x, steps.y, steps.z));
 }
 
 // Writes the outputs and gives the clip position.

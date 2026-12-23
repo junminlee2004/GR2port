@@ -31,9 +31,10 @@ float FlippedSign(float x) {
     return uintBitsToFloat(bitfieldInsert(bits, ~(bits >> 31), 31, 1));
 }
 
-// The game's atan2 of a unit vector's x over its y: an odd polynomial in the smaller over the
-// larger magnitude, mirrored about pi/4 and below the x axis, then given the sign.
-float GameAtan2(float x, float y) {
+// The steps of the game's atan2 of a unit vector's x over its y: an odd polynomial in the smaller
+// over the larger magnitude, less its last factor; that ratio, the factor; and what the product is
+// added to, which mirrors it about pi/4 and below the x axis.
+vec3 Atan2Steps(float x, float y) {
     const float ratio = (1.0 / max(abs(x), abs(y))) * min(abs(x), abs(y));
     const float square = ratio * ratio;
     float p = uintBitsToFloat(0x3caaae29u) * square + uintBitsToFloat(0xbdae5a36u);
@@ -42,8 +43,17 @@ float GameAtan2(float x, float y) {
     p = p * square + uintBitsToFloat(0x3f7ff738u);
     const float steep = abs(y) < abs(x) ? -2.0 * (ratio * p) + uintBitsToFloat(0x3fc90fd8u) : 0.0;
     const float below = y < -y ? uintBitsToFloat(0xc0490fdcu) : 0.0;
-    const float angle = p * ratio + (below + steep);
+    return vec3(p, ratio, below + steep);
+}
+
+// The angle with the sign the game's atan2 of x over y gives it.
+float Atan2Signed(float x, float y, float angle) {
     return min(x, y) < -min(x, y) && max(x, y) >= -max(x, y) ? FlippedSign(angle) : angle;
+}
+
+float GameAtan2(float x, float y) {
+    const vec3 steps = Atan2Steps(x, y);
+    return Atan2Signed(x, y, steps.x * steps.y + steps.z);
 }
 
 // The screen direction from one view position's x and y to another's, unit length, and the
