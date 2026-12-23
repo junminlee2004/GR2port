@@ -132,10 +132,10 @@ constexpr std::array<Quality, 9> Qualities{{
 // the room a better quality must leave besides; the least budget the textures get.
 constexpr u64 SpareBytes = 128_MB;
 constexpr u64 RaiseMargin = 64_MB;
+constexpr u64 LeastBudget = 64_MB;
 // A better quality must also leave the most free room the allocator's blocks had in the last
 // HoleTicks: the drains give it back, and the quality would drop again when changes leave more.
 constexpr u32 HoleTicks = 240;
-constexpr u64 LeastBudget = 64_MB;
 // Per frame at most: shrinks, new textures looked at, grows started, bytes of uploads recorded. The
 // data the worker holds for uploads not yet recorded stays within InFlightBytes.
 constexpr u32 ShrinksPerFrame = 64;
@@ -377,9 +377,7 @@ std::vector<u32> g_replaced;
 std::unordered_map<VkFormat, bool> g_format_support;
 u32 g_logged_uploads = 0;
 Stats g_stats{};
-// Streaming: whether the twins exist, one past the highest handle in use, the current quality,
-// the textures' budget, the bytes of every image they hold, the data the worker holds, and the
-// ratio of the images' bytes to their estimates.
+// Streaming: whether the twins exist, one past the highest handle in use, and the current quality.
 bool g_streaming = false;
 u32 g_high = 1;
 u32 g_quality = 0;
@@ -388,6 +386,9 @@ u32 g_quality = 0;
 u32 g_drains = 0;
 std::vector<u32> g_moving;
 u32 g_scanned = 0;
+// The textures' budget, the free room in the allocator's blocks at each of the last HoleTicks
+// ticks, the bytes of every image the textures hold, the data the worker holds, and the ratio of
+// the images' bytes to their estimates.
 u64 g_limit = ~u64{0};
 std::array<u64, HoleTicks> g_holes{};
 u64 g_allocated = 0;
@@ -862,6 +863,21 @@ bool CreateDetile(const Device& d) {
     if (!g_detile_set_layout || !g_detile_layout) {
         return false;
     }
+    // By the position in BlockBits. The WORDS programs are for a GPU without storage buffer
+    // access of 8 or 16 bits.
+    struct Programs {
+        std::span<const u32> micro;
+        std::span<const u32> macro;
+    };
+    const std::array<Programs, BlockBits.size()> programs{{
+        d.storage_8bit ? Programs{TILING_MICRO_8_COMP, TILING_MACRO_8_COMP}
+                       : Programs{TILING_MICRO_8_WORDS_COMP, TILING_MACRO_8_WORDS_COMP},
+        d.storage_16bit ? Programs{TILING_MICRO_16_COMP, TILING_MACRO_16_COMP}
+                        : Programs{TILING_MICRO_16_WORDS_COMP, TILING_MACRO_16_WORDS_COMP},
+        Programs{TILING_MICRO_32_COMP, TILING_MACRO_32_COMP},
+        Programs{TILING_MICRO_64_COMP, TILING_MACRO_64_COMP},
+        Programs{TILING_MICRO_128_COMP, TILING_MACRO_128_COMP},
+    }};
     for (size_t m = 0; m < TileModes.size(); m++) {
         const AmdGpu::TileMode tile_mode = TileModes[m];
         const AmdGpu::ArrayMode array_mode = AmdGpu::GetArrayMode(tile_mode);
@@ -884,39 +900,7 @@ bool CreateDetile(const Device& d) {
                     AmdGpu::CalculateTileSplit(tile_mode, array_mode, micro_tile_mode, bits);
                 constants[11] = AmdGpu::GetMacrotileAspect(macro_tile_mode);
             }
-            std::span<const u32> code;
-            switch (bits) {
-            case 8:
-                if (d.storage_8bit) {
-                    code = macro ? std::span<const u32>{TILING_MACRO_8_COMP}
-                                 : std::span<const u32>{TILING_MICRO_8_COMP};
-                } else {
-                    code = macro ? std::span<const u32>{TILING_MACRO_8_WORDS_COMP}
-                                 : std::span<const u32>{TILING_MICRO_8_WORDS_COMP};
-                }
-                break;
-            case 16:
-                if (d.storage_16bit) {
-                    code = macro ? std::span<const u32>{TILING_MACRO_16_COMP}
-                                 : std::span<const u32>{TILING_MICRO_16_COMP};
-                } else {
-                    code = macro ? std::span<const u32>{TILING_MACRO_16_WORDS_COMP}
-                                 : std::span<const u32>{TILING_MICRO_16_WORDS_COMP};
-                }
-                break;
-            case 32:
-                code = macro ? std::span<const u32>{TILING_MACRO_32_COMP}
-                             : std::span<const u32>{TILING_MICRO_32_COMP};
-                break;
-            case 64:
-                code = macro ? std::span<const u32>{TILING_MACRO_64_COMP}
-                             : std::span<const u32>{TILING_MICRO_64_COMP};
-                break;
-            default:
-                code = macro ? std::span<const u32>{TILING_MACRO_128_COMP}
-                             : std::span<const u32>{TILING_MICRO_128_COMP};
-                break;
-            }
+            const std::span<const u32> code = macro ? programs[b].macro : programs[b].micro;
             std::array<vk::SpecializationMapEntry, 12> entries{};
             for (u32 i = 0; i < entries.size(); i++) {
                 entries[i] = {i, i * static_cast<u32>(sizeof(u32)), sizeof(u32)};
@@ -1080,26 +1064,18 @@ bool CreateSet(const Device& d) {
 void ClearWhite(vk::CommandBuffer cmd) {
     const auto& dl = g_device->dispatch;
     const vk::ImageSubresourceRange range{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
-    vk::ImageMemoryBarrier2 barrier{
-        .dstStageMask = vk::PipelineStageFlagBits2::eClear,
-        .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .oldLayout = vk::ImageLayout::eUndefined,
-        .newLayout = vk::ImageLayout::eTransferDstOptimal,
-        .image = g_white.image,
-        .subresourceRange = range,
-    };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, dl);
+    ImageBarrier(*g_device, cmd, g_white.image, vk::ImageLayout::eUndefined,
+                 vk::ImageLayout::eTransferDstOptimal, {}, {}, vk::PipelineStageFlagBits2::eClear,
+                 vk::AccessFlagBits2::eTransferWrite);
     cmd.clearColorImage(
         g_white.image, vk::ImageLayout::eTransferDstOptimal,
         vk::ClearColorValue{.float32 = std::array<float, 4>{1.0f, 1.0f, 1.0f, 1.0f}}, range, dl);
-    barrier.srcStageMask = vk::PipelineStageFlagBits2::eClear;
-    barrier.srcAccessMask = vk::AccessFlagBits2::eTransferWrite;
-    barrier.dstStageMask =
-        vk::PipelineStageFlagBits2::eVertexShader | vk::PipelineStageFlagBits2::eFragmentShader;
-    barrier.dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead;
-    barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
-    barrier.newLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, dl);
+    ImageBarrier(*g_device, cmd, g_white.image, vk::ImageLayout::eTransferDstOptimal,
+                 vk::ImageLayout::eShaderReadOnlyOptimal, vk::PipelineStageFlagBits2::eClear,
+                 vk::AccessFlagBits2::eTransferWrite,
+                 vk::PipelineStageFlagBits2::eVertexShader |
+                     vk::PipelineStageFlagBits2::eFragmentShader,
+                 vk::AccessFlagBits2::eShaderSampledRead);
 }
 
 // Copies the image of the texture at source into handle's, as the game's DMA does. False when
@@ -1628,11 +1604,11 @@ void StartNew() {
     g_stats.no_handle = g_no_handle;
 }
 
-// Chooses the best quality whose images fit the textures' budget: what the device's budget leaves
-// beside the rest of the process, the headroom and the spare memory.
 // Textures Plan found out of use for ParkTicks with more than the parked levels.
 u32 g_parkable = 0;
 
+// Chooses the best quality whose images fit the textures' budget: what the device's budget leaves
+// beside the rest of the process, the headroom and the spare memory.
 void Plan() {
     const Memory::Budget budget = g_memory->DeviceBudget();
     const u64 other = budget.usage > g_allocated ? budget.usage - g_allocated : 0;
@@ -2044,20 +2020,11 @@ void Refresh(vk::CommandBuffer cmd, u64 frame, std::span<const u32> read) {
             std::memcpy(staging.buffer.mapped,
                         reinterpret_cast<const void*>(sharp.Address() + layout.base), layout.bytes);
         }
-        const vk::ImageSubresourceRange range{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
         const auto samplers =
             vk::PipelineStageFlagBits2::eVertexShader | vk::PipelineStageFlagBits2::eFragmentShader;
-        vk::ImageMemoryBarrier2 barrier{
-            .srcStageMask = samplers,
-            .srcAccessMask = vk::AccessFlagBits2::eNone,
-            .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
-            .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
-            .oldLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
-            .newLayout = vk::ImageLayout::eTransferDstOptimal,
-            .image = image.image,
-            .subresourceRange = range,
-        };
-        cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, dl);
+        ImageBarrier(*g_device, cmd, image.image, vk::ImageLayout::eShaderReadOnlyOptimal,
+                     vk::ImageLayout::eTransferDstOptimal, samplers, vk::AccessFlagBits2::eNone,
+                     vk::PipelineStageFlagBits2::eCopy, vk::AccessFlagBits2::eTransferWrite);
         const vk::BufferImageCopy copy{
             .bufferOffset = info.offset - layout.base,
             .bufferRowLength = info.pitch,
@@ -2067,13 +2034,10 @@ void Refresh(vk::CommandBuffer cmd, u64 frame, std::span<const u32> read) {
         };
         cmd.copyBufferToImage(staging.buffer.buffer, image.image,
                               vk::ImageLayout::eTransferDstOptimal, copy, dl);
-        barrier.srcStageMask = vk::PipelineStageFlagBits2::eCopy;
-        barrier.srcAccessMask = vk::AccessFlagBits2::eTransferWrite;
-        barrier.dstStageMask = samplers;
-        barrier.dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead;
-        barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
-        barrier.newLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
-        cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier}, dl);
+        ImageBarrier(*g_device, cmd, image.image, vk::ImageLayout::eTransferDstOptimal,
+                     vk::ImageLayout::eShaderReadOnlyOptimal, vk::PipelineStageFlagBits2::eCopy,
+                     vk::AccessFlagBits2::eTransferWrite, samplers,
+                     vk::AccessFlagBits2::eShaderSampledRead);
         g_staging.push_back(staging);
     }
 }
