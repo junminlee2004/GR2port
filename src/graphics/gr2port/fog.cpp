@@ -125,14 +125,12 @@ Pipeline g_behind;
 constexpr auto Combined = vk::DescriptorType::eCombinedImageSampler;
 constexpr auto Storage = vk::DescriptorType::eStorageImage;
 
-void Write(vk::DescriptorSet set, u32 binding, u32 element, vk::DescriptorType type,
-           const Image& image, vk::Sampler sampler,
-           vk::ImageLayout layout = vk::ImageLayout::eGeneral) {
-    const vk::DescriptorImageInfo info{sampler, image.view, layout};
+void Write(vk::DescriptorSet set, u32 binding, vk::DescriptorType type, vk::ImageView view,
+           vk::Sampler sampler, vk::ImageLayout layout = vk::ImageLayout::eGeneral) {
+    const vk::DescriptorImageInfo info{sampler, view, layout};
     const vk::WriteDescriptorSet write{
         .dstSet = set,
         .dstBinding = binding,
-        .dstArrayElement = element,
         .descriptorCount = 1,
         .descriptorType = type,
         .pImageInfo = &info,
@@ -249,32 +247,32 @@ bool CreateSets() {
     g_apply_set = sets[12];
     g_behind_set = sets[13];
     for (u32 i = 0; i < Layers; i++) {
-        Write(g_bake_sets[i], 0, 0, Combined, g_noise[FbmNoise], g_wrap_sampler);
-        Write(g_bake_sets[i], 1, 0, Storage, g_maps[i], {});
-        Write(g_darkness_sets[i], 0, 0, Combined, g_maps[i], g_map_sampler);
-        Write(g_darkness_sets[i], 1, 0, Storage, g_map_darkness[i], {});
+        Write(g_bake_sets[i], 0, Combined, g_noise[FbmNoise].view, g_wrap_sampler);
+        Write(g_bake_sets[i], 1, Storage, g_maps[i].view, {});
+        Write(g_darkness_sets[i], 0, Combined, g_maps[i].view, g_map_sampler);
+        Write(g_darkness_sets[i], 1, Storage, g_map_darkness[i].view, {});
     }
     for (u32 i = 0; i < 2; i++) {
         const u32 last = 1 - i;
-        Write(g_cell_sets[i], 0, 0, Combined, g_clouds[last], g_clamp_sampler);
+        Write(g_cell_sets[i], 0, Combined, g_clouds[last].view, g_clamp_sampler);
         for (u32 k = 0; k < Layers; k++) {
-            Write(g_cell_sets[i], 2 + 2 * k, 0, Combined, g_maps[k], g_map_sampler);
-            Write(g_cell_sets[i], 3 + 2 * k, 0, Combined, g_map_darkness[k], g_map_sampler);
+            Write(g_cell_sets[i], 2 + 2 * k, Combined, g_maps[k].view, g_map_sampler);
+            Write(g_cell_sets[i], 3 + 2 * k, Combined, g_map_darkness[k].view, g_map_sampler);
         }
-        Write(g_cell_sets[i], 6, 0, Storage, g_clouds[i], {});
-        Write(g_shadow_sets[i], 0, 0, Combined, g_shadow[last], g_clamp_sampler);
-        Write(g_shadow_sets[i], 1, 0, Storage, g_shadow[i], {});
+        Write(g_cell_sets[i], 6, Storage, g_clouds[i].view, {});
+        Write(g_shadow_sets[i], 0, Combined, g_shadow[last].view, g_clamp_sampler);
+        Write(g_shadow_sets[i], 1, Storage, g_shadow[i].view, {});
         for (u32 s = 0; s < 2; s++) {
             const vk::DescriptorSet set = g_scatter_sets[i][s];
-            Write(set, 0, 0, Combined, g_noise[PerlinNoise], g_wrap_sampler);
-            Write(set, 1, 0, Combined, g_clouds[i], g_nearest_sampler);
-            Write(set, 3, 0, Combined, g_shadow[s], g_nearest_sampler);
-            Write(set, 4, 0, Storage, g_scattered, {});
-            Write(set, 5, 0, Storage, g_moving, {});
+            Write(set, 0, Combined, g_noise[PerlinNoise].view, g_wrap_sampler);
+            Write(set, 1, Combined, g_clouds[i].view, g_nearest_sampler);
+            Write(set, 3, Combined, g_shadow[s].view, g_nearest_sampler);
+            Write(set, 4, Storage, g_scattered.view, {});
+            Write(set, 5, Storage, g_moving.view, {});
         }
     }
-    Write(g_apply_set, 1, 0, Combined, g_scattered, g_clamp_sampler);
-    Write(g_behind_set, 1, 0, Combined, g_scattered, g_clamp_sampler);
+    Write(g_apply_set, 1, Combined, g_scattered.view, g_clamp_sampler);
+    Write(g_behind_set, 1, Combined, g_scattered.view, g_clamp_sampler);
     return true;
 }
 
@@ -551,16 +549,13 @@ void Resize(vk::ImageView depth, vk::ImageView scene, vk::ImageView behind) {
     if (!g_enabled) {
         return;
     }
-    const Image depth_image{.view = depth};
-    Write(g_apply_set, 0, 0, Combined, depth_image, g_nearest_sampler,
+    Write(g_apply_set, 0, Combined, depth, g_nearest_sampler,
           vk::ImageLayout::eDepthStencilReadOnlyOptimal);
-    const Image scene_image{.view = scene};
-    Write(g_apply_set, 2, 0, Combined, scene_image, g_nearest_sampler,
+    Write(g_apply_set, 2, Combined, scene, g_nearest_sampler,
           vk::ImageLayout::eShaderReadOnlyOptimal);
-    Write(g_behind_set, 0, 0, Combined, depth_image, g_nearest_sampler,
+    Write(g_behind_set, 0, Combined, depth, g_nearest_sampler,
           vk::ImageLayout::eDepthStencilReadOnlyOptimal);
-    const Image behind_image{.view = behind};
-    Write(g_behind_set, 2, 0, Combined, behind_image, g_nearest_sampler,
+    Write(g_behind_set, 2, Combined, behind, g_nearest_sampler,
           vk::ImageLayout::eShaderReadOnlyOptimal);
 }
 
