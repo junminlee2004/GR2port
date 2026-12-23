@@ -435,7 +435,7 @@ void main() {
     }
     CatcherCountLanes(CountCharacterTurns)
 #ifndef SPEEDUPS
-    // No lane should come here (world_surface.glsl's main says what the copy costs).
+    // No lane should come here (world.frag's main says what the copy costs).
     Shade(draw_words, decal_dx, decal_dy);
 #endif
 }

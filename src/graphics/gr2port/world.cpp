@@ -411,7 +411,7 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
     std::span<const u32> opaque{WORLD_FRAG};
     std::span<const u32> tested{WORLD_ALPHA_FRAG};
     // With the experimental speedups, the builds without the lane by lane pass
-    // (world_surface.glsl's SPEEDUPS): the same pixels from half the program.
+    // (world.frag's SPEEDUPS): the same pixels from half the program.
     if (Settings::Speedups()) {
         opaque = WORLD_SPEEDUPS_FRAG;
         tested = WORLD_ALPHA_SPEEDUPS_FRAG;
