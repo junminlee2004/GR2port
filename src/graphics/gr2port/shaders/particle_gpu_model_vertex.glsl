@@ -69,6 +69,116 @@ vec3 SpunPosition(vec3 turned, vec3 spin_cos, vec3 spin_sin, vec3 place, bool em
     return position;
 }
 
+// Whether the instance shows at the model block's level of detail: past one of 1, those whose hash
+// lands half a unit off the block's mark drop out.
+bool ShownByDetail(uint seed, uint instance) {
+    bool shown = true;
+    const float detail = uintBitsToFloat(ModelWords().words[0]);
+    if (detail > 1.0) {
+        const float hashed = float(seed) + float((instance & 0xffffu) * 256u);
+        const float spread = SeedHash(GameUint(hashed)) * (-1.0 + detail);
+        shown = !(abs(fma(uintBitsToFloat(0x3ec01c14u), -spread,
+                          uintBitsToFloat(ModelWords().words[1]))) >= 0.5);
+    }
+    return shown;
+}
+
+// The model's scale at the age t: the material's curve 124, or a random mix of its words 24 to 26
+// and 28 to 30.
+vec3 ModelScale(uint material, uint set, uint seed, float t) {
+    vec3 scale;
+    const float scale_random = SeedRandom(seed + 0xd80u);
+    const uint scale_curve = MaterialWord(material, 124u);
+    if (scale_curve != 0u) {
+        scale =
+            SpreadCurve(scale_curve + set, t, MaterialFloat(material, 128u), scale_random).xyz;
+    } else {
+        const vec3 low = MaterialVector(material, 24u).xyz;
+        const vec3 high = MaterialVector(material, 28u).xyz;
+        scale = fma(high - low, vec3(scale_random), low);
+    }
+    return scale;
+}
+
+// The particle's colour at the age t: the material's curve 125, or a random mix of its words 16 to
+// 19 and 20 to 23.
+vec4 ParticleColor(uint material, uint set, uint seed, float t) {
+    vec4 color;
+    const float color_random = SeedRandom(seed + 0x4d2u);
+    const uint color_curve = MaterialWord(material, 125u);
+    if (color_curve != 0u) {
+        color = SpreadCurve(color_curve + set, t, MaterialFloat(material, 129u), color_random);
+    } else {
+        const vec4 low = MaterialVector(material, 16u);
+        const vec4 high = MaterialVector(material, 20u);
+        color = fma(high - low, vec4(color_random), low);
+    }
+    return color;
+}
+
+// The particle's turn by the description's mode: 5 angles in degrees, 2 an axis and angle, 3 none,
+// else up turned onto the particle's direction.
+vec4 ModelTurn(uint mode, vec4 turn) {
+    vec4 q;
+    if (mode != 5u) {
+        if (mode != 2u) {
+            q = vec4(0.0, 0.0, 0.0, 1.0);
+            if (mode != 3u) {
+                const float inverse =
+                    1.0 / sqrt(fma(turn.z, turn.z, fma(turn.y, turn.y, turn.x * turn.x)));
+                const float up = inverse * turn.y;
+                if (!(up >= uintBitsToFloat(0x3f7fff58u))) {
+                    q.x = 1.0;
+                    q.w = 0.0;
+                    if (!(up <= uintBitsToFloat(0xbf7fff58u))) {
+                        const float z = inverse * turn.z;
+                        const float x = fma(-turn.x, inverse, 0.0);
+                        const float w = sqrt(0.5 * up + 0.5);
+                        const float across = fma(x, x, z * z);
+                        const float inverse_across = 1.0 / sqrt(across);
+                        const float k = sqrt(across) * (1.0 / (2.0 * w));
+                        q = vec4((inverse_across * z) * k, 0.0, (x * inverse_across) * k, w);
+                    }
+                }
+            }
+        } else {
+            const float turns = uintBitsToFloat(0x3e22f983u) * (0.5 * turn.w);
+            const float s = TurnSin(turns);
+            // The driver sums the axis' x and y squares first.
+            const float axis_z = sqrt(1.0 - fma(turn.x, turn.x, turn.y * turn.y));
+            q = vec4(turn.x * s, turn.y * s, s * axis_z, TurnCos(turns));
+        }
+    } else {
+        q = EulerTurn(turn.xyz);
+    }
+    return q;
+}
+
+// The angles in degrees that spin the turned point: the material's curve 126, or per axis a random
+// start in its words 32/36/40 and 33/37/41 plus a random speed in 34/38/42 and 35/39/43 times the
+// time elapsed.
+vec3 SpinAngles(uint material, uint set, uint seed, float t, float elapsed) {
+    vec3 angles;
+    const float spin_random = SeedRandom(seed + 0x1a57u);
+    const uint spin_curve = MaterialWord(material, 126u);
+    if (spin_curve != 0u) {
+        angles = SpreadCurve(spin_curve + set, t, MaterialFloat(material, 130u), spin_random).xyz;
+    } else {
+        const vec4 spin_x = MaterialVector(material, 32u);
+        const vec4 spin_y = MaterialVector(material, 36u);
+        const vec4 spin_z = MaterialVector(material, 40u);
+        const float z_speed = fma(SeedRandom(seed + 0x1a9eu), spin_z.w - spin_z.z, spin_z.z);
+        const float z_start = fma(SeedRandom(seed + 0x166fu), spin_z.y - spin_z.x, spin_z.x);
+        const float y_speed = fma(SeedRandom(seed + 0x12ceu), spin_y.w - spin_y.z, spin_y.z);
+        const float y_start = fma(spin_y.y - spin_y.x, SeedRandom(seed + 0xe9fu), spin_y.x);
+        const float x_speed = fma(SeedRandom(seed + 0x2656u), spin_x.w - spin_x.z, spin_x.z);
+        const float x_start = fma(spin_random, spin_x.y - spin_x.x, spin_x.x);
+        angles = vec3(fma(elapsed, x_speed, x_start), fma(y_speed, elapsed, y_start),
+                      fma(elapsed, z_speed, z_start));
+    }
+    return angles;
+}
+
 // The particle's set-up, and where placed its mesh point mesh_position too.
 ParticleModelSetup ParticleModelSetUp(uint particle, uint instance, bool placed,
                                       vec3 mesh_position) {
@@ -83,16 +193,7 @@ ParticleModelSetup ParticleModelSetUp(uint particle, uint instance, bool placed,
         const uint particle_seed = ParticleWord(particle, 13u);
         const uint first_material = DrawWords().words[87];
         const uint seed = first_material + particle_seed;
-        // Past a level of detail of 1, the instances whose hash lands half a unit off the model
-        // block's mark drop out.
-        bool shown = true;
-        const float detail = uintBitsToFloat(ModelWords().words[0]);
-        if (detail > 1.0) {
-            const float hashed = float(seed) + float((instance & 0xffffu) * 256u);
-            const float spread = SeedHash(GameUint(hashed)) * (-1.0 + detail);
-            shown = !(abs(fma(uintBitsToFloat(0x3ec01c14u), -spread,
-                              uintBitsToFloat(ModelWords().words[1]))) >= 0.5);
-        }
+        const bool shown = ShownByDetail(seed, instance);
         const uint emitter = ParticleWord(particle, 12u) & 0xffffffu;
         const uint kind = emitter != 0u ? EmitterWord(emitter, 10u) : 2u;
         if (shown && emitter != 0u && (kind == 0u || kind == 1u)) {
@@ -110,31 +211,8 @@ ParticleModelSetup ParticleModelSetUp(uint particle, uint instance, bool placed,
                 point.seed = seed;
                 point.t = t;
                 point.elapsed = elapsed;
-                // The model's scale: the material's curve 124, or a random mix of its words 24
-                // to 26 and 28 to 30.
-                vec3 scale;
-                const float scale_random = SeedRandom(seed + 0xd80u);
-                const uint scale_curve = MaterialWord(material, 124u);
-                if (scale_curve != 0u) {
-                    scale = SpreadCurve(scale_curve + set, t, MaterialFloat(material, 128u),
-                                        scale_random).xyz;
-                } else {
-                    const vec3 low = MaterialVector(material, 24u).xyz;
-                    const vec3 high = MaterialVector(material, 28u).xyz;
-                    scale = fma(high - low, vec3(scale_random), low);
-                }
-                // The colour: the material's curve 125, or a random mix of its words 16 to 19
-                // and 20 to 23.
-                const float color_random = SeedRandom(seed + 0x4d2u);
-                const uint color_curve = MaterialWord(material, 125u);
-                if (color_curve != 0u) {
-                    color = SpreadCurve(color_curve + set, t, MaterialFloat(material, 129u),
-                                        color_random);
-                } else {
-                    const vec4 low = MaterialVector(material, 16u);
-                    const vec4 high = MaterialVector(material, 20u);
-                    color = fma(high - low, vec4(color_random), low);
-                }
+                vec3 scale = ModelScale(material, set, seed, t);
+                color = ParticleColor(material, set, seed, t);
                 // The emitter's place and scale; with the description's flag 0x100 its scale
                 // moves onto the model's (w on y, word 25 on x and z).
                 const vec4 emitter_place = EmitterVector(emitter, 0u);
@@ -146,43 +224,8 @@ ParticleModelSetup ParticleModelSetUp(uint particle, uint instance, bool placed,
                     scale.z = scale.z * model_scale;
                     scale.x = scale.x * model_scale;
                 }
-                // The particle's turn by the description's mode: 5 angles in degrees, 2 an axis
-                // and angle, 3 none, else up turned onto the particle's direction.
                 const uint mode = DescriptionWord(description, 49u) & 0xffu;
-                const vec4 turn = ParticleVector(particle, 8u);
-                vec4 q;
-                if (mode != 5u) {
-                    if (mode != 2u) {
-                        q = vec4(0.0, 0.0, 0.0, 1.0);
-                        if (mode != 3u) {
-                            const float inverse = 1.0 / sqrt(fma(
-                                turn.z, turn.z, fma(turn.y, turn.y, turn.x * turn.x)));
-                            const float up = inverse * turn.y;
-                            if (!(up >= uintBitsToFloat(0x3f7fff58u))) {
-                                q.x = 1.0;
-                                q.w = 0.0;
-                                if (!(up <= uintBitsToFloat(0xbf7fff58u))) {
-                                    const float z = inverse * turn.z;
-                                    const float x = fma(-turn.x, inverse, 0.0);
-                                    const float w = sqrt(0.5 * up + 0.5);
-                                    const float across = fma(x, x, z * z);
-                                    const float inverse_across = 1.0 / sqrt(across);
-                                    const float k = sqrt(across) * (1.0 / (2.0 * w));
-                                    q = vec4((inverse_across * z) * k, 0.0,
-                                             (x * inverse_across) * k, w);
-                                }
-                            }
-                        }
-                    } else {
-                        const float turns = uintBitsToFloat(0x3e22f983u) * (0.5 * turn.w);
-                        const float s = TurnSin(turns);
-                        // The driver sums the axis' x and y squares first.
-                        const float axis_z = sqrt(1.0 - fma(turn.x, turn.x, turn.y * turn.y));
-                        q = vec4(turn.x * s, turn.y * s, s * axis_z, TurnCos(turns));
-                    }
-                } else {
-                    q = EulerTurn(turn.xyz);
-                }
+                const vec4 q = ModelTurn(mode, ParticleVector(particle, 8u));
                 const vec4 place = ParticleVector(particle, 0u);
                 const vec3 turned =
                     placed ? TurnedMeshPoint(place, scale, q, mesh_position) : vec3(0.0);
@@ -210,34 +253,8 @@ ParticleModelSetup ParticleModelSetUp(uint particle, uint instance, bool placed,
                         point.view = ViewPosition(position, ViewTranslation() + turned);
                     }
                 } else {
-                    // Else the turned point spins by angles in degrees: the material's curve
-                    // 126, or per axis a random start in its words 32/36/40 and 33/37/41 plus a
-                    // random speed in 34/38/42 and 35/39/43 times the time elapsed.
-                    vec3 angles;
-                    const float spin_random = SeedRandom(seed + 0x1a57u);
-                    const uint spin_curve = MaterialWord(material, 126u);
-                    if (spin_curve != 0u) {
-                        angles = SpreadCurve(spin_curve + set, t, MaterialFloat(material, 130u),
-                                             spin_random).xyz;
-                    } else {
-                        const vec4 spin_x = MaterialVector(material, 32u);
-                        const vec4 spin_y = MaterialVector(material, 36u);
-                        const vec4 spin_z = MaterialVector(material, 40u);
-                        const float z_speed =
-                            fma(SeedRandom(seed + 0x1a9eu), spin_z.w - spin_z.z, spin_z.z);
-                        const float z_start =
-                            fma(SeedRandom(seed + 0x166fu), spin_z.y - spin_z.x, spin_z.x);
-                        const float y_speed =
-                            fma(SeedRandom(seed + 0x12ceu), spin_y.w - spin_y.z, spin_y.z);
-                        const float y_start =
-                            fma(spin_y.y - spin_y.x, SeedRandom(seed + 0xe9fu), spin_y.x);
-                        const float x_speed =
-                            fma(SeedRandom(seed + 0x2656u), spin_x.w - spin_x.z, spin_x.z);
-                        const float x_start = fma(spin_random, spin_x.y - spin_x.x, spin_x.x);
-                        angles = vec3(fma(elapsed, x_speed, x_start),
-                                      fma(y_speed, elapsed, y_start),
-                                      fma(elapsed, z_speed, z_start));
-                    }
+                    // Else the turned point spins.
+                    const vec3 angles = SpinAngles(material, set, seed, t, elapsed);
                     // Full angles; cos = sin(a + pi/2) with the add left to the driver.
                     const float k = uintBitsToFloat(0x3c8ef921u);
                     const float to_turns = uintBitsToFloat(0x3e22f983u);

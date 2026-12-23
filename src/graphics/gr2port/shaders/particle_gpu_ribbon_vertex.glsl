@@ -101,16 +101,7 @@ RibbonChain RibbonStart() {
     const uint effect = EmitterWord(emitter, 9u);
     const uint set = EffectWord(effect, 45u) << 6;
     const uint material = DrawWords().words[87] + set;
-    const float color_random = SeedRandom(DrawWords().words[87] + seed + 0x4d2u);
-    const uint color_curve = MaterialWord(material, 125u);
-    if (color_curve != 0u) {
-        chain.color =
-            SpreadCurve(color_curve + set, t, MaterialFloat(material, 129u), color_random);
-    } else {
-        const vec4 low = MaterialVector(material, 16u);
-        const vec4 high = MaterialVector(material, 20u);
-        chain.color = fma(high - low, vec4(color_random), low);
-    }
+    chain.color = ParticleColor(material, set, DrawWords().words[87] + seed, t);
     // The ring of particles: under a parent emitter each parent particle owns `per` of them,
     // the first of each run the base; else the emitter's ring of `ring` from its first.
     const uint ring = DescriptionWord(description, 6u);
