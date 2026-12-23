@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // The game's particle pixel program 0x1bd6c74, a GPU particle's lit sprite: as sprite_lit.frag,
-// with the lights' luma shifted by the material and the soft steps of sprite_plain_soft.frag.
+// with the lights' luma shifted by the material and the soft steps of sprite_plain_soft.frag. With
+// PARTICLE_FOG 0x1bc87e4, as sprite_plain_soft.frag's.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
@@ -12,6 +13,10 @@
 #include "particle_gpu_material.glsl"
 #include "particle_lit.glsl"
 #include "particle_gpu_lit.glsl"
+#ifdef PARTICLE_FOG
+#include "particle_fog.glsl"
+#include "particle_gpu_fog.glsl"
+#endif
 
 // sprite_plain_soft.frag's inputs, with the particle's angle beside the distance, in y, the
 // normal's x and y, where no layer gives it, in the vector, and the view position before the curve.
@@ -79,6 +84,15 @@ void main() {
         vec3(draw.constants[24], draw.constants[25], draw.constants[26]),
         DirectionalDiffuse(light, n_dot_l, shift), shift);
     const float fade = clamp(DepthDistance(draw, place, attr1.x) * fade_scale, 0.0, 1.0);
-    color0 = MaterialColor(draw, (attr0.rgb * combined.rgb) * lit, particle_alpha, fade,
-                           threshold, attr2.zw, attr3.z, curve_offset);
+    const vec3 color = (attr0.rgb * combined.rgb) * lit;
+#ifdef PARTICLE_FOG
+    const vec4 curved = MaterialCurved(draw, color, particle_alpha, fade, threshold,
+                                       attr2.zw, attr3.z, curve_offset);
+    color0 = Premultiplied(
+        draw, MaterialFogged(material, curve_offset, attr6.w, curved.rgb, place, attr8.xyz),
+        curved.a);
+#else
+    color0 = MaterialColor(draw, color, particle_alpha, fade, threshold, attr2.zw,
+                           attr3.z, curve_offset);
+#endif
 }

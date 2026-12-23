@@ -3,7 +3,8 @@
 
 // The game's particle pixel program 0x1bfa528, a GPU particle's lit model: as model_lit.frag, with
 // the lights' luma shifted by the material, the soft steps of sprite_plain_soft.frag and the
-// edge fade of model_distortion_soft.frag.
+// edge fade of model_distortion_soft.frag. With PARTICLE_FOG 0x1be2fc8, as
+// sprite_plain_soft.frag's.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
@@ -15,6 +16,10 @@
 #include "particle_gpu_model.glsl"
 #include "particle_lit.glsl"
 #include "particle_gpu_lit.glsl"
+#ifdef PARTICLE_FOG
+#include "particle_fog.glsl"
+#include "particle_gpu_fog.glsl"
+#endif
 
 // Colour and alpha; distance in x, the dissolve's scale in w; map 0's coordinates, then a vector
 // for the curve; map 1's, then a value for it in z; map 2's; map 3's; view normal, place on the
@@ -80,6 +85,15 @@ void main() {
     const vec3 lit = ModelPointLights(light, LightCellFirst(light, place), attr8.xyz, n,
                                       DirectionalDiffuse(light, -n_dot_l, shift), shift);
     const float fade = clamp(DepthDistance(draw, place, attr1.x) * fade_scale, 0.0, 1.0);
-    color0 = MaterialColor(draw, (attr0.rgb * combined.rgb) * lit, edge_fade * particle_alpha, fade,
-                           threshold, attr2.zw, attr3.z, curve_offset);
+    const vec3 color = (attr0.rgb * combined.rgb) * lit;
+#ifdef PARTICLE_FOG
+    const vec4 curved = MaterialCurved(draw, color, edge_fade * particle_alpha, fade, threshold,
+                                       attr2.zw, attr3.z, curve_offset);
+    color0 = Premultiplied(
+        draw, MaterialFogged(material, curve_offset, attr6.w, curved.rgb, place, attr8.xyz),
+        curved.a);
+#else
+    color0 = MaterialColor(draw, color, edge_fade * particle_alpha, fade, threshold, attr2.zw,
+                           attr3.z, curve_offset);
+#endif
 }

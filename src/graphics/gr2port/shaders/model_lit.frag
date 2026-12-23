@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // The game's particle pixel program 0x1bf8688, a lit model: as sprite_plain.frag, with the colour
-// lit by the directional light and the point lights.
+// lit by the directional light and the point lights. With PARTICLE_FOG 0x1be0d68, as
+// sprite_plain.frag's.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
@@ -10,6 +11,9 @@
 #include "particle_gpu_push.glsl"
 #include "particle_combiner.glsl"
 #include "particle_lit.glsl"
+#ifdef PARTICLE_FOG
+#include "particle_fog.glsl"
+#endif
 
 // Colour and alpha; distance in x; map 0's coordinates in x and y, the curve's vector in z and w;
 // map 1's coordinates, the curve's value in z; maps 2 and 3's coordinates; view normal; view
@@ -61,6 +65,12 @@ void main() {
                                       DirectionalDiffuse(light, -n_dot_l, NoLightShift),
                                       NoLightShift);
     const float fade = DepthFade(draw, place, attr1.x);
-    color0 = CombinedColor(draw, (attr0.rgb * combined.rgb) * lit, attr0.a * combined.a, fade,
-                           attr2.zw, attr3.z, floatBitsToUint(attr10.x));
+    const vec4 curved = CurvedColor(draw, (attr0.rgb * combined.rgb) * lit, attr0.a * combined.a,
+                                    fade, attr2.zw, attr3.z, floatBitsToUint(attr10.x));
+#ifdef PARTICLE_FOG
+    const vec3 color = Fogged(curved.rgb, place, attr8.xyz);
+#else
+    const vec3 color = curved.rgb;
+#endif
+    color0 = Premultiplied(draw, color, curved.a);
 }

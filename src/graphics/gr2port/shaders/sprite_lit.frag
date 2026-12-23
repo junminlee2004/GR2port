@@ -3,7 +3,8 @@
 
 // The game's particle pixel program 0x1bd4e5c, a lit sprite: as sprite_plain.frag, with the
 // colour lit by the directional light and the point lights for the sprite's normal, a picked
-// layer's (or the vertex's) turned by the particle's angle.
+// layer's (or the vertex's) turned by the particle's angle. With PARTICLE_FOG 0x1bc6614, as
+// sprite_plain.frag's.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
@@ -11,6 +12,9 @@
 #include "particle_gpu_push.glsl"
 #include "particle_combiner.glsl"
 #include "particle_lit.glsl"
+#ifdef PARTICLE_FOG
+#include "particle_fog.glsl"
+#endif
 
 // sprite_plain.frag's inputs, with the particle's angle beside the distance, in y, the normal's x
 // and y, where no layer gives it, in the vector, and the view position before the curve.
@@ -66,6 +70,12 @@ void main() {
         vec3(draw.constants[24], draw.constants[25], draw.constants[26]),
         DirectionalDiffuse(light, n_dot_l, NoLightShift), NoLightShift);
     const float fade = DepthFade(draw, place, attr1.x);
-    color0 = CombinedColor(draw, (attr0.rgb * combined.rgb) * lit, attr0.a * combined.a, fade,
-                           attr2.zw, attr3.z, floatBitsToUint(attr10.x));
+    const vec4 curved = CurvedColor(draw, (attr0.rgb * combined.rgb) * lit, attr0.a * combined.a,
+                                    fade, attr2.zw, attr3.z, floatBitsToUint(attr10.x));
+#ifdef PARTICLE_FOG
+    const vec3 color = Fogged(curved.rgb, place, attr8.xyz);
+#else
+    const vec3 color = curved.rgb;
+#endif
+    color0 = Premultiplied(draw, color, curved.a);
 }
