@@ -187,6 +187,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/portable_image.h
     ${CMAKE_CURRENT_LIST_DIR}/view_constants.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view_constants.h
+    ${CMAKE_CURRENT_LIST_DIR}/present_pacing.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/present_pacing.h
     ${CMAKE_CURRENT_LIST_DIR}/view_split.cpp
     ${CMAKE_CURRENT_LIST_DIR}/view_split.h
     ${CMAKE_CURRENT_LIST_DIR}/tree_walk.cpp
