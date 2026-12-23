@@ -20,14 +20,14 @@ layout(location = 2) in vec4 attr2;
 layout(location = 3) in vec4 attr3;
 layout(location = 4) in vec4 attr4;
 layout(location = 5) in vec4 attr5;
-layout(location = 8) in vec4 attr6;
-layout(location = 10) flat in vec4 attr7;
+layout(location = 8) in vec4 attr8;
+layout(location = 10) flat in vec4 attr10;
 layout(location = 0) out vec4 color0;
 
 void main() {
     ParticleDraw draw = Draw();
     const vec2 position = GamePosition(draw);
-    const Layers layers = CombinerLayers(draw, floatBitsToUint(attr7.y), attr2.xy, attr3.xy,
+    const Layers layers = CombinerLayers(draw, floatBitsToUint(attr10.y), attr2.xy, attr3.xy,
                                          attr4.xy, attr5.xy);
     const vec4 combined = Combined(draw, layers);
     if (uintBitsToFloat(0x34000000u) > combined.a) {
@@ -60,12 +60,12 @@ void main() {
                             position.y * (1.0 / draw.constants[ScreenSize + 1u]));
     // c_projMat's first three rows turn the point lights' directions into the sprite's frame.
     const vec3 lit = SpritePointLights(
-        light, LightCellFirst(light, place), attr6.xyz, n,
+        light, LightCellFirst(light, place), attr8.xyz, n,
         vec3(draw.constants[16], draw.constants[17], draw.constants[18]),
         vec3(draw.constants[20], draw.constants[21], draw.constants[22]),
         vec3(draw.constants[24], draw.constants[25], draw.constants[26]),
         DirectionalDiffuse(light, n_dot_l, NoLightShift), NoLightShift);
     const float fade = DepthFade(draw, place, attr1.x);
     color0 = CombinedColor(draw, (attr0.rgb * combined.rgb) * lit, attr0.a * combined.a, fade,
-                           attr2.zw, attr3.z, floatBitsToUint(attr7.x));
+                           attr2.zw, attr3.z, floatBitsToUint(attr10.x));
 }

@@ -14,8 +14,8 @@ layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;
 layout(location = 3) in vec4 attr3;
-layout(location = 6) in vec4 attr4;
-layout(location = 10) flat in vec4 attr5;
+layout(location = 6) in vec4 attr6;
+layout(location = 10) flat in vec4 attr10;
 layout(location = 0) out vec4 color0;
 
 // The scene's colour a step along the direction, the direction's y turned for the texture's.
@@ -32,7 +32,7 @@ void main() {
     const vec2 inverse_size =
         vec2(1.0 / draw.constants[ScreenSize], 1.0 / draw.constants[ScreenSize + 1u]);
     const vec3 steps = attr0.xyz;
-    const vec2 direction = attr4.xy;
+    const vec2 direction = attr6.xy;
     // The counter moves on before the taps, as in the game's program, and the loop stays rolled.
     vec3 sum = vec3(0.0);
     uint tap = 0u;
@@ -45,5 +45,5 @@ void main() {
               sum;
     } while (tap < 10u);
     const float fade = DepthFade(draw, position * inverse_size, attr1.x);
-    color0 = BlurredColor(draw, sum, attr0.w, fade, attr2.zw, attr3.z, floatBitsToUint(attr5.x));
+    color0 = BlurredColor(draw, sum, attr0.w, fade, attr2.zw, attr3.z, floatBitsToUint(attr10.x));
 }

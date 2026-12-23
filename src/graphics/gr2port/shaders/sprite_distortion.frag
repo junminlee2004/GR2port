@@ -16,7 +16,7 @@ layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;
 layout(location = 3) in vec4 attr3;
-layout(location = 10) flat in vec4 attr4;
+layout(location = 10) flat in vec4 attr10;
 layout(location = 0) out vec4 color0;
 
 void main() {
@@ -28,5 +28,5 @@ void main() {
     const vec3 scene = DistortedScene(position, direction, attr0.xyz, inverse_size);
     const float fade = DepthFade(draw, position * inverse_size, attr1.x);
     color0 = DistortedColor(draw, scene, attr0.w, fade, attr2.zw, attr3.z,
-                            floatBitsToUint(attr4.x));
+                            floatBitsToUint(attr10.x));
 }

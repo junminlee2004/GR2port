@@ -21,7 +21,7 @@ layout(location = 2) in vec4 attr2;
 layout(location = 3) in vec4 attr3;
 layout(location = 4) in vec4 attr4;
 layout(location = 5) in vec4 attr5;
-layout(location = 10) flat in vec4 attr6;
+layout(location = 10) flat in vec4 attr10;
 layout(location = 11) flat in vec2 moved;
 layout(location = 12) in vec2 side;
 
@@ -41,7 +41,7 @@ void main() {
     if (dot(side, side) > Core * Core || max(slope.x, slope.y) * LeastCore > 2.0 * Core) {
         discard;
     }
-    const vec4 combined = CombinedMaps(Draw(), floatBitsToUint(attr6.y), attr2.xy, attr3.xy,
+    const vec4 combined = CombinedMaps(Draw(), floatBitsToUint(attr10.y), attr2.xy, attr3.xy,
                                        attr4.xy, attr5.xy);
     if (attr0.a * combined.a < Covering) {
         discard;

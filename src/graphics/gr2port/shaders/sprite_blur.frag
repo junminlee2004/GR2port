@@ -15,7 +15,7 @@ layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;
 layout(location = 3) in vec4 attr3;
-layout(location = 10) flat in vec4 attr4;
+layout(location = 10) flat in vec4 attr10;
 layout(location = 0) out vec4 color0;
 
 void main() {
@@ -55,7 +55,7 @@ void main() {
                 x = 0.0;
             }
         }
-        const vec4 curve_color = CurveColor(curve + floatBitsToUint(attr4.x), x);
+        const vec4 curve_color = CurveColor(curve + floatBitsToUint(attr10.x), x);
         color = curve_color.rgb * color;
         alpha = alpha_scale * curve_color.a;
     }

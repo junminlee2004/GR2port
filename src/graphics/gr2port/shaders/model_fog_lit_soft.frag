@@ -31,20 +31,20 @@ layout(location = 5) in vec4 attr5;
 layout(location = 6) in vec4 attr6;
 layout(location = 7) in vec4 attr7;
 layout(location = 8) in vec4 attr8;
-layout(location = 10) flat in vec4 attr9;
+layout(location = 10) flat in vec4 attr10;
 layout(location = 0) out vec4 color0;
 
 void main() {
     ParticleDraw draw = Draw();
     const vec2 position = GamePosition(draw);
-    const uint set = floatBitsToUint(attr9.y);
-    const uint material = GpuMaterial(draw, set, floatBitsToUint(attr9.z));
+    const uint set = floatBitsToUint(attr10.y);
+    const uint material = GpuMaterial(draw, set, floatBitsToUint(attr10.z));
     const Layers layers = CombinerLayers(draw, set, attr2.xy, attr3.xy, attr4.xy, attr5.xy);
     const vec4 combined = Combined(draw, layers);
     if (uintBitsToFloat(0x34000000u) > combined.a) {
         discard;
     }
-    const uint curve_offset = floatBitsToUint(attr9.x);
+    const uint curve_offset = floatBitsToUint(attr10.x);
     const float fade_scale = FadeScale(draw, material, curve_offset, attr6.w);
     const vec2 threshold = DissolveThreshold(material, curve_offset, attr6.w);
     const float particle_alpha =

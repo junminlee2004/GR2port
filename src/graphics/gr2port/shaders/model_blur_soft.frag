@@ -19,27 +19,27 @@ layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;
 layout(location = 3) in vec4 attr3;
-layout(location = 6) in vec4 attr4;
-layout(location = 7) in vec4 attr5;
-layout(location = 10) flat in vec4 attr6;
+layout(location = 6) in vec4 attr6;
+layout(location = 7) in vec4 attr7;
+layout(location = 10) flat in vec4 attr10;
 layout(location = 0) out vec4 color0;
 
 void main() {
     ParticleDraw draw = Draw();
     const vec2 position = GamePosition(draw);
-    const uint material = GpuMaterial(draw, floatBitsToUint(attr6.y), floatBitsToUint(attr6.z));
-    const uint curve_offset = floatBitsToUint(attr6.x);
+    const uint material = GpuMaterial(draw, floatBitsToUint(attr10.y), floatBitsToUint(attr10.z));
+    const uint curve_offset = floatBitsToUint(attr10.x);
 
     // The material's blur, or its curve: the count of taps in x, 10 below 2^-23, and from 1 in y
     // the taps step along the map's direction; below 1 they step along the normal.
-    const vec4 blur = MaterialCurve(material, MaterialBlurCurve, curve_offset, attr4.w,
+    const vec4 blur = MaterialCurve(material, MaterialBlurCurve, curve_offset, attr6.w,
                                     MaterialVector(material, MaterialBlur));
     // At most 64 taps: a count past them comes from a broken record.
     const uint taps = blur.x < uintBitsToFloat(0x34000000u) ? 10u : min(GameUint(blur.x), 64u);
     const vec3 map_direction = FrameDirection(DistortionMap(draw, attr2.xy));
     const vec3 direction = blur.y >= 1.0 ? map_direction : vec3(0.0, 0.0, 1.0);
-    const vec3 normal = attr4.xyz;
-    const vec3 tangent = attr5.xyz;
+    const vec3 normal = attr6.xyz;
+    const vec3 tangent = attr7.xyz;
     // The normal crossed with the tangent, x and y, fused as the game's program rounds them.
     const vec2 bitangent = vec2(fma(tangent.y, -normal.z, normal.y * tangent.z),
                                 fma(normal.z, tangent.x, tangent.z * -normal.x));
@@ -59,14 +59,14 @@ void main() {
     }
     const vec3 color = (1.0 / float(taps)) * sum;
 
-    const float fade_scale = FadeScale(draw, material, curve_offset, attr4.w);
-    const vec2 threshold = DissolveThreshold(material, curve_offset, attr4.w);
-    const float particle_alpha = ErodedAlpha(draw, material, curve_offset, attr4.w, attr0.w,
+    const float fade_scale = FadeScale(draw, material, curve_offset, attr6.w);
+    const vec2 threshold = DissolveThreshold(material, curve_offset, attr6.w);
+    const float particle_alpha = ErodedAlpha(draw, material, curve_offset, attr6.w, attr0.w,
                                              attr2.xy, attr1.w, attr1.x, threshold.x);
     if (uintBitsToFloat(0x34000000u) > particle_alpha) {
         discard;
     }
-    const float edge_fade = EdgeFade(material, curve_offset, attr4.w, attr4.z);
+    const float edge_fade = EdgeFade(material, curve_offset, attr6.w, attr6.z);
     if (uintBitsToFloat(0x34000000u) > edge_fade) {
         discard;
     }

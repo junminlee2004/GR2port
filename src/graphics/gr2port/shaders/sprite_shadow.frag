@@ -13,22 +13,22 @@
 
 // sprite_plain.frag's inputs without the distance; of the colour only the alpha is read.
 layout(location = 0) in vec4 attr0;
-layout(location = 2) in vec4 attr1;
-layout(location = 3) in vec4 attr2;
-layout(location = 4) in vec4 attr3;
-layout(location = 5) in vec4 attr4;
-layout(location = 10) flat in vec4 attr5;
+layout(location = 2) in vec4 attr2;
+layout(location = 3) in vec4 attr3;
+layout(location = 4) in vec4 attr4;
+layout(location = 5) in vec4 attr5;
+layout(location = 10) flat in vec4 attr10;
 layout(location = 0) out vec4 color0;
 
 void main() {
     ParticleDraw draw = Draw();
-    const vec4 combined = CombinedMaps(draw, floatBitsToUint(attr5.y), attr1.xy, attr2.xy,
-                                       attr3.xy, attr4.xy);
+    const vec4 combined = CombinedMaps(draw, floatBitsToUint(attr10.y), attr2.xy, attr3.xy,
+                                       attr4.xy, attr5.xy);
     if (uintBitsToFloat(0x34000000u) > combined.a) {
         discard;
     }
-    const vec4 curved = UnfadedCurved(draw, combined.rgb, attr0.a * combined.a, attr1.zw, attr2.z,
-                                      floatBitsToUint(attr5.x));
+    const vec4 curved = UnfadedCurved(draw, combined.rgb, attr0.a * combined.a, attr2.zw, attr3.z,
+                                      floatBitsToUint(attr10.x));
     if (uintBitsToFloat(0x34000000u) > curved.a) {
         discard;
     }

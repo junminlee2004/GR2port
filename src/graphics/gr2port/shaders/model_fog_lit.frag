@@ -24,13 +24,13 @@ layout(location = 5) in vec4 attr5;
 layout(location = 6) in vec4 attr6;
 layout(location = 7) in vec4 attr7;
 layout(location = 8) in vec4 attr8;
-layout(location = 10) flat in vec4 attr9;
+layout(location = 10) flat in vec4 attr10;
 layout(location = 0) out vec4 color0;
 
 void main() {
     ParticleDraw draw = Draw();
     const vec2 position = GamePosition(draw);
-    const Layers layers = CombinerLayers(draw, floatBitsToUint(attr9.y), attr2.xy, attr3.xy,
+    const Layers layers = CombinerLayers(draw, floatBitsToUint(attr10.y), attr2.xy, attr3.xy,
                                          attr4.xy, attr5.xy);
     const vec4 combined = Combined(draw, layers);
     if (uintBitsToFloat(0x34000000u) > combined.a) {
@@ -63,6 +63,6 @@ void main() {
                                       NoLightShift);
     const float fade = DepthFade(draw, place, attr1.x);
     const vec4 curved = CurvedColor(draw, (attr0.rgb * combined.rgb) * lit, attr0.a * combined.a,
-                                    fade, attr2.zw, attr3.z, floatBitsToUint(attr9.x));
+                                    fade, attr2.zw, attr3.z, floatBitsToUint(attr10.x));
     color0 = Premultiplied(draw, Fogged(curved.rgb, place, attr8.xyz), curved.a);
 }

@@ -19,13 +19,13 @@ layout(location = 2) in vec4 attr2;
 layout(location = 3) in vec4 attr3;
 layout(location = 4) in vec4 attr4;
 layout(location = 5) in vec4 attr5;
-layout(location = 10) flat in vec4 attr6;
+layout(location = 10) flat in vec4 attr10;
 layout(location = 0) out vec4 color0;
 
 void main() {
     ParticleDraw draw = Draw();
     const vec2 position = GamePosition(draw);
-    const vec4 combined = CombinedMaps(draw, floatBitsToUint(attr6.y), attr2.xy, attr3.xy,
+    const vec4 combined = CombinedMaps(draw, floatBitsToUint(attr10.y), attr2.xy, attr3.xy,
                                        attr4.xy, attr5.xy);
     if (uintBitsToFloat(0x34000000u) > combined.a) {
         discard;
@@ -34,5 +34,5 @@ void main() {
                             position.y * (1.0 / draw.constants[ScreenSize + 1u]));
     const float fade = DepthFade(draw, place, attr1.x);
     color0 = CombinedColor(draw, attr0.rgb * combined.rgb, attr0.a * combined.a, fade, attr2.zw,
-                           attr3.z, floatBitsToUint(attr6.x));
+                           attr3.z, floatBitsToUint(attr10.x));
 }
