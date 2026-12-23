@@ -56,9 +56,6 @@ layout(push_constant) uniform Push {
 #define POOL_DESCRIPTIONS description_address
 #include "particle_pools.glsl"
 
-// The emitter's mark of a ring to clear.
-const uint FreshMark = 0x27bc86abu;
-
 uint SceneWord(uint word) {
     return Words(per_scene_address).words[word];
 }

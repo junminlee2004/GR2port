@@ -46,9 +46,6 @@ layout(push_constant) uniform Push {
 const uint ObjectBytes = 128u;
 const uint EffectBytes = 192u;
 const uint DescriptionBytes = 256u;
-// The object's mark of no owner, and of an owner whose effect changed.
-const uint DeadMark = 0x27bc86aau;
-const uint ChangedMark = 0x27bc86abu;
 
 // The record's offset is 32 bits, so the table's base stays one value for every lane.
 uint Word(Address address, uint record, uint size, uint byte_offset) {
@@ -144,7 +141,7 @@ void main() {
                 valid = false;
                 if (last.x == 0u) {
                     owner_words.zw = last.yz;
-                    seed_words.z = ChangedMark;
+                    seed_words.z = FreshMark;
                     valid = true;
                 }
             }
@@ -290,7 +287,7 @@ void main() {
             } else {
                 past_place = place;
                 past_turn = turn;
-                if (ChangedMark != seed_words.z) {
+                if (FreshMark != seed_words.z) {
                     past_place = keep_place;
                     past_turn = keep_turn;
                 }

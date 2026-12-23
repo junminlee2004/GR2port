@@ -48,7 +48,6 @@ const uint ObjectDead = 40u;
 const uint ObjectTime = 44u;
 const uint ObjectSeed = 48u;
 const uint ObjectHold = 112u;
-const uint DeadMark = 0x27bc86aau;
 // A description (256 bytes): its start time, whether it tints, and its box.
 const uint DescriptionBytes = 256u;
 const uint DescriptionStart = 0u;

@@ -26,9 +26,6 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Vie
 layout(location = 11) flat out vec2 moved;
 layout(location = 12) out vec2 side;
 
-// The emitter object's mark of an owner that just took it (gpu_object_update.comp).
-const uint ChangedMark = 0x27bc86abu;
-
 // A row of a view or projection matrix applied to p, with the row's translation.
 float Row(vec4 row, vec3 p) {
     return fma(row.z, p.z, fma(row.y, p.y, fma(row.x, p.x, row.w)));
@@ -53,7 +50,7 @@ void main() {
     const uvec2 last_owner =
         uvec2(TableWord(last_emitter_address, emitter, PoolEmitters(), EmitterBytes, 8u),
               TableWord(last_emitter_address, emitter, PoolEmitters(), EmitterBytes, 9u));
-    if (DescriptionWord(owner.x, 18u) != 1u || owner.y == 0u || owner.z == ChangedMark ||
+    if (DescriptionWord(owner.x, 18u) != 1u || owner.y == 0u || owner.z == FreshMark ||
         last_owner != owner.xy) {
         return;
     }

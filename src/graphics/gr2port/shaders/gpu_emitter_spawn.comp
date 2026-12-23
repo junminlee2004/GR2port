@@ -44,9 +44,6 @@ layout(push_constant) uniform Push {
 #define POOL_DESCRIPTIONS description_address
 #include "particle_pools.glsl"
 
-// The emitter's mark of a ring to clear.
-const uint FreshMark = 0x27bc86abu;
-
 // The records' offsets are 32 bits, so each table's base stays one value for every lane.
 uint EffectWord(uint effect, uint word) {
     const uint value =

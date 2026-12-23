@@ -10,6 +10,11 @@ const uint DescriptionCount = 0x8000u;
 const uint EffectCount = 0x600u;
 const uint MaterialCount = 0x10000u;
 
+// Marks in an emitter's record: in word 10, that it has no owner; in word 14, that an owner has
+// just taken it, so its ring is to be cleared.
+const uint DeadMark = 0x27bc86aau;
+const uint FreshMark = 0x27bc86abu;
+
 // A program that defines POOL_DESCRIPTIONS as the description table's address reads the records of
 // the pools particles.cpp made, at the game's sizes, from past the table.
 #ifdef POOL_DESCRIPTIONS
