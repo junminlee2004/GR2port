@@ -20,9 +20,6 @@ layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;
 layout(location = 3) in vec4 attr3;
 layout(location = 4) in vec4 attr4;
-layout(location = 0) out vec4 color0;
-layout(location = 1) out vec4 color1;
-layout(location = 2) out vec4 color2;
 
 void main() {
     ParticleDraw draw = Draw();
@@ -51,7 +48,7 @@ void main() {
     const vec4 mask =
         SampleMap(material, MaskMap, MapPlace(material, MaskTransform, mesh_place));
     const vec3 map_normal =
-        2.0 * SampleNormalMap(material, vec2(LowBitCleared(place.x), place.y)).xyz +
+        2.0 * SampleNormalMap(material, NormalMap, vec2(LowBitCleared(place.x), place.y)).xyz +
         -1.0;
     const vec2 packed_normal = PackNormal(FrameNormal(map_normal, attr0, normal));
     const float red = HalfOverlay(material.pixel_constants[ColorScale] * color.r, attr2.x,
@@ -62,15 +59,7 @@ void main() {
     const float blue =
         FusedHalfOverlay(material.pixel_constants[ColorScale + 2u], attr2.z * color.b,
                          attr4.y);
-    const vec4 values = vec4(material.pixel_constants[Values],
-                             material.pixel_constants[Values + 1u],
-                             material.pixel_constants[Values + 2u],
-                             material.pixel_constants[Values + 3u]) *
-                        mask;
+    const vec4 values = MaterialConstants(material, Values) * mask;
 
-    color0 = vec4(unpackHalf2x16(packHalf2x16(vec2(red, green))),
-                  unpackHalf2x16(packHalf2x16(vec2(blue, 1.0))));
-    color1 = vec4(unpackHalf2x16(packHalf2x16(packed_normal)), 0.0, 0.0);
-    color2 = vec4(unpackHalf2x16(packHalf2x16(values.xy)),
-                  unpackHalf2x16(packHalf2x16(values.zw)));
+    WriteSurface(vec3(red, green, blue), packed_normal, values);
 }

@@ -53,7 +53,7 @@ void main() {
                                 tangent.x * -normal.y + normal.x * tangent.y) *
                            handedness;
     const vec3 view = Normalized(vec3(attr1.w, attr2.xy));
-    const vec4 mapped = SampleNormalMap(material, vec2(LowBitCleared(attr2.z), attr2.w));
+    const vec4 mapped = SampleNormalMap(material, NormalMap, vec2(LowBitCleared(attr2.z), attr2.w));
     const float strength = material.pixel_constants[NormalStrength];
     const vec3 bent = Normalized(vec3(strength * (2.0 * mapped.x + -1.0),
                                       strength * (2.0 * mapped.y + -1.0), mapped.z));

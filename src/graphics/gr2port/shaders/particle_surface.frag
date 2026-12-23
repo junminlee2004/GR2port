@@ -17,20 +17,6 @@ layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;
 layout(location = 3) in vec4 attr3;
-layout(location = 0) out vec4 color0;
-layout(location = 1) out vec4 color1;
-layout(location = 2) out vec4 color2;
-
-// The mesh's texture coordinates: the normal map's turned back through its offset and repeat.
-vec2 MeshPlace(ParticleMaterial material, vec2 normal_place) {
-    const vec2 offset = vec2(material.pixel_constants[NormalTransform],
-                             material.pixel_constants[NormalTransform + 1u]);
-    const vec2 repeat = vec2(material.pixel_constants[NormalTransform + 2u],
-                             material.pixel_constants[NormalTransform + 3u]);
-    const vec2 inverse = vec2(1.0 / repeat.x, 1.0 / repeat.y);
-    return vec2(-offset.x * inverse.x + inverse.x * (repeat.x * normal_place.x + offset.x),
-                -offset.y * inverse.y + inverse.y * (repeat.y * normal_place.y + offset.y));
-}
 
 void main() {
     ParticleDraw draw = Draw();
@@ -42,7 +28,7 @@ void main() {
         return;
     }
     ParticleMaterial material = Material();
-    const vec2 mesh_place = MeshPlace(material, attr0.xy);
+    const vec2 mesh_place = MeshPlaceAt(material, NormalPlace(material, attr0.xy));
     const vec4 color =
         SampleMap(material, ColorMap, MapPlace(material, ColorTransform, mesh_place));
     if (material.pixel_constants[PunchThrough] > color.a) {
@@ -63,15 +49,7 @@ void main() {
         HalfOverlay(material.pixel_constants[ColorScale + 1u], attr1.y * color.g, attr3.x);
     const float blue =
         HalfOverlay(material.pixel_constants[ColorScale + 2u], attr1.z * color.b, attr3.y);
-    const vec4 values = vec4(material.pixel_constants[Values],
-                             material.pixel_constants[Values + 1u],
-                             material.pixel_constants[Values + 2u],
-                             material.pixel_constants[Values + 3u]) *
-                        mask;
+    const vec4 values = MaterialConstants(material, Values) * mask;
 
-    color0 = vec4(unpackHalf2x16(packHalf2x16(vec2(red, green))),
-                  unpackHalf2x16(packHalf2x16(vec2(blue, 1.0))));
-    color1 = vec4(unpackHalf2x16(packHalf2x16(packed_normal)), 0.0, 0.0);
-    color2 = vec4(unpackHalf2x16(packHalf2x16(values.xy)),
-                  unpackHalf2x16(packHalf2x16(values.zw)));
+    WriteSurface(vec3(red, green, blue), packed_normal, values);
 }

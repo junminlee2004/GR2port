@@ -11,19 +11,8 @@
 // emissive (WriteSurfaceMaterial).
 const uint LayeredColorScale = 4u;
 const uint LayeredColorTransform = 12u;
-const uint LayeredValues = 34u;
+const int LayeredValues = 34;
 const uint LayeredColorMap = 3u;
-
-// The mesh's texture coordinates: the normal map's turned back through its offset and repeat.
-vec2 MeshPlace(ParticleMaterial material, vec2 normal_place) {
-    const vec2 offset = vec2(material.pixel_constants[NormalTransform],
-                             material.pixel_constants[NormalTransform + 1u]);
-    const vec2 repeat = vec2(material.pixel_constants[NormalTransform + 2u],
-                             material.pixel_constants[NormalTransform + 3u]);
-    const vec2 inverse = vec2(1.0 / repeat.x, 1.0 / repeat.y);
-    return vec2(-offset.x * inverse.x + inverse.x * (repeat.x * normal_place.x + offset.x),
-                -offset.y * inverse.y + inverse.y * (repeat.y * normal_place.y + offset.y));
-}
 
 // The game's programs mix a colour and the surface values in different orders of operations.
 float MixColor(float base, float layer, float weight) {

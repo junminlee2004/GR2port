@@ -19,23 +19,11 @@ layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;
 layout(location = 3) in vec4 attr3;
 layout(location = 4) in vec4 attr4;
-layout(location = 0) out vec4 color0;
-layout(location = 1) out vec4 color1;
-layout(location = 2) out vec4 color2;
 
 // The layer's normal map's offset and repeat, u_fLayeredParallax, and the layered normal map.
 const uint LayeredNormalTransform = 20u;
 const uint LayeredParallax = 38u;
-const uint LayeredNormalMap = 4u;
-
-// The game has flat normals where the layered normal map's handle is 0.
-vec4 SampleLayeredNormalMap(ParticleMaterial material, vec2 place) {
-    const uint handle = material.maps[LayeredNormalMap];
-    return handle == 0u ? vec4(0.50196, 0.50196, 1.0, 1.0)
-                        : texture(sampler2D(textures[nonuniformEXT(handle & TextureSlotMask)],
-                                            texture_sampler),
-                                  place);
-}
+const int LayeredNormalMap = 4;
 
 // The normal maps' normals, stored from 0 to 1, mixed by the weight in the game's program's
 // order.
@@ -76,23 +64,15 @@ void main() {
     const vec4 mask =
         SampleMap(material, MaskMap, MapPlace(material, MaskTransform, mesh_place));
     const vec3 layer_normal_map =
-        SampleLayeredNormalMap(material,
-                               MapPlace(material, LayeredNormalTransform, mesh_place))
+        SampleNormalMap(material, LayeredNormalMap,
+                        MapPlace(material, LayeredNormalTransform, mesh_place))
             .xyz;
     const vec3 normal_map =
-        SampleNormalMap(material, vec2(LowBitCleared(place.x), place.y)).xyz;
+        SampleNormalMap(material, NormalMap, vec2(LowBitCleared(place.x), place.y)).xyz;
     const vec4 layer = SampleMap(material, LayeredColorMap,
                                  MapPlace(material, LayeredColorTransform, mesh_place));
-    const vec4 values = MixValues(vec4(material.pixel_constants[Values],
-                                       material.pixel_constants[Values + 1u],
-                                       material.pixel_constants[Values + 2u],
-                                       material.pixel_constants[Values + 3u]) *
-                                      mask,
-                                  vec4(material.pixel_constants[LayeredValues],
-                                       material.pixel_constants[LayeredValues + 1u],
-                                       material.pixel_constants[LayeredValues + 2u],
-                                       material.pixel_constants[LayeredValues + 3u]),
-                                  weight);
+    const vec4 values = MixValues(MaterialConstants(material, Values) * mask,
+                                  MaterialConstants(material, LayeredValues), weight);
     const vec2 packed_normal = PackNormal(FrameNormal(
         Normalized(MixNormal(normal_map, layer_normal_map, weight)), attr0, normal));
     const float red = FusedHalfOverlay(
@@ -108,9 +88,5 @@ void main() {
                  material.pixel_constants[LayeredColorScale + 2u] * layer.b, weight),
         attr2.z, attr4.y);
 
-    color0 = vec4(unpackHalf2x16(packHalf2x16(vec2(red, green))),
-                  unpackHalf2x16(packHalf2x16(vec2(blue, 1.0))));
-    color1 = vec4(unpackHalf2x16(packHalf2x16(packed_normal)), 0.0, 0.0);
-    color2 = vec4(unpackHalf2x16(packHalf2x16(values.xy)),
-                  unpackHalf2x16(packHalf2x16(values.zw)));
+    WriteSurface(vec3(red, green, blue), packed_normal, values);
 }

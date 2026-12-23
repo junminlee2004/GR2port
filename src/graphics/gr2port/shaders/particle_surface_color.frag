@@ -18,9 +18,6 @@ layout(location = 0) in vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;
 layout(location = 3) in vec4 attr3;
-layout(location = 0) out vec4 color0;
-layout(location = 1) out vec4 color1;
-layout(location = 2) out vec4 color2;
 
 void main() {
     ParticleDraw draw = Draw();
@@ -32,7 +29,7 @@ void main() {
         return;
     }
     ParticleMaterial material = Material();
-    const vec2 mesh_place = MeshPlace(material, attr0.xy);
+    const vec2 mesh_place = MeshPlaceAt(material, NormalPlace(material, attr0.xy));
     const vec4 color =
         SampleMap(material, ColorMap, MapPlace(material, ColorTransform, mesh_place));
     if (material.pixel_constants[PunchThrough] > color.a) {
@@ -50,16 +47,8 @@ void main() {
         PackNormal(uintBitsToFloat(floatBitsToUint(attr2.xyz) ^ turn));
     const vec4 layer = SampleMap(material, LayeredColorMap,
                                  MapPlace(material, LayeredColorTransform, mesh_place));
-    const vec4 values = MixValues(vec4(material.pixel_constants[Values],
-                                       material.pixel_constants[Values + 1u],
-                                       material.pixel_constants[Values + 2u],
-                                       material.pixel_constants[Values + 3u]) *
-                                      mask,
-                                  vec4(material.pixel_constants[LayeredValues],
-                                       material.pixel_constants[LayeredValues + 1u],
-                                       material.pixel_constants[LayeredValues + 2u],
-                                       material.pixel_constants[LayeredValues + 3u]),
-                                  weight);
+    const vec4 values = MixValues(MaterialConstants(material, Values) * mask,
+                                  MaterialConstants(material, LayeredValues), weight);
     const float red = HalfOverlay(
         MixColor(material.pixel_constants[ColorScale] * color.r,
                  material.pixel_constants[LayeredColorScale] * layer.r, weight),
@@ -73,9 +62,5 @@ void main() {
                  material.pixel_constants[LayeredColorScale + 2u] * layer.b, weight),
         attr1.z, attr3.y);
 
-    color0 = vec4(unpackHalf2x16(packHalf2x16(vec2(red, green))),
-                  unpackHalf2x16(packHalf2x16(vec2(blue, 1.0))));
-    color1 = vec4(unpackHalf2x16(packHalf2x16(packed_normal)), 0.0, 0.0);
-    color2 = vec4(unpackHalf2x16(packHalf2x16(values.xy)),
-                  unpackHalf2x16(packHalf2x16(values.zw)));
+    WriteSurface(vec3(red, green, blue), packed_normal, values);
 }

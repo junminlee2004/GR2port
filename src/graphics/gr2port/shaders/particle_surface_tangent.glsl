@@ -15,25 +15,6 @@ int GameInt(float value) {
     return isnan(value) ? 0 : int(clamp(value, -2147483648.0, 2147483520.0));
 }
 
-// The normal map's place: its repeat times the mesh's texture coordinates, plus its offset.
-vec2 NormalPlace(ParticleMaterial material, vec2 texcoord) {
-    return vec2(material.pixel_constants[NormalTransform + 2u] * texcoord.x +
-                    material.pixel_constants[NormalTransform],
-                material.pixel_constants[NormalTransform + 3u] * texcoord.y +
-                    material.pixel_constants[NormalTransform + 1u]);
-}
-
-// The mesh's texture coordinates at a place of the normal map: NormalPlace turned back.
-vec2 MeshPlaceAt(ParticleMaterial material, vec2 normal_place) {
-    const vec2 offset = vec2(material.pixel_constants[NormalTransform],
-                             material.pixel_constants[NormalTransform + 1u]);
-    const vec2 repeat = vec2(material.pixel_constants[NormalTransform + 2u],
-                             material.pixel_constants[NormalTransform + 3u]);
-    const vec2 inverse = vec2(1.0 / repeat.x, 1.0 / repeat.y);
-    return vec2(-offset.x * inverse.x + inverse.x * normal_place.x,
-                -offset.y * inverse.y + inverse.y * normal_place.y);
-}
-
 // The normal map's place where the view meets the heights in its alpha, 1 where its handle is 0.
 // From height 1 down, in 14 - 6 z steps for the unit normal's z, the place moves against `view`
 // until a height rises above the step's. The meeting height is interpolated between the last two
@@ -81,13 +62,7 @@ vec2 ParallaxPlace(ParticleMaterial material, vec2 place, vec2 view, float norma
 // take it so.
 float FusedHalfOverlay(float factor, float other, float layer) {
     const float base = factor * other;
-    const bool bright = 0.5 <= base;
-    const float flip = bright ? -1.0 : 0.0;
-    const float product = layer * base;
-    float overlay = 2.0 * product + (bright ? 1.0 : 0.0);
-    overlay = 2.0 * product * flip + overlay;
-    overlay = (-2.0 * ((1.0 - layer) * base) + fma(-layer, 2.0, 2.0)) * flip + overlay;
-    return 0.5 * fma(factor, -other, overlay) + base;
+    return 0.5 * fma(factor, -other, Overlay(base, layer)) + base;
 }
 
 // The normal map's normal turned by the tangent frame: the unit tangent, the bitangent (the unit

@@ -20,11 +20,17 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Par
 };
 const uint ParticleMaterialOffset = 880u;
 const uint ColorMap = 0u;
-const uint NormalMap = 1u;
+const int NormalMap = 1;
 
 ParticleMaterial Material() {
     return ParticleMaterial(
         AddressAt(draws_address, draw_index, ParticleDrawBytes, ParticleMaterialOffset));
+}
+
+// Four of the material's constants, from the first on.
+vec4 MaterialConstants(ParticleMaterial material, int first) {
+    return vec4(material.pixel_constants[first], material.pixel_constants[first + 1],
+                material.pixel_constants[first + 2], material.pixel_constants[first + 3]);
 }
 
 vec4 SampleMap(ParticleMaterial material, uint map, vec2 place) {
@@ -33,9 +39,9 @@ vec4 SampleMap(ParticleMaterial material, uint map, vec2 place) {
         place);
 }
 
-// The game has flat normals where the normal map's handle is 0.
-vec4 SampleNormalMap(ParticleMaterial material, vec2 place) {
-    const uint handle = material.maps[NormalMap];
+// The game has flat normals where a normal map's handle is 0.
+vec4 SampleNormalMap(ParticleMaterial material, int map, vec2 place) {
+    const uint handle = material.maps[map];
     return handle == 0u ? vec4(0.50196, 0.50196, 1.0, 1.0)
                         : texture(sampler2D(textures[nonuniformEXT(handle & TextureSlotMask)],
                                             texture_sampler),
