@@ -153,6 +153,10 @@ std::deque<u32> g_pending;
 std::vector<u32> g_unloaded;
 
 // Render thread only.
+// The bytes of a vertex's rounded position, and whether the meshes hold them.
+constexpr u32 RoundedPositionBytes = 6;
+bool g_rounded = false;
+
 struct Resident {
     Buffer vertices;
     u32 first_index = 0;
@@ -594,6 +598,52 @@ void SetBox(const Source& source, u32 vertex_count, Mesh& mesh) {
     std::copy(high.begin(), high.end(), mesh.box_high);
 }
 
+// Writes the shape's rounded positions (Meshes::RoundedOffset) to out, for the box SetBox made. An
+// infinite position leaves the box without a bound, and a NaN is in no box.
+void WriteRounded(const Source& source, u32 vertex_count, const Mesh& mesh, u8* out) {
+    Rounded rounded{};
+    bool held = true;
+    std::array<double, 3> scale{};
+    for (u32 k = 0; k < 3; k++) {
+        const float low = mesh.box_low[k];
+        const float high = mesh.box_high[k];
+        held = held && std::isfinite(low) && std::isfinite(high);
+        // The step is rounded up, so that the box's high end is at most 65535 steps from its low.
+        const float step = static_cast<float>((double{high} - double{low}) / 65535.0);
+        rounded.low[k] = low;
+        rounded.step[k] = std::nextafter(step, std::numeric_limits<float>::infinity());
+        rounded.reach = std::max({rounded.reach, -low, high});
+        scale[k] = 1.0 / double{rounded.step[k]};
+    }
+    const bool halves = (source.position >> 8) == FormatRgba16Float;
+    const u8* vertex = reinterpret_cast<const u8*>(source.vertices) + (source.position & 0xff);
+    u8* place = out + sizeof(Rounded);
+    for (u32 i = 0; held && i < vertex_count; i++, vertex += source.stride) {
+        std::array<float, 3> position;
+        if (halves) {
+            std::array<u16, 3> half;
+            std::memcpy(half.data(), vertex, sizeof(half));
+            for (u32 k = 0; k < 3; k++) {
+                position[k] = FromHalf(half[k]);
+            }
+        } else {
+            std::memcpy(position.data(), vertex, sizeof(position));
+        }
+        std::array<u16, 3> steps;
+        for (u32 k = 0; k < 3; k++) {
+            const double step = (double{position[k]} - double{rounded.low[k]}) * scale[k] + 0.5;
+            held = held && step >= 0.0 && step < 65536.0;
+            steps[k] = held ? static_cast<u16>(step) : 0;
+        }
+        std::memcpy(place, steps.data(), sizeof(steps));
+        place += sizeof(steps);
+    }
+    if (!held) {
+        rounded.reach = 0.0f;
+    }
+    std::memcpy(out, &rounded, sizeof(rounded));
+}
+
 // Sets the greatest sum of a vertex's four weights over a skinned shape, when no weight is below
 // 0, for the box of a caster the shader skins.
 void SetWeightSum(const Source& source, Mesh& mesh) {
@@ -874,6 +924,14 @@ void Prefetch(VAddr shape) {
         __builtin_prefetch(mesh);
         __builtin_prefetch(mesh + 64);
     }
+}
+
+void HoldRounded(bool hold) {
+    g_rounded = hold;
+}
+
+u32 RoundedOffset(const Mesh& mesh) {
+    return g_rounded && mesh.skin == 0 ? (mesh.vertex_bytes + 15) & ~15u : 0;
 }
 
 bool Start(const Device& device, Memory& memory) {
@@ -1271,15 +1329,20 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
                 g_pending.push_front(handle);
                 break;
             }
-            // The skin stream, then the cloth data, follow the vertex data in the mesh's buffer.
+            // The skin stream or the rounded positions, then the cloth data, follow the vertex data
+            // in the mesh's buffer.
             const u32 vertex_count = source.vertex_bytes / std::max(source.stride, 1u);
             const bool cloth = source.particles != 0 && source.stride != 0;
             const bool valid_cloth = cloth && ValidSoftBody(source, vertex_count);
             g_stats.bad_cloth += cloth && !valid_cloth;
             const auto align = [](u32 offset) { return (offset + 15) & ~15u; };
             const u32 skin_offset = align(source.vertex_bytes);
-            const u32 skin_end =
-                source.skin != 0 ? skin_offset + source.skin_bytes : source.vertex_bytes;
+            const bool rounded = g_rounded && source.skin == 0;
+            const u32 rounded_bytes =
+                static_cast<u32>(sizeof(Rounded)) + vertex_count * RoundedPositionBytes;
+            const u32 skin_end = source.skin != 0 ? skin_offset + source.skin_bytes
+                                 : rounded        ? skin_offset + rounded_bytes
+                                                  : source.vertex_bytes;
             const u32 particles_offset = align(skin_end);
             const u32 constraints_offset = align(particles_offset + source.particle_bytes);
             const u32 map_offset = align(constraints_offset + source.constraint_bytes);
@@ -1377,6 +1440,9 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
             mesh.tangent = source.tangent;
             mesh.vertex_color = source.vertex_color;
             SetBox(source, vertex_count, mesh);
+            if (rounded) {
+                WriteRounded(source, vertex_count, mesh, staging.buffer.mapped + skin_offset);
+            }
             SetWeightSum(source, mesh);
             std::unique_ptr<ChunkBox[]> chunk_tree = BuildChunks(source, mesh, mesh.chunks);
             mesh.chunk_tree = chunk_tree.get();

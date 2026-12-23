@@ -634,6 +634,7 @@ bool Thread::Make(bool first) {
     swapchain->SetTwoAcquired(FrameGeneration::Made());
     LowLatency::Start(d);
     LowLatency::Choose(graphics.low_latency);
+    Meshes::HoldRounded(MergedDraws::TestsTriangles(d));
     if (!Meshes::Start(d, *memory) || !Textures::Start(d, *memory) || !Ui::Start(d, *memory) ||
         !ImGuiRelay::Start(d, *memory) || !Shadows::Start(d, *memory, FramesInFlight) ||
         !Deformers::Start(d, *memory) ||
@@ -1699,6 +1700,8 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Deformers);
         Deformers::Record(cmd, header, packet.address, game_step);
         PassTimes::Mark(cmd, PassTimes::Pass::Deformers);
+        MergedDraws::RecordDrawn(cmd, header, packet.address, extent);
+        PassTimes::Mark(cmd, PassTimes::Pass::DrawnTriangles);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Kernels);
         Vegetation::RecordKernels(cmd, header, packet.address, game_step);
         if (graphics.outlines != Settings::Outlines::Off) {

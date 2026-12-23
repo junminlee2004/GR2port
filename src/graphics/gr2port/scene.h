@@ -1584,7 +1584,9 @@ struct UiTarget {
     u32 handle;
 };
 
-/// The indirect command of a draw or a caster, which gives its index as the first instance.
+/// The indirect command of a draw or a caster, which gives its index as the first instance. In the
+/// world's lists, which MergedDraws alone draws, vertex_offset holds Meshes::RoundedOffset for a
+/// draw of its mesh's own vertices, else 0.
 struct Command {
     u32 index_count;
     u32 instance_count;

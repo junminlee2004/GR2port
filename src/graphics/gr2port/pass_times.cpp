@@ -28,6 +28,7 @@ constexpr u32 Marks = Passes + 1;
 constexpr std::array<const char*, Passes> Names{
     "uploads",
     "deformers",
+    "drawn triangles",
     "kernels",
     "sim copies",
     "sim update",

@@ -19,6 +19,11 @@ class Memory;
 // draws took 1.4.
 namespace Gr2Port::MergedDraws {
 
+/// Whether the device tests the world's triangles and draws those alone that can cover a pixel's
+/// centre: an Adreno 6xx's fixed units take far longer over a triangle that draws nothing than its
+/// programs take to find it out. With Turnip, on the Adreno 650.
+bool TestsTriangles(const Device& device);
+
 /// Creates the program that merges the lists, and the draws' slots, one per frame in flight.
 bool Start(const Device& device, Memory& memory, u32 frames_in_flight);
 
@@ -31,6 +36,12 @@ void DeviceGone();
 /// last frame is done.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header,
             const SceneRing::Commands& packet_commands, u32 slot, u32 frame_slot);
+
+/// Outside rendering, after Record and the deformers and before the passes that draw the lists,
+/// with the frame's view of extent and its jitter set: where the device tests triangles, leaves out
+/// those of the world's draws that draw nothing. address is the packet's.
+void RecordDrawn(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
+                 vk::Extent2D extent);
 
 /// Inside rendering, with a pipeline of the list's vertex program bound: draws list as merged for
 /// scene ring slot slot.

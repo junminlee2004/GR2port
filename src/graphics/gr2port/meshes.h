@@ -114,6 +114,26 @@ struct alignas(64) Mesh {
 /// units, which are meters.
 inline constexpr float ShadowCell = 0.25f;
 
+/// Before Start: whether the meshes hold rounded positions (RoundedOffset).
+void HoldRounded(bool hold);
+
+/// Where a mesh's rounded positions start, in bytes from its vertices: a Rounded, then each
+/// vertex's position as three u16s. 0 when the mesh has none: a skinned mesh, or where the meshes
+/// hold none.
+u32 RoundedOffset(const Mesh& mesh);
+
+/// The start of a mesh's rounded positions, as drawn_triangles.comp's. A coordinate is
+/// low + step * its u16, to within half a step.
+struct Rounded {
+    float low[3];
+    /// The greatest magnitude of a coordinate; 0 when the mesh has a position that its box does
+    /// not hold.
+    float reach;
+    float step[3];
+    float unused;
+};
+static_assert(sizeof(Rounded) == 32);
+
 /// The index of a mesh's simpler copy (Mesh::shadow_chunks) where the copy's triangles from the
 /// mesh's index index start: index is a multiple of 3, up to the mesh's index count.
 u32 ShadowIndex(const Mesh& mesh, u32 index);

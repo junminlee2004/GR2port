@@ -1751,11 +1751,14 @@ public:
         const u32 step =
             world ? DepthStep(BoxDistance(world_view_projection, mesh->box_low, mesh->box_high))
                   : 0;
-        AddDrawCommand(list, mesh->first_index + first, count, i, step);
+        const bool own = world && skin.bones == 0 && vertices == mesh->vertices;
+        AddDrawCommand(list, mesh->first_index + first, count, i, step,
+                       own ? Meshes::RoundedOffset(*mesh) : 0);
     }
 
-    // step is the depth step of a world draw's command.
-    void AddDrawCommand(Scene::DrawList list, u32 first_index, u32 count, u32 draw, u32 step) {
+    // step is the depth step of a world draw's command, and rounded its vertex_offset.
+    void AddDrawCommand(Scene::DrawList list, u32 first_index, u32 count, u32 draw, u32 step,
+                        u32 rounded) {
         u32& commands = header.draw_commands[static_cast<u32>(list)];
         if (static_cast<u32>(list) < WorldLists) {
             g_command_steps[static_cast<u32>(list)][commands] = static_cast<u16>(step);
@@ -1764,7 +1767,7 @@ public:
             .index_count = count,
             .instance_count = 1,
             .first_index = first_index,
-            .vertex_offset = 0,
+            .vertex_offset = static_cast<s32>(rounded),
             .first_instance = draw,
         };
     }
@@ -1895,7 +1898,8 @@ public:
             const u32 start = std::max(first, runs[run][0] * Meshes::ChunkIndices);
             const u32 end = std::min(first + count, runs[run][1] * Meshes::ChunkIndices);
             drawn += end - start;
-            AddDrawCommand(list, mesh.first_index + start, end - start, draw, step);
+            AddDrawCommand(list, mesh.first_index + start, end - start, draw, step,
+                           Meshes::RoundedOffset(mesh));
         }
         header.view_culled_indices += count - drawn;
         return true;
@@ -3392,7 +3396,7 @@ public:
             draw.tangent = 0;
             draw.vertex_color = 0;
             draw.material = 0;
-            AddDrawCommand(Scene::DrawList::Moving, unit.first_index, unit.count, i, 0);
+            AddDrawCommand(Scene::DrawList::Moving, unit.first_index, unit.count, i, 0, 0);
         }
         // The next frame finds its draws among this frame's.
         for (u32 u = 0; u < count; u++) {
