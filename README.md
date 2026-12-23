@@ -69,7 +69,7 @@ For NVIDIA GPUs, a GPU architecture equivalent to or newer than Maxwell is requi
 
 <b>
 
-**For Android**, Android 11+, ArmV8.0+, and a Vulkan 1.3-compatible GPU are the strict requirements. A Snapdragon 8 Gen 2 / Snapdragon G2 Gen 2 with at least 8 GB of RAM is required for a native 1080p locked 30fps experience. Mali and Xclipse GPU support is experimental and not officially supported. 
+**For Android**, Android 11+, ArmV8.0+, and a Vulkan 1.3-compatible GPU are the strict requirements. A Snapdragon 865 with at least 8 GB of RAM is required for a 720p SGSR2 Quality locked 30fps experience on low settings. Snapdragon 8 Gen 2 / Snapdragon G2 Gen 2 / Mediatek Dimensity 8400 Ultra with at least 8 GB of RAM is required for a native 1080p locked 30fps experience. Only Adreno and Mali GPUs are officially supported. Xclipse GPU support is experimental and not officially supported. 
 
 | | 720p 60 (locked) LOW PRESET | 800p 60 (locked) STEAM DECK PRESET | 4K 60 (locked) PS4 ORIGINAL PRESET | 4K 120 (locked) PS4 ORIGINAL PRESET |
 |---|---|---|---|---|
