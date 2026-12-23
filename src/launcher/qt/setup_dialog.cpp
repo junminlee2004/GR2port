@@ -219,42 +219,32 @@ struct Slider {
     int top;
 };
 
-struct Stick {
+struct Axis {
     std::string_view text;
     Area area;
     std::array<Slider, 2> sliders;
 };
 
-// The sticks of the input config's deadzone lines, in the order of AxisNames, with GR2Launcher's
-// labels.
-constexpr std::array Sticks{
-    Stick{"Left Stick Deadzone",
-          {18, 288, 290, 396},
-          {Slider{"Min Deadzone (def:25 max:127)", 306},
-           Slider{"Max Deadzone (def:127 max:127)", 348}}},
-    Stick{"Right Stick Deadzone",
-          {300, 288, 577, 396},
-          {Slider{"Min Deadzone (def:15 max:127)", 306},
-           Slider{"Max Deadzone (def:127 max:127)", 348}}},
-};
-
-struct Trigger {
-    std::string_view text;
-    Area area;
-    std::array<Slider, 2> sliders;
-};
-
-// The triggers of the input config's deadzone lines, after the sticks in the order of AxisNames. A
-// trigger keeps its maximum above its minimum: moving one past the other moves the other with it.
-constexpr std::array Triggers{
-    Trigger{"Left Trigger Deadzone",
-            {18, 402, 290, 510},
-            {Slider{"Min Deadzone (def:1 max:126)", 420},
-             Slider{"Max Deadzone (def:127 max:127)", 462}}},
-    Trigger{"Right Trigger Deadzone",
-            {300, 402, 577, 510},
-            {Slider{"Min Deadzone (def:1 max:126)", 420},
-             Slider{"Max Deadzone (def:127 max:127)", 462}}},
+// The sticks and then the triggers of the input config's deadzone lines, in the order of AxisNames,
+// with GR2Launcher's labels. A trigger keeps its maximum above its minimum: moving one past the
+// other moves the other with it.
+constexpr std::array Axes{
+    Axis{"Left Stick Deadzone",
+         {18, 288, 290, 396},
+         {Slider{"Min Deadzone (def:25 max:127)", 306},
+          Slider{"Max Deadzone (def:127 max:127)", 348}}},
+    Axis{"Right Stick Deadzone",
+         {300, 288, 577, 396},
+         {Slider{"Min Deadzone (def:15 max:127)", 306},
+          Slider{"Max Deadzone (def:127 max:127)", 348}}},
+    Axis{"Left Trigger Deadzone",
+         {18, 402, 290, 510},
+         {Slider{"Min Deadzone (def:1 max:126)", 420},
+          Slider{"Max Deadzone (def:127 max:127)", 462}}},
+    Axis{"Right Trigger Deadzone",
+         {300, 402, 577, 510},
+         {Slider{"Min Deadzone (def:1 max:126)", 420},
+          Slider{"Max Deadzone (def:127 max:127)", 462}}},
 };
 
 // The sliders of the System Menu's Camera Configuration page, in its order. A slider goes from 0 to
@@ -616,8 +606,7 @@ struct Dialog {
     QLabel* default_pad_name = nullptr;
     QLabel* default_pad_id = nullptr;
     QPushButton* set_default_pad = nullptr;
-    std::array<std::array<QSlider*, 2>, Sticks.size()> deadzone_bars{};
-    std::array<std::array<QSlider*, 2>, Triggers.size()> trigger_bars{};
+    std::array<std::array<QSlider*, 2>, Axes.size()> deadzone_bars{};
     std::array<QSlider*, Sensitivities.size()> sensitivity_bars{};
     std::array<std::array<QSlider*, 2>, Cameras.size()> speed_bars{};
     QSlider* mouse_dpi = nullptr;
@@ -788,28 +777,18 @@ void SaveOnline(const Dialog& dialog) {
 }
 
 void ShowDeadzones(const Dialog& dialog, const Deadzones& deadzones) {
-    for (size_t i = 0; i < Sticks.size(); ++i) {
-        for (size_t j = 0; j < Sticks[i].sliders.size(); ++j) {
+    for (size_t i = 0; i < Axes.size(); ++i) {
+        for (size_t j = 0; j < Axes[i].sliders.size(); ++j) {
             dialog.deadzone_bars[i][j]->setValue(deadzones[i][j]);
-        }
-    }
-    for (size_t i = 0; i < Triggers.size(); ++i) {
-        for (size_t j = 0; j < Triggers[i].sliders.size(); ++j) {
-            dialog.trigger_bars[i][j]->setValue(deadzones[FirstTrigger + i][j]);
         }
     }
 }
 
 Deadzones ShownDeadzones(const Dialog& dialog) {
     Deadzones deadzones{};
-    for (size_t i = 0; i < Sticks.size(); ++i) {
-        for (size_t j = 0; j < Sticks[i].sliders.size(); ++j) {
+    for (size_t i = 0; i < Axes.size(); ++i) {
+        for (size_t j = 0; j < Axes[i].sliders.size(); ++j) {
             deadzones[i][j] = dialog.deadzone_bars[i][j]->value();
-        }
-    }
-    for (size_t i = 0; i < Triggers.size(); ++i) {
-        for (size_t j = 0; j < Triggers[i].sliders.size(); ++j) {
-            deadzones[FirstTrigger + i][j] = dialog.trigger_bars[i][j]->value();
         }
     }
     return deadzones;
@@ -1820,27 +1799,22 @@ void BuildController(Dialog& dialog, QWidget* page) {
         MakeButton(dialog, page, "Set Active Gamepad as Default", SetDefaultPadButton);
     QPushButton* const remove_default_pad =
         MakeButton(dialog, page, "Remove Default Gamepad", RemoveDefaultPadButton);
-    for (size_t i = 0; i < Sticks.size(); ++i) {
-        const Stick& stick = Sticks[i];
-        MakeGroup(dialog, page, stick.text, stick.area);
-        for (size_t j = 0; j < stick.sliders.size(); ++j) {
-            dialog.deadzone_bars[i][j] = MakeSlider(
-                dialog, page, stick.sliders[j].text, stick.area.left + GroupInset,
-                stick.area.right - GroupInset, stick.sliders[j].top, DeadzoneLow, DeadzoneHigh, {});
+    for (size_t i = 0; i < Axes.size(); ++i) {
+        const Axis& axis = Axes[i];
+        const bool trigger = i >= FirstTrigger;
+        MakeGroup(dialog, page, axis.text, axis.area);
+        for (size_t j = 0; j < axis.sliders.size(); ++j) {
+            dialog.deadzone_bars[i][j] =
+                MakeSlider(dialog, page, axis.sliders[j].text, axis.area.left + GroupInset,
+                           axis.area.right - GroupInset, axis.sliders[j].top,
+                           trigger && j == 1 ? DeadzoneLow + 1 : DeadzoneLow,
+                           trigger && j == 0 ? TriggerDeadzoneHigh : DeadzoneHigh, {});
         }
-    }
-    for (size_t i = 0; i < Triggers.size(); ++i) {
-        const Trigger& trigger = Triggers[i];
-        MakeGroup(dialog, page, trigger.text, trigger.area);
-        for (size_t j = 0; j < trigger.sliders.size(); ++j) {
-            dialog.trigger_bars[i][j] =
-                MakeSlider(dialog, page, trigger.sliders[j].text, trigger.area.left + GroupInset,
-                           trigger.area.right - GroupInset, trigger.sliders[j].top,
-                           j == 0 ? DeadzoneLow : DeadzoneLow + 1,
-                           j == 0 ? TriggerDeadzoneHigh : DeadzoneHigh, {});
+        if (!trigger) {
+            continue;
         }
-        QSlider* const low = dialog.trigger_bars[i][0];
-        QSlider* const high = dialog.trigger_bars[i][1];
+        QSlider* const low = dialog.deadzone_bars[i][0];
+        QSlider* const high = dialog.deadzone_bars[i][1];
         QObject::connect(low, &QSlider::valueChanged, high, [high](int value) {
             if (high->value() <= value) {
                 high->setValue(value + 1);
