@@ -29,9 +29,16 @@ layout(buffer_reference, std430, buffer_reference_align = 4) buffer Words {
     uint words[];
 };
 
+// A Scene::Command, in words.
+const uint IndexCount = 0u;
+const uint InstanceCount = 1u;
+const uint FirstIndex = 2u;
+const uint VertexOffset = 3u;
+const uint FirstInstance = 4u;
+const uint CommandWords = 5u;
+
 layout(push_constant) uniform Push {
     Address runs_address;
-    // Scene::Command: index_count, instance_count, first_index, vertex_offset, first_instance.
     Address commands_address;
     // The merged commands, one at each run's index.
     Address merged_address;
@@ -68,8 +75,8 @@ void main() {
     uint indices = 0u;
     uint slots = 0u;
     for (uint c = lane; c < run.count; c += 256u) {
-        const uint count = commands.words[(run.first + c) * 5u];
-        const uint shown = commands.words[(run.first + c) * 5u + 1u];
+        const uint count = commands.words[(run.first + c) * CommandWords + IndexCount];
+        const uint shown = commands.words[(run.first + c) * CommandWords + InstanceCount];
         if (indices <= index_room) {
             indices = shown == 0u || count <= (index_room - indices) / shown
                           ? indices + count * shown
@@ -106,11 +113,12 @@ void main() {
         index_first = first;
         slot_first = slot;
         Words merged_commands = Words(merged_address);
-        merged_commands.words[run.run * 5u] = fits ? run_indices : 0u;
-        merged_commands.words[run.run * 5u + 1u] = fits ? 1u : 0u;
-        merged_commands.words[run.run * 5u + 2u] = first;
-        merged_commands.words[run.run * 5u + 3u] = 0u;
-        merged_commands.words[run.run * 5u + 4u] = ((slot_start + slot) << 1) | 1u;
+        merged_commands.words[run.run * CommandWords + IndexCount] = fits ? run_indices : 0u;
+        merged_commands.words[run.run * CommandWords + InstanceCount] = fits ? 1u : 0u;
+        merged_commands.words[run.run * CommandWords + FirstIndex] = first;
+        merged_commands.words[run.run * CommandWords + VertexOffset] = 0u;
+        merged_commands.words[run.run * CommandWords + FirstInstance] =
+            ((slot_start + slot) << 1) | 1u;
     }
     barrier();
     if (!merged) {
@@ -124,13 +132,13 @@ void main() {
     uint slot_in_run = 0u;
     for (uint c = 0u; c < run.count; c++) {
         const uint command = run.first + c;
-        const uint shown = commands.words[command * 5u + 1u];
+        const uint shown = commands.words[command * CommandWords + InstanceCount];
         if (shown == 0u) {
             continue;
         }
-        const uint count = commands.words[command * 5u];
-        const uint first_index = commands.words[command * 5u + 2u];
-        const uint draw = commands.words[command * 5u + 4u] >> 20;
+        const uint count = commands.words[command * CommandWords + IndexCount];
+        const uint first_index = commands.words[command * CommandWords + FirstIndex];
+        const uint draw = commands.words[command * CommandWords + FirstInstance] >> 20;
         const uint list = live.words[draw];
         const uint slot_at = slot_start + slot_first + slot_in_run;
         for (uint k = lane; k < shown; k += 256u) {
@@ -182,6 +190,6 @@ void main() {
     // The merged draw draws the commands' instances in their place.
     barrier();
     for (uint c = lane; c < run.count; c += 256u) {
-        commands.words[(run.first + c) * 5u + 1u] = 0u;
+        commands.words[(run.first + c) * CommandWords + InstanceCount] = 0u;
     }
 }
