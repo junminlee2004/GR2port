@@ -216,10 +216,9 @@ vec3 RibbonUp(uint mode, vec4 turn) {
     }
     if (mode == 2u) {
         const float turns = uintBitsToFloat(0x3e22f983u) * (0.5 * turn.w);
-        const float s = sin(6.283185307 * fract(turns));
+        const float s = TurnSin(turns);
         const float axis_z = sqrt(turn.y * -turn.y + (-turn.x * turn.x + 1.0));
-        const vec4 q = vec4(turn.x * s, s * turn.y, s * axis_z,
-                            cos(6.283185307 * fract(abs(turns))));
+        const vec4 q = vec4(turn.x * s, s * turn.y, s * axis_z, TurnCos(turns));
         return AxisUp(q, s, axis_z);
     }
     if (mode == 5u) {
@@ -432,8 +431,8 @@ vec3 RibbonSpun(vec3 up, vec3 dir, float degrees) {
         1.0 / sqrt(max(uintBitsToFloat(0x34000000u), cz * cz + (cy * cy + cx * cx)));
     const float size = sqrt(up.z * up.z + (up.y * up.y + up.x * up.x));
     const float turns = uintBitsToFloat(0x3e22f983u) * (uintBitsToFloat(0x3c8ef921u) * degrees);
-    const float s = sin(6.283185307 * fract(turns));
-    const float co = cos(6.283185307 * fract(abs(turns)));
+    const float s = TurnSin(turns);
+    const float co = TurnCos(turns);
     return vec3(size * ((s * cx) * inverse) + co * up.x, size * ((s * cy) * inverse) + co * up.y,
                 size * ((s * cz) * inverse) + co * up.z);
 }

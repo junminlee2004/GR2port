@@ -179,11 +179,10 @@ ParticleModelSetup ParticleModelSetUp(uint particle, uint instance, bool placed,
                         }
                     } else {
                         const float turns = uintBitsToFloat(0x3e22f983u) * (0.5 * turn.w);
-                        const float s = sin(6.283185307 * fract(turns));
+                        const float s = TurnSin(turns);
                         // The driver sums the axis' x and y squares first.
                         const float axis_z = sqrt(1.0 - fma(turn.x, turn.x, turn.y * turn.y));
-                        q = vec4(turn.x * s, turn.y * s, s * axis_z,
-                                 cos(6.283185307 * fract(abs(turns))));
+                        q = vec4(turn.x * s, turn.y * s, s * axis_z, TurnCos(turns));
                     }
                 } else {
                     q = EulerTurn(turn.xyz);
@@ -247,15 +246,12 @@ ParticleModelSetup ParticleModelSetUp(uint particle, uint instance, bool placed,
                     const float k = uintBitsToFloat(0x3c8ef921u);
                     const float to_turns = uintBitsToFloat(0x3e22f983u);
                     const float quarter = uintBitsToFloat(0x3fc90fdbu);
-                    const float cos_x =
-                        sin(6.283185307 * fract(to_turns * (k * angles.x + quarter)));
-                    const float sin_x = sin(6.283185307 * fract(to_turns * (k * angles.x)));
-                    const float cos_y =
-                        sin(6.283185307 * fract(to_turns * (k * angles.y + quarter)));
-                    const float sin_y = sin(6.283185307 * fract(to_turns * (k * angles.y)));
-                    const float cos_z =
-                        sin(6.283185307 * fract(to_turns * (k * angles.z + quarter)));
-                    const float sin_z = sin(6.283185307 * fract(to_turns * (k * angles.z)));
+                    const float cos_x = TurnSin(to_turns * (k * angles.x + quarter));
+                    const float sin_x = TurnSin(to_turns * (k * angles.x));
+                    const float cos_y = TurnSin(to_turns * (k * angles.y + quarter));
+                    const float sin_y = TurnSin(to_turns * (k * angles.y));
+                    const float cos_z = TurnSin(to_turns * (k * angles.z + quarter));
+                    const float sin_z = TurnSin(to_turns * (k * angles.z));
                     point.spin_cos = vec3(cos_x, cos_y, cos_z);
                     point.spin_sin = vec3(sin_x, sin_y, sin_z);
                     if (placed) {

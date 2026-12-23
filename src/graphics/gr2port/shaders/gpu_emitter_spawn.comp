@@ -137,6 +137,7 @@ void SetParticleVector(uint particle, uint word, vec4 value) {
 }
 
 #include "game_math.glsl"
+#include "game_turns.glsl"
 
 // The next state of the game's random sequence, a 20-bit shift register fed by bits 0 and 3.
 uint NextState(uint state) {
@@ -167,15 +168,6 @@ float RandomIn(float low, float range, uint state) {
     return spread * uintBitsToFloat(0x3ec01c14u) + low;
 }
 
-// The game's sine and cosine of an angle in turns.
-float TurnSin(float turns) {
-    return sin(6.283185307 * fract(turns));
-}
-
-float TurnCos(float turns) {
-    return cos(6.283185307 * fract(abs(turns)));
-}
-
 // The point p turned by the quaternion q, in the game's order of steps. The driver fuses products
 // into adds as it does there: fma calls would pick others.
 vec3 SpawnTurned(vec4 q, vec3 p) {
@@ -201,26 +193,6 @@ vec3 SpawnTurned(vec4 q, vec3 p) {
     const float y_turned = ty * q.w + y_cross;
     const float z_turned = tz * q.w + z_cross;
     return vec3(d * q.x + x_turned, q.y * d + y_turned, q.z * d + z_turned);
-}
-
-// The quaternion of angles in degrees about x, then y, then z (half angles; cos = sin(a + pi/2)
-// with the add left to the driver).
-vec4 EulerTurn(vec3 degrees) {
-    const float k = uintBitsToFloat(0x3c0efa35u);
-    const float to_turns = uintBitsToFloat(0x3e22f983u);
-    const float quarter = uintBitsToFloat(0x3fc90fdbu);
-    const float cos_y = sin(6.283185307 * fract(to_turns * (k * degrees.y + quarter)));
-    const float cos_x = sin(6.283185307 * fract(to_turns * (k * degrees.x + quarter)));
-    const float sin_y = sin(6.283185307 * fract(to_turns * (k * degrees.y)));
-    const float sin_x = sin(6.283185307 * fract(to_turns * (k * degrees.x)));
-    const float cos_z = sin(6.283185307 * fract(to_turns * (k * degrees.z + quarter)));
-    const float sin_z = sin(6.283185307 * fract(to_turns * (k * degrees.z)));
-    const float cy_cx = cos_y * cos_x;
-    const float cy_sx = cos_y * sin_x;
-    const float sy_cx = sin_y * cos_x;
-    const float sy_sx = sin_y * sin_x;
-    return vec4(fma(sy_sx, sin_z, cos_z * cy_cx), fma(sy_cx, sin_z, cos_z * cy_sx),
-                fma(cy_sx, sin_z, cos_z * sy_cx), fma(sy_sx, cos_z, sin_z * cy_cx));
 }
 
 // A curve's texture u at its column (the low 11 bits of curve + set), from 0 to 1.
@@ -267,18 +239,6 @@ vec3 ShapePoint(uint shape, float s) {
         p = axis == 0u ? vec3(sign, u, v) : axis == 1u ? vec3(u, v, sign) : vec3(v, sign, u);
     }
     return p;
-}
-
-// An angle from -2 pi to 2 pi brought into -pi to pi.
-float WrapAngle(float a) {
-    float wrapped = uintBitsToFloat(0xc0c90fdbu) + a;
-    if (!(a >= uintBitsToFloat(0x40490fdbu))) {
-        wrapped = a;
-        if (uintBitsToFloat(0xc0490fdbu) >= a) {
-            wrapped = uintBitsToFloat(0x40c90fdbu) + a;
-        }
-    }
-    return wrapped;
 }
 
 // A new particle's random draws: its place's offset (states 3 to 5 after the one given), its size

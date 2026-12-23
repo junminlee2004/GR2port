@@ -78,9 +78,8 @@ vec3 AxisUp(vec4 q, float s, float axis_z) {
 vec2 SpriteCorner(vec4 window, bool far_u, bool far_v, bool turn, float angle) {
     vec2 corner = vec2(far_u ? window.z : window.x, far_v ? window.w : window.y);
     if (turn) {
-        const float cosine = sin(6.283185307 *
-                                 fract(fma(angle, uintBitsToFloat(0x3e22f983u), 0.25)));
-        const float sine = sin(6.283185307 * fract(uintBitsToFloat(0x3e22f983u) * angle));
+        const float cosine = TurnSin(fma(angle, uintBitsToFloat(0x3e22f983u), 0.25));
+        const float sine = TurnSin(uintBitsToFloat(0x3e22f983u) * angle);
         const vec2 sum = vec2(window.x + window.z, window.y + window.w);
         const vec2 d = -0.5 * sum + corner;
         corner = vec2(-d.y * sine + (cosine * d.x + 0.5 * sum.x),
@@ -252,10 +251,9 @@ vec4 ParticleSpriteVertex() {
             if (mode != 1u) {
                 if (mode == 2u) {
                     const float turns = uintBitsToFloat(0x3e22f983u) * (0.5 * turn.w);
-                    const float s = sin(6.283185307 * fract(turns));
+                    const float s = TurnSin(turns);
                     const float axis_z = sqrt(turn.y * -turn.y + (-turn.x * turn.x + 1.0));
-                    const vec4 q = vec4(turn.x * s, s * turn.y, s * axis_z,
-                                        cos(6.283185307 * fract(abs(turns))));
+                    const vec4 q = vec4(turn.x * s, s * turn.y, s * axis_z, TurnCos(turns));
                     up = AxisUp(q, s, axis_z);
                 } else if (mode == 5u) {
                     up = EulerUp(EulerTurn(turn.xyz));
@@ -296,11 +294,9 @@ vec4 ParticleSpriteVertex() {
                 }
                 const float radians =
                     degrees * uintBitsToFloat(0x3c8ef921u) + (mode == 2u ? turn.w : 0.0);
-                const float sine =
-                    sin(6.283185307 * fract(uintBitsToFloat(0x3e22f983u) * radians));
-                const float cosine = sin(6.283185307 * fract(fma(radians,
-                                                                 uintBitsToFloat(0x3e22f983u),
-                                                                 uintBitsToFloat(0x3e7ffe10u))));
+                const float sine = TurnSin(uintBitsToFloat(0x3e22f983u) * radians);
+                const float cosine = TurnSin(
+                    fma(radians, uintBitsToFloat(0x3e22f983u), uintBitsToFloat(0x3e7ffe10u)));
                 turns = vec4(cosine, sine, 0.0 - sine, cosine);
                 angle = FlippedSign(radians);
                 b = a;

@@ -55,6 +55,7 @@ layout(push_constant) uniform Push {
 
 #define POOL_DESCRIPTIONS description_address
 #include "particle_pools.glsl"
+#include "game_turns.glsl"
 
 uint SceneWord(uint word) {
     return Words(per_scene_address).words[word];
@@ -561,18 +562,6 @@ float FlippedSign(float x) {
     return uintBitsToFloat(floatBitsToUint(x) ^ 0x80000000u);
 }
 
-// An angle from -2 pi to 2 pi brought into -pi to pi.
-float WrapAngle(float a) {
-    float wrapped = uintBitsToFloat(0xc0c90fdbu) + a;
-    if (!(a >= uintBitsToFloat(0x40490fdbu))) {
-        wrapped = a;
-        if (uintBitsToFloat(0xc0490fdbu) >= a) {
-            wrapped = uintBitsToFloat(0x40c90fdbu) + a;
-        }
-    }
-    return wrapped;
-}
-
 // The game's arc sine series for s above 0 (the bounce's s is a sine): pi / 2 less sqrt(1 - s)
 // times a polynomial in s; the game's other series, for s at or below 0, never runs here.
 float GameAsin(float s) {
@@ -1043,14 +1032,12 @@ void ColliderEffector(uint effector, uint effector_description, uint k, uint see
                 const float angle =
                     uintBitsToFloat(0x4016e1f2u) * hs2 + uintBitsToFloat(0xc0490fdbu);
                 const float turns = uintBitsToFloat(0x3e22f983u) * angle;
-                const float cos_arg = fract(abs(turns));
                 sq = ry * ry + sq;
                 const float rz = vz * keep + b3;
                 const float cz = uintBitsToFloat(0x3f401c14u) * hs1 + -1.0;
-                const float sin_arg = fract(turns);
-                float cs = cos(6.283185307 * cos_arg);
+                float cs = TurnCos(turns);
                 float s2 = -cz * cz + 1.0;
-                float sn = sin(6.283185307 * sin_arg);
+                float sn = TurnSin(turns);
                 sq = rz * rz + sq;
                 const float len = sqrt(sq);
                 const float keep2 = 1.0 - scatter;
