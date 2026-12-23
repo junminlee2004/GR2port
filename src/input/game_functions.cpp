@@ -249,10 +249,6 @@ const Function* Find(std::string_view name) {
     return it != std::end(Table) ? &*it : nullptr;
 }
 
-u32 ControlType() {
-    return g_type.load();
-}
-
 void SetGameState(u32 type, Style style) {
     if (type < TypeCount) {
         g_type.store(type);
