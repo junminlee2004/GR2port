@@ -313,22 +313,10 @@ void Resize(vk::ImageView depth, vk::ImageView background) {
         .imageView = background,
         .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
     };
-    const std::array<vk::WriteDescriptorSet, 2> writes{{
-        {
-            .dstSet = g_set,
-            .dstBinding = 0,
-            .descriptorCount = 1,
-            .descriptorType = vk::DescriptorType::eSampledImage,
-            .pImageInfo = &depth_info,
-        },
-        {
-            .dstSet = g_set,
-            .dstBinding = 2,
-            .descriptorCount = 1,
-            .descriptorType = vk::DescriptorType::eSampledImage,
-            .pImageInfo = &background_info,
-        },
-    }};
+    const std::array writes{
+        ImageWrite(g_set, 0, vk::DescriptorType::eSampledImage, depth_info),
+        ImageWrite(g_set, 2, vk::DescriptorType::eSampledImage, background_info),
+    };
     g_device->device.updateDescriptorSets(writes, {}, g_device->dispatch);
 }
 
@@ -351,7 +339,6 @@ void RecordTransparentBg(vk::CommandBuffer cmd, const Scene::Header& header, con
     if (!HasList(header, ListTransparentBg)) {
         return;
     }
-    const auto& dl = g_device->dispatch;
     constexpr auto Tests = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
                            vk::PipelineStageFlagBits2::eLateFragmentTests;
     constexpr auto Attachment = vk::ImageLayout::eDepthStencilAttachmentOptimal;
@@ -359,30 +346,14 @@ void RecordTransparentBg(vk::CommandBuffer cmd, const Scene::Header& header, con
     constexpr auto Fragment = vk::PipelineStageFlagBits2::eFragmentShader;
     constexpr vk::AccessFlags2 DepthAccess = vk::AccessFlagBits2::eDepthStencilAttachmentRead |
                                              vk::AccessFlagBits2::eDepthStencilAttachmentWrite;
-    const vk::ImageMemoryBarrier2 to_read{
-        .srcStageMask = Tests,
-        .srcAccessMask = DepthAccess,
-        .dstStageMask = Tests | Fragment,
-        .dstAccessMask = vk::AccessFlagBits2::eDepthStencilAttachmentRead |
-                         vk::AccessFlagBits2::eShaderSampledRead,
-        .oldLayout = Attachment,
-        .newLayout = ReadOnly,
-        .image = depth.image,
-        .subresourceRange = {vk::ImageAspectFlagBits::eDepth, 0, 1, 0, 1},
-    };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_read}, dl);
+    ImageBarrier(
+        *g_device, cmd, depth.image, Attachment, ReadOnly, Tests, DepthAccess, Tests | Fragment,
+        vk::AccessFlagBits2::eDepthStencilAttachmentRead | vk::AccessFlagBits2::eShaderSampledRead,
+        vk::ImageAspectFlagBits::eDepth);
     RecordList(cmd, header, packet, address, buffer, offset, ListTransparentBg, scene, depth.view,
                extent);
-    const vk::ImageMemoryBarrier2 to_write{
-        .srcStageMask = Tests | Fragment,
-        .dstStageMask = Tests,
-        .dstAccessMask = DepthAccess,
-        .oldLayout = ReadOnly,
-        .newLayout = Attachment,
-        .image = depth.image,
-        .subresourceRange = {vk::ImageAspectFlagBits::eDepth, 0, 1, 0, 1},
-    };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_write}, dl);
+    ImageBarrier(*g_device, cmd, depth.image, ReadOnly, Attachment, Tests | Fragment, {}, Tests,
+                 DepthAccess, vk::ImageAspectFlagBits::eDepth);
 }
 
 void RecordTransparentFg(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,

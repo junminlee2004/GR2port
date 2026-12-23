@@ -258,81 +258,23 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
                                               .imageLayout = vk::ImageLayout::eGeneral};
     const vk::DescriptorImageInfo marks_info{.imageView = g_motion_marks_image.view,
                                              .imageLayout = vk::ImageLayout::eGeneral};
-    const std::array<vk::WriteDescriptorSet, 7> writes{{
-        {
-            .dstSet = g_set,
-            .dstBinding = 0,
-            .descriptorCount = 1,
-            .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-            .pImageInfo = &depth_info,
-        },
-        {
-            .dstSet = g_set,
-            .dstBinding = 1,
-            .descriptorCount = 1,
-            .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-            .pImageInfo = &character_info,
-        },
-        {
-            .dstSet = g_set,
-            .dstBinding = 2,
-            .descriptorCount = 1,
-            .descriptorType = vk::DescriptorType::eStorageImage,
-            .pImageInfo = &output_info,
-        },
-        {
-            .dstSet = g_set,
-            .dstBinding = 3,
-            .descriptorCount = 1,
-            .descriptorType = vk::DescriptorType::eStorageImage,
-            .pImageInfo = &motion_info,
-        },
-        {
-            .dstSet = g_set,
-            .dstBinding = 4,
-            .descriptorCount = 1,
-            .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-            .pImageInfo = &character_motion_info,
-        },
-        {
-            .dstSet = g_set,
-            .dstBinding = 5,
-            .descriptorCount = 1,
-            .descriptorType = vk::DescriptorType::eStorageImage,
-            .pImageInfo = &blocks_info,
-        },
-        {
-            .dstSet = g_set,
-            .dstBinding = 6,
-            .descriptorCount = 1,
-            .descriptorType = vk::DescriptorType::eStorageImage,
-            .pImageInfo = &marks_info,
-        },
-    }};
+    constexpr auto Combined = vk::DescriptorType::eCombinedImageSampler;
+    constexpr auto Storage = vk::DescriptorType::eStorageImage;
+    const std::array writes{
+        ImageWrite(g_set, 0, Combined, depth_info),
+        ImageWrite(g_set, 1, Combined, character_info),
+        ImageWrite(g_set, 2, Storage, output_info),
+        ImageWrite(g_set, 3, Storage, motion_info),
+        ImageWrite(g_set, 4, Combined, character_motion_info),
+        ImageWrite(g_set, 5, Storage, blocks_info),
+        ImageWrite(g_set, 6, Storage, marks_info),
+    };
     g_device->device.updateDescriptorSets(writes, {}, g_device->dispatch);
-    const std::array<vk::WriteDescriptorSet, 3> moving_writes{{
-        {
-            .dstSet = g_moving_set,
-            .dstBinding = 0,
-            .descriptorCount = 1,
-            .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-            .pImageInfo = &depth_info,
-        },
-        {
-            .dstSet = g_moving_set,
-            .dstBinding = 1,
-            .descriptorCount = 1,
-            .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-            .pImageInfo = &character_info,
-        },
-        {
-            .dstSet = g_moving_set,
-            .dstBinding = 2,
-            .descriptorCount = 1,
-            .descriptorType = vk::DescriptorType::eStorageImage,
-            .pImageInfo = &marks_info,
-        },
-    }};
+    const std::array moving_writes{
+        ImageWrite(g_moving_set, 0, Combined, depth_info),
+        ImageWrite(g_moving_set, 1, Combined, character_info),
+        ImageWrite(g_moving_set, 2, Storage, marks_info),
+    };
     g_device->device.updateDescriptorSets(moving_writes, {}, g_device->dispatch);
     return true;
 }

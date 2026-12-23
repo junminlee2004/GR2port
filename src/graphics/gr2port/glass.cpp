@@ -190,18 +190,10 @@ bool Resize(vk::Extent2D extent) {
         .imageView = Look::SceneView(),
         .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
     };
-    const std::array<vk::WriteDescriptorSet, 2> writes{{
-        {.dstSet = g_set,
-         .dstBinding = 0,
-         .descriptorCount = 1,
-         .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-         .pImageInfo = &info},
-        {.dstSet = g_scene_set,
-         .dstBinding = 0,
-         .descriptorCount = 1,
-         .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-         .pImageInfo = &scene_info},
-    }};
+    const std::array writes{
+        ImageWrite(g_set, 0, vk::DescriptorType::eCombinedImageSampler, info),
+        ImageWrite(g_scene_set, 0, vk::DescriptorType::eCombinedImageSampler, scene_info),
+    };
     g_device->device.updateDescriptorSets(writes, {}, g_device->dispatch);
     g_behind_ready = false;
     return true;
@@ -230,29 +222,17 @@ void Prepare(vk::CommandBuffer cmd) {
     }
     g_behind_ready = true;
     const auto& dl = g_device->dispatch;
-    const vk::ImageMemoryBarrier2 to_clear{
-        .dstStageMask = vk::PipelineStageFlagBits2::eClear,
-        .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .oldLayout = vk::ImageLayout::eUndefined,
-        .newLayout = vk::ImageLayout::eTransferDstOptimal,
-        .image = g_behind.image,
-        .subresourceRange = ColorRange,
-    };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_clear}, dl);
+    ImageBarrier(*g_device, cmd, g_behind.image, vk::ImageLayout::eUndefined,
+                 vk::ImageLayout::eTransferDstOptimal, {}, {}, vk::PipelineStageFlagBits2::eClear,
+                 vk::AccessFlagBits2::eTransferWrite);
     cmd.clearColorImage(g_behind.image, vk::ImageLayout::eTransferDstOptimal,
                         vk::ClearColorValue{.float32 = std::array<float, 4>{}}, ColorRange, dl);
-    const vk::ImageMemoryBarrier2 to_read{
-        .srcStageMask = vk::PipelineStageFlagBits2::eClear,
-        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-        .dstStageMask =
-            vk::PipelineStageFlagBits2::eVertexShader | vk::PipelineStageFlagBits2::eFragmentShader,
-        .dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead,
-        .oldLayout = vk::ImageLayout::eTransferDstOptimal,
-        .newLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
-        .image = g_behind.image,
-        .subresourceRange = ColorRange,
-    };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_read}, dl);
+    ImageBarrier(*g_device, cmd, g_behind.image, vk::ImageLayout::eTransferDstOptimal,
+                 vk::ImageLayout::eShaderReadOnlyOptimal, vk::PipelineStageFlagBits2::eClear,
+                 vk::AccessFlagBits2::eTransferWrite,
+                 vk::PipelineStageFlagBits2::eVertexShader |
+                     vk::PipelineStageFlagBits2::eFragmentShader,
+                 vk::AccessFlagBits2::eShaderSampledRead);
 }
 
 namespace {

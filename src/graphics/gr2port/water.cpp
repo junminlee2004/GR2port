@@ -130,22 +130,10 @@ bool Resize(vk::Extent2D extent, vk::ImageView background, const Image& lender) 
         .imageView = background,
         .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
     };
-    const std::array<vk::WriteDescriptorSet, 2> writes{{
-        {
-            .dstSet = g_set,
-            .dstBinding = 0,
-            .descriptorCount = 1,
-            .descriptorType = vk::DescriptorType::eSampledImage,
-            .pImageInfo = &depth_info,
-        },
-        {
-            .dstSet = g_set,
-            .dstBinding = 2,
-            .descriptorCount = 1,
-            .descriptorType = vk::DescriptorType::eSampledImage,
-            .pImageInfo = &background_info,
-        },
-    }};
+    const std::array writes{
+        ImageWrite(g_set, 0, vk::DescriptorType::eSampledImage, depth_info),
+        ImageWrite(g_set, 2, vk::DescriptorType::eSampledImage, background_info),
+    };
     g_device->device.updateDescriptorSets(writes, {}, g_device->dispatch);
     return true;
 }
