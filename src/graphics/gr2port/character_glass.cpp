@@ -95,7 +95,7 @@ void DeviceGone() {
 }
 
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* data, u64 address,
-            vk::Buffer buffer, u64 offset, vk::Extent2D extent) {
+            vk::Buffer buffer, vk::Extent2D extent) {
     const u32 count = header.character_glass;
     if (count == 0 || !g_ready.load(std::memory_order_acquire)) {
         return;
@@ -124,7 +124,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* data, 
                               sizeof(push), &push, dl);
         }
         cmd.drawIndexedIndirect(buffer,
-                                offset + Scene::CharacterGlassCommandsOffset(header.room) +
+                                Scene::CharacterGlassCommandsOffset(header.room) +
                                     u64{i} * sizeof(Scene::Command),
                                 1, sizeof(Scene::Command), dl);
     }

@@ -46,12 +46,12 @@ void Prepare(vk::CommandBuffer cmd);
 /// the scene when the panes, the water or an effect read the copy, then draws the panes. If
 /// fogs_once is true, BehindImage is the colour attachment and the scene's image is left readable.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-            u64 offset, const Image& depth, vk::Extent2D extent, bool fogs_once);
+            const Image& depth, vk::Extent2D extent, bool fogs_once);
 
 /// Outside rendering, after Record with fogs_once, with the scene's depth readable: the fog over
 /// the pixels of the panes' triangles, from BehindImage into the scene. Leaves the scene's colour
 /// as an attachment and the copy readable.
 void RecordPaneFog(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
-                   vk::Buffer buffer, u64 offset, vk::Extent2D extent);
+                   vk::Buffer buffer, vk::Extent2D extent);
 
 } // namespace Gr2Port::Glass

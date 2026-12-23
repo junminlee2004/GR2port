@@ -17,8 +17,8 @@ bool Start(const Device& device, vk::Format scene_format, vk::Format depth_forma
 void DeviceGone();
 
 /// Inside the scene's forward rendering, after the sky: draws the packet's G_CH_Glass draws in the
-/// game's order. The packet is at address, at offset in buffer and, for the CPU, at data.
+/// game's order. The packet is at address, in buffer and, for the CPU, at data.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* data, u64 address,
-            vk::Buffer buffer, u64 offset, vk::Extent2D extent);
+            vk::Buffer buffer, vk::Extent2D extent);
 
 } // namespace Gr2Port::CharacterGlass

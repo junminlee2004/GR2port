@@ -89,10 +89,10 @@ void MarkEdges(vk::CommandBuffer cmd, const Scene::Header& header, u64 address) 
                   vk::AccessFlagBits2::eShaderStorageRead);
 }
 
-// Lists the ribbons and counts them into the draws, which start from the packet's draws in buffer
-// at offset.
-void ListRibbons(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-                 u64 offset) {
+// Lists the ribbons and counts them into the draws, which start from the packet's draws in
+// buffer.
+void ListRibbons(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
+                 vk::Buffer buffer) {
     const auto& dl = g_device->dispatch;
     // The deformers wrote the vertices of deformed meshes, and the last frame drew the ribbons from
     // its draws.
@@ -106,7 +106,7 @@ void ListRibbons(vk::CommandBuffer cmd, const Scene::Header& header, u64 address
             vk::AccessFlagBits2::eTransferWrite);
     // The packet's draws give each record's first vertex and no vertices yet.
     const vk::BufferCopy draws{
-        .srcOffset = offset + Scene::ContourCommandsOffset(header.room),
+        .srcOffset = Scene::ContourCommandsOffset(header.room),
         .size = u64{header.contours} * sizeof(Scene::VertexCommand),
     };
     cmd.copyBuffer(buffer, g_draws.buffer, draws, dl);
@@ -186,20 +186,20 @@ void DeviceGone() {
     g_old.clear();
 }
 
-void RecordEdges(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-                 u64 offset) {
+void RecordEdges(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
+                 vk::Buffer buffer) {
     if (header.contour_triangles == 0) {
         return;
     }
     if (g_listed) {
-        ListRibbons(cmd, header, address, buffer, offset);
+        ListRibbons(cmd, header, address, buffer);
     } else {
         MarkEdges(cmd, header, address);
     }
 }
 
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-            u64 offset, vk::Extent2D extent, vk::ImageView carried) {
+            vk::Extent2D extent, vk::ImageView carried) {
     if (!g_pipeline.pipeline || header.contour_triangles == 0) {
         return;
     }
@@ -239,7 +239,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk:
     };
     cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                       &push, dl);
-    cmd.drawIndirect(buffer, offset + Scene::ContourCommandsOffset(header.room), header.contours,
+    cmd.drawIndirect(buffer, Scene::ContourCommandsOffset(header.room), header.contours,
                      sizeof(Scene::VertexCommand), dl);
 }
 

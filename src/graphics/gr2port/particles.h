@@ -42,9 +42,9 @@ bool DepthReady();
 
 /// Outside rendering, with the last frame's depth readable: copies what changed in the effect
 /// library and the curves, and simulates game_frames game frames of the packet at address, which is
-/// at offset in buffer.
+/// in buffer.
 void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                      u64 address, vk::Buffer buffer, u64 offset, u64 game_frames);
+                      u64 address, vk::Buffer buffer, u64 game_frames);
 
 /// Outside rendering, after the simulation and before the shadows and the surfaces: lists the
 /// instances of the debris draws that may land in their view, which their programs draw from, and
@@ -61,16 +61,16 @@ void RecordViews(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
 /// Inside SelfTranslucent's rendering, with its viewport set: draws the items of its three
 /// passes, each where the stencil holds its value.
 void RecordSelfTranslucent(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                           u64 address, vk::Buffer buffer, u64 offset);
+                           u64 address, vk::Buffer buffer);
 
 /// Inside a cascade's rendering, with its viewport and depth bias set: draws the items of that
 /// cascade.
 void RecordShadows(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                   u64 address, vk::Buffer buffer, u64 offset, u32 cascade);
+                   u64 address, vk::Buffer buffer, u32 cascade);
 
 /// Inside the rendering of the world's surfaces, with its viewport set: draws the mesh particles.
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                    u64 address, vk::Buffer buffer, u64 offset);
+                    u64 address, vk::Buffer buffer);
 
 /// Outside rendering, between the world's surfaces and the mesh particles, with depth, the image of
 /// Resize's view, an attachment before and after: copies the frame's extent of it for the next
@@ -101,13 +101,13 @@ bool HasDraws(const Scene::Header& header, const u8* packet, Group group);
 /// Outside rendering, after the frame's particles: draws the motion and depth of the sprites that
 /// move with their emitter, for Motion Warp (FrameGeneration::BeginSpriteMotion).
 void RecordSpriteMotion(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                        u64 address, vk::Buffer buffer, u64 offset);
+                        u64 address, vk::Buffer buffer);
 
 /// Outside rendering, with the scene's colour an attachment and depth readable, as it leaves them:
 /// draws the packet's items of group's passes in the game's order. With half_resolution_particles,
 /// AfterFog's draws draw at half the scene's size and blend into it.
 void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-                 vk::Buffer buffer, u64 offset, vk::ImageView scene, const Image& depth,
-                 vk::Extent2D extent, Group group);
+                 vk::Buffer buffer, vk::ImageView scene, const Image& depth, vk::Extent2D extent,
+                 Group group);
 
 } // namespace Gr2Port::Particles

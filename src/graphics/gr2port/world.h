@@ -52,11 +52,11 @@ void ClearHistories();
 vk::ImageView AlbedoView();
 
 /// Outside rendering, depth an attachment: clears the surfaces and depth and, when drawn, draws the
-/// world of the packet at address (at offset in buffer, scene ring slot slot) and starts the lines
+/// world of the packet at address (in buffer, scene ring slot slot) and starts the lines
 /// and occlusion. The surfaces end readable. Passes here draw at extent, in the images' top left.
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                    bool drawn, u64 address, vk::Buffer buffer, u64 offset, u32 slot,
-                    const Image& depth, vk::Extent2D extent);
+                    bool drawn, u64 address, vk::Buffer buffer, u32 slot, const Image& depth,
+                    vk::Extent2D extent);
 
 /// Outside rendering, with the surfaces and depth readable: draws the world's ink lines from them,
 /// with the comic look's outlines if comic is true.

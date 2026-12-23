@@ -77,12 +77,11 @@ void CopyTarget(vk::CommandBuffer cmd, u32 target, vk::Buffer buffer);
 /// when it draws none there.
 u32 HudRun(const Scene::Header& header, const u8* packet);
 
-/// Outside rendering: draws the runs from first up to end of the packet at offset in buffer, whose
-/// device address is address. If hudless is not null, the back buffer's runs that are not the HUD's
+/// Outside rendering: draws the runs from first up to end of the packet in buffer, whose device
+/// address is address. If hudless is not null, the back buffer's runs that are not the HUD's
 /// draw into it too: it has the back buffer's size and format, and rests in ShaderReadOnlyOptimal.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-            vk::Buffer buffer, u64 offset, u32 first = 0, u32 end = ~0u,
-            const Image* hudless = nullptr);
+            vk::Buffer buffer, u32 first = 0, u32 end = ~0u, const Image* hudless = nullptr);
 
 /// The player's contrast and saturation as contrast_saturation.glsl takes them: how far each is
 /// from 100%, the game's own picture.

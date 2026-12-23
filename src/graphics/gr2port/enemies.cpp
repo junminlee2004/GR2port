@@ -160,8 +160,8 @@ void Build() {
 
 // Draws the lists from first_list to before end_list, each with its pipeline in pipelines.
 void Draw(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-          u64 offset, vk::Extent2D extent, std::span<const Pipeline> pipelines, u32 first_list,
-          u32 end_list, std::span<const vk::DescriptorSet> sets) {
+          vk::Extent2D extent, std::span<const Pipeline> pipelines, u32 first_list, u32 end_list,
+          std::span<const vk::DescriptorSet> sets) {
     u32 commands = 0;
     for (u32 list = first_list; list < end_list; list++) {
         commands += header.enemy_commands[list];
@@ -190,7 +190,7 @@ void Draw(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::B
         cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                           &push, dl);
         cmd.drawIndexedIndirect(buffer,
-                                offset + Scene::EnemyCommandsOffset(header.room) +
+                                Scene::EnemyCommandsOffset(header.room) +
                                     u64{list} * header.room.enemy_draws * sizeof(Scene::Command),
                                 count, sizeof(Scene::Command), dl);
     }
@@ -198,8 +198,7 @@ void Draw(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::B
 
 // Draws the lists the characters' depth takes, each as its program of enemy_motion.vert.
 void DrawMotion(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-                u64 offset, vk::Extent2D extent, bool jittered, const Pipeline& pipeline,
-                const Clips& clips) {
+                vk::Extent2D extent, bool jittered, const Pipeline& pipeline, const Clips& clips) {
     const auto& dl = g_device->dispatch;
     cmd.setViewport(0, Upscaler::SceneViewport(extent, jittered), dl);
     cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
@@ -224,7 +223,7 @@ void DrawMotion(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
         cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                           &push, dl);
         cmd.drawIndexedIndirect(buffer,
-                                offset + Scene::EnemyCommandsOffset(header.room) +
+                                Scene::EnemyCommandsOffset(header.room) +
                                     u64{list} * header.room.enemy_draws * sizeof(Scene::Command),
                                 count, sizeof(Scene::Command), dl);
     }
@@ -254,34 +253,33 @@ void DeviceGone() {
 }
 
 void RecordDepth(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-                 u64 offset, vk::Extent2D extent) {
+                 vk::Extent2D extent) {
     const std::array sets{Textures::Set()};
-    Draw(cmd, header, address, buffer, offset, extent, g_depth, 0, Scene::EnemySelfTranslucentLists,
-         sets);
+    Draw(cmd, header, address, buffer, extent, g_depth, 0, Scene::EnemySelfTranslucentLists, sets);
 }
 
 void RecordMotion(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
-                  vk::Buffer buffer, u64 offset, vk::Extent2D extent, const Clips& clips) {
+                  vk::Buffer buffer, vk::Extent2D extent, const Clips& clips) {
     if (HasDepthDraws(header)) {
-        DrawMotion(cmd, header, address, buffer, offset, extent, true, g_motion, clips);
+        DrawMotion(cmd, header, address, buffer, extent, true, g_motion, clips);
     }
 }
 
 void RecordWarp(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-                u64 offset, vk::Extent2D extent, const Clips& clips) {
+                vk::Extent2D extent, const Clips& clips) {
     if (!HasDepthDraws(header) || !g_warp.pipeline) {
         return;
     }
     // BeginCharacters pushed set 1 for the Character list's layout, whose push constants differ.
     FrameGeneration::PushCharacterSet(cmd, g_warp.layout);
-    DrawMotion(cmd, header, address, buffer, offset, extent, false, g_warp, clips);
+    DrawMotion(cmd, header, address, buffer, extent, false, g_warp, clips);
 }
 
 void RecordForward(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
-                   vk::Buffer buffer, u64 offset, vk::Extent2D extent) {
+                   vk::Buffer buffer, vk::Extent2D extent) {
     const std::array sets{Textures::Set(), SelfTranslucent::Set()};
-    Draw(cmd, header, address, buffer, offset, extent, g_forward, 0,
-         Scene::EnemySelfTranslucentLists, sets);
+    Draw(cmd, header, address, buffer, extent, g_forward, 0, Scene::EnemySelfTranslucentLists,
+         sets);
 }
 
 bool HasSelfTranslucent(const Scene::Header& header) {
@@ -291,21 +289,21 @@ bool HasSelfTranslucent(const Scene::Header& header) {
 }
 
 void RecordSelfTranslucent(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
-                           vk::Buffer buffer, u64 offset, vk::Extent2D extent) {
+                           vk::Buffer buffer, vk::Extent2D extent) {
     // The game's stencil reference for the cores, after the effects' 1 and 2.
     constexpr u32 CoreStencil = 3;
     cmd.setStencilReference(vk::StencilFaceFlagBits::eFrontAndBack, CoreStencil,
                             g_device->dispatch);
     const std::array sets{Textures::Set()};
-    Draw(cmd, header, address, buffer, offset, extent, g_forward, Scene::EnemySelfTranslucentLists,
+    Draw(cmd, header, address, buffer, extent, g_forward, Scene::EnemySelfTranslucentLists,
          Scene::EnemyAlphaLists, sets);
 }
 
 void RecordAlpha(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-                 u64 offset, vk::Extent2D extent) {
+                 vk::Extent2D extent) {
     const std::array sets{Textures::Set()};
-    Draw(cmd, header, address, buffer, offset, extent, g_forward, Scene::EnemyAlphaLists,
-         Scene::EnemyLists, sets);
+    Draw(cmd, header, address, buffer, extent, g_forward, Scene::EnemyAlphaLists, Scene::EnemyLists,
+         sets);
 }
 
 } // namespace Gr2Port::Enemies

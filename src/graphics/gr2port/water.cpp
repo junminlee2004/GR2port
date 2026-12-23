@@ -138,7 +138,7 @@ bool Resize(vk::Extent2D extent, vk::ImageView background, const Image& lender) 
 }
 
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-            u64 offset, vk::ImageView scene, const Image& depth, vk::Extent2D extent) {
+            vk::ImageView scene, const Image& depth, vk::Extent2D extent) {
     const u32 count = header.effects.water_draws;
     if (count == 0 || !g_ready.load(std::memory_order_acquire)) {
         return;
@@ -243,7 +243,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk:
     cmd.pushConstants(g_pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                       &push, dl);
     cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
-    cmd.drawIndexedIndirect(buffer, offset + Scene::WaterCommandsOffset(header.room), count,
+    cmd.drawIndexedIndirect(buffer, Scene::WaterCommandsOffset(header.room), count,
                             sizeof(Scene::Command), dl);
     cmd.endRendering(dl);
 }

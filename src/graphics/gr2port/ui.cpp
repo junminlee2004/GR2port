@@ -1362,7 +1362,7 @@ u32 HudRun(const Scene::Header& header, const u8* packet) {
 }
 
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-            vk::Buffer buffer, u64 offset, u32 first, u32 end, const Image* hudless) {
+            vk::Buffer buffer, u32 first, u32 end, const Image* hudless) {
     const auto& dl = g_device->dispatch;
     const u32 count = std::min({header.ui.runs, header.room.ui_runs, end});
     if (first >= count) {
@@ -1452,14 +1452,14 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
             ClearSides(cmd, target, fit_scale);
         }
         if (&pipeline == MergedPipeline(run)) {
-            cmd.bindIndexBuffer(buffer, offset + Scene::UiIndicesOffset(header.room),
-                                vk::IndexType::eUint32, dl);
+            cmd.bindIndexBuffer(buffer, Scene::UiIndicesOffset(header.room), vk::IndexType::eUint32,
+                                dl);
             cmd.drawIndexed(run.indices, 1, run.first_index, 0, 0, dl);
             return;
         }
         const u64 commands = listed ? Scene::UiListCommandsOffset(header.room)
                                     : Scene::UiCommandsOffset(header.room);
-        cmd.drawIndirect(buffer, offset + commands + u64{run.first} * sizeof(Scene::VertexCommand),
+        cmd.drawIndirect(buffer, commands + u64{run.first} * sizeof(Scene::VertexCommand),
                          run.count, sizeof(Scene::VertexCommand), dl);
     };
     // The picture's runs that are not the HUD's, which draw into hudless too, before another target

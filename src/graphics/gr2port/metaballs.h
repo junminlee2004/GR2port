@@ -32,8 +32,7 @@ bool Resize(vk::Extent2D extent, vk::ImageView normal, const Image& lender);
 /// Between renderings of the world's surfaces, with the attachments set to load: draws the packet's
 /// metaballs into their top left at extent (DynamicResolution) and marks their pixels.
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
-                    vk::Buffer buffer, u64 offset,
-                    std::span<const vk::RenderingAttachmentInfo> colors,
+                    vk::Buffer buffer, std::span<const vk::RenderingAttachmentInfo> colors,
                     const vk::RenderingAttachmentInfo& depth, vk::Extent2D extent);
 
 /// Outside rendering, with normal readable after the world's surfaces: blurs the metaballs'

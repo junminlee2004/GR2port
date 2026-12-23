@@ -129,7 +129,7 @@ vk::DescriptorSet Set() {
 }
 
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-            vk::Buffer buffer, u64 offset, vk::Extent2D extent) {
+            vk::Buffer buffer, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     const u32 first_list = static_cast<u32>(Scene::DrawList::SelfTranslucent1);
     u32 bodies = 0;
@@ -199,14 +199,14 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
             }
             cmd.setStencilReference(vk::StencilFaceFlagBits::eFrontAndBack, i + 1, dl);
             cmd.drawIndexedIndirect(buffer,
-                                    offset + Scene::CommandsOffset(header.room) +
+                                    Scene::CommandsOffset(header.room) +
                                         u64{Scene::FirstCommand(header, list)} *
                                             sizeof(Scene::Command),
                                     count, sizeof(Scene::Command), dl);
         }
-        Effects::RecordHidden(cmd, header, packet, address, buffer, offset);
-        Enemies::RecordSelfTranslucent(cmd, header, address, buffer, offset, extent);
-        Particles::RecordSelfTranslucent(cmd, header, packet, address, buffer, offset);
+        Effects::RecordHidden(cmd, header, packet, address, buffer);
+        Enemies::RecordSelfTranslucent(cmd, header, address, buffer, extent);
+        Particles::RecordSelfTranslucent(cmd, header, packet, address, buffer);
     }
     cmd.endRendering(dl);
     ImageBarrier(*g_device, cmd, g_color.image, vk::ImageLayout::eColorAttachmentOptimal,

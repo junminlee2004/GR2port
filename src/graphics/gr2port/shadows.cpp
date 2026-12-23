@@ -378,7 +378,7 @@ void DeviceGone() {
 }
 
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-            vk::Buffer buffer, u64 offset, vk::QueryPool timestamps, u32 first_query, u32 slot,
+            vk::Buffer buffer, vk::QueryPool timestamps, u32 first_query, u32 slot,
             u32 scene_slot) {
     const auto& dl = g_device->dispatch;
     if (g_budgeted) {
@@ -464,11 +464,11 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
         }
         MarkPart(cmd, c, 1);
         if (g_draw_casters) {
-            Vegetation::RecordShadows(cmd, header, address, buffer, offset, c);
+            Vegetation::RecordShadows(cmd, header, address, buffer, c);
         }
         MarkPart(cmd, c, 2);
         if (g_draw_casters && (header.cascades >> c & 1) != 0) {
-            Particles::RecordShadows(cmd, header, packet, address, buffer, offset, c);
+            Particles::RecordShadows(cmd, header, packet, address, buffer, c);
         }
         cmd.endRendering(dl);
         if (c + 1 < Scene::Cascades) {

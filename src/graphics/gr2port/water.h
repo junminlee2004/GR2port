@@ -28,9 +28,9 @@ void DeviceGone();
 bool Resize(vk::Extent2D extent, vk::ImageView background, const Image& lender);
 
 /// Outside rendering, with the scene's colour and depth as attachments and the fogged copy
-/// readable: draws the water of the packet at address, which is at offset in buffer. Leaves the
-/// scene's colour and depth as attachments.
+/// readable: draws the water of the packet at address, which is in buffer. Leaves the scene's
+/// colour and depth as attachments.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-            u64 offset, vk::ImageView scene, const Image& depth, vk::Extent2D extent);
+            vk::ImageView scene, const Image& depth, vk::Extent2D extent);
 
 } // namespace Gr2Port::Water

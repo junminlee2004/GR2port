@@ -22,14 +22,14 @@ bool Start(const Device& device, Memory& memory, vk::Format color_format, vk::Fo
 void DeviceGone();
 
 /// Outside a rendering, after the deformers: marks the outlines' edges that give a ribbon, or with
-/// the experimental speedups lists them. The packet is at address and at offset in buffer.
-void RecordEdges(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-                 u64 offset);
+/// the experimental speedups lists them. The packet is at address, in buffer.
+void RecordEdges(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
+                 vk::Buffer buffer);
 
 /// Inside the scene's forward rendering, after RecordEdges: draws the packet's outlines. If carried
 /// (FrameGeneration::CarriedView) is set, the lines mark their pixels in it for Motion Warp.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-            u64 offset, vk::Extent2D extent, vk::ImageView carried);
+            vk::Extent2D extent, vk::ImageView carried);
 
 /// Render thread, before frame: gives the buffers room for the outlines and triangles of packets
 /// with room, in new buffers when they have less. False when no memory was left.

@@ -42,12 +42,11 @@ void DeviceGone();
 /// sizes differ. Off draws no casters. False, with all as it was, when the maps have no memory.
 bool Choose(Settings::Quality quality);
 
-/// Render thread, outside rendering: draws the casters of the packet at address, at offset in
+/// Render thread, outside rendering: draws the casters of the packet at address, which is in
 /// buffer, as merged for scene ring slot scene_slot, into the cascades, for shaders to sample. slot
 /// is the frame slot. With a query pool, writes a timestamp after each cascade from first_query.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-            vk::Buffer buffer, u64 offset, vk::QueryPool timestamps, u32 first_query, u32 slot,
-            u32 scene_slot);
+            vk::Buffer buffer, vk::QueryPool timestamps, u32 first_query, u32 slot, u32 scene_slot);
 
 /// Render thread, once the GPU is done with frame slot slot: measures the device clock's rate
 /// until the budget is known, and logs a pass that ran past it.

@@ -264,8 +264,6 @@ struct WorldFrame {
     u32 slot_index;
     const Scene::Header& header;
     const SceneRing::Packet& packet;
-    // Of the packet in its scene ring slot's buffer.
-    u64 offset;
     vk::Extent2D extent;
     // Whether the frame has a world to draw.
     bool drawn;
@@ -301,7 +299,7 @@ private:
     void Present(const Slot& slot, u32 index, std::optional<u32> generated, u64 low_latency,
                  bool reflex, std::chrono::steady_clock::time_point presenting);
     void RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Header& header,
-                     const SceneRing::Packet& packet, u64 offset, u64 game_frames, float game_step);
+                     const SceneRing::Packet& packet, u64 game_frames, float game_step);
     void WriteFrameSize(const SceneRing::Packet& packet, vk::Extent2D extent);
     void WriteViewValues(const SceneRing::Packet& packet);
     void RecordSimulations(const WorldFrame& world, u64 game_frames, float game_step);
@@ -333,7 +331,7 @@ private:
     u32 LastClipMode(const SceneRing::Packet& packet) const;
     void MeasureMotion(const SceneRing::Packet& packet);
     void RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& header,
-                               const SceneRing::Packet& packet, u64 offset, vk::Extent2D extent);
+                               const SceneRing::Packet& packet, vk::Extent2D extent);
     void RecordSnapshot(vk::CommandBuffer cmd, vk::Image image);
     void SaveSnapshot();
     void Report();
@@ -347,7 +345,8 @@ private:
     const char* start_step = "";
     Device d;
     std::unique_ptr<Memory> memory;
-    // Each scene ring slot's buffer, and its spill (SceneRing::SpillBytes).
+    // Each scene ring slot's buffer, which its packet starts, and its spill
+    // (SceneRing::SpillBytes).
     std::array<Buffer, SceneRing::Slots> scene_slots;
     std::array<Buffer, SceneRing::Slots> scene_spills;
     // A slot found no memory to grow: every frame takes the least room of the slots, which try
@@ -1480,8 +1479,7 @@ void Thread::MeasureMotion(const SceneRing::Packet& packet) {
 // The Character and Interior lists' and the enemies' depth, with each pixel's own motion. Vertices
 // keep their clip positions in one half of the clip history and read the last ones in the other.
 void Thread::RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& header,
-                                   const SceneRing::Packet& packet, u64 offset,
-                                   vk::Extent2D extent) {
+                                   const SceneRing::Packet& packet, vk::Extent2D extent) {
     const auto& dl = d.dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
     constexpr auto Vertex = vk::PipelineStageFlagBits2::eVertexShader;
@@ -1518,8 +1516,7 @@ void Thread::RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& h
                    packet, extent);
     DrawCharacters(cmd, Scene::DrawList::Interior, interior_motion_pipeline, depth_sets, header,
                    packet, extent);
-    Enemies::RecordMotion(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
-                          extent,
+    Enemies::RecordMotion(cmd, header, packet.address, scene_slots[packet.slot].buffer, extent,
                           {
                               .history = Velocity::ClipHistory(packet.frame),
                               .last_history = Velocity::ClipHistory(packet.frame - 1),
@@ -1584,7 +1581,7 @@ void Thread::WriteViewValues(const SceneRing::Packet& packet) {
 
 // The compute work before the shadows: deformers, kernels, particles, point lights.
 void Thread::RecordSimulations(const WorldFrame& world, u64 game_frames, float game_step) {
-    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
+    const auto& [cmd, slot_index, header, packet, extent, drawn] = world;
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Deformers);
     Deformers::Record(cmd, header, packet.address, game_step);
     PassTimes::Mark(cmd, PassTimes::Pass::Deformers);
@@ -1593,12 +1590,12 @@ void Thread::RecordSimulations(const WorldFrame& world, u64 game_frames, float g
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Kernels);
     Vegetation::RecordKernels(cmd, header, packet.address, game_step);
     if (graphics.outlines != Settings::Outlines::Off) {
-        Contours::RecordEdges(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset);
+        Contours::RecordEdges(cmd, header, packet.address, scene_slots[packet.slot].buffer);
     }
     PassTimes::Mark(cmd, PassTimes::Pass::Kernels);
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Simulation);
     Particles::RecordSimulation(cmd, header, packet.data, packet.address,
-                                scene_slots[packet.slot].buffer, offset, game_frames);
+                                scene_slots[packet.slot].buffer, game_frames);
     Particles::RecordCompaction(cmd, header, packet.data, SceneRing::SlotCommands(packet.slot),
                                 packet.address);
     Particles::RecordViews(cmd, header, packet.data, SceneRing::SlotCommands(packet.slot),
@@ -1610,18 +1607,18 @@ void Thread::RecordSimulations(const WorldFrame& world, u64 game_frames, float g
     PassTimes::Mark(cmd, PassTimes::Pass::PointLights);
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::SelfTranslucent);
     SelfTranslucent::Record(cmd, header, packet.data, packet.address,
-                            scene_slots[packet.slot].buffer, offset, extent);
+                            scene_slots[packet.slot].buffer, extent);
     PassTimes::Mark(cmd, PassTimes::Pass::SelfTranslucent);
 }
 
 // The shadow maps and the fog's cells.
 void Thread::RecordShadows(const WorldFrame& world) {
-    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
+    const auto& [cmd, slot_index, header, packet, extent, drawn] = world;
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Shadows);
         Shadows::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer,
-                        offset, timestamps, Timestamps * slot_index + FirstCascadeTimestamp,
-                        slot_index, packet.slot);
+                        timestamps, Timestamps * slot_index + FirstCascadeTimestamp, slot_index,
+                        packet.slot);
     } else {
         for (u32 c = 0; c < Scene::Cascades; c++) {
             Stamp(cmd, slot_index, FirstCascadeTimestamp + c);
@@ -1638,7 +1635,7 @@ void Thread::RecordShadows(const WorldFrame& world) {
 
 // The world's surfaces and depth, and the lines drawn from them.
 void Thread::RecordSurfaces(const WorldFrame& world) {
-    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
+    const auto& [cmd, slot_index, header, packet, extent, drawn] = world;
     // The last frame's bloom read the depth.
     ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eUndefined,
                  vk::ImageLayout::eDepthStencilAttachmentOptimal,
@@ -1647,7 +1644,7 @@ void Thread::RecordSurfaces(const WorldFrame& world) {
                  vk::ImageAspectFlagBits::eDepth);
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Surfaces);
     World::RecordSurfaces(cmd, header, packet.data, drawn, packet.address,
-                          scene_slots[packet.slot].buffer, offset, packet.slot, depth, extent);
+                          scene_slots[packet.slot].buffer, packet.slot, depth, extent);
     Stamp(cmd, slot_index, SurfacesTimestamp);
 
     ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
@@ -1666,7 +1663,7 @@ void Thread::RecordSurfaces(const WorldFrame& world) {
 
 // The characters' depth alone, with their motion where Velocity::CharacterMotion.
 void Thread::RecordCharacterDepth(const WorldFrame& world) {
-    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
+    const auto& [cmd, slot_index, header, packet, extent, drawn] = world;
     const auto& dl = d.dispatch;
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::CharacterDepth);
     // The last frame's occlusion sampled the characters' depth.
@@ -1687,8 +1684,7 @@ void Thread::RecordCharacterDepth(const WorldFrame& world) {
     DrawCharacters(cmd, Scene::DrawList::Lambert, lambert_depth_pipeline, depth_sets, header,
                    packet, extent);
     if (!Velocity::CharacterMotion()) {
-        Enemies::RecordDepth(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
-                             extent);
+        Enemies::RecordDepth(cmd, header, packet.address, scene_slots[packet.slot].buffer, extent);
     }
     // The screens' depth takes the interiors' pipeline: the same vertex program and state.
     DrawCharacters(cmd, Scene::DrawList::Vision, interior_depth_pipeline, depth_sets, header,
@@ -1705,7 +1701,7 @@ void Thread::RecordCharacterDepth(const WorldFrame& world) {
         ImageBarrier(d, cmd, character_depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
                      vk::ImageLayout::eDepthStencilAttachmentOptimal, DepthTests, DepthWrites,
                      DepthTests, DepthWrites, vk::ImageAspectFlagBits::eDepth);
-        RecordCharacterMotion(cmd, header, packet, offset, extent);
+        RecordCharacterMotion(cmd, header, packet, extent);
     }
     ImageBarrier(d, cmd, character_depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
                  vk::ImageLayout::eDepthStencilReadOnlyOptimal, DepthTests, DepthWrites,
@@ -1716,7 +1712,7 @@ void Thread::RecordCharacterDepth(const WorldFrame& world) {
 
 // The velocity, the traced shadows and the ambient occlusion.
 void Thread::RecordMotionAndOcclusion(const WorldFrame& world) {
-    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
+    const auto& [cmd, slot_index, header, packet, extent, drawn] = world;
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Velocity);
     // Without ambient occlusion its images keep their clear: nothing is occluded.
     const bool occludes = drawn && graphics.ambient_occlusion != Settings::Quality::Off;
@@ -1746,7 +1742,7 @@ void Thread::RecordMotionAndOcclusion(const WorldFrame& world) {
 
 // Lights the surfaces into first_view.
 void Thread::RecordLight(const WorldFrame& world, bool fogs_once, vk::ImageView first_view) {
-    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
+    const auto& [cmd, slot_index, header, packet, extent, drawn] = world;
     const auto& dl = d.dispatch;
     const auto* light = reinterpret_cast<const Scene::Light*>(packet.data + Scene::LightOffset);
     // The last frame sampled the scene's colour in its meter and its picture.
@@ -1788,7 +1784,7 @@ void Thread::RecordLight(const WorldFrame& world, bool fogs_once, vk::ImageView 
 // The characters, the enemies, the sky and the outlines, into first_view.
 void Thread::RecordForward(const WorldFrame& world, bool fogs_once, bool copies_behind,
                            vk::ImageView first_view) {
-    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
+    const auto& [cmd, slot_index, header, packet, extent, drawn] = world;
     const auto& dl = d.dispatch;
     ImageBarrier(
         d, cmd, depth.image, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
@@ -1825,7 +1821,7 @@ void Thread::RecordForward(const WorldFrame& world, bool fogs_once, bool copies_
         DrawCharacters(cmd, Scene::DrawList::Lambert, lambert_pipeline, sets, header, packet,
                        extent);
         PassTimes::Mark(cmd, PassTimes::Pass::Lambert);
-        Enemies::RecordForward(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
+        Enemies::RecordForward(cmd, header, packet.address, scene_slots[packet.slot].buffer,
                                extent);
         PassTimes::Mark(cmd, PassTimes::Pass::EnemiesForward);
         DrawCharacters(cmd, Scene::DrawList::Vision, vision_pipeline, sets, header, packet, extent);
@@ -1855,8 +1851,8 @@ void Thread::RecordForward(const WorldFrame& world, bool fogs_once, bool copies_
             // The effects over the fog draw over the copy too. The Character list is not yet in the
             // depth they test against.
             Effects::RecordTopMost(cmd, header, packet.data, packet.address,
-                                   scene_slots[packet.slot].buffer, offset,
-                                   FrameGeneration::BehindView(), depth.view, extent, true);
+                                   scene_slots[packet.slot].buffer, FrameGeneration::BehindView(),
+                                   depth.view, extent, true);
             FrameGeneration::EndBehind(cmd);
             ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
                          vk::ImageLayout::eDepthStencilAttachmentOptimal,
@@ -1878,11 +1874,10 @@ void Thread::RecordForward(const WorldFrame& world, bool fogs_once, bool copies_
     }
     PassTimes::Mark(cmd, PassTimes::Pass::Sky);
     if (drawn) {
-        Enemies::RecordAlpha(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
-                             extent);
+        Enemies::RecordAlpha(cmd, header, packet.address, scene_slots[packet.slot].buffer, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::EnemiesAlpha);
         CharacterGlass::Record(cmd, header, packet.data, packet.address,
-                               scene_slots[packet.slot].buffer, offset, extent);
+                               scene_slots[packet.slot].buffer, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::CharacterGlass);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Contours, rendering);
         if (graphics.outlines != Settings::Outlines::Off) {
@@ -1905,8 +1900,7 @@ void Thread::RecordForward(const WorldFrame& world, bool fogs_once, bool copies_
                                   vk::AccessFlagBits2::eDepthStencilAttachmentWrite);
                 cmd.beginRendering(rendering, dl);
             }
-            Contours::Record(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
-                             extent,
+            Contours::Record(cmd, header, packet.address, scene_slots[packet.slot].buffer, extent,
                              copies_behind ? FrameGeneration::CarriedView() : vk::ImageView{});
         }
     }
@@ -1916,7 +1910,7 @@ void Thread::RecordForward(const WorldFrame& world, bool fogs_once, bool copies_
 
 // The low particles, the effects behind the glass, the glass and the water.
 void Thread::RecordTransparents(const WorldFrame& world, bool fogs_once, vk::ImageView first_view) {
-    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
+    const auto& [cmd, slot_index, header, packet, extent, drawn] = world;
     // The fog's low path draws its particles before the fog: the opaque ones here, the others after
     // TransparentBg. Depth is readable while they draw.
     const auto low_particles = [&](Particles::Group group) {
@@ -1932,8 +1926,8 @@ void Thread::RecordTransparents(const WorldFrame& world, bool fogs_once, vk::Ima
                          vk::AccessFlagBits2::eTransferRead,
                      vk::ImageAspectFlagBits::eDepth);
         Particles::RecordDraws(cmd, header, packet.data, packet.address,
-                               scene_slots[packet.slot].buffer, offset, Look::SceneView(), depth,
-                               extent, group);
+                               scene_slots[packet.slot].buffer, Look::SceneView(), depth, extent,
+                               group);
         ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
                      vk::ImageLayout::eDepthStencilAttachmentOptimal,
                      DepthTests | vk::PipelineStageFlagBits2::eFragmentShader,
@@ -1945,20 +1939,19 @@ void Thread::RecordTransparents(const WorldFrame& world, bool fogs_once, vk::Ima
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::EffectsBehind);
         Effects::RecordTransparentBg(cmd, header, packet.data, packet.address,
-                                     scene_slots[packet.slot].buffer, offset, first_view, depth,
-                                     extent);
+                                     scene_slots[packet.slot].buffer, first_view, depth, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::EffectsBg);
         low_particles(Particles::Group::LowTransparent);
         PassTimes::Mark(cmd, PassTimes::Pass::LowTransparent);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Glass);
-        Glass::Record(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset, depth,
-                      extent, fogs_once);
+        Glass::Record(cmd, header, packet.address, scene_slots[packet.slot].buffer, depth, extent,
+                      fogs_once);
         PassTimes::Mark(cmd, PassTimes::Pass::Glass);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Water);
         if (Catcher::On) {
             Catcher::Test::Gpu(d, cmd, header.frame);
         }
-        Water::Record(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
+        Water::Record(cmd, header, packet.address, scene_slots[packet.slot].buffer,
                       Look::SceneView(), depth, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::Water);
     }
@@ -1967,7 +1960,7 @@ void Thread::RecordTransparents(const WorldFrame& world, bool fogs_once, vk::Ima
 
 // The effects in front, the fog, the particles after it and the effects over everything.
 void Thread::RecordFogAndEffects(const WorldFrame& world, bool fogs_once) {
-    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
+    const auto& [cmd, slot_index, header, packet, extent, drawn] = world;
     const auto& dl = d.dispatch;
     // The effects in front test against the depth, and the fog and the bloom read it.
     ImageBarrier(d, cmd, depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
@@ -1979,14 +1972,14 @@ void Thread::RecordFogAndEffects(const WorldFrame& world, bool fogs_once) {
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::EffectsInFront);
         Effects::RecordTransparentFg(cmd, header, packet.data, packet.address,
-                                     scene_slots[packet.slot].buffer, offset, Look::SceneView(),
-                                     depth.view, extent);
+                                     scene_slots[packet.slot].buffer, Look::SceneView(), depth.view,
+                                     extent);
         PassTimes::Mark(cmd, PassTimes::Pass::EffectsFg);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::FogApply);
         if (fogs_once) {
             // The scene's image holds the scene under the fog but for the panes' pixels.
             Glass::RecordPaneFog(cmd, header, packet.address, scene_slots[packet.slot].buffer,
-                                 offset, extent);
+                                 extent);
         } else {
             // The fog blends over the forward draws' colour.
             GlobalBarrier(d, cmd, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
@@ -2012,18 +2005,18 @@ void Thread::RecordFogAndEffects(const WorldFrame& world, bool fogs_once) {
         // The game's particle passes, after its fog.
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Particles);
         Particles::RecordDraws(cmd, header, packet.data, packet.address,
-                               scene_slots[packet.slot].buffer, offset, Look::SceneView(), depth,
-                               extent, Particles::Group::AfterFog);
+                               scene_slots[packet.slot].buffer, Look::SceneView(), depth, extent,
+                               Particles::Group::AfterFog);
         // Motion Warp's sprites that move with their emitter, but across a camera cut.
         if (FrameGeneration::Warps() && !Upscaler::FrameView().cut) {
             Particles::RecordSpriteMotion(cmd, header, packet.data, packet.address,
-                                          scene_slots[packet.slot].buffer, offset);
+                                          scene_slots[packet.slot].buffer);
         }
         PassTimes::Mark(cmd, PassTimes::Pass::Particles);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::EffectsTopMost);
         Effects::RecordTopMost(cmd, header, packet.data, packet.address,
-                               scene_slots[packet.slot].buffer, offset, Look::SceneView(),
-                               depth.view, extent);
+                               scene_slots[packet.slot].buffer, Look::SceneView(), depth.view,
+                               extent);
         PassTimes::Mark(cmd, PassTimes::Pass::EffectsTopMost);
     }
     Stamp(cmd, slot_index, FogApplyTimestamp);
@@ -2031,7 +2024,7 @@ void Thread::RecordFogAndEffects(const WorldFrame& world, bool fogs_once) {
 
 // The meter, the bloom, the motion blur and the antialias.
 void Thread::RecordPicture(const WorldFrame& world, bool copies_behind) {
-    const auto& [cmd, slot_index, header, packet, offset, extent, drawn] = world;
+    const auto& [cmd, slot_index, header, packet, extent, drawn] = world;
     ImageBarrier(
         d, cmd, Look::SceneImage(), vk::ImageLayout::eColorAttachmentOptimal,
         vk::ImageLayout::eShaderReadOnlyOptimal, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
@@ -2066,8 +2059,7 @@ void Thread::RecordPicture(const WorldFrame& world, bool copies_behind) {
 
 // The world's passes, from the deformers to the antialias. The composite reads their picture.
 void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Header& header,
-                         const SceneRing::Packet& packet, u64 offset, u64 game_frames,
-                         float game_step) {
+                         const SceneRing::Packet& packet, u64 game_frames, float game_step) {
     // Dynamic Resolution draws the frame in the top left of the scene's images.
     const vk::Extent2D extent = DynamicResolution::FrameExtent(render_extent, header.scene_scale);
     const bool drawn = header.draws != 0 && header.indices <= frame_indices;
@@ -2083,7 +2075,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     }
     WriteFrameSize(packet, extent);
     slots[slot_index].scale = drawn ? header.scene_scale : 0.0f;
-    const WorldFrame world{cmd, slot_index, header, packet, offset, extent, drawn};
+    const WorldFrame world{cmd, slot_index, header, packet, extent, drawn};
     if (drawn) {
         WriteViewValues(packet);
         RecordSimulations(world, game_frames, game_step);
@@ -2190,8 +2182,6 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     Deformers::Update(cmd, frame, frame - FramesInFlight, header.frame);
     LogScene(header, packet);
     MergedDraws::Record(cmd, header, SceneRing::SlotCommands(packet.slot), packet.slot, slot_index);
-    // Each slot is a buffer of its own, where its packet starts.
-    const u64 offset = 0;
     Ui::Prepare(cmd, header, packet.data, frame);
     static std::vector<u32> dynamic;
     dynamic.resize(std::min(header.dynamic_textures, header.room.dynamic_textures));
@@ -2212,7 +2202,7 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     const u32 hud = generated ? Ui::HudRun(header, packet.data) : header.ui.runs;
     vk::ImageView hudless;
     if (header.ui.only == 0) {
-        RecordWorld(cmd, slot_index, header, packet, offset, game_frames, game_step);
+        RecordWorld(cmd, slot_index, header, packet, game_frames, game_step);
         // The game's Composite draws into its back buffer, or into the view's own target.
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Composite);
         // Where the world's picture is the one without the HUD, the composite writes both.
@@ -2237,15 +2227,14 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
         }
     }
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Ui);
-    Ui::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer, offset, 0,
-               hud);
+    Ui::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer, 0, hud);
     if (generated) {
         if (!hudless) {
             FrameGeneration::CopyHudless(cmd, Ui::TargetImage(header.ui.picture),
                                          Ui::TargetExtent(header.ui.picture));
         }
-        Ui::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer,
-                   offset, hud, header.ui.runs, FrameGeneration::Hudless());
+        Ui::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer, hud,
+                   header.ui.runs, FrameGeneration::Hudless());
     }
     Photo::Record(*memory, cmd, header, slot_index);
     Screenshot::Record(*memory, cmd, header, slot_index);
@@ -2278,7 +2267,7 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
                 DrawCharacters(cmd, Scene::DrawList::Interior, interior_warp_pipeline, warp_sets,
                                header, packet, picture, 0, ahead);
                 Enemies::RecordWarp(cmd, header, packet.address, scene_slots[packet.slot].buffer,
-                                    offset, picture,
+                                    picture,
                                     {
                                         .history = Velocity::ClipHistory(packet.frame),
                                         .last_history = Velocity::ClipHistory(packet.frame - 1),

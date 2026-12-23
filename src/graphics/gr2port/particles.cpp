@@ -597,7 +597,7 @@ void CopyLibrary(vk::CommandBuffer cmd, const Scene::ParticleHeader& frame) {
 
 // Copies the descriptions the game rewrites each frame, which this packet holds.
 void CopyLiveDescriptions(vk::CommandBuffer cmd, const Scene::ParticleHeader& frame,
-                          const u8* packet, vk::Buffer buffer, u64 offset) {
+                          const u8* packet, vk::Buffer buffer) {
     if (frame.live_descriptions == 0) {
         return;
     }
@@ -612,7 +612,7 @@ void CopyLiveDescriptions(vk::CommandBuffer cmd, const Scene::ParticleHeader& fr
             continue;
         }
         regions[copies++] = {
-            .srcOffset = offset + Scene::ParticleLiveOffset + i * Scene::ParticleDescriptionBytes,
+            .srcOffset = Scene::ParticleLiveOffset + i * Scene::ParticleDescriptionBytes,
             .dstOffset = indices[i] * Scene::ParticleDescriptionBytes,
             .size = Scene::ParticleDescriptionBytes,
         };
@@ -880,12 +880,12 @@ void SetRunState(vk::CommandBuffer cmd, const Scene::ParticleRun& run, bool can_
 
 // Draws a run with the views' commands where they hold them, else with the packet's.
 void DrawRun(vk::CommandBuffer cmd, const Scene::Room& room, const Scene::ParticleRun& run,
-             vk::Buffer buffer, u64 offset) {
+             vk::Buffer buffer) {
     const auto& dl = g_device->dispatch;
     const bool viewed = g_viewed_frame == g_frames && Viewed(run);
     const u64 commands = viewed             ? g_view_commands[run.indexed != 0 ? 1 : 0]
-                         : run.indexed != 0 ? offset + Scene::ParticleIndexedCommandsOffset(room)
-                                            : offset + Scene::ParticleCommandsOffset(room);
+                         : run.indexed != 0 ? Scene::ParticleIndexedCommandsOffset(room)
+                                            : Scene::ParticleCommandsOffset(room);
     const vk::Buffer held = viewed ? g_lists.views.buffer : buffer;
     if (viewed && Listed(run)) {
         cmd.drawIndirect(held, g_listed_commands + run.first * sizeof(Scene::VertexCommand),
@@ -910,7 +910,7 @@ void CopyRuns(const Scene::Header& header, const u8* packet,
 
 // Draws a packet's runs of one mode that have their own pipelines, inside a rendering.
 void DrawOwnRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-                 vk::Buffer buffer, u64 offset, u32 mode, std::span<const Pipeline> pipelines) {
+                 vk::Buffer buffer, u32 mode, std::span<const Pipeline> pipelines) {
     const auto& dl = g_device->dispatch;
     const Scene::ParticleHeader& frame = header.particles;
     static std::vector<Scene::ParticleRun> runs;
@@ -958,7 +958,7 @@ void DrawOwnRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
                                     u64{run.first} * sizeof(Scene::Command), run.count,
                                     sizeof(Scene::Command), dl);
         } else {
-            DrawRun(cmd, header.room, run, buffer, offset);
+            DrawRun(cmd, header.room, run, buffer);
         }
     }
 }
@@ -1908,7 +1908,7 @@ bool DepthReady() {
 }
 
 void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                      u64 address, vk::Buffer buffer, u64 offset, u64 game_frames) {
+                      u64 address, vk::Buffer buffer, u64 game_frames) {
     g_frames++;
     const Scene::ParticleHeader& frame = header.particles;
     if (!g_ready.load(std::memory_order_acquire) || frame.refused != 0 || frame.objects == 0 ||
@@ -1941,7 +1941,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         CopyNoise(cmd, frame);
     }
     CopyLibrary(cmd, frame);
-    CopyLiveDescriptions(cmd, frame, packet, buffer, offset);
+    CopyLiveDescriptions(cmd, frame, packet, buffer);
     CopyCurves(cmd);
     FullBarrier(cmd);
     PassTimes::Mark(cmd, PassTimes::Pass::SimCopies);
@@ -2313,7 +2313,7 @@ void RecordColorBackup(vk::CommandBuffer cmd, const Scene::Header& header, bool 
 }
 
 void RecordSelfTranslucent(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                           u64 address, vk::Buffer buffer, u64 offset) {
+                           u64 address, vk::Buffer buffer) {
     const Scene::ParticleHeader& frame = header.particles;
     if (!g_ready.load(std::memory_order_acquire) || !g_pool_ready || frame.runs == 0 ||
         g_frames < g_depth_ready_frame) {
@@ -2343,30 +2343,30 @@ void RecordSelfTranslucent(vk::CommandBuffer cmd, const Scene::Header& header, c
                 cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
                                   sizeof(push), &push, dl);
             }
-            DrawRun(cmd, header.room, run, buffer, offset);
+            DrawRun(cmd, header.room, run, buffer);
         }
     }
 }
 
 void RecordShadows(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                   u64 address, vk::Buffer buffer, u64 offset, u32 cascade) {
+                   u64 address, vk::Buffer buffer, u32 cascade) {
     const Scene::ParticleHeader& frame = header.particles;
     if (!g_ready.load(std::memory_order_acquire) || !g_pool_ready || !g_depth_copy_ready ||
         frame.shadow_runs == 0) {
         return;
     }
-    DrawOwnRuns(cmd, header, packet, address, buffer, offset, Scene::ParticleShadowMode + cascade,
+    DrawOwnRuns(cmd, header, packet, address, buffer, Scene::ParticleShadowMode + cascade,
                 g_pipelines.shadows);
 }
 
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                    u64 address, vk::Buffer buffer, u64 offset) {
+                    u64 address, vk::Buffer buffer) {
     const Scene::ParticleHeader& frame = header.particles;
     if (!g_ready.load(std::memory_order_acquire) || !g_pool_ready || !g_depth_copy_ready ||
         frame.surface_runs == 0) {
         return;
     }
-    DrawOwnRuns(cmd, header, packet, address, buffer, offset, Scene::ParticleSurfaceMode,
+    DrawOwnRuns(cmd, header, packet, address, buffer, Scene::ParticleSurfaceMode,
                 g_pipelines.surfaces);
 }
 
@@ -2380,7 +2380,7 @@ bool HasDraws(const Scene::Header& header, const u8* packet, Group group) {
 }
 
 void RecordSpriteMotion(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                        u64 address, vk::Buffer buffer, u64 offset) {
+                        u64 address, vk::Buffer buffer) {
     const Scene::ParticleHeader& frame = header.particles;
     if (!g_ready.load(std::memory_order_acquire) || !g_pool_ready || frame.runs == 0) {
         return;
@@ -2439,7 +2439,7 @@ void RecordSpriteMotion(vk::CommandBuffer cmd, const Scene::Header& header, cons
                       sizeof(push), &push, dl);
     for (u32 i = 0; i < frame.runs; i++) {
         if (sprites(runs[i])) {
-            DrawRun(cmd, header.room, runs[i], buffer, offset);
+            DrawRun(cmd, header.room, runs[i], buffer);
         }
     }
     cmd.endRendering(dl);
@@ -2449,8 +2449,8 @@ void RecordSpriteMotion(vk::CommandBuffer cmd, const Scene::Header& header, cons
 }
 
 void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-                 vk::Buffer buffer, u64 offset, vk::ImageView scene, const Image& depth,
-                 vk::Extent2D extent, Group group) {
+                 vk::Buffer buffer, vk::ImageView scene, const Image& depth, vk::Extent2D extent,
+                 Group group) {
     const Scene::ParticleHeader& frame = header.particles;
     if (!g_ready.load(std::memory_order_acquire) || !g_pool_ready || !g_depth_copy_ready ||
         frame.runs == frame.shadow_runs + frame.surface_runs) {
@@ -2574,7 +2574,7 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
                               sizeof(push), &push, dl);
         }
         SetRunState(cmd, run, writes_depth);
-        DrawRun(cmd, header.room, run, buffer, offset);
+        DrawRun(cmd, header.room, run, buffer);
     };
     const auto drawn = [](u32 mode) { return g_distortion || !IsDistortion(mode); };
     const auto draw_modes = [&](std::span<const u32> modes) {

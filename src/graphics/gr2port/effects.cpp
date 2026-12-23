@@ -158,8 +158,8 @@ void Build() {
 
 // Draws the runs of the lists from first_list to before end_list, with the viewport set.
 void DrawRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-              vk::Buffer buffer, u64 offset, u32 first_list, u32 end_list,
-              const Pipelines& pipelines, bool depth_writes) {
+              vk::Buffer buffer, u32 first_list, u32 end_list, const Pipelines& pipelines,
+              bool depth_writes) {
     const auto& dl = g_device->dispatch;
     const Scene::EffectHeader& frame = header.effects;
     static std::vector<Scene::EffectRun> runs;
@@ -196,7 +196,7 @@ void DrawRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* pack
             const u64 draw = push.draws + index * sizeof(Scene::EffectDraw);
             cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics,
                               offsetof(DrawPush, draw), sizeof(draw), &draw, dl);
-            cmd.drawIndexedIndirect(buffer, offset + commands + index * sizeof(Scene::Command), 1,
+            cmd.drawIndexedIndirect(buffer, commands + index * sizeof(Scene::Command), 1,
                                     sizeof(Scene::Command), dl);
         }
     }
@@ -208,7 +208,7 @@ bool HasList(const Scene::Header& header, u32 list) {
 
 // Draws a list into the scene, whose depth the programs also read, so nothing writes it.
 void RecordList(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-                vk::Buffer buffer, u64 offset, u32 list, vk::ImageView scene, vk::ImageView depth,
+                vk::Buffer buffer, u32 list, vk::ImageView scene, vk::ImageView depth,
                 vk::Extent2D extent, bool keeps_alpha = false) {
     const auto& dl = g_device->dispatch;
     GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
@@ -241,7 +241,7 @@ void RecordList(vk::CommandBuffer cmd, const Scene::Header& header, const u8* pa
     const std::array<float, 4> constants{0.0f, 0.0f, 0.0f,
                                          list == ListTopMost && !keeps_alpha ? 0.0f : 1.0f};
     cmd.setBlendConstants(constants.data(), dl);
-    DrawRuns(cmd, header, packet, address, buffer, offset, list, list + 1, g_scene, false);
+    DrawRuns(cmd, header, packet, address, buffer, list, list + 1, g_scene, false);
     cmd.endRendering(dl);
 }
 
@@ -320,17 +320,17 @@ bool HasTransparentFg(const Scene::Header& header) {
 }
 
 void RecordHidden(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-                  vk::Buffer buffer, u64 offset) {
+                  vk::Buffer buffer) {
     const Scene::EffectHeader& frame = header.effects;
     if (frame.runs == 0 || !g_ready.load(std::memory_order_acquire) || !Particles::DepthReady()) {
         return;
     }
-    DrawRuns(cmd, header, packet, address, buffer, offset, 0, HiddenLists, g_hidden, true);
+    DrawRuns(cmd, header, packet, address, buffer, 0, HiddenLists, g_hidden, true);
 }
 
 void RecordTransparentBg(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                         u64 address, vk::Buffer buffer, u64 offset, vk::ImageView scene,
-                         const Image& depth, vk::Extent2D extent) {
+                         u64 address, vk::Buffer buffer, vk::ImageView scene, const Image& depth,
+                         vk::Extent2D extent) {
     if (!HasList(header, ListTransparentBg)) {
         return;
     }
@@ -345,26 +345,24 @@ void RecordTransparentBg(vk::CommandBuffer cmd, const Scene::Header& header, con
         *g_device, cmd, depth.image, Attachment, ReadOnly, Tests, DepthAccess, Tests | Fragment,
         vk::AccessFlagBits2::eDepthStencilAttachmentRead | vk::AccessFlagBits2::eShaderSampledRead,
         vk::ImageAspectFlagBits::eDepth);
-    RecordList(cmd, header, packet, address, buffer, offset, ListTransparentBg, scene, depth.view,
-               extent);
+    RecordList(cmd, header, packet, address, buffer, ListTransparentBg, scene, depth.view, extent);
     ImageBarrier(*g_device, cmd, depth.image, ReadOnly, Attachment, Tests | Fragment, {}, Tests,
                  DepthAccess, vk::ImageAspectFlagBits::eDepth);
 }
 
 void RecordTransparentFg(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                         u64 address, vk::Buffer buffer, u64 offset, vk::ImageView scene,
-                         vk::ImageView depth, vk::Extent2D extent) {
+                         u64 address, vk::Buffer buffer, vk::ImageView scene, vk::ImageView depth,
+                         vk::Extent2D extent) {
     if (HasList(header, ListTransparentFg)) {
-        RecordList(cmd, header, packet, address, buffer, offset, ListTransparentFg, scene, depth,
-                   extent);
+        RecordList(cmd, header, packet, address, buffer, ListTransparentFg, scene, depth, extent);
     }
 }
 
 void RecordTopMost(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                   u64 address, vk::Buffer buffer, u64 offset, vk::ImageView scene,
-                   vk::ImageView depth, vk::Extent2D extent, bool keeps_alpha) {
+                   u64 address, vk::Buffer buffer, vk::ImageView scene, vk::ImageView depth,
+                   vk::Extent2D extent, bool keeps_alpha) {
     if (HasList(header, ListTopMost)) {
-        RecordList(cmd, header, packet, address, buffer, offset, ListTopMost, scene, depth, extent,
+        RecordList(cmd, header, packet, address, buffer, ListTopMost, scene, depth, extent,
                    keeps_alpha);
     }
 }

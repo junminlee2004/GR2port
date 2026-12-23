@@ -411,7 +411,7 @@ void RecordCopy(vk::CommandBuffer cmd, u64 address, const Image& depth, vk::Exte
 } // namespace
 
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-            u64 offset, const Image& depth, vk::Extent2D extent, bool fogs_once) {
+            const Image& depth, vk::Extent2D extent, bool fogs_once) {
     constexpr Scene::DrawList List = Scene::DrawList::Glass;
     const u32 count = header.draw_commands[static_cast<u32>(List)];
     const bool readers = header.effects.background != 0 || header.effects.water_draws != 0;
@@ -460,7 +460,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk:
         .light = address + Scene::LightOffset,
         .materials_count = header.glass_materials,
     };
-    const u64 commands = offset + Scene::CommandsOffset(header.room) +
+    const u64 commands = Scene::CommandsOffset(header.room) +
                          u64{Scene::FirstCommand(header, List)} * sizeof(Scene::Command);
     const std::span<const Pipeline> passes = g_refraction
                                                  ? std::span<const Pipeline>{&g_refracting, 1}
@@ -477,7 +477,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk:
 }
 
 void RecordPaneFog(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
-                   vk::Buffer buffer, u64 offset, vk::Extent2D extent) {
+                   vk::Buffer buffer, vk::Extent2D extent) {
     constexpr Scene::DrawList List = Scene::DrawList::Glass;
     const auto& dl = g_device->dispatch;
     constexpr auto ReadLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
@@ -523,7 +523,7 @@ void RecordPaneFog(vk::CommandBuffer cmd, const Scene::Header& header, u64 addre
                   .materials_count = header.glass_materials},
         .fog = address + Scene::FogOffset,
     };
-    const u64 commands = offset + Scene::CommandsOffset(header.room) +
+    const u64 commands = Scene::CommandsOffset(header.room) +
                          u64{Scene::FirstCommand(header, List)} * sizeof(Scene::Command);
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_pane_fog.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_pane_fog.layout, 0, sets, {}, dl);

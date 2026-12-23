@@ -28,12 +28,12 @@ void RecordKernels(vk::CommandBuffer cmd, const Scene::Header& header, u64 addre
                    float game_step);
 
 /// Inside the world's surface rendering, with its viewport: draws the grass, the branches and the
-/// leaves of the packet at address, which is at offset in buffer.
+/// leaves of the packet at address, which is in buffer.
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
-                    vk::Buffer buffer, u64 offset);
+                    vk::Buffer buffer);
 
 /// Inside a cascade's rendering, with its viewport and depth bias: draws the leaves' shadows.
 void RecordShadows(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
-                   vk::Buffer buffer, u64 offset, u32 cascade);
+                   vk::Buffer buffer, u32 cascade);
 
 } // namespace Gr2Port::Vegetation

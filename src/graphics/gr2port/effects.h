@@ -32,27 +32,27 @@ void Resize(vk::ImageView depth, vk::ImageView background);
 bool HasTransparentFg(const Scene::Header& header);
 
 /// Inside SelfTranslucent's rendering, with its viewport set: draws the game's first two lists of
-/// the packet at address, which is at offset in buffer.
+/// the packet at address, which is in buffer.
 void RecordHidden(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-                  vk::Buffer buffer, u64 offset);
+                  vk::Buffer buffer);
 
 /// Outside rendering, with the scene's colour and depth as attachments: draws the game's
 /// TransparentBg list, and leaves them as attachments.
 void RecordTransparentBg(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                         u64 address, vk::Buffer buffer, u64 offset, vk::ImageView scene,
-                         const Image& depth, vk::Extent2D extent);
+                         u64 address, vk::Buffer buffer, vk::ImageView scene, const Image& depth,
+                         vk::Extent2D extent);
 
 /// Outside rendering, with the scene's colour an attachment and depth readable: draws the game's
 /// TransparentFg list.
 void RecordTransparentFg(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                         u64 address, vk::Buffer buffer, u64 offset, vk::ImageView scene,
-                         vk::ImageView depth, vk::Extent2D extent);
+                         u64 address, vk::Buffer buffer, vk::ImageView scene, vk::ImageView depth,
+                         vk::Extent2D extent);
 
 /// Outside rendering, with the scene's colour an attachment and depth readable: draws the game's
 /// TransparentTopMost list. If keeps_alpha is true, the draws leave the alpha of scene, which is
 /// then Motion Warp's copy of the scene (FrameGeneration::BehindView), as it is.
 void RecordTopMost(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                   u64 address, vk::Buffer buffer, u64 offset, vk::ImageView scene,
-                   vk::ImageView depth, vk::Extent2D extent, bool keeps_alpha = false);
+                   u64 address, vk::Buffer buffer, vk::ImageView scene, vk::ImageView depth,
+                   vk::Extent2D extent, bool keeps_alpha = false);
 
 } // namespace Gr2Port::Effects

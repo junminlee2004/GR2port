@@ -632,8 +632,8 @@ vk::ImageView AlbedoView() {
 }
 
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                    bool drawn, u64 address, vk::Buffer buffer, u64 offset, u32 slot,
-                    const Image& depth, vk::Extent2D extent) {
+                    bool drawn, u64 address, vk::Buffer buffer, u32 slot, const Image& depth,
+                    vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     if (drawn) {
         StartHistories(cmd);
@@ -717,19 +717,18 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
     // rendering adds the mask that stands for their stencil.
     if (drawn && header.metaballs != 0) {
         cmd.endRendering(dl);
-        Metaballs::RecordSurfaces(cmd, header, address, buffer, offset, colors, depth_attachment,
-                                  extent);
+        Metaballs::RecordSurfaces(cmd, header, address, buffer, colors, depth_attachment, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::Metaballs);
         begin();
     }
     if (drawn) {
-        Vegetation::RecordSurfaces(cmd, header, address, buffer, offset);
+        Vegetation::RecordSurfaces(cmd, header, address, buffer);
         PassTimes::Mark(cmd, PassTimes::Pass::Vegetation);
         // The particles collide with the world without the mesh particles and characters.
         cmd.endRendering(dl);
         Particles::RecordCollision(cmd, depth, extent);
         begin();
-        Particles::RecordSurfaces(cmd, header, packet, address, buffer, offset);
+        Particles::RecordSurfaces(cmd, header, packet, address, buffer);
         PassTimes::Mark(cmd, PassTimes::Pass::ParticleSurfaces);
     }
     cmd.endRendering(dl);

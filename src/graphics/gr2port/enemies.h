@@ -29,17 +29,17 @@ bool Start(const Device& device, vk::Format scene_format, vk::Format depth_forma
 void DeviceGone();
 
 /// Inside the characters' depth rendering: draws the enemies' depth from the packet at address,
-/// which is at offset in buffer.
+/// which is in buffer.
 void RecordDepth(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-                 u64 offset, vk::Extent2D extent);
+                 vk::Extent2D extent);
 /// With Velocity::CharacterMotion, in place of RecordDepth, inside the rendering of the Character
 /// list's motion over the characters' depth: draws the enemies' depth and their own motion.
 void RecordMotion(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
-                  vk::Buffer buffer, u64 offset, vk::Extent2D extent, const Clips& clips);
+                  vk::Buffer buffer, vk::Extent2D extent, const Clips& clips);
 /// Between FrameGeneration::BeginCharacters and EndCharacters, at the picture's extent: draws the
 /// enemies RecordMotion measured into Motion Warp's frame, at the places their vertices go on to.
 void RecordWarp(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-                u64 offset, vk::Extent2D extent, const Clips& clips);
+                vk::Extent2D extent, const Clips& clips);
 
 /// Whether the packet holds cores that SelfTranslucent::Record draws.
 bool HasSelfTranslucent(const Scene::Header& header);
@@ -47,15 +47,15 @@ bool HasSelfTranslucent(const Scene::Header& header);
 /// Inside SelfTranslucent's rendering, after the effects inside the skin: draws the cores into
 /// its targets.
 void RecordSelfTranslucent(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
-                           vk::Buffer buffer, u64 offset, vk::Extent2D extent);
+                           vk::Buffer buffer, vk::Extent2D extent);
 
 /// Inside the forward rendering into the scene's colour and depth, after SelfTranslucent::Record:
 /// draws the enemies.
 void RecordForward(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
-                   vk::Buffer buffer, u64 offset, vk::Extent2D extent);
+                   vk::Buffer buffer, vk::Extent2D extent);
 
 /// Inside the forward rendering, after the sky: draws the cores' alpha pass, G_BG_ENCore.
 void RecordAlpha(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
-                 u64 offset, vk::Extent2D extent);
+                 vk::Extent2D extent);
 
 } // namespace Gr2Port::Enemies

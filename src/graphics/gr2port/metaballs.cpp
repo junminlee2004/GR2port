@@ -204,8 +204,7 @@ bool Resize(vk::Extent2D extent, vk::ImageView normal, const Image& lender) {
 }
 
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
-                    vk::Buffer buffer, u64 offset,
-                    std::span<const vk::RenderingAttachmentInfo> colors,
+                    vk::Buffer buffer, std::span<const vk::RenderingAttachmentInfo> colors,
                     const vk::RenderingAttachmentInfo& depth, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     if (header.metaballs == 0 || colors.size() != World::SurfaceFormats.size()) {
@@ -250,7 +249,7 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, u64 addr
         cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(draws),
                           &draws, dl);
         cmd.drawIndexedIndirect(buffer,
-                                offset + Scene::MetaballCommandsOffset(header.room) +
+                                Scene::MetaballCommandsOffset(header.room) +
                                     u64{list} * header.room.metaballs * sizeof(Scene::Command),
                                 count, sizeof(Scene::Command), dl);
     }
