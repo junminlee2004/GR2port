@@ -136,6 +136,9 @@ void GlobalBarrier(const Device& device, vk::CommandBuffer cmd, vk::PipelineStag
 void ImageBarriers(const Device& device, vk::CommandBuffer cmd,
                    std::span<const vk::ImageMemoryBarrier2> barriers);
 
+/// Sets the viewport and the scissor to the whole extent.
+void SetViewportAndScissor(const Device& device, vk::CommandBuffer cmd, vk::Extent2D extent);
+
 /// Creates the instance, window's surface, and a device on the first discrete GPU, else the first
 /// GPU, with the features the renderer needs and a queue family that draws and presents to it.
 bool CreateDevice(SDL_Window* window, Device& device);

@@ -668,16 +668,10 @@ namespace {
 void RecordApplyWith(vk::CommandBuffer cmd, const Pipeline& pipeline, vk::DescriptorSet set,
                      u64 address, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
-    const vk::Viewport viewport{
-        .width = static_cast<float>(extent.width),
-        .height = static_cast<float>(extent.height),
-        .maxDepth = 1.0f,
-    };
     const FogPush push{.fog = address + Scene::FogOffset};
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, set, {}, dl);
-    cmd.setViewport(0, viewport, dl);
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
+    SetViewportAndScissor(*g_device, cmd, extent);
     cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                       &push, dl);
     cmd.draw(3, 1, 0, 0, dl);

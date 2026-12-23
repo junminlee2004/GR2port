@@ -455,15 +455,9 @@ void FullscreenPass(vk::CommandBuffer cmd, const Image& target, const Pipeline& 
                         .colorAttachmentCount = 1,
                         .pColorAttachments = &color},
                        dl);
-    const vk::Viewport viewport{
-        .width = static_cast<float>(extent.width),
-        .height = static_cast<float>(extent.height),
-        .maxDepth = 1.0f,
-    };
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, set, {}, dl);
-    cmd.setViewport(0, viewport, dl);
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
+    SetViewportAndScissor(*g_device, cmd, extent);
     cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, push_bytes, push,
                       dl);
     cmd.draw(3, 1, 0, 0, dl);
@@ -523,12 +517,7 @@ void ListBloomPass(vk::CommandBuffer cmd, const Image& target, const Image& list
                              vk::ArrayProxy<const vk::WriteDescriptorSet>(
                                  static_cast<u32>(images.size()), writes.data()),
                              dl);
-    cmd.setViewport(0,
-                    vk::Viewport{.width = static_cast<float>(target.extent.width),
-                                 .height = static_cast<float>(target.extent.height),
-                                 .maxDepth = 1.0f},
-                    dl);
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, target.extent}, dl);
+    SetViewportAndScissor(*g_device, cmd, target.extent);
     cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, push_bytes, push,
                       dl);
     cmd.draw(3, 1, 0, 0, dl);
@@ -1743,14 +1732,6 @@ bool WritesHudless() {
 void RecordComposite(vk::CommandBuffer cmd, u64 packet_address, const u8* packet,
                      vk::Extent2D extent, float peak, bool hudless) {
     const auto& dl = g_device->dispatch;
-    const vk::Viewport viewport{
-        .x = 0.0f,
-        .y = 0.0f,
-        .width = static_cast<float>(extent.width),
-        .height = static_cast<float>(extent.height),
-        .minDepth = 0.0f,
-        .maxDepth = 1.0f,
-    };
     const HdrCompositePush push{
         .composite =
             {
@@ -1768,8 +1749,7 @@ void RecordComposite(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
     cmd.bindDescriptorSets(
         vk::PipelineBindPoint::eGraphics, pipeline.layout, 0,
         g_fused ? g_fused_sets[g_bloom_image] : g_picture_sets[g_antialiased_image], {}, dl);
-    cmd.setViewport(0, viewport, dl);
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
+    SetViewportAndScissor(*g_device, cmd, extent);
     if (!hdr && Settings::Speedups()) {
         Scene::Grade grade;
         std::memcpy(&grade, packet + Scene::GradeOffset, sizeof(grade));

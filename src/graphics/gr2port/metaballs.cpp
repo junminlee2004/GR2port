@@ -81,11 +81,6 @@ void BlurPass(vk::CommandBuffer cmd, vk::ImageView target, vk::DescriptorSet set
                         .colorAttachmentCount = 1,
                         .pColorAttachments = &color},
                        dl);
-    const vk::Viewport viewport{
-        .width = static_cast<float>(extent.width),
-        .height = static_cast<float>(extent.height),
-        .maxDepth = 1.0f,
-    };
     const BlurPush push{
         .axis = axis,
         .frame = {static_cast<s32>(extent.width), static_cast<s32>(extent.height)},
@@ -94,8 +89,7 @@ void BlurPass(vk::CommandBuffer cmd, vk::ImageView target, vk::DescriptorSet set
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_blur.layout, 0, set, {}, dl);
     cmd.pushConstants(g_blur.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push), &push,
                       dl);
-    cmd.setViewport(0, viewport, dl);
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
+    SetViewportAndScissor(*g_device, cmd, extent);
     cmd.draw(3, 1, 0, 0, dl);
     cmd.endRendering(dl);
 }

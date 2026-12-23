@@ -100,12 +100,7 @@ void Pass(vk::CommandBuffer cmd, const Pipeline& pipeline, const Params& params,
                         .colorAttachmentCount = static_cast<u32>(attachments.size()),
                         .pColorAttachments = attachments.data()},
                        dl);
-    cmd.setViewport(0,
-                    vk::Viewport{.width = static_cast<float>(extent.width),
-                                 .height = static_cast<float>(extent.height),
-                                 .maxDepth = 1.0f},
-                    dl);
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
+    SetViewportAndScissor(*g_device, cmd, extent);
     std::array<vk::WriteDescriptorSet, 3> descriptors;
     for (u32 b = 0; b < 3; b++) {
         descriptors[b] = {.dstBinding = b,

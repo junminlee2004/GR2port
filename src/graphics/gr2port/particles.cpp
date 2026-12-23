@@ -1744,13 +1744,7 @@ void WriteCombinedImage(vk::DescriptorSet set, vk::ImageView view, vk::ImageLayo
 void DrawHalfPass(vk::CommandBuffer cmd, const Pipeline& pipeline, vk::DescriptorSet set, u32 pass,
                   vk::Extent2D extent, vk::Extent2D source, u32 areas) {
     const auto& dl = g_device->dispatch;
-    const vk::Viewport viewport{
-        .width = static_cast<float>(extent.width),
-        .height = static_cast<float>(extent.height),
-        .maxDepth = 1.0f,
-    };
-    cmd.setViewport(0, viewport, dl);
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
+    SetViewportAndScissor(*g_device, cmd, extent);
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, set, {}, dl);
     // An area is marked where the views hold all of its draws.

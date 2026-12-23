@@ -151,12 +151,7 @@ void Record(vk::CommandBuffer cmd, u64 address, bool traced, vk::Extent2D extent
                         .colorAttachmentCount = 1,
                         .pColorAttachments = &color},
                        dl);
-    cmd.setViewport(0,
-                    vk::Viewport{.width = static_cast<float>(extent.width),
-                                 .height = static_cast<float>(extent.height),
-                                 .maxDepth = 1.0f},
-                    dl);
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
+    SetViewportAndScissor(*g_device, cmd, extent);
     const Push push{
         .constants = address + Scene::ShadowTraceOffset,
         .point_lights = address + Scene::PointLightsOffset,

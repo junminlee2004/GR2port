@@ -901,14 +901,6 @@ static bool UsualLight(const Scene::Light& light) {
 void RecordLight(vk::CommandBuffer cmd, u64 address, const Scene::Light& light,
                  std::span<const float, 3> background, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
-    const vk::Viewport viewport{
-        .x = 0.0f,
-        .y = 0.0f,
-        .width = static_cast<float>(extent.width),
-        .height = static_cast<float>(extent.height),
-        .minDepth = 0.0f,
-        .maxDepth = 1.0f,
-    };
     const std::array sets{Textures::Set(), Shadows::Set(), g_sets[g_lines_image]};
     const LightPush push{
         .light = address + Scene::LightOffset,
@@ -920,8 +912,7 @@ void RecordLight(vk::CommandBuffer cmd, u64 address, const Scene::Light& light,
         g_usual_light.pipeline && UsualLight(light) ? g_usual_light : g_light;
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, sets, {}, dl);
-    cmd.setViewport(0, viewport, dl);
-    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
+    SetViewportAndScissor(*g_device, cmd, extent);
     cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                       &push, dl);
     cmd.draw(3, 1, 0, 0, dl);

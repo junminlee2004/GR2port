@@ -608,6 +608,16 @@ void ImageBarriers(const Device& device, vk::CommandBuffer cmd,
                          device.dispatch);
 }
 
+void SetViewportAndScissor(const Device& device, vk::CommandBuffer cmd, vk::Extent2D extent) {
+    const vk::Viewport viewport{
+        .width = static_cast<float>(extent.width),
+        .height = static_cast<float>(extent.height),
+        .maxDepth = 1.0f,
+    };
+    cmd.setViewport(0, viewport, device.dispatch);
+    cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, device.dispatch);
+}
+
 #ifdef __APPLE__
 namespace {
 
