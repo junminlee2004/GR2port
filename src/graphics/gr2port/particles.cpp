@@ -951,8 +951,10 @@ Buffer CreateStorage(u64 bytes) {
 
 // The records of the pools the game made, up to the most the programs read.
 u32 PoolParticles(const Scene::ParticleHeader& frame) {
-    return static_cast<u32>(
+    const u32 records = static_cast<u32>(
         std::min(frame.particle_bytes / Scene::ParticleBytes, u64{Scene::ParticlePoolParticles}));
+    // The game can move more particles than its own pool holds, and each one needs a record.
+    return frame.particles > records ? Scene::ParticlePoolParticles : records;
 }
 
 u32 PoolObjects(const Scene::ParticleHeader& frame) {
@@ -1268,6 +1270,41 @@ void BindCompute(vk::CommandBuffer cmd, const Pipeline& pipeline, const Push& pu
     }
     cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
                       dl);
+}
+
+// On the first frame: gives the curve atlas its only layout, and the curves a lost device's held.
+void PrepareCurves(vk::CommandBuffer cmd) {
+    const auto& dl = g_device->dispatch;
+    g_curves_ready = true;
+    ImageBarrier(*g_device, cmd, g_curves.image, vk::ImageLayout::eUndefined,
+                 vk::ImageLayout::eGeneral, {}, {}, vk::PipelineStageFlagBits2::eAllCommands,
+                 vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite);
+    if (g_curve_atlas.empty()) {
+        cmd.clearColorImage(g_curves.image, vk::ImageLayout::eGeneral,
+                            vk::ClearColorValue{.float32 = std::array<float, 4>{}},
+                            vk::ImageSubresourceRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+                            dl);
+    } else {
+        g_curve_copied_frame = g_frames;
+        std::memcpy(g_curve_staging.mapped, g_curve_atlas.data(), g_curve_atlas.size());
+        const vk::BufferImageCopy region{
+            .imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+            .imageExtent = {CurveExtent.width, CurveExtent.height, 1},
+        };
+        cmd.copyBufferToImage(g_curve_staging.buffer, g_curves.image, vk::ImageLayout::eGeneral,
+                              region, dl);
+    }
+    FullBarrier(cmd);
+}
+
+void CopyNoise(vk::CommandBuffer cmd, const Scene::ParticleHeader& frame) {
+    // Past the library's part of the staging buffer: it is read once.
+    const u64 at = StagingBytes - NoiseBytes;
+    std::memcpy(g_staging.mapped + at, reinterpret_cast<const void*>(frame.noise_source),
+                NoiseBytes);
+    cmd.copyBuffer(g_staging.buffer, g_noise.buffer,
+                   vk::BufferCopy{.srcOffset = at, .size = NoiseBytes}, g_device->dispatch);
+    g_noise_copied = true;
 }
 
 u32 Groups(u32 threads) {
@@ -1910,6 +1947,235 @@ void CompositeHalf(vk::CommandBuffer cmd, vk::ImageView scene, vk::Extent2D exte
     cmd.endRendering(dl);
 }
 
+struct CompactionPlan {
+    std::vector<CompactJob> jobs;
+    std::vector<CompactRef> refs;
+    // The live words the lists take, and those of the G-buffer's draws, which have set-ups.
+    u32 words;
+    u32 setup_words;
+    // The most indices and slots the merged runs can take: a command shows at most its draw's
+    // instances.
+    u64 index_bound;
+    u64 slot_bound;
+};
+
+// Plans the compaction of a packet with room for draws draws.
+void PlanCompaction(u32 draws, std::span<const Scene::ParticleRun> runs,
+                    const Scene::Command* commands, CompactionPlan& plan) {
+    std::vector<CompactJob>& jobs = plan.jobs;
+    std::vector<CompactRef>& refs = plan.refs;
+    static std::vector<u32> job_of;
+    jobs.clear();
+    job_of.assign(draws, ~0u);
+    // A job a draw: its commands are its submeshes. The live words start with a word a draw.
+    plan.words = draws;
+    const auto each_command = [&](auto&& visit) {
+        for (const Scene::ParticleRun& run : runs) {
+            if (!Compacted(run) || run.indexed == 0) {
+                continue;
+            }
+            for (u32 i = run.first; i < run.first + run.count; i++) {
+                visit(run, i);
+            }
+        }
+    };
+    each_command([&](const Scene::ParticleRun& run, u32 i) {
+        const u32 draw = commands[i].first_instance >> Scene::ParticleDrawShift;
+        if (job_of[draw] == ~0u) {
+            job_of[draw] = static_cast<u32>(jobs.size());
+            const bool listed = run.mode >= Scene::ParticleShadowMode &&
+                                static_cast<Scene::ParticleShadowProgram>(run.pipeline) ==
+                                    Scene::ParticleShadowProgram::Surface;
+            jobs.push_back({.draw = draw,
+                            .listed = listed ? 1u : 0u,
+                            .instances = commands[i].instance_count,
+                            .setups = run.mode == Scene::ParticleSurfaceMode ? 1u : 0u});
+        }
+        jobs[job_of[draw]].refs++;
+    });
+    // The G-buffer's draws' lists first: only their words have set-ups.
+    for (const bool stored : {true, false}) {
+        for (CompactJob& job : jobs) {
+            if ((job.setups != 0) == stored) {
+                job.list = plan.words;
+                plan.words += job.instances;
+            }
+        }
+        if (stored) {
+            plan.setup_words = plan.words;
+        }
+    }
+    u32 ref_count = 0;
+    for (CompactJob& job : jobs) {
+        job.first_ref = ref_count;
+        ref_count += job.refs;
+        job.refs = 0;
+    }
+    refs.resize(ref_count);
+    plan.index_bound = 0;
+    plan.slot_bound = 0;
+    each_command([&](const Scene::ParticleRun&, u32 i) {
+        CompactJob& job = jobs[job_of[commands[i].first_instance >> Scene::ParticleDrawShift]];
+        refs[job.first_ref + job.refs++] = {.command = i,
+                                            .index_count = commands[i].index_count,
+                                            .first_index = commands[i].first_index};
+        plan.index_bound += u64{commands[i].index_count} * job.instances;
+        plan.slot_bound += job.instances;
+    });
+}
+
+// Merges each debris run into one draw: the G-buffer's first, then the cascades' in the room left.
+// The compaction's lists take live_words of the live words.
+void MergeRuns(vk::CommandBuffer cmd, Compaction& compaction,
+               std::span<const Scene::ParticleRun> runs, u32 live_words, u64 index_bound) {
+    const auto& dl = g_device->dispatch;
+    static std::vector<MergeRun> merge_runs;
+    static std::vector<MergeRun> cascade_runs;
+    merge_runs.clear();
+    cascade_runs.clear();
+    for (u32 r = 0; r < runs.size(); r++) {
+        if (Compacted(runs[r]) && runs[r].indexed != 0) {
+            (runs[r].mode == Scene::ParticleSurfaceMode ? merge_runs : cascade_runs)
+                .push_back({.first = runs[r].first, .count = runs[r].count, .run = r});
+        }
+    }
+    const u32 surface_runs = static_cast<u32>(merge_runs.size());
+    merge_runs.insert(merge_runs.end(), cascade_runs.begin(), cascade_runs.end());
+    std::vector<Buffer>* const outgrown = &compaction.outgrown;
+    const u64 held_indices = g_lists.indices.size;
+    const bool merging =
+        !merge_runs.empty() &&
+        Hold(compaction.merge_runs, merge_runs.size() * sizeof(MergeRun),
+             vk::BufferUsageFlagBits::eStorageBuffer, Placement::Upload) &&
+        Hold(g_lists.merged, runs.size() * sizeof(Scene::Command),
+             vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndirectBuffer,
+             Placement::Device, outgrown) &&
+        Hold(g_lists.merge_taken, 2 * sizeof(u32),
+             vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst,
+             Placement::Device, outgrown) &&
+        Hold(g_lists.indices, std::clamp<u64>(index_bound, 1, MergedIndexRoom) * sizeof(u32),
+             vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndexBuffer,
+             Placement::Device, outgrown);
+    if (merging && g_lists.indices.size != held_indices) {
+        LOG_INFO(Render_Vulkan,
+                 "GR2port particles: the room for merged debris grew to {} indices, for {} at "
+                 "most",
+                 g_lists.indices.size / sizeof(u32), index_bound);
+    }
+    if (merging) {
+        std::memcpy(compaction.merge_runs.mapped, merge_runs.data(),
+                    merge_runs.size() * sizeof(MergeRun));
+        cmd.fillBuffer(g_lists.merge_taken.buffer, 0, 2 * sizeof(u32), 0, dl);
+        const vk::MemoryBarrier2 to_merge{
+            .srcStageMask =
+                vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eClear,
+            .srcAccessMask =
+                vk::AccessFlagBits2::eShaderStorageWrite | vk::AccessFlagBits2::eTransferWrite,
+            .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+            .dstAccessMask =
+                vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
+        };
+        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &to_merge}, dl);
+        MergePush merge{
+            .runs = compaction.merge_runs.address,
+            .commands = g_lists.commands.address,
+            .merged = g_lists.merged.address,
+            .taken = g_lists.merge_taken.address,
+            .live = g_lists.live.address,
+            .indices = g_lists.indices.address,
+            .mesh_indices = Meshes::IndexAddress(),
+            .slot_start = live_words,
+            .index_room = static_cast<u32>(
+                std::min<u64>(g_lists.indices.size / sizeof(u32), MergedIndexRoom)),
+            .slot_room = static_cast<u32>(
+                std::min<u64>(g_lists.live.size / sizeof(u32) - live_words, MergedSlotRoom)),
+        };
+        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_merge.pipeline, dl);
+        const u32 run_counts[2]{surface_runs, static_cast<u32>(merge_runs.size()) - surface_runs};
+        for (u32 part = 0; part < 2; part++) {
+            if (run_counts[part] == 0) {
+                continue;
+            }
+            if (part != 0) {
+                // The G-buffer's runs took their room.
+                cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &to_merge}, dl);
+                merge.runs += u64{surface_runs} * sizeof(MergeRun);
+            }
+            cmd.pushConstants(g_merge.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(merge),
+                              &merge, dl);
+            cmd.dispatch(run_counts[part], 1, 1, dl);
+        }
+        g_merged_frame = g_frames;
+    }
+}
+
+// Lists the runs whose sprites take a list, in parts of ListCommands commands, and returns the
+// words of the lists.
+u32 PlanLists(std::span<const Scene::ParticleRun> runs,
+              std::span<const Scene::VertexCommand> sprites, std::vector<ListRun>& lists) {
+    lists.clear();
+    u32 words = 0;
+    for (const Scene::ParticleRun& run : runs) {
+        if (!Listed(run)) {
+            continue;
+        }
+        for (u32 first = run.first; first < run.first + run.count; first += ListCommands) {
+            const u32 count = std::min(run.first + run.count - first, ListCommands);
+            lists.push_back({.first = first,
+                             .count = count,
+                             .vertices = sprites[first].vertex_count,
+                             .list = words});
+            for (u32 i = first; i < first + count; i++) {
+                words += sprites[i].instance_count;
+            }
+        }
+    }
+    return words;
+}
+
+// Plans the sprites' jobs, then the models', whose commands start at starts in the views, and notes
+// the areas of the runs that the views do not hold.
+void PlanViews(std::span<const Scene::ParticleRun> runs, const SceneRing::Commands& packet_commands,
+               const std::array<u64, 2>& starts, std::array<std::vector<ViewJob>, 2>& jobs) {
+    jobs[0].clear();
+    jobs[1].clear();
+    const auto add = [](std::vector<ViewJob>& out, ViewJob job, u32 instances) {
+        for (; job.first < instances; job.first += ViewInstances) {
+            job.instances = std::min(instances - job.first, ViewInstances);
+            out.push_back(job);
+        }
+    };
+    g_unviewed_areas = 0;
+    for (const Scene::ParticleRun& run : runs) {
+        const u32 areas = AreasOf(run);
+        if (!Viewed(run)) {
+            g_unviewed_areas |= areas;
+            continue;
+        }
+        const u64 commands = g_lists.views.address + starts[run.indexed != 0 ? 1 : 0];
+        for (u32 i = run.first; i < run.first + run.count; i++) {
+            if (run.indexed != 0) {
+                const Scene::Command& command = packet_commands.particles[i];
+                add(jobs[1],
+                    {.draw = command.first_instance >> Scene::ParticleDrawShift,
+                     .areas = areas,
+                     .command = commands + u64{i} * sizeof(Scene::Command),
+                     .count = command.index_count,
+                     .first_index = command.first_index},
+                    command.instance_count);
+            } else {
+                const Scene::VertexCommand& command = packet_commands.sprites[i];
+                add(jobs[0],
+                    {.draw = command.first_instance >> Scene::ParticleDrawShift,
+                     .areas = areas,
+                     .command = commands + u64{i} * sizeof(Scene::VertexCommand),
+                     .count = command.vertex_count},
+                    command.instance_count);
+            }
+        }
+    }
+}
+
 } // namespace
 
 void QueueCurve(u32 destination, u32 columns, VAddr texels, u32 pitch) {
@@ -2227,32 +2493,9 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         ClearCollision(cmd);
     }
     if (!g_curves_ready) {
-        // The first frame leaves the curve atlas in its only layout, holding the curves a lost
-        // device's atlas held.
-        g_curves_ready = true;
-        ImageBarrier(*g_device, cmd, g_curves.image, vk::ImageLayout::eUndefined,
-                     vk::ImageLayout::eGeneral, {}, {}, vk::PipelineStageFlagBits2::eAllCommands,
-                     vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite);
-        if (g_curve_atlas.empty()) {
-            cmd.clearColorImage(
-                g_curves.image, vk::ImageLayout::eGeneral,
-                vk::ClearColorValue{.float32 = std::array<float, 4>{}},
-                vk::ImageSubresourceRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1}, dl);
-        } else {
-            g_curve_copied_frame = g_frames;
-            std::memcpy(g_curve_staging.mapped, g_curve_atlas.data(), g_curve_atlas.size());
-            const vk::BufferImageCopy region{
-                .imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
-                .imageExtent = {CurveExtent.width, CurveExtent.height, 1},
-            };
-            cmd.copyBufferToImage(g_curve_staging.buffer, g_curves.image, vk::ImageLayout::eGeneral,
-                                  region, dl);
-        }
-        FullBarrier(cmd);
+        PrepareCurves(cmd);
     }
-    // The game can move more particles than its own pool holds, and each one needs a record.
-    const u32 pool_particles = frame.particles > PoolParticles(frame) ? Scene::ParticlePoolParticles
-                                                                      : PoolParticles(frame);
+    const u32 pool_particles = PoolParticles(frame);
     if (!g_pool_ready || pool_particles > g_pool_particles || PoolObjects(frame) > g_pool_objects) {
         if (!CreatePool(cmd, pool_particles, PoolObjects(frame))) {
             LOG_ERROR(Render_Vulkan, "GR2port particles: no memory for the pool");
@@ -2263,13 +2506,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         g_pool_ready = true;
     }
     if (!g_noise_copied) {
-        // Past the library's part of the staging buffer: it is read once.
-        const u64 at = StagingBytes - NoiseBytes;
-        std::memcpy(g_staging.mapped + at, reinterpret_cast<const void*>(frame.noise_source),
-                    NoiseBytes);
-        cmd.copyBuffer(g_staging.buffer, g_noise.buffer,
-                       vk::BufferCopy{.srcOffset = at, .size = NoiseBytes}, dl);
-        g_noise_copied = true;
+        CopyNoise(cmd, frame);
     }
     CopyLibrary(cmd, frame);
     CopyLiveDescriptions(cmd, frame, packet, buffer, offset);
@@ -2389,91 +2626,31 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
     CopyRuns(header, packet, runs);
     g_last_depth_read = g_last_depth_read || std::any_of(runs.begin(), runs.end(), ReadsLastDepth);
     const Scene::Command* const commands = packet_commands.particles.data();
-    static std::vector<CompactJob> jobs;
-    static std::vector<CompactRef> refs;
-    static std::vector<u32> job_of;
-    jobs.clear();
-    job_of.assign(header.room.particle_draws, ~0u);
-    // A job a draw: its commands are its submeshes. The live words start with a word a draw.
-    u32 words = header.room.particle_draws;
-    const auto each_command = [&](auto&& visit) {
-        for (u32 r = 0; r < frame.runs; r++) {
-            const Scene::ParticleRun& run = runs[r];
-            if (!Compacted(run) || run.indexed == 0) {
-                continue;
-            }
-            for (u32 i = run.first; i < run.first + run.count; i++) {
-                visit(run, i);
-            }
-        }
-    };
-    each_command([&](const Scene::ParticleRun& run, u32 i) {
-        const u32 draw = commands[i].first_instance >> Scene::ParticleDrawShift;
-        if (job_of[draw] == ~0u) {
-            job_of[draw] = static_cast<u32>(jobs.size());
-            const bool listed = run.mode >= Scene::ParticleShadowMode &&
-                                static_cast<Scene::ParticleShadowProgram>(run.pipeline) ==
-                                    Scene::ParticleShadowProgram::Surface;
-            jobs.push_back({.draw = draw,
-                            .listed = listed ? 1u : 0u,
-                            .instances = commands[i].instance_count,
-                            .setups = run.mode == Scene::ParticleSurfaceMode ? 1u : 0u});
-        }
-        jobs[job_of[draw]].refs++;
-    });
-    // The G-buffer's draws' lists first: only their words have set-ups.
-    u32 setup_words = 0;
-    for (const bool stored : {true, false}) {
-        for (CompactJob& job : jobs) {
-            if ((job.setups != 0) == stored) {
-                job.list = words;
-                words += job.instances;
-            }
-        }
-        if (stored) {
-            setup_words = words;
-        }
-    }
-    u32 ref_count = 0;
-    for (CompactJob& job : jobs) {
-        job.first_ref = ref_count;
-        ref_count += job.refs;
-        job.refs = 0;
-    }
-    refs.resize(ref_count);
-    // The most indices and slots the merged runs can take: a command shows at most its draw's
-    // instances.
-    u64 index_bound = 0;
-    u64 slot_bound = 0;
-    each_command([&](const Scene::ParticleRun&, u32 i) {
-        CompactJob& job = jobs[job_of[commands[i].first_instance >> Scene::ParticleDrawShift]];
-        refs[job.first_ref + job.refs++] = {.command = i,
-                                            .index_count = commands[i].index_count,
-                                            .first_index = commands[i].first_index};
-        index_bound += u64{commands[i].index_count} * job.instances;
-        slot_bound += job.instances;
-    });
+    static CompactionPlan plan;
+    PlanCompaction(header.room.particle_draws, runs, commands, plan);
     std::vector<Buffer>* const outgrown = &compaction.outgrown;
-    const u64 job_bytes = jobs.size() * sizeof(CompactJob);
-    if (jobs.empty() ||
-        !Hold(compaction.jobs, job_bytes + refs.size() * sizeof(CompactRef),
+    const u64 job_bytes = plan.jobs.size() * sizeof(CompactJob);
+    if (plan.jobs.empty() ||
+        !Hold(compaction.jobs, job_bytes + plan.refs.size() * sizeof(CompactRef),
               vk::BufferUsageFlagBits::eStorageBuffer, Placement::Upload) ||
-        !Hold(g_lists.live, (words + std::min<u64>(slot_bound, MergedSlotRoom)) * sizeof(u32),
+        !Hold(g_lists.live,
+              (plan.words + std::min<u64>(plan.slot_bound, MergedSlotRoom)) * sizeof(u32),
               vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device, outgrown) ||
-        !Hold(g_lists.setups, u64{setup_words} * SetupBytes,
+        !Hold(g_lists.setups, u64{plan.setup_words} * SetupBytes,
               vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device, outgrown) ||
         !Hold(g_lists.commands, u64{header.room.particle_draws} * sizeof(Scene::Command),
               vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndirectBuffer,
               Placement::Device, outgrown)) {
         return;
     }
-    for (CompactJob& job : jobs) {
+    for (CompactJob& job : plan.jobs) {
         if (job.setups != 0) {
             job.setups = g_lists.setups.address;
         }
     }
-    std::memcpy(compaction.jobs.mapped, jobs.data(), job_bytes);
-    std::memcpy(compaction.jobs.mapped + job_bytes, refs.data(), refs.size() * sizeof(CompactRef));
+    std::memcpy(compaction.jobs.mapped, plan.jobs.data(), job_bytes);
+    std::memcpy(compaction.jobs.mapped + job_bytes, plan.refs.data(),
+                plan.refs.size() * sizeof(CompactRef));
     // The simulation wrote the particles, and the earlier frames' draws and merges are done with
     // the lists.
     GlobalBarrier(
@@ -2491,86 +2668,8 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
     };
     const std::array sets{Textures::Set(), g_compute_curve_set};
     BindCompute(cmd, g_compact, push, sets);
-    cmd.dispatch(static_cast<u32>(jobs.size()), 1, 1, dl);
-    // Merges each debris run into one draw: the G-buffer's first, then the cascades' in the room
-    // left.
-    static std::vector<MergeRun> merge_runs;
-    static std::vector<MergeRun> cascade_runs;
-    merge_runs.clear();
-    cascade_runs.clear();
-    for (u32 r = 0; r < frame.runs; r++) {
-        if (Compacted(runs[r]) && runs[r].indexed != 0) {
-            (runs[r].mode == Scene::ParticleSurfaceMode ? merge_runs : cascade_runs)
-                .push_back({.first = runs[r].first, .count = runs[r].count, .run = r});
-        }
-    }
-    const u32 surface_runs = static_cast<u32>(merge_runs.size());
-    merge_runs.insert(merge_runs.end(), cascade_runs.begin(), cascade_runs.end());
-    const u64 held_indices = g_lists.indices.size;
-    const bool merging =
-        !merge_runs.empty() &&
-        Hold(compaction.merge_runs, merge_runs.size() * sizeof(MergeRun),
-             vk::BufferUsageFlagBits::eStorageBuffer, Placement::Upload) &&
-        Hold(g_lists.merged, u64{frame.runs} * sizeof(Scene::Command),
-             vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndirectBuffer,
-             Placement::Device, outgrown) &&
-        Hold(g_lists.merge_taken, 2 * sizeof(u32),
-             vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst,
-             Placement::Device, outgrown) &&
-        Hold(g_lists.indices, std::clamp<u64>(index_bound, 1, MergedIndexRoom) * sizeof(u32),
-             vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndexBuffer,
-             Placement::Device, outgrown);
-    if (merging && g_lists.indices.size != held_indices) {
-        LOG_INFO(Render_Vulkan,
-                 "GR2port particles: the room for merged debris grew to {} indices, for {} at "
-                 "most",
-                 g_lists.indices.size / sizeof(u32), index_bound);
-    }
-    if (merging) {
-        std::memcpy(compaction.merge_runs.mapped, merge_runs.data(),
-                    merge_runs.size() * sizeof(MergeRun));
-        cmd.fillBuffer(g_lists.merge_taken.buffer, 0, 2 * sizeof(u32), 0, dl);
-        const vk::MemoryBarrier2 to_merge{
-            .srcStageMask =
-                vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eClear,
-            .srcAccessMask =
-                vk::AccessFlagBits2::eShaderStorageWrite | vk::AccessFlagBits2::eTransferWrite,
-            .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
-            .dstAccessMask =
-                vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
-        };
-        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &to_merge}, dl);
-        MergePush merge{
-            .runs = compaction.merge_runs.address,
-            .commands = g_lists.commands.address,
-            .merged = g_lists.merged.address,
-            .taken = g_lists.merge_taken.address,
-            .live = g_lists.live.address,
-            .indices = g_lists.indices.address,
-            .mesh_indices = Meshes::IndexAddress(),
-            .slot_start = words,
-            .index_room = static_cast<u32>(
-                std::min<u64>(g_lists.indices.size / sizeof(u32), MergedIndexRoom)),
-            .slot_room = static_cast<u32>(
-                std::min<u64>(g_lists.live.size / sizeof(u32) - words, MergedSlotRoom)),
-        };
-        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_merge.pipeline, dl);
-        const u32 run_counts[2]{surface_runs, static_cast<u32>(merge_runs.size()) - surface_runs};
-        for (u32 part = 0; part < 2; part++) {
-            if (run_counts[part] == 0) {
-                continue;
-            }
-            if (part != 0) {
-                // The G-buffer's runs took their room.
-                cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &to_merge}, dl);
-                merge.runs += u64{surface_runs} * sizeof(MergeRun);
-            }
-            cmd.pushConstants(g_merge.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(merge),
-                              &merge, dl);
-            cmd.dispatch(run_counts[part], 1, 1, dl);
-        }
-        g_merged_frame = g_frames;
-    }
+    cmd.dispatch(static_cast<u32>(plan.jobs.size()), 1, 1, dl);
+    MergeRuns(cmd, compaction, runs, plan.words, plan.index_bound);
     GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
                   vk::AccessFlagBits2::eShaderStorageWrite,
                   vk::PipelineStageFlagBits2::eDrawIndirect |
@@ -2596,25 +2695,8 @@ void RecordViews(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
     const std::array<u64, 2> starts{AreaBytes, AreaBytes + u64{frame.vertex_commands} *
                                                                sizeof(Scene::VertexCommand)};
     const u64 bytes = starts[1] + u64{frame.indexed_commands} * sizeof(Scene::Command);
-    // The runs whose sprites take a list, in parts of ListCommands commands, and the lists' words.
     static std::vector<ListRun> lists;
-    lists.clear();
-    u32 words = 0;
-    for (const Scene::ParticleRun& run : runs) {
-        if (!Listed(run)) {
-            continue;
-        }
-        for (u32 first = run.first; first < run.first + run.count; first += ListCommands) {
-            const u32 count = std::min(run.first + run.count - first, ListCommands);
-            lists.push_back({.first = first,
-                             .count = count,
-                             .vertices = packet_commands.sprites[first].vertex_count,
-                             .list = words});
-            for (u32 i = first; i < first + count; i++) {
-                words += packet_commands.sprites[i].instance_count;
-            }
-        }
-    }
+    const u32 words = PlanLists(runs, packet_commands.sprites, lists);
     constexpr u64 CommandAlignment = 16;
     const u64 listed = (bytes + CommandAlignment - 1) / CommandAlignment * CommandAlignment;
     const u64 lists_start = listed + u64{frame.vertex_commands} * sizeof(Scene::VertexCommand);
@@ -2627,43 +2709,7 @@ void RecordViews(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
     }
     // The sprites' jobs, then the models'.
     static std::array<std::vector<ViewJob>, 2> jobs;
-    jobs[0].clear();
-    jobs[1].clear();
-    const auto add = [](std::vector<ViewJob>& out, ViewJob job, u32 instances) {
-        for (; job.first < instances; job.first += ViewInstances) {
-            job.instances = std::min(instances - job.first, ViewInstances);
-            out.push_back(job);
-        }
-    };
-    g_unviewed_areas = 0;
-    for (const Scene::ParticleRun& run : runs) {
-        if (!Viewed(run)) {
-            g_unviewed_areas |= AreasOf(run);
-            continue;
-        }
-        const u32 areas = AreasOf(run);
-        const u64 commands = g_lists.views.address + starts[run.indexed != 0 ? 1 : 0];
-        for (u32 i = run.first; i < run.first + run.count; i++) {
-            if (run.indexed != 0) {
-                const Scene::Command& command = packet_commands.particles[i];
-                add(jobs[1],
-                    {.draw = command.first_instance >> Scene::ParticleDrawShift,
-                     .areas = areas,
-                     .command = commands + u64{i} * sizeof(Scene::Command),
-                     .count = command.index_count,
-                     .first_index = command.first_index},
-                    command.instance_count);
-            } else {
-                const Scene::VertexCommand& command = packet_commands.sprites[i];
-                add(jobs[0],
-                    {.draw = command.first_instance >> Scene::ParticleDrawShift,
-                     .areas = areas,
-                     .command = commands + u64{i} * sizeof(Scene::VertexCommand),
-                     .count = command.vertex_count},
-                    command.instance_count);
-            }
-        }
-    }
+    PlanViews(runs, packet_commands, starts, jobs);
     const u64 sprite_bytes = jobs[0].size() * sizeof(ViewJob);
     const u64 model_bytes = jobs[1].size() * sizeof(ViewJob);
     const u64 list_bytes = lists.size() * sizeof(ListRun);
@@ -2690,7 +2736,6 @@ void RecordViews(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
                       vk::AccessFlagBits2::eShaderStorageWrite);
     ViewPush push{
         .draw = MakePush(header.room, address),
-        .jobs = compaction.views.address,
         .areas = g_lists.views.address,
     };
     const std::array sets{Textures::Set(), g_compute_curve_set};
