@@ -38,6 +38,7 @@ namespace Gr2Port::GraphicsMenu {
 namespace {
 
 using namespace MenuKit;
+using Settings::Gigabytes;
 using Settings::IndexOf;
 using Settings::Quality;
 using Settings::Values;
@@ -387,16 +388,6 @@ std::vector<u32> TextureBudgets(const Values& values) {
         budgets.push_back(values.graphics.texture_streaming_mb);
     }
     return budgets;
-}
-
-// A budget in gigabytes as the launcher writes it: one decimal when it has one.
-std::string Gigabytes(u32 megabytes) {
-    const u32 tenths = (megabytes * 10 + 512) / 1024;
-    std::string text = std::to_string(tenths / 10);
-    if (tenths % 10 != 0) {
-        text += "." + std::to_string(tenths % 10);
-    }
-    return text + " GB";
 }
 
 // The monitor's sizes, and the saved one when it is none of them.

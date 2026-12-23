@@ -70,6 +70,7 @@ namespace Gr2Port::Launcher {
 
 namespace {
 
+using Settings::Gigabytes;
 using Settings::IndexOf;
 
 // A rectangle by its edges; the right and bottom edges lie outside it.
@@ -1390,16 +1391,6 @@ void ApplyPreset(const Dialog& dialog, int index) {
         IndexOf(Settings::ShadowDistanceLevels, preset.shadow_distance, OwnShadowDistance));
     dialog.object_distance->setCurrentIndex(
         IndexOf(Settings::DetailLevels, preset.object_distance, OwnDetail));
-}
-
-// A size in MB as GB with at most one decimal.
-std::string Gigabytes(u64 megabytes) {
-    const u64 tenths = (megabytes * 10 + 512) / 1024;
-    std::string text = std::to_string(tenths / 10);
-    if (tenths % 10 != 0) {
-        text += "." + std::to_string(tenths % 10);
-    }
-    return text + " GB";
 }
 
 // Auto names the GPU and its memory. A saved size that is not in the list goes at its end.

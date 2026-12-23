@@ -319,6 +319,16 @@ int IndexOf(const std::array<Value, Count>& values, Value value, int fallback) {
     return found != values.end() ? static_cast<int>(found - values.begin()) : fallback;
 }
 
+/// A size in MB as GB with at most one decimal.
+inline std::string Gigabytes(u64 megabytes) {
+    const u64 tenths = (megabytes * 10 + 512) / 1024;
+    std::string text = std::to_string(tenths / 10);
+    if (tenths % 10 != 0) {
+        text += "." + std::to_string(tenths % 10);
+    }
+    return text + " GB";
+}
+
 /// The choices of Graphics::near_environment_detail, character_detail and object_distance, from
 /// the finest.
 inline constexpr std::array<u32, 7> DetailLevels{400, 200, 150, 100, 75, 50, 25};
