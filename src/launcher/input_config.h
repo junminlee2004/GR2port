@@ -11,6 +11,9 @@
 #include <string_view>
 #include <vector>
 
+#include "common/types.h"
+#include "input/game_functions.h"
+
 // The launcher's lines of the input config: deadzones, touch pad swipes, keys and pad buttons.
 namespace Gr2Port::Launcher {
 
@@ -105,5 +108,13 @@ PadBindings ReadPadBindings(const std::filesystem::path& file);
 
 /// Writes the controller lines in place of the old ones.
 bool SavePadBindings(const std::filesystem::path& file, const PadBindings& buttons);
+
+/// The PlayStation button a function is on in a control type, or empty when the type uses a
+/// stick, a touch pad flick or a button held with another.
+std::string_view GameButton(const Input::GameFunctions::Function& function, u32 type);
+
+/// The input config name of a photo function's pad binding, after its key line's
+/// ("gr2_hide_ui" -> "gr2_hide_ui_pad"); empty for a function without one.
+std::string PhotoName(const Input::GameFunctions::Function& function);
 
 } // namespace Gr2Port::Launcher

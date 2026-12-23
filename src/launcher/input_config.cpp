@@ -394,4 +394,24 @@ bool SavePadBindings(const std::filesystem::path& file, const PadBindings& bindi
     return !out.fail();
 }
 
+std::string_view GameButton(const Game::Function& function, u32 type) {
+    const auto buttons = Input::PadBindings::GameButtons();
+    if (std::ranges::find(buttons, function.output) != buttons.end()) {
+        return function.output;
+    }
+    if (function.name == "gr2_evade" && type == 0) {
+        return "r2";
+    }
+    if (function.name == "gr2_normal_style") {
+        return type == 0 ? "touchpad_center" : type >= 2 ? "r2" : "";
+    }
+    return {};
+}
+
+std::string PhotoName(const Game::Function& function) {
+    std::string name = std::string(function.name) + "_pad";
+    const auto photo = Input::PadBindings::PhotoFunctions();
+    return std::ranges::find(photo, name) != photo.end() ? name : std::string{};
+}
+
 } // namespace Gr2Port::Launcher

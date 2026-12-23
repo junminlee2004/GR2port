@@ -355,22 +355,6 @@ std::wstring PadText(std::string_view layout, std::string_view name) {
     return Wide(name);
 }
 
-// The PlayStation button a function is on in a control type, or empty when the type uses a
-// stick, a touch pad flick or a button held with another.
-std::string_view GameButton(const Game::Function& function, u32 type) {
-    const auto buttons = Input::PadBindings::GameButtons();
-    if (std::ranges::find(buttons, function.output) != buttons.end()) {
-        return function.output;
-    }
-    if (function.name == "gr2_evade" && type == 0) {
-        return "r2";
-    }
-    if (function.name == "gr2_normal_style") {
-        return type == 0 ? "touchpad_center" : type >= 2 ? "r2" : "";
-    }
-    return {};
-}
-
 // ------------------------------------------------------------------------------- key capture
 
 struct Capture {
@@ -686,14 +670,6 @@ void SetCell(HWND list, int row, int column, const std::wstring& text) {
     item.iSubItem = column;
     item.pszText = const_cast<wchar_t*>(text.c_str());
     SendMessageW(list, LVM_SETITEMTEXTW, row, reinterpret_cast<LPARAM>(&item));
-}
-
-// The input config name of a photo function's pad binding, after its key line's
-// ("gr2_hide_ui" -> "gr2_hide_ui_pad"); empty for a function without one.
-std::string PhotoName(const Game::Function& function) {
-    std::string name = std::string(function.name) + "_pad";
-    const auto photo = Input::PadBindings::PhotoFunctions();
-    return std::ranges::find(photo, name) != photo.end() ? name : std::string{};
 }
 
 // A photo function's name in the launcher, for the status line.

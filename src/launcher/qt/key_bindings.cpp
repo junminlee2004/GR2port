@@ -335,22 +335,6 @@ QString PadText(std::string_view layout, std::string_view name) {
     return QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size()));
 }
 
-// The PlayStation button a function is on in a control type; empty for a stick, a touch pad flick
-// or a button held with another.
-std::string_view GameButton(const Game::Function& function, u32 type) {
-    const auto buttons = Input::PadBindings::GameButtons();
-    if (std::ranges::find(buttons, function.output) != buttons.end()) {
-        return function.output;
-    }
-    if (function.name == "gr2_evade" && type == 0) {
-        return "r2";
-    }
-    if (function.name == "gr2_normal_style") {
-        return type == 0 ? "touchpad_center" : type >= 2 ? "r2" : "";
-    }
-    return {};
-}
-
 // ------------------------------------------------------------------------------- key capture
 
 // A popup that takes the next key or mouse button, or nothing when the countdown ends. pad_buttons:
@@ -650,13 +634,6 @@ struct Editor {
     QTableWidget* list = nullptr;
     QLabel* status = nullptr;
 };
-
-// The name of a photo function's pad binding ("gr2_hide_ui" -> "gr2_hide_ui_pad"), or empty.
-std::string PhotoName(const Game::Function& function) {
-    std::string name = std::string(function.name) + "_pad";
-    const auto photo = Input::PadBindings::PhotoFunctions();
-    return std::ranges::find(photo, name) != photo.end() ? name : std::string{};
-}
 
 // A photo function's name in the launcher, for the status line.
 QString PhotoLabel(std::string_view photo) {

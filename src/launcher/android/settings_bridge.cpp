@@ -431,29 +431,6 @@ Page ControllerPage() {
     return page;
 }
 
-// The PlayStation button a function is on in a control type; empty for a stick, a touch pad flick
-// or a button held with another.
-std::string_view GameButton(const Game::Function& function, u32 type) {
-    const auto buttons = Input::PadBindings::GameButtons();
-    if (std::ranges::find(buttons, function.output) != buttons.end()) {
-        return function.output;
-    }
-    if (function.name == "gr2_evade" && type == 0) {
-        return "r2";
-    }
-    if (function.name == "gr2_normal_style") {
-        return type == 0 ? "touchpad_center" : type >= 2 ? "r2" : "";
-    }
-    return {};
-}
-
-// The name of a photo function's pad binding ("gr2_hide_ui" -> "gr2_hide_ui_pad"), or empty.
-std::string PhotoName(const Game::Function& function) {
-    std::string name = std::string(function.name) + "_pad";
-    const auto photo = Input::PadBindings::PhotoFunctions();
-    return std::ranges::find(photo, name) != photo.end() ? name : std::string{};
-}
-
 // The game's functions that are on one PlayStation button in the control type used last, and the
 // photo mode's, each with its pad buttons. A pad button given to a function leaves its old one.
 Page BindingsPage() {
