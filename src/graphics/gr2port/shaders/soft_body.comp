@@ -17,10 +17,24 @@
 
 layout(local_size_x = 64) in;
 
+// A link's pull on a particle at x: link holds its neighbour, which is at at, and the half float
+// of its rest length. A neighbour past the job's particles reads 0, as the game's buffer load gives.
+vec3 Pull(uint link, vec3 at, uint count, vec3 x, float rest_scale) {
+    const vec3 d = ((link & 0xffffu) < count ? at : vec3(0.0)) - x;
+    const float l2 = max(1e-6, dot(d, d));
+    return 0.5 * (d * ((sqrt(l2) - rest_scale * unpackHalf2x16(link).y) * inversesqrt(l2)));
+}
+
 void main() {
     SoftBodyJob job = Job();
     State state = State(job.state);
     const bool game_reset = job.reset != 0u;
+    // The job's values load together ahead of every test, so that a particle waits for them once.
+    const vec4 k9 = uintBitsToFloat(job.constants[9]);
+    const uvec4 k11 = job.constants[11];
+    const uvec4 k12 = job.constants[12];
+    const vec4 k13 = uintBitsToFloat(job.constants[13]);
+    const vec4 k14 = uintBitsToFloat(job.constants[14]);
     const uint count = Word(job, game_reset ? 0x12u : 0x2eu);
     const uint stride = Word(job, game_reset ? 0x11u : 0x2du);
     const uint i = gl_GlobalInvocationID.x;
@@ -53,9 +67,9 @@ void main() {
     const vec4 p = state.particles[i].position;
     vec3 n = mat3(world) * UnpackNormal(skinned.words[3]);
     n *= inversesqrt(dot(n, n));
-    const float a = Constant(job, 0x24u) * (dot(p.xyz, p.xyz) + Constant(job, 0x25u));
-    const vec3 wind = ConstantVector(job, 0x20u) + Constant(job, 0x26u) * (sin(a) + cos(2.0 * a));
-    vec3 force = Constant(job, 0x37u) * n - ConstantVector(job, 0x28u) +
+    const float a = k9.x * (dot(p.xyz, p.xyz) + k9.y);
+    const vec3 wind = ConstantVector(job, 0x20u) + k9.z * (sin(a) + cos(2.0 * a));
+    vec3 force = k13.w * n - ConstantVector(job, 0x28u) +
                  wind * (float(w1 >> 24) * (1.0 / 255.0));
 
     // The particle's cell of the effector grid. Entries past the grid read 0, as the game's
@@ -68,9 +82,9 @@ void main() {
     const uint cell = (cz * 6u + cy) * 6u + cx;
     Effectors effector = Effectors(effectors);
     Grid cells = Grid(grid);
-    const uint mask = Word(job, 0x30u) & 0xffffu;
+    const uint mask = k12.x & 0xffffu;
     // The game's sphere count is cut far above any cell's list, which keeps the loop short.
-    const uint spheres = min(Word(job, 0x31u), 1024u);
+    const uint spheres = min(k12.y, 1024u);
     for (uint s = 0u; s < spheres; s++) {
         const uint index = cell * GridEntries + s;
         const uint entry = index < GridCells * GridEntries ? cells.entries[index] : 0u;
@@ -91,47 +105,57 @@ void main() {
     }
 
     const vec3 previous = state.particles[i].previous.xyz;
-    const float step = Constant(job, 0x3bu);
-    vec3 x = Constant(job, 0x34u) * (p.xyz - previous) + p.xyz + (step * step) * force;
+    const float step = k14.w;
+    vec3 x = k13.x * (p.xyz - previous) + p.xyz + (step * step) * force;
 
     // Distance constraints: u32s of neighbour particle and half float rest length.
     Words constraints = Words(AddressAt(job.constraints, w0 >> 16, 4u));
     const uint links = w1 & 0xffffu;
     // The game's iteration count is cut far above any real one, which keeps the loop short.
-    const uint iterations = min(Word(job, 0x2fu), 256u);
-    const float rest_scale = Constant(job, 0x38u);
-    const float stiffness = Constant(job, 0x35u);
+    const uint iterations = min(k11.w, 256u);
+    const float rest_scale = k14.x;
+    const float stiffness = k13.y;
     for (uint k = 0u; k < iterations; k++) {
         vec3 sum = vec3(0.0);
-        for (uint j = 0u; j < links; j++) {
+        // Four links load together, then their neighbours: a load for each link in turn waits for
+        // memory twice a link.
+        uint j = 0u;
+        for (; j + 4u <= links; j += 4u) {
+            const uvec4 four = uvec4(constraints.words[j], constraints.words[j + 1u],
+                                     constraints.words[j + 2u], constraints.words[j + 3u]);
+            const uvec4 at = min(four & 0xffffu, uvec4(count - 1u));
+            const vec3 first = state.particles[at.x].position.xyz;
+            const vec3 second = state.particles[at.y].position.xyz;
+            const vec3 third = state.particles[at.z].position.xyz;
+            const vec3 fourth = state.particles[at.w].position.xyz;
+            sum += Pull(four.x, first, count, x, rest_scale);
+            sum += Pull(four.y, second, count, x, rest_scale);
+            sum += Pull(four.z, third, count, x, rest_scale);
+            sum += Pull(four.w, fourth, count, x, rest_scale);
+        }
+        for (; j < links; j++) {
             const uint link = constraints.words[j];
-            // A neighbour past the job's particles reads 0, as the game's buffer load gives.
-            const uint neighbour = link & 0xffffu;
-            const vec3 at = state.particles[min(neighbour, count - 1u)].position.xyz;
-            const vec3 d = (neighbour < count ? at : vec3(0.0)) - x;
-            const float l2 = max(1e-6, dot(d, d));
-            sum += 0.5 *
-                   (d * ((sqrt(l2) - rest_scale * unpackHalf2x16(link).y) * inversesqrt(l2)));
+            const vec3 at = state.particles[min(link & 0xffffu, count - 1u)].position.xyz;
+            sum += Pull(link, at, count, x, rest_scale);
         }
         x += stiffness * sum;
         state.particles[i].position = vec4(x, 0.0);
-        state.particles[i].previous = p;
     }
     state.particles[i].previous = p;
 
     // Hold: within a distance of the anchor, pulled toward it by the anchor weight and by depth
     // past the grid's fade start, and out of the anchor's surface along its normal.
-    const float scale = Constant(job, 0x33u);
-    const float fade = clamp(1.0 - (scale * q.z - Constant(job, 0x32u) * scale), 0.0, 1.0);
+    const float scale = uintBitsToFloat(k12.w);
+    const float fade = clamp(1.0 - (scale * q.z - uintBitsToFloat(k12.z) * scale), 0.0, 1.0);
     const float anchor_weight = float((w1 >> 16) & 0xffu);
     const float held = 1.0 - (fade - (anchor_weight * fade) * (1.0 / 255.0));
-    const float pin = Constant(job, 0x36u);
+    const float pin = k13.z;
     const float f = max(0.0, held - pin) * (1.0 / (1.0 - pin));
     const vec3 offset = x - target;
     const float l2 = max(1e-6, dot(offset, offset));
-    x = offset * inversesqrt(l2) * min(Constant(job, 0x39u), sqrt(l2)) + target;
+    x = offset * inversesqrt(l2) * min(k14.y, sqrt(l2)) + target;
     x += (target - x) * f;
-    x += (Constant(job, 0x3au) * n) * max(0.0, dot(n, target - x));
+    x += (k14.z * n) * max(0.0, dot(n, target - x));
     state.particles[i].position = vec4(x, 0.0);
     state.particles[i].offset_before = state.particles[i].offset;
     state.particles[i].offset = vec4(mat3(WriteMatrix(job)) * (x - target), 0.0);
