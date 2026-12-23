@@ -1140,6 +1140,30 @@ std::array<u32, 16> MeshElements(VAddr vertex_buffer) {
     return elements;
 }
 
+// Starts the capture of a frame: takes its scale and the number that marks its copies.
+void StartFrame(u64 frame) {
+    g_frame_scale = DynamicResolution::Scale();
+    g_known_frame = static_cast<u32>(frame);
+    if (g_known_frame == 0) {
+        // The low word came round: the entries of 2^32 frames ago go.
+        g_known_palettes.fill({});
+        g_known_blends.fill({});
+    }
+}
+
+// The scale the frame being captured draws its scene at (DynamicResolution).
+float FrameScale() {
+    return g_frame_scale;
+}
+
+// Counts the vertices that the frame's draws take in the clip history, and those past its room.
+void CountClipVertices(u64 frame, Scene::Header& header) {
+    if (g_clip_frame == frame) {
+        header.clip_vertices = g_clip_vertices;
+        header.past_clip_vertices = g_past_clip_vertices;
+    }
+}
+
 // The size the scene draws at for the game's target size, which the upscaler and Dynamic
 // Resolution make smaller: the width, the height and their inverses.
 std::array<float, 4> RenderSize(float width, float height) {
@@ -4496,7 +4520,7 @@ void WriteMotionBlur(VAddr frame_graph, VAddr view, u8* packet) {
     const vk::Extent2D compressed = DynamicResolution::FrameExtent(
         Upscaler::RenderExtent({Load<u16>(targets + TargetsCompressedWidth),
                                 Load<u16>(targets + TargetsCompressedHeight)}),
-        g_frame_scale);
+        FrameScale());
     Scene::MotionBlur blur{
         .velocity_scale = scale,
         .tile_velocity_scale = scale,
@@ -4834,13 +4858,7 @@ void OnFrame(VAddr frame_graph, VAddr view) {
         return;
     }
     LowLatency::Draws(frame);
-    g_frame_scale = DynamicResolution::Scale();
-    g_known_frame = static_cast<u32>(frame);
-    if (g_known_frame == 0) {
-        // The low word came round: the entries of 2^32 frames ago go.
-        g_known_palettes.fill({});
-        g_known_blends.fill({});
-    }
+    StartFrame(frame);
     Writer writer{packet, SceneRing::Address(packet), SceneRing::WritingRoom(), frame, start};
     WriteShadows(view, packet, writer);
     WriteSky(frame_graph, view, packet, writer);
@@ -5020,10 +5038,7 @@ void OnFrame(VAddr frame_graph, VAddr view) {
     Scene::Header header = writer.Header();
     header.past_room =
         SceneRing::Want(header.room, writer.Used(), writer.PastRoom()) + Deformers::TakeRefused();
-    if (g_clip_frame == frame) {
-        header.clip_vertices = g_clip_vertices;
-        header.past_clip_vertices = g_past_clip_vertices;
-    }
+    CountClipVertices(frame, header);
     header.frame = frame;
     header.game_time = game_time;
     header.whole_frames =
@@ -5031,7 +5046,7 @@ void OnFrame(VAddr frame_graph, VAddr view) {
     header.frame_gap_ns = FrameGap(start);
     header.point_lights = point_lights;
     header.fog = fog.flags;
-    header.scene_scale = g_frame_scale;
+    header.scene_scale = FrameScale();
     for (u32 i = 0; i < 2; i++) {
         header.fog_maps[i] = fog.maps[i];
         header.fog_darkness[i] = fog.darkness[i];
