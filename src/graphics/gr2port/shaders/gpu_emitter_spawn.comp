@@ -298,6 +298,514 @@ vec4 ParentTurn(uint mode, vec4 t) {
     return q;
 }
 
+// An emitter that spawns: its object, effect and description, its ring's first particle and size,
+// and its effect's time step, intensity and step in 30 fps frames. The frames limit a spawn by
+// distance: the game's program allows rate particles in each step, too many above 30 fps.
+struct Spawner {
+    uint object;
+    uint effect;
+    uint description;
+    uint first;
+    uint ring;
+    float step;
+    float intensity;
+    float frames;
+};
+
+// What a spawn leaves in the emitter: word 14 the ring's head, 15 the bursts due, 24 the share of a
+// particle carried to the next step, 26 the last step's gain, 27 the parent plus 0.4, 30 the
+// particles spawned, 31 the last particle's share along the step.
+struct Emitted {
+    uint head;
+    uint bursts;
+    float carried;
+    uint gain;
+    uint parent;
+    uint spawned;
+    uint last_along;
+};
+
+// What the description and the effect say of the new particles.
+struct Rules {
+    // 0xff for no parent, else how far the parent emitter is below the effect's.
+    uint parent_offset;
+    // 0 by rate, 1 by distance moved, 2 bursts, 3 a burst when the parent particle's word 14 is odd.
+    uint mode;
+    uint frame;
+    float rate;
+    uint flags;
+    float inherit;
+    // The ranges of the draws: the places with the size in w, the velocities with the life in w.
+    vec4 place_low;
+    vec4 place_high;
+    vec4 velocity_low;
+    vec4 velocity_high;
+    float life_low;
+    float life_range;
+    // The curves of the place, the velocity and the count, 0 for none, with their columns and rows.
+    uvec3 curves;
+    uint set;
+    uvec3 columns;
+    vec3 block_rows;
+    // The shapes the place and the velocity go along.
+    uint shape_word;
+    bool shape_on;
+    bool shape2_on;
+    uint shape;
+    uint shape2;
+    vec4 shape_size;
+    vec4 shape2_size;
+    bool ordered;
+    uint shape2_seed;
+    uint turn_mode;
+    vec4 turn_low;
+    vec4 turn_range;
+    // The effect's move, and its change to the step before's.
+    vec3 move;
+    vec3 move_change;
+    uint seed_base;
+    uint seed_offset;
+    bool fixed_size;
+};
+
+// Empties a fresh emitter's ring.
+void ClearRing(uint object, uint first, uint ring) {
+    const uint self = object & 0xffffffu;
+    // A ring past the pool is cut at its size, which keeps the loop short on bad data.
+    CatcherCountIf(ring > ParticleCount, CountSpawnRing)
+    for (uint k = 0u; k < min(ring, ParticleCount); k++) {
+        const uint particle = k + first;
+        SetParticleWords(particle, 8u, uvec4(0x3f7fffefu, 0u, 0x3f800000u, 0u));
+        SetParticleWord(particle, 12u, self);
+        SetParticleWord(particle, 13u, 0u);
+        SetParticleWords(particle, 0u, uvec4(0u));
+        SetParticleWords(particle, 4u, uvec4(0u));
+    }
+}
+
+Rules ReadRules(uint effect, uint description) {
+    Rules rules;
+    rules.parent_offset = DescriptionWord(description, 16u);
+    rules.mode = DescriptionWord(description, 17u);
+    rules.frame = DescriptionWord(description, 18u);
+    rules.rate = DescriptionFloat(description, 19u);
+    rules.flags = DescriptionWord(description, 3u);
+    rules.shape_size = DescriptionVector(description, 20u);
+    rules.place_low = DescriptionVector(description, 24u);
+    rules.place_high = DescriptionVector(description, 28u);
+    rules.shape2_size = DescriptionVector(description, 32u);
+    rules.velocity_low = DescriptionVector(description, 36u);
+    rules.velocity_high = DescriptionVector(description, 40u);
+    rules.inherit = DescriptionFloat(description, 44u);
+    rules.shape_word = DescriptionWord(description, 52u);
+    const uint shape2_word = DescriptionWord(description, 53u);
+    rules.ordered = 0u < DescriptionWord(description, 54u);
+    rules.shape2_seed = DescriptionWord(description, 55u);
+    rules.turn_low = DescriptionVector(description, 56u);
+    rules.turn_range = DescriptionVector(description, 60u) - rules.turn_low;
+    rules.set = EffectWord(effect, 45u) << 6;
+    rules.curves = uvec3(DescriptionWord(description, 46u), DescriptionWord(description, 47u),
+                         DescriptionWord(description, 48u));
+    rules.turn_mode = DescriptionWord(description, 49u) & 0xffu;
+    const vec3 move = vec3(EffectFloat(effect, 16u) - EffectFloat(effect, 0u),
+                           EffectFloat(effect, 17u) - EffectFloat(effect, 1u),
+                           EffectFloat(effect, 18u) - EffectFloat(effect, 2u));
+    const vec3 past_move = vec3(EffectFloat(effect, 20u) - EffectFloat(effect, 4u),
+                                EffectFloat(effect, 21u) - EffectFloat(effect, 5u),
+                                EffectFloat(effect, 22u) - EffectFloat(effect, 6u));
+    // precise: the driver would otherwise make another lerp of move + along * change.
+    precise vec3 move_change = past_move - move;
+    rules.seed_base = GameUint(uintBitsToFloat(0x49800000u) * EffectFloat(effect, 37u));
+    rules.seed_offset = EffectWord(effect, 32u);
+    rules.fixed_size = (rules.flags & 0x100u) != 0u;
+    // Each shape plus 0x8000 (0x7fff for the second) is on; the second only with
+    // the first.
+    rules.shape_on = 0x8000u <= rules.shape_word;
+    rules.shape2_on = 0x8000u <= shape2_word;
+    rules.shape = rules.shape_word + 0xffff8000u;
+    rules.shape2 = shape2_word + 0xffff8001u;
+    rules.columns = (rules.curves + rules.set) & 0x7ffu;
+    rules.block_rows = vec3(((rules.curves + rules.set) >> 11) << 6);
+    rules.life_low = rules.velocity_low.w;
+    rules.life_range = rules.velocity_high.w - rules.velocity_low.w;
+    rules.move = move;
+    rules.move_change = move_change;
+    return rules;
+}
+
+// Spawns from a parent's particles, each with a block of per particles of the ring. Its first is a
+// header: words 0 to 3 the parent's place before, 8 the carried share, 9 the parent's time left as
+// last seen, 11 its age, 13 the head of the rest. A birth leaves a gap at the head (word 12 bits 24
+// to 27 set, word 7 cleared): it keeps the new particle's ribbon apart from the one before it.
+void SpawnFromParent(Rules rules, Spawner emitter, inout Emitted emitted) {
+    const uint self = emitter.object & 0xffffffu;
+    const float burst = rules.mode == 2u ? floor(rules.rate) : 0.0;
+    const float rate_intensity = rules.rate * emitter.intensity;
+    const float rated = emitter.step * rate_intensity;
+    const float to_step = 1.0 / (uintBitsToFloat(0x38d1b717u) + emitter.step);
+    const float ring_count = float(emitter.ring);
+    const uint parent = EffectWord(emitter.effect, 46u) - rules.parent_offset;
+    const uint parent_description = EmitterWord(parent, 8u);
+    const vec4 parent_place = EmitterVector(parent, 0u);
+    const vec4 parent_turn = EmitterVector(parent, 4u);
+    const uint parent_first = EmitterWord(parent, 12u);
+    emitted.parent = floatBitsToUint(uintBitsToFloat(0x3ecccccdu) + float(parent));
+    const uint parent_ring = DescriptionWord(parent_description, 6u);
+    const float parent_life_low = DescriptionFloat(parent_description, 39u);
+    const float parent_life_range = DescriptionFloat(parent_description, 43u) - parent_life_low;
+    const uint parent_turn_mode = DescriptionWord(parent_description, 49u) & 0xffu;
+    const bool in_world = rules.frame == 0u;
+    const bool parent_frame = DescriptionWord(parent_description, 18u) == 1u && in_world;
+    const uint per = GameDivide(emitter.ring, parent_ring);
+    const uint per_rest = per + 0xffffffffu;
+    const float rest_count = float(per_rest);
+    const float to_share_count = 1.0 / (rules.mode == 2u ? max(1.0, rules.rate) : rest_count);
+    const float scaled_count = emitter.intensity * rest_count;
+    const float place_u = CurveU(rules.columns.x);
+    const float place_next_u = CurveU(rules.columns.x + 1u);
+    const float velocity_u = CurveU(rules.columns.y);
+    const float velocity_next_u = CurveU(rules.columns.y + 1u);
+    const float gain_u = CurveU(rules.columns.z);
+    emitted.gain = 0u;
+    emitted.last_along = 0u;
+    // All parents' spawns together stop at the pool's size: the counts come from data.
+    uint made = 0u;
+    CatcherCountIf(parent_ring > ParticleCount, CountSpawnParentRing)
+    for (uint k = 0u; k < min(parent_ring, ParticleCount); k++) {
+        const uint base = emitter.first + k * per;
+        const uint source = k + parent_first;
+        const vec3 header = ParticleVector(base, 8u).xyz;
+        vec4 anchor = ParticleVector(base, 0u);
+        const uvec4 header_words = ParticleWords(base, 12u);
+        vec4 place = ParticleVector(source, 0u);
+        const vec4 source_turn = ParticleVector(source, 8u);
+        if (parent_frame) {
+            const vec3 turned = SpawnTurned(parent_turn, place.xyz);
+            place = vec4(parent_place.w * turned.x + parent_place.x,
+                         parent_place.w * turned.y + parent_place.y,
+                         parent_place.w * turned.z + parent_place.z, place.w * parent_place.w);
+        }
+        float carry = uintBitsToFloat(0x3f7ff972u);
+        const uvec3 source_words = ParticleWords(source, 12u).xyz;
+        const float left = ParticleFloat(source, 7u);
+        const float life = RandomIn(parent_life_low, parent_life_range, source_words.y);
+        const float t = (1.0 / life) * (life - left);
+        float header_t = t;
+        uint cursor = header_words.y;
+        if (0.0 < left) {
+            float extra = 0.0;
+            float carry_in = header.x;
+            if (header.y < left) {
+                const uint gap = 1u + (cursor + base);
+                SetParticleWord(gap, 12u, ParticleWord(gap, 12u) | 0x0f000000u);
+                SetParticleWord(gap, 7u, 0u);
+                cursor = GameModulo(cursor + 1u, per_rest);
+                extra = burst;
+                anchor = place;
+                carry_in = uintBitsToFloat(0x3f7ff972u);
+                header_t = 0.0;
+            }
+            vec4 high = rules.place_high;
+            vec4 low = rules.place_low;
+            if (rules.curves.x != 0u) {
+                const float v = CurveV(rules.block_rows.x, t);
+                high = Curve(place_next_u, v);
+                low = Curve(place_u, v);
+            }
+            vec3 velocity_top = rules.velocity_high.xyz;
+            vec3 velocity_bottom = rules.velocity_low.xyz;
+            if (rules.curves.y != 0u) {
+                const float v = CurveV(rules.block_rows.y, t);
+                velocity_top = Curve(velocity_next_u, v).xyz;
+                velocity_bottom = Curve(velocity_u, v).xyz;
+            }
+            const vec3 travel = place.xyz - anchor.xyz;
+            float count;
+            float fraction;
+            if (rules.curves.z != 0u) {
+                const float c =
+                    clamp(max(0.0, Curve(gain_u, CurveV(rules.block_rows.z, t)).x), 0.0, 1.0);
+                const float scaled = scaled_count * c;
+                carry = scaled_count * c + -fract(scaled);
+                const float gained = min(scaled_count * c + -carry_in, ring_count);
+                fraction = fract(gained);
+                count = gained - fraction;
+            } else {
+                float total = carry_in + rated;
+                if (rules.mode != 0u) {
+                    if (rules.mode != 1u) {
+                        total = carry_in;
+                        if (rules.mode == 3u) {
+                            const float odd = (source_words.z & 1u) != 0u ? rules.rate : 0.0;
+                            total = emitter.intensity * odd + carry_in;
+                        }
+                    } else {
+                        const float distance = sqrt(
+                            fma(travel.z, travel.z, fma(travel.y, travel.y, travel.x * travel.x)));
+                        const float to_size = 1.0 / max(uintBitsToFloat(0x3727c5acu), place.w);
+                        total = rate_intensity * min(emitter.frames, distance * to_size) + carry_in;
+                    }
+                }
+                const float capped = min(total, ring_count);
+                count = floor(capped);
+                fraction = capped - count;
+                carry = fraction;
+            }
+            vec4 q = vec4(0.0, 0.0, 0.0, 1.0);
+            if ((rules.flags & 0x20u) != 0u) {
+                q = ParentTurn(parent_turn_mode, source_turn);
+            }
+            const float total = count + fraction;
+            const float increment = total - carry_in;
+            emitted.gain = floatBitsToUint(increment);
+            emitted.last_along =
+                floatBitsToUint(total != carry_in ? (1.0 / increment) * (-1.0 + total) : 0.0);
+            const uint ids = 0xfffffffu & ((bitfieldExtract(source_words.x, 28, 3) << 24) | self);
+            const float size_from = (rules.flags & 0x40u) != 0u ? place.w : 1.0;
+            const vec3 inherited =
+                vec3(rules.inherit * (travel.x * to_step), rules.inherit * (travel.y * to_step),
+                     rules.inherit * (travel.z * to_step));
+            const float spawns = extra + count;
+            const vec3 back = anchor.xyz - place.xyz;
+            const float size_change = ((rules.flags & 0x40u) != 0u ? anchor.w : 1.0) - size_from;
+            const vec4 place_range = high - low;
+            const vec3 velocity_range = velocity_top - velocity_bottom;
+            const float to_increment = 1.0 / increment;
+            for (float i = 0.0; i < spawns && made < ParticleCount; i = 1.0 + i, made++) {
+                const uint next_cursor = GameModulo(cursor + 1u, per_rest);
+                float along = 0.0;
+                if (rules.mode != 2u) {
+                    along = to_increment * (-1.0 + (total - i));
+                }
+                const Draw draw = DrawParticle(rules.seed_base ^ ~(next_cursor + rules.seed_offset),
+                                               low, place_range, velocity_bottom, velocity_range);
+                const float scale = along * size_change + size_from;
+                const vec3 from = vec3(along * back.x + place.x, along * back.y + place.y,
+                                       along * back.z + place.z);
+                const vec3 turned_velocity = SpawnTurned(q, draw.velocity);
+                vec3 velocity = vec3(scale * turned_velocity.x + inherited.x,
+                                     scale * turned_velocity.y + inherited.y,
+                                     scale * turned_velocity.z + inherited.z);
+                const vec3 turned_offset = SpawnTurned(q, draw.offset);
+                vec3 spot = vec3(scale * turned_offset.x + from.x, scale * turned_offset.y + from.y,
+                                 scale * turned_offset.z + from.z);
+                uint state = draw.state;
+                vec4 range_turn = vec4(0.0);
+                if (rules.turn_mode == 3u) {
+                    state = NextState(state);
+                    range_turn = RangeTurn(state, rules.turn_low, rules.turn_range);
+                }
+                if (rules.shape_on) {
+                    const float share = float(cursor) * to_share_count;
+                    const float s = rules.ordered ? share : StateRandom(state);
+                    const vec3 point = SpawnTurned(
+                        q, rules.shape_size.xyz * ShapePoint(rules.shape, rules.shape_size.w * s));
+                    spot = vec3(point.x * scale + spot.x, point.y * scale + spot.y,
+                                point.z * scale + spot.z);
+                    if (rules.shape2_on) {
+                        const float s2 =
+                            rules.ordered ? share : StateRandom(rules.shape2_seed + state);
+                        const vec3 point2 =
+                            SpawnTurned(q, rules.shape2_size.xyz *
+                                               ShapePoint(rules.shape2, rules.shape2_size.w * s2));
+                        velocity =
+                            vec3(point2.x * scale + velocity.x, point2.y * scale + velocity.y,
+                                 point2.z * scale + velocity.z);
+                    }
+                }
+                const vec4 turn =
+                    SpawnTurn(rules.turn_mode, velocity, along * rules.move_change + rules.move,
+                              from, range_turn, state);
+                const float size = (rules.fixed_size ? 1.0 : scale) * draw.size;
+                const float life_out = RandomIn(rules.life_low, rules.life_range, state);
+                const uint slot = 1u + (cursor + base);
+                SetParticleVector(slot, 0u, vec4(spot, size));
+                const uint generation = bitfieldExtract(ParticleWord(slot, 12u), 28, 3);
+                SetParticleVector(slot, 4u, vec4(velocity, life_out));
+                SetParticleVector(slot, 8u, turn);
+                SetParticleWords(slot, 12u,
+                                 uvec4((((1u + generation) & 7u) << 28) | ids, state, 0u, 0u));
+                cursor = next_cursor;
+            }
+        }
+        SetParticleVector(base, 0u, place);
+        SetParticleVector(base, 8u, vec4(carry, left, header.z, header_t));
+        SetParticleWords(base, 12u, uvec4(header_words.x, cursor, header_words.zw));
+        SetParticleWords(base, 4u, uvec4(0u));
+    }
+    CatcherCountIf(made == ParticleCount, CountSpawnParents)
+}
+
+// Spawns from the emitter's own place, on from the ring's head, with one running random state from
+// the description's seed (word 7).
+void SpawnFromPlace(Rules rules, Spawner emitter, inout Emitted emitted) {
+    const uint self = emitter.object & 0xffffffu;
+    const float low_time = DescriptionFloat(emitter.description, 0u);
+    const float time = (EmitterFloat(emitter.object, 11u) - low_time) *
+                       (1.0 / (uintBitsToFloat(0x3727c5acu) +
+                               (DescriptionFloat(emitter.description, 1u) - low_time)));
+    if (rules.curves.x != 0u) {
+        const float v = CurveV(rules.block_rows.x, time);
+        rules.place_high = Curve(CurveU(1u + rules.columns.x), v);
+        rules.place_low = Curve(CurveU(rules.columns.x), v);
+    }
+    if (rules.curves.y != 0u) {
+        const float v = CurveV(rules.block_rows.y, time);
+        rules.velocity_high.xyz = Curve(CurveU(1u + rules.columns.y), v).xyz;
+        rules.velocity_low.xyz = Curve(CurveU(rules.columns.y), v).xyz;
+    }
+    const vec4 now = EmitterVector(emitter.object, 0u);
+    const vec4 before = EmitterVector(emitter.object, 16u);
+    const vec3 travel = vec3(now.x - before.x, now.y - before.y, now.z - before.z);
+    float count;
+    float fraction;
+    float carry;
+    if (rules.curves.z != 0u) {
+        const float c = Curve(CurveU(rules.columns.z), CurveV(rules.block_rows.z, time)).x;
+        const float ring_count = float(emitter.ring);
+        const float amount = emitter.intensity * ring_count;
+        const float c_clamped = clamp(max(0.0, c), 0.0, 1.0);
+        const float gained = min(amount * c_clamped + -emitted.carried, ring_count);
+        fraction = fract(gained);
+        count = gained - fraction;
+        carry = amount * c_clamped + -fract(amount * c_clamped);
+    } else {
+        float total;
+        if (rules.mode != 2u) {
+            const float rate_intensity = rules.rate * emitter.intensity;
+            total = rate_intensity * emitter.step + emitted.carried;
+            if (rules.mode != 0u) {
+                total = emitted.carried;
+                if (rules.mode == 1u) {
+                    const float distance =
+                        sqrt(fma(travel.z, travel.z, fma(travel.y, travel.y, travel.x * travel.x)));
+                    const float to_size = 1.0 / max(uintBitsToFloat(0x38d1b717u), now.w);
+                    total =
+                        rate_intensity * min(emitter.frames, distance * to_size) + emitted.carried;
+                }
+            }
+        } else {
+            total = floor(rules.rate * emitter.intensity) * float(emitted.bursts) + emitted.carried;
+        }
+        const float capped = min(total, float(emitter.ring));
+        fraction = fract(capped);
+        count = capped - fraction;
+        carry = fraction;
+        emitted.bursts = 0u;
+    }
+    const float total = count + fraction;
+    const float increment = total - emitted.carried;
+    const float to_increment = 1.0 / increment;
+    const float to_step = 1.0 / (uintBitsToFloat(0x38d1b717u) + emitter.step);
+    const float share_count = rules.mode == 2u ? max(1.0, rules.rate) : float(emitter.ring);
+    const float along_last = total == emitted.carried ? 0.0 : to_increment * (-1.0 + total);
+    const vec3 inherited =
+        vec3(rules.inherit * (travel.x * to_step), rules.inherit * (travel.y * to_step),
+             rules.inherit * (travel.z * to_step));
+    const vec4 back = before - now;
+    const vec4 place_range = rules.place_high - rules.place_low;
+    const vec3 velocity_range = rules.velocity_high.xyz - rules.velocity_low.xyz;
+    const uint ids =
+        0xfffffffu & ((((EffectWord(emitter.effect, 36u) % 15u + 1u) & 0xfu) << 24) | self);
+    uint state =
+        (rules.seed_base ^ ~(DescriptionWord(emitter.description, 7u) + rules.seed_offset)) &
+        0xfffffu;
+    const float to_share_count = 1.0 / share_count;
+    const vec4 turn = EmitterVector(emitter.object, 4u);
+    emitted.gain = 0u;
+    emitted.last_along = 0u;
+    uint cursor = emitted.head;
+    CatcherCountIf(count > float(ParticleCount), CountSpawnPlace)
+    for (float i = 0.0; i < count && i < float(ParticleCount); i = 1.0 + i) {
+        const uint next_cursor = GameModulo(cursor + 1u, emitter.ring);
+        const float along = to_increment * (-1.0 + (total - i));
+        const float share = float(cursor) * to_share_count;
+        const Draw draw = DrawParticle(state, rules.place_low, place_range, rules.velocity_low.xyz,
+                                       velocity_range);
+        state = draw.state;
+        vec3 spot = draw.offset;
+        vec3 velocity = draw.velocity;
+        float size = draw.size;
+        vec3 from = vec3(0.0);
+        vec4 range_turn = vec4(0.0);
+        if (rules.frame != 1u) {
+            // In the world: turned, scaled and placed by the emitter.
+            const float scale = back.w * along + now.w;
+            from = vec3(back.x * along + now.x, back.y * along + now.y, back.z * along + now.z);
+            const vec3 turned_velocity = SpawnTurned(turn, draw.velocity);
+            velocity = vec3(scale * turned_velocity.x + inherited.x,
+                            scale * turned_velocity.y + inherited.y,
+                            scale * turned_velocity.z + inherited.z);
+            const vec3 turned_offset = SpawnTurned(turn, draw.offset);
+            spot = vec3(scale * turned_offset.x + from.x, scale * turned_offset.y + from.y,
+                        scale * turned_offset.z + from.z);
+            size = (rules.fixed_size ? 1.0 : scale) * draw.size;
+            if (rules.turn_mode == 3u) {
+                state = NextState(state);
+                range_turn = RangeTurn(state, rules.turn_low, rules.turn_range);
+            }
+            if (rules.shape_on) {
+                const float s = rules.ordered ? share : StateRandom(state);
+                const vec3 point = SpawnTurned(
+                    turn, rules.shape_size.xyz * ShapePoint(rules.shape, rules.shape_size.w * s));
+                spot = vec3(point.x * scale + spot.x, point.y * scale + spot.y,
+                            point.z * scale + spot.z);
+                if (rules.shape2_on) {
+                    const float s2 = rules.ordered ? share : StateRandom(rules.shape2_seed + state);
+                    const vec3 point2 =
+                        SpawnTurned(turn, rules.shape2_size.xyz *
+                                              ShapePoint(rules.shape2, rules.shape2_size.w * s2));
+                    velocity = vec3(point2.x * scale + velocity.x, point2.y * scale + velocity.y,
+                                    point2.z * scale + velocity.z);
+                }
+            }
+        } else {
+            // In the emitter's frame: the draws as they are.
+            if (rules.turn_mode == 3u) {
+                state = NextState(state);
+                range_turn = RangeTurn(state, rules.turn_low, rules.turn_range);
+            }
+            if (rules.shape_on) {
+                const float s = rules.ordered ? share : StateRandom(state);
+                const vec3 point = ShapePoint(rules.shape, rules.shape_size.w * s);
+                spot = vec3(point.x * rules.shape_size.x + spot.x,
+                            point.y * rules.shape_size.y + spot.y,
+                            point.z * rules.shape_size.z + spot.z);
+                if (rules.shape2_on) {
+                    const float s2 = rules.ordered ? share : StateRandom(rules.shape2_seed + state);
+                    const vec3 point2 = ShapePoint(rules.shape2, rules.shape2_size.w * s2);
+                    velocity = vec3(point2.x * rules.shape2_size.x + velocity.x,
+                                    point2.y * rules.shape2_size.y + velocity.y,
+                                    point2.z * rules.shape2_size.z + velocity.z);
+                }
+            }
+        }
+        const vec4 particle_turn =
+            SpawnTurn(rules.turn_mode, velocity, along * rules.move_change + rules.move, from,
+                      range_turn, state);
+        const float life_out =
+            along * -emitter.step + RandomIn(rules.life_low, rules.life_range, state);
+        const uint slot = emitter.first + cursor;
+        const uint generation = bitfieldExtract(ParticleWord(slot, 12u), 28, 3);
+        SetParticleVector(slot, 4u, vec4(velocity, life_out));
+        SetParticleVector(slot, 0u, vec4(spot, size));
+        SetParticleVector(slot, 8u, particle_turn);
+        SetParticleWords(slot, 12u, uvec4((((1u + generation) & 7u) << 28) | ids, state, 0u, 0u));
+        emitted.last_along = floatBitsToUint(along_last);
+        cursor = next_cursor;
+        emitted.gain = floatBitsToUint(increment);
+    }
+    emitted.head = cursor;
+    emitted.carried = carry;
+    emitted.parent = 0u;
+    const uint shape_word = rules.shape_word;
+    // The count spawned, kept by word 50's bit 0 or a first shape up to 0x8000.
+    emitted.spawned = GameUint(count);
+    if ((DescriptionWord(emitter.description, 50u) & 1u) == 0u && !(0x8000u >= shape_word)) {
+        emitted.spawned = 0u;
+    }
+}
+
 void main() {
     uint object = gl_GlobalInvocationID.x;
     if (!IsNull(active_address)) {
@@ -311,490 +819,46 @@ void main() {
     if (DescriptionWord(description, 4u) != 1u) {
         return;
     }
-    const uint self = object & 0xffffffu;
     const uint first = EmitterWord(object, 12u);
     const uint ring = DescriptionWord(description, 6u);
-    // Word 14: the ring's head (or the fresh mark); 15 the bursts due; 24 the share of a particle
-    // carried to the next step.
-    uint head = EmitterWord(object, 14u);
-    uint bursts = EmitterWord(object, 15u);
-    float carried = EmitterFloat(object, 24u);
-    if (head == FreshMark) {
-        // A ring past the pool is cut at its size, which keeps the loop short on bad data.
-        CatcherCountIf(ring > ParticleCount, CountSpawnRing)
-        for (uint k = 0u; k < min(ring, ParticleCount); k++) {
-            const uint particle = k + first;
-            SetParticleWords(particle, 8u, uvec4(0x3f7fffefu, 0u, 0x3f800000u, 0u));
-            SetParticleWord(particle, 12u, self);
-            SetParticleWord(particle, 13u, 0u);
-            SetParticleWords(particle, 0u, uvec4(0u));
-            SetParticleWords(particle, 4u, uvec4(0u));
-        }
-        head = 0u;
-        bursts = 1u;
-        carried = uintBitsToFloat(0x3f7fffefu);
+    Emitted emitted;
+    emitted.head = EmitterWord(object, 14u);
+    emitted.bursts = EmitterWord(object, 15u);
+    emitted.carried = EmitterFloat(object, 24u);
+    if (emitted.head == FreshMark) {
+        ClearRing(object, first, ring);
+        emitted.head = 0u;
+        emitted.bursts = 1u;
+        emitted.carried = uintBitsToFloat(0x3f7fffefu);
     }
-    // What the spawn leaves in the emitter: word 14 the new head, 26 the last step's gain, 27 the
-    // parent plus 0.4, 29 the head before, 30 the particles spawned, 31 the last particle's share
-    // along the step.
-    uint new_head = head;
-    uint gain = EmitterWord(object, 26u);
-    uint parent_word = EmitterWord(object, 27u);
-    uint spawned = 0u;
-    uint last_along = EmitterWord(object, 31u);
+    const uint head = emitted.head;
+    emitted.gain = EmitterWord(object, 26u);
+    emitted.parent = EmitterWord(object, 27u);
+    emitted.spawned = 0u;
+    emitted.last_along = EmitterWord(object, 31u);
     if (EmitterWord(object, 10u) == 1u) {
         const uint effect = EmitterWord(object, 9u);
-        // The effect's time step (words 40 and 41) and intensity (42).
         const float step = EffectFloat(effect, 40u) * EffectFloat(effect, 41u);
         const float intensity = EffectFloat(effect, 42u);
-        // The step in 30 fps frames, which limits a spawn by distance: the game's program allows
-        // rate particles in each step, too many above 30 fps.
         const float frames = 30.0 * EffectFloat(effect, 41u);
         if (0.0 < min(step, intensity)) {
-            const uint parent_offset = DescriptionWord(description, 16u);
-            // The spawn mode: 0 by rate, 1 by distance moved, 2 bursts, 3 a burst when the
-            // parent particle's word 14 is odd.
-            const uint mode = DescriptionWord(description, 17u);
-            const uint frame = DescriptionWord(description, 18u);
-            const float rate = DescriptionFloat(description, 19u);
-            const uint flags = DescriptionWord(description, 3u);
-            const vec4 shape_size = DescriptionVector(description, 20u);
-            vec4 place_low = DescriptionVector(description, 24u);
-            vec4 place_high = DescriptionVector(description, 28u);
-            const vec4 shape2_size = DescriptionVector(description, 32u);
-            vec4 velocity_low = DescriptionVector(description, 36u);
-            vec4 velocity_high = DescriptionVector(description, 40u);
-            const float inherit = DescriptionFloat(description, 44u);
-            const uint shape_word = DescriptionWord(description, 52u);
-            const uint shape2_word = DescriptionWord(description, 53u);
-            const bool ordered = 0u < DescriptionWord(description, 54u);
-            const uint shape2_seed = DescriptionWord(description, 55u);
-            const vec4 turn_low = DescriptionVector(description, 56u);
-            const vec4 turn_range = DescriptionVector(description, 60u) - turn_low;
-            const uint set = EffectWord(effect, 45u) << 6;
-            const uvec3 curves = uvec3(DescriptionWord(description, 46u),
-                                       DescriptionWord(description, 47u),
-                                       DescriptionWord(description, 48u));
-            const uint turn_mode = DescriptionWord(description, 49u) & 0xffu;
-            const vec3 move = vec3(EffectFloat(effect, 16u) - EffectFloat(effect, 0u),
-                                   EffectFloat(effect, 17u) - EffectFloat(effect, 1u),
-                                   EffectFloat(effect, 18u) - EffectFloat(effect, 2u));
-            const vec3 past_move = vec3(EffectFloat(effect, 20u) - EffectFloat(effect, 4u),
-                                        EffectFloat(effect, 21u) - EffectFloat(effect, 5u),
-                                        EffectFloat(effect, 22u) - EffectFloat(effect, 6u));
-            // precise: the driver would otherwise make another lerp of move + along * change.
-            precise vec3 move_change = past_move - move;
-            const uint seed_base =
-                GameUint(uintBitsToFloat(0x49800000u) * EffectFloat(effect, 37u));
-            const uint seed_offset = EffectWord(effect, 32u);
-            const bool fixed_size = (flags & 0x100u) != 0u;
-            // Each shape plus 0x8000 (0x7fff for the second) is on; the second only with the
-            // first.
-            const bool shape_on = 0x8000u <= shape_word;
-            const bool shape2_on = 0x8000u <= shape2_word;
-            const uint shape = shape_word + 0xffff8000u;
-            const uint shape2 = shape2_word + 0xffff8001u;
-            const uvec3 columns = (curves + set) & 0x7ffu;
-            const vec3 block_rows = vec3(((curves + set) >> 11) << 6);
-            const float life_low = velocity_low.w;
-            const float life_range = velocity_high.w - velocity_low.w;
-            if (parent_offset != 0xffu) {
-                // From a parent's particles, each with a block of per particles of the ring. Its
-                // first is a header: words 0 to 3 the parent's place before, 8 the carried share,
-                // 9 the parent's time left as last seen, 11 its age, 13 the head of the rest. A
-                // birth leaves a gap at the head (word 12 bits 24 to 27 set, word 7 cleared): it
-                // keeps the new particle's ribbon apart from the one before it.
-                const float burst = mode == 2u ? floor(rate) : 0.0;
-                const float rate_intensity = rate * intensity;
-                const float rated = step * rate_intensity;
-                const float to_step = 1.0 / (uintBitsToFloat(0x38d1b717u) + step);
-                const float ring_count = float(ring);
-                const uint parent = EffectWord(effect, 46u) - parent_offset;
-                const uint parent_description = EmitterWord(parent, 8u);
-                const vec4 parent_place = EmitterVector(parent, 0u);
-                const vec4 parent_turn = EmitterVector(parent, 4u);
-                const uint parent_first = EmitterWord(parent, 12u);
-                parent_word = floatBitsToUint(uintBitsToFloat(0x3ecccccdu) + float(parent));
-                const uint parent_ring = DescriptionWord(parent_description, 6u);
-                const float parent_life_low = DescriptionFloat(parent_description, 39u);
-                const float parent_life_range =
-                    DescriptionFloat(parent_description, 43u) - parent_life_low;
-                const uint parent_turn_mode = DescriptionWord(parent_description, 49u) & 0xffu;
-                const bool parent_frame =
-                    DescriptionWord(parent_description, 18u) == 1u && frame == 0u;
-                const uint per = GameDivide(ring, parent_ring);
-                const uint per_rest = per + 0xffffffffu;
-                const float rest_count = float(per_rest);
-                const float to_share_count = 1.0 / (mode == 2u ? max(1.0, rate) : rest_count);
-                const float scaled_count = intensity * rest_count;
-                const float place_u = CurveU(columns.x);
-                const float place_next_u = CurveU(columns.x + 1u);
-                const float velocity_u = CurveU(columns.y);
-                const float velocity_next_u = CurveU(columns.y + 1u);
-                const float gain_u = CurveU(columns.z);
-                gain = 0u;
-                last_along = 0u;
-                // All parents' spawns together stop at the pool's size: the counts come from data.
-                uint made = 0u;
-                CatcherCountIf(parent_ring > ParticleCount, CountSpawnParentRing)
-                for (uint k = 0u; k < min(parent_ring, ParticleCount); k++) {
-                    const uint base = first + k * per;
-                    const uint source = k + parent_first;
-                    const vec3 header = ParticleVector(base, 8u).xyz;
-                    vec4 anchor = ParticleVector(base, 0u);
-                    const uvec4 header_words = ParticleWords(base, 12u);
-                    vec4 place = ParticleVector(source, 0u);
-                    const vec4 source_turn = ParticleVector(source, 8u);
-                    if (parent_frame) {
-                        const vec3 turned = SpawnTurned(parent_turn, place.xyz);
-                        place = vec4(parent_place.w * turned.x + parent_place.x,
-                                     parent_place.w * turned.y + parent_place.y,
-                                     parent_place.w * turned.z + parent_place.z,
-                                     place.w * parent_place.w);
-                    }
-                    float carry = uintBitsToFloat(0x3f7ff972u);
-                    const uvec3 source_words = ParticleWords(source, 12u).xyz;
-                    const float left = ParticleFloat(source, 7u);
-                    const float life =
-                        RandomIn(parent_life_low, parent_life_range, source_words.y);
-                    const float t = (1.0 / life) * (life - left);
-                    float header_t = t;
-                    uint cursor = header_words.y;
-                    if (0.0 < left) {
-                        float extra = 0.0;
-                        float carry_in = header.x;
-                        if (header.y < left) {
-                            const uint gap = 1u + (cursor + base);
-                            SetParticleWord(gap, 12u, ParticleWord(gap, 12u) | 0x0f000000u);
-                            SetParticleWord(gap, 7u, 0u);
-                            cursor = GameModulo(cursor + 1u, per_rest);
-                            extra = burst;
-                            anchor = place;
-                            carry_in = uintBitsToFloat(0x3f7ff972u);
-                            header_t = 0.0;
-                        }
-                        vec4 high = place_high;
-                        vec4 low = place_low;
-                        if (curves.x != 0u) {
-                            const float v = CurveV(block_rows.x, t);
-                            high = Curve(place_next_u, v);
-                            low = Curve(place_u, v);
-                        }
-                        vec3 velocity_top = velocity_high.xyz;
-                        vec3 velocity_bottom = velocity_low.xyz;
-                        if (curves.y != 0u) {
-                            const float v = CurveV(block_rows.y, t);
-                            velocity_top = Curve(velocity_next_u, v).xyz;
-                            velocity_bottom = Curve(velocity_u, v).xyz;
-                        }
-                        const vec3 travel = place.xyz - anchor.xyz;
-                        float count;
-                        float fraction;
-                        if (curves.z != 0u) {
-                            const float c = clamp(
-                                max(0.0, Curve(gain_u, CurveV(block_rows.z, t)).x), 0.0, 1.0);
-                            const float scaled = scaled_count * c;
-                            carry = scaled_count * c + -fract(scaled);
-                            const float gained = min(scaled_count * c + -carry_in, ring_count);
-                            fraction = fract(gained);
-                            count = gained - fraction;
-                        } else {
-                            float total = carry_in + rated;
-                            if (mode != 0u) {
-                                if (mode != 1u) {
-                                    total = carry_in;
-                                    if (mode == 3u) {
-                                        const float odd =
-                                            (source_words.z & 1u) != 0u ? rate : 0.0;
-                                        total = intensity * odd + carry_in;
-                                    }
-                                } else {
-                                    const float distance =
-                                        sqrt(fma(travel.z, travel.z,
-                                                 fma(travel.y, travel.y, travel.x * travel.x)));
-                                    const float to_size =
-                                        1.0 / max(uintBitsToFloat(0x3727c5acu), place.w);
-                                    total = rate_intensity * min(frames, distance * to_size) +
-                                            carry_in;
-                                }
-                            }
-                            const float capped = min(total, ring_count);
-                            count = floor(capped);
-                            fraction = capped - count;
-                            carry = fraction;
-                        }
-                        vec4 q = vec4(0.0, 0.0, 0.0, 1.0);
-                        if ((flags & 0x20u) != 0u) {
-                            q = ParentTurn(parent_turn_mode, source_turn);
-                        }
-                        const float total = count + fraction;
-                        const float increment = total - carry_in;
-                        gain = floatBitsToUint(increment);
-                        last_along = floatBitsToUint(
-                            total != carry_in ? (1.0 / increment) * (-1.0 + total) : 0.0);
-                        const uint ids =
-                            0xfffffffu & ((bitfieldExtract(source_words.x, 28, 3) << 24) | self);
-                        const float size_from = (flags & 0x40u) != 0u ? place.w : 1.0;
-                        const vec3 inherited = vec3(inherit * (travel.x * to_step),
-                                                    inherit * (travel.y * to_step),
-                                                    inherit * (travel.z * to_step));
-                        const float spawns = extra + count;
-                        const vec3 back = anchor.xyz - place.xyz;
-                        const float size_change =
-                            ((flags & 0x40u) != 0u ? anchor.w : 1.0) - size_from;
-                        const vec4 place_range = high - low;
-                        const vec3 velocity_range = velocity_top - velocity_bottom;
-                        const float to_increment = 1.0 / increment;
-                        for (float i = 0.0; i < spawns && made < ParticleCount;
-                             i = 1.0 + i, made++) {
-                            const uint next_cursor = GameModulo(cursor + 1u, per_rest);
-                            float along = 0.0;
-                            if (mode != 2u) {
-                                along = to_increment * (-1.0 + (total - i));
-                            }
-                            const Draw draw =
-                                DrawParticle(seed_base ^ ~(next_cursor + seed_offset), low,
-                                             place_range, velocity_bottom, velocity_range);
-                            const float scale = along * size_change + size_from;
-                            const vec3 from = vec3(along * back.x + place.x,
-                                                   along * back.y + place.y,
-                                                   along * back.z + place.z);
-                            const vec3 turned_velocity = SpawnTurned(q, draw.velocity);
-                            vec3 velocity = vec3(scale * turned_velocity.x + inherited.x,
-                                                 scale * turned_velocity.y + inherited.y,
-                                                 scale * turned_velocity.z + inherited.z);
-                            const vec3 turned_offset = SpawnTurned(q, draw.offset);
-                            vec3 spot = vec3(scale * turned_offset.x + from.x,
-                                             scale * turned_offset.y + from.y,
-                                             scale * turned_offset.z + from.z);
-                            uint state = draw.state;
-                            vec4 range_turn = vec4(0.0);
-                            if (turn_mode == 3u) {
-                                state = NextState(state);
-                                range_turn = RangeTurn(state, turn_low, turn_range);
-                            }
-                            if (shape_on) {
-                                const float share = float(cursor) * to_share_count;
-                                const float s = ordered ? share : StateRandom(state);
-                                const vec3 point = SpawnTurned(
-                                    q, shape_size.xyz * ShapePoint(shape, shape_size.w * s));
-                                spot = vec3(point.x * scale + spot.x, point.y * scale + spot.y,
-                                            point.z * scale + spot.z);
-                                if (shape2_on) {
-                                    const float s2 =
-                                        ordered ? share : StateRandom(shape2_seed + state);
-                                    const vec3 point2 =
-                                        SpawnTurned(q, shape2_size.xyz *
-                                                           ShapePoint(shape2, shape2_size.w * s2));
-                                    velocity = vec3(point2.x * scale + velocity.x,
-                                                    point2.y * scale + velocity.y,
-                                                    point2.z * scale + velocity.z);
-                                }
-                            }
-                            const vec4 turn = SpawnTurn(turn_mode, velocity,
-                                                        along * move_change + move, from,
-                                                        range_turn, state);
-                            const float size = (fixed_size ? 1.0 : scale) * draw.size;
-                            const float life_out = RandomIn(life_low, life_range, state);
-                            const uint slot = 1u + (cursor + base);
-                            SetParticleVector(slot, 0u, vec4(spot, size));
-                            const uint generation =
-                                bitfieldExtract(ParticleWord(slot, 12u), 28, 3);
-                            SetParticleVector(slot, 4u, vec4(velocity, life_out));
-                            SetParticleVector(slot, 8u, turn);
-                            SetParticleWords(slot, 12u,
-                                             uvec4((((1u + generation) & 7u) << 28) | ids, state,
-                                                   0u, 0u));
-                            cursor = next_cursor;
-                        }
-                    }
-                    SetParticleVector(base, 0u, place);
-                    SetParticleVector(base, 8u, vec4(carry, left, header.z, header_t));
-                    SetParticleWords(base, 12u, uvec4(header_words.x, cursor, header_words.zw));
-                    SetParticleWords(base, 4u, uvec4(0u));
-                }
-                CatcherCountIf(made == ParticleCount, CountSpawnParents)
+            const Spawner emitter =
+                Spawner(object, effect, description, first, ring, step, intensity, frames);
+            const Rules rules = ReadRules(effect, description);
+            if (rules.parent_offset != 0xffu) {
+                SpawnFromParent(rules, emitter, emitted);
             } else {
-                // From the emitter's own place, on from the ring's head, with one running random
-                // state from the description's seed (word 7).
-                const float low_time = DescriptionFloat(description, 0u);
-                const float time = (EmitterFloat(object, 11u) - low_time) *
-                                   (1.0 / (uintBitsToFloat(0x3727c5acu) +
-                                           (DescriptionFloat(description, 1u) - low_time)));
-                if (curves.x != 0u) {
-                    const float v = CurveV(block_rows.x, time);
-                    place_high = Curve(CurveU(1u + columns.x), v);
-                    place_low = Curve(CurveU(columns.x), v);
-                }
-                if (curves.y != 0u) {
-                    const float v = CurveV(block_rows.y, time);
-                    velocity_high.xyz = Curve(CurveU(1u + columns.y), v).xyz;
-                    velocity_low.xyz = Curve(CurveU(columns.y), v).xyz;
-                }
-                const vec4 now = EmitterVector(object, 0u);
-                const vec4 before = EmitterVector(object, 16u);
-                const vec3 travel = vec3(now.x - before.x, now.y - before.y, now.z - before.z);
-                float count;
-                float fraction;
-                float carry;
-                if (curves.z != 0u) {
-                    const float c = Curve(CurveU(columns.z), CurveV(block_rows.z, time)).x;
-                    const float ring_count = float(ring);
-                    const float amount = intensity * ring_count;
-                    const float c_clamped = clamp(max(0.0, c), 0.0, 1.0);
-                    const float gained = min(amount * c_clamped + -carried, ring_count);
-                    fraction = fract(gained);
-                    count = gained - fraction;
-                    carry = amount * c_clamped + -fract(amount * c_clamped);
-                } else {
-                    float total;
-                    if (mode != 2u) {
-                        const float rate_intensity = rate * intensity;
-                        total = rate_intensity * step + carried;
-                        if (mode != 0u) {
-                            total = carried;
-                            if (mode == 1u) {
-                                const float distance =
-                                    sqrt(fma(travel.z, travel.z,
-                                             fma(travel.y, travel.y, travel.x * travel.x)));
-                                const float to_size =
-                                    1.0 / max(uintBitsToFloat(0x38d1b717u), now.w);
-                                total = rate_intensity * min(frames, distance * to_size) + carried;
-                            }
-                        }
-                    } else {
-                        total = floor(rate * intensity) * float(bursts) + carried;
-                    }
-                    const float capped = min(total, float(ring));
-                    fraction = fract(capped);
-                    count = capped - fraction;
-                    carry = fraction;
-                    bursts = 0u;
-                }
-                const float total = count + fraction;
-                const float increment = total - carried;
-                const float to_increment = 1.0 / increment;
-                const float to_step = 1.0 / (uintBitsToFloat(0x38d1b717u) + step);
-                const float share_count = mode == 2u ? max(1.0, rate) : float(ring);
-                const float along_last =
-                    total == carried ? 0.0 : to_increment * (-1.0 + total);
-                const vec3 inherited = vec3(inherit * (travel.x * to_step),
-                                            inherit * (travel.y * to_step),
-                                            inherit * (travel.z * to_step));
-                const vec4 back = before - now;
-                const vec4 place_range = place_high - place_low;
-                const vec3 velocity_range = velocity_high.xyz - velocity_low.xyz;
-                const uint ids =
-                    0xfffffffu & ((((EffectWord(effect, 36u) % 15u + 1u) & 0xfu) << 24) | self);
-                uint state = (seed_base ^ ~(DescriptionWord(description, 7u) + seed_offset)) &
-                             0xfffffu;
-                const float to_share_count = 1.0 / share_count;
-                const vec4 turn = EmitterVector(object, 4u);
-                gain = 0u;
-                last_along = 0u;
-                uint cursor = head;
-                CatcherCountIf(count > float(ParticleCount), CountSpawnPlace)
-                for (float i = 0.0; i < count && i < float(ParticleCount); i = 1.0 + i) {
-                    const uint next_cursor = GameModulo(cursor + 1u, ring);
-                    const float along = to_increment * (-1.0 + (total - i));
-                    const float share = float(cursor) * to_share_count;
-                    const Draw draw = DrawParticle(state, place_low, place_range, velocity_low.xyz,
-                                                   velocity_range);
-                    state = draw.state;
-                    vec3 spot = draw.offset;
-                    vec3 velocity = draw.velocity;
-                    float size = draw.size;
-                    vec3 from = vec3(0.0);
-                    vec4 range_turn = vec4(0.0);
-                    if (frame != 1u) {
-                        // In the world: turned, scaled and placed by the emitter.
-                        const float scale = back.w * along + now.w;
-                        from = vec3(back.x * along + now.x, back.y * along + now.y,
-                                    back.z * along + now.z);
-                        const vec3 turned_velocity = SpawnTurned(turn, draw.velocity);
-                        velocity = vec3(scale * turned_velocity.x + inherited.x,
-                                        scale * turned_velocity.y + inherited.y,
-                                        scale * turned_velocity.z + inherited.z);
-                        const vec3 turned_offset = SpawnTurned(turn, draw.offset);
-                        spot = vec3(scale * turned_offset.x + from.x,
-                                    scale * turned_offset.y + from.y,
-                                    scale * turned_offset.z + from.z);
-                        size = (fixed_size ? 1.0 : scale) * draw.size;
-                        if (turn_mode == 3u) {
-                            state = NextState(state);
-                            range_turn = RangeTurn(state, turn_low, turn_range);
-                        }
-                        if (shape_on) {
-                            const float s = ordered ? share : StateRandom(state);
-                            const vec3 point = SpawnTurned(
-                                turn, shape_size.xyz * ShapePoint(shape, shape_size.w * s));
-                            spot = vec3(point.x * scale + spot.x, point.y * scale + spot.y,
-                                        point.z * scale + spot.z);
-                            if (shape2_on) {
-                                const float s2 =
-                                    ordered ? share : StateRandom(shape2_seed + state);
-                                const vec3 point2 = SpawnTurned(
-                                    turn, shape2_size.xyz * ShapePoint(shape2, shape2_size.w * s2));
-                                velocity = vec3(point2.x * scale + velocity.x,
-                                                point2.y * scale + velocity.y,
-                                                point2.z * scale + velocity.z);
-                            }
-                        }
-                    } else {
-                        // In the emitter's frame: the draws as they are.
-                        if (turn_mode == 3u) {
-                            state = NextState(state);
-                            range_turn = RangeTurn(state, turn_low, turn_range);
-                        }
-                        if (shape_on) {
-                            const float s = ordered ? share : StateRandom(state);
-                            const vec3 point = ShapePoint(shape, shape_size.w * s);
-                            spot = vec3(point.x * shape_size.x + spot.x,
-                                        point.y * shape_size.y + spot.y,
-                                        point.z * shape_size.z + spot.z);
-                            if (shape2_on) {
-                                const float s2 =
-                                    ordered ? share : StateRandom(shape2_seed + state);
-                                const vec3 point2 = ShapePoint(shape2, shape2_size.w * s2);
-                                velocity = vec3(point2.x * shape2_size.x + velocity.x,
-                                                point2.y * shape2_size.y + velocity.y,
-                                                point2.z * shape2_size.z + velocity.z);
-                            }
-                        }
-                    }
-                    const vec4 particle_turn = SpawnTurn(turn_mode, velocity,
-                                                         along * move_change + move, from,
-                                                         range_turn, state);
-                    const float life_out =
-                        along * -step + RandomIn(life_low, life_range, state);
-                    const uint slot = first + cursor;
-                    const uint generation = bitfieldExtract(ParticleWord(slot, 12u), 28, 3);
-                    SetParticleVector(slot, 4u, vec4(velocity, life_out));
-                    SetParticleVector(slot, 0u, vec4(spot, size));
-                    SetParticleVector(slot, 8u, particle_turn);
-                    SetParticleWords(slot, 12u,
-                                     uvec4((((1u + generation) & 7u) << 28) | ids, state, 0u, 0u));
-                    last_along = floatBitsToUint(along_last);
-                    cursor = next_cursor;
-                    gain = floatBitsToUint(increment);
-                }
-                new_head = cursor;
-                carried = carry;
-                parent_word = 0u;
-                // The count spawned, kept by word 50's bit 0 or a first shape up to 0x8000.
-                spawned = GameUint(count);
-                if ((DescriptionWord(description, 50u) & 1u) == 0u && !(0x8000u >= shape_word)) {
-                    spawned = 0u;
-                }
+                SpawnFromPlace(rules, emitter, emitted);
             }
         }
     }
-    SetEmitterWord(object, 14u, new_head);
-    SetEmitterWord(object, 15u, bursts);
-    SetEmitterWord(object, 24u, floatBitsToUint(carried));
-    SetEmitterWord(object, 26u, gain);
-    SetEmitterWord(object, 27u, parent_word);
+    SetEmitterWord(object, 14u, emitted.head);
+    SetEmitterWord(object, 15u, emitted.bursts);
+    SetEmitterWord(object, 24u, floatBitsToUint(emitted.carried));
+    SetEmitterWord(object, 26u, emitted.gain);
+    SetEmitterWord(object, 27u, emitted.parent);
+    // The head before the spawn.
     SetEmitterWord(object, 29u, head);
-    SetEmitterWord(object, 30u, spawned);
-    SetEmitterWord(object, 31u, last_along);
+    SetEmitterWord(object, 30u, emitted.spawned);
+    SetEmitterWord(object, 31u, emitted.last_along);
 }
