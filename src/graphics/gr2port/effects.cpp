@@ -205,15 +205,14 @@ void DrawRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* pack
         cmd.setDepthTestEnable(depth.test, dl);
         cmd.setDepthWriteEnable(depth.write && depth_writes, dl);
         // Each draw pushes its record's address: the pixel program takes the record's words from
-        // it, once a draw.
+        // it, once a draw. The capture gives a draw's command and its record the same index.
         for (u32 k = 0; k < run.count; k++) {
-            const u64 at = commands + u64{run.first + k} * sizeof(Scene::Command);
-            Scene::Command command;
-            std::memcpy(&command, packet + at, sizeof(command));
-            const u64 draw = push.draws + u64{command.first_instance} * sizeof(Scene::EffectDraw);
+            const u64 index = u64{run.first + k};
+            const u64 draw = push.draws + index * sizeof(Scene::EffectDraw);
             cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics,
                               offsetof(DrawPush, draw), sizeof(draw), &draw, dl);
-            cmd.drawIndexedIndirect(buffer, offset + at, 1, sizeof(Scene::Command), dl);
+            cmd.drawIndexedIndirect(buffer, offset + commands + index * sizeof(Scene::Command), 1,
+                                    sizeof(Scene::Command), dl);
         }
     }
 }
