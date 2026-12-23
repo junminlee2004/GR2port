@@ -90,7 +90,6 @@ bool Swapchain::Create(u32 width, u32 height) {
     if (caps.maxImageCount != 0) {
         image_count = std::min(image_count, caps.maxImageCount);
     }
-    const vk::SwapchainKHR old = swapchain;
     // Reflex's markers and sleep name a swapchain made for them.
     LowLatency::SwapchainGone();
     vk::SwapchainLatencyCreateInfoNV latency{.latencyModeEnable = true};
@@ -116,14 +115,10 @@ bool Swapchain::Create(u32 width, u32 height) {
         .compositeAlpha = vk::CompositeAlphaFlagBitsKHR::eOpaque,
         .presentMode = mode,
         .clipped = true,
-        .oldSwapchain = old,
+        .oldSwapchain = swapchain,
     };
     const auto [result, created] = d.device.createSwapchainKHR(info, nullptr, dl);
-    Destroy();
-    if (old) {
-        d.device.destroySwapchainKHR(old, nullptr, dl);
-    }
-    swapchain = nullptr;
+    Release();
     if (result != vk::Result::eSuccess) {
         LOG_ERROR(Render_Vulkan, "GR2port: no swapchain: {}", vk::to_string(result));
         return false;
@@ -172,15 +167,6 @@ bool Swapchain::Create(u32 width, u32 height) {
 }
 
 void Swapchain::Release() {
-    Destroy();
-    if (swapchain) {
-        LowLatency::SwapchainGone();
-        d.device.destroySwapchainKHR(swapchain, nullptr, d.dispatch);
-        swapchain = nullptr;
-    }
-}
-
-void Swapchain::Destroy() {
     const auto& dl = d.dispatch;
     for (const vk::ImageView view : views) {
         d.device.destroyImageView(view, nullptr, dl);
@@ -191,6 +177,11 @@ void Swapchain::Destroy() {
     views.clear();
     rendered.clear();
     images.clear();
+    if (swapchain) {
+        LowLatency::SwapchainGone();
+        d.device.destroySwapchainKHR(swapchain, nullptr, dl);
+        swapchain = nullptr;
+    }
 }
 
 bool Swapchain::Acquire(vk::Semaphore acquired, u32& index) {

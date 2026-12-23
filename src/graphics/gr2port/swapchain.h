@@ -118,7 +118,6 @@ public:
     }
 
 private:
-    void Destroy();
     bool PresentOn(vk::Queue queue, u32 index, u64 id,
                    std::chrono::steady_clock::time_point show_at = {});
 
