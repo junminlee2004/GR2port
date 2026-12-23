@@ -22,11 +22,8 @@ struct RibbonChain {
     uint emitter;
     uint description;
     uint seed;
-    // Its life, the time left (word 7), the time elapsed, the life's inverse and its age t.
-    float life;
+    // The time left (word 7) and its age t.
     float left;
-    float elapsed;
-    float to_life;
     float t;
     // The emitter's effect, the material set and the material.
     uint effect;
@@ -34,9 +31,8 @@ struct RibbonChain {
     uint material;
     // The colour at t: the material's curve 125, or a random mix of its words 16 to 23.
     vec4 color;
-    // The emitter's place and scale, and the ring's first particle (emitter word 12).
+    // The emitter's place and scale.
     vec4 emitter_place;
-    uint first;
     // The next particle, the one after it, the previous one and the ring's head.
     uint next;
     uint next_next;
@@ -173,16 +169,12 @@ RibbonChain RibbonStart() {
     chain.emitter = emitter;
     chain.description = description;
     chain.seed = seed;
-    chain.life = life;
     chain.left = left;
-    chain.elapsed = elapsed;
-    chain.to_life = to_life;
     chain.t = t;
     chain.effect = effect;
     chain.set = set;
     chain.material = material;
     chain.emitter_place = emitter_place;
-    chain.first = first;
     chain.anchor = anchor;
     chain.held_elapsed = max(0.0, min(life, elapsed));
     chain.held_t = clamp(to_life * chain.held_elapsed, 0.0, 1.0);
