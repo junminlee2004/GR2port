@@ -12,6 +12,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Bod
     float constants[124];
 };
 #include "enemy_mesh.glsl"
+#include "game_acos.glsl"
 #include "game_math.glsl"
 #include "surface_math.glsl"
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer LightWords {
@@ -118,43 +119,6 @@ vec3 Triple(BodyConstants body, uint first) {
 vec4 Quad(BodyConstants body, uint first) {
     return vec4(body.constants[first], body.constants[first + 1u], body.constants[first + 2u],
                 body.constants[first + 3u]);
-}
-
-// The game's arc cosine: a polynomial of 1 + x times its root, from pi, for x up to 0, and of
-// 1 - x times its negated root above.
-float GameAcos(float x) {
-    float angle;
-    if (0.0 >= x) {
-        const float a = 1.0 + x;
-        const float a2 = a * a;
-        const float a3 = a * a2;
-        float high = fma(x, uintBitsToFloat(0xbb2ffdb3u), uintBitsToFloat(0xbb2ffdb3u));
-        high = a3 * uintBitsToFloat(0xb9c90930u) + high;
-        float low = fma(x, uintBitsToFloat(0xbdf15befu), uintBitsToFloat(0xbdf15befu));
-        high = uintBitsToFloat(0xbc014caeu) + high;
-        const float middle = uintBitsToFloat(0xb921c939u) * a2 + uintBitsToFloat(0xba8197e8u);
-        low = a2 * uintBitsToFloat(0xbcd93924u) + low;
-        low = uintBitsToFloat(0xbfb504f3u) + low;
-        high = middle * a2 + high;
-        low = high * a3 + low;
-        angle = sqrt(a) * low + uintBitsToFloat(0x40490fdbu);
-    } else {
-        const float b = 1.0 - x;
-        const float b2 = b * b;
-        const float b3 = b * b2;
-        float high = fma(-x, uintBitsToFloat(0xbb2ffdb3u), uintBitsToFloat(0xbb2ffdb3u));
-        high = b3 * uintBitsToFloat(0xb9c90930u) + high;
-        float low = fma(-x, uintBitsToFloat(0xbdf15befu), uintBitsToFloat(0xbdf15befu));
-        high = uintBitsToFloat(0xbc014caeu) + high;
-        const float middle = uintBitsToFloat(0xb921c939u) * b2 + uintBitsToFloat(0xba8197e8u);
-        low = b2 * uintBitsToFloat(0xbcd93924u) + low;
-        low = uintBitsToFloat(0xbfb504f3u) + low;
-        high = middle * b2 + high;
-        const float root = 1.0 / -(1.0 / sqrt(b));
-        low = high * b3 + low;
-        angle = root * low;
-    }
-    return angle;
 }
 
 // The ambient light of the unit world normal n for one colour channel: the u_f4A term's x, y, z
