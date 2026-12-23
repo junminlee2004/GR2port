@@ -313,7 +313,15 @@ bool SDLCALL WatchEvents(void*, SDL_Event* event) {
     return true;
 }
 
-SDL_DisplayID ChosenDisplay(const Settings::Display& display);
+SDL_DisplayID ChosenDisplay(const Settings::Display& display) {
+    if (display.monitor) {
+        const SDL_Point point{display.monitor->x, display.monitor->y};
+        if (const SDL_DisplayID id = SDL_GetDisplayForPoint(&point); id != 0) {
+            return id;
+        }
+    }
+    return SDL_GetPrimaryDisplay();
+}
 
 // The desktop mode of the monitor the display settings choose, starting SDL's video if it has not
 // started.
@@ -328,16 +336,6 @@ std::optional<SDL_DisplayMode> DesktopMode(const Settings::Display& display) {
     }
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
     return mode;
-}
-
-SDL_DisplayID ChosenDisplay(const Settings::Display& display) {
-    if (display.monitor) {
-        const SDL_Point point{display.monitor->x, display.monitor->y};
-        if (const SDL_DisplayID id = SDL_GetDisplayForPoint(&point); id != 0) {
-            return id;
-        }
-    }
-    return SDL_GetPrimaryDisplay();
 }
 
 // Exclusive fullscreen switches the monitor to the closest mode; otherwise the window covers the
