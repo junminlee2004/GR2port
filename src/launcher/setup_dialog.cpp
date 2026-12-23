@@ -2354,65 +2354,7 @@ void ShowLanguage(const Dialog& dialog, int language) {
     }
 }
 
-void Build(HWND window, Dialog& dialog) {
-    g_texts.clear();
-    g_items.clear();
-    SetText(window, L"Gravity Rush 2 - Setup");
-    dialog.dpi = GetDpiForWindow(window);
-    dialog.font =
-        CreateFontW(-MulDiv(8, static_cast<int>(dialog.dpi), 72), 0, 0, 0, FW_NORMAL, FALSE, FALSE,
-                    FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                    DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Tahoma");
-    RECT frame{0, 0, Scaled(dialog, ClientWidth), Scaled(dialog, ClientHeight)};
-    AdjustWindowRectExForDpi(&frame, static_cast<DWORD>(GetWindowLongW(window, GWL_STYLE)), FALSE,
-                             static_cast<DWORD>(GetWindowLongW(window, GWL_EXSTYLE)), dialog.dpi);
-    const int width = frame.right - frame.left;
-    const int height = frame.bottom - frame.top;
-    RECT owner{};
-    GetWindowRect(GetWindow(window, GW_OWNER), &owner);
-    SetWindowPos(window, nullptr, (owner.left + owner.right - width) / 2,
-                 (owner.top + owner.bottom - height) / 2, width, height,
-                 SWP_NOZORDER | SWP_NOACTIVATE);
-    dialog.built = {width, height};
-    dialog.tallest = height;
-    dialog.banner =
-        ComposeBanner(*dialog.art, Scaled(dialog, ClientWidth), Scaled(dialog, BannerHeight),
-                      static_cast<float>(dialog.dpi) / USER_DEFAULT_SCREEN_DPI);
-
-    const HINSTANCE instance = GetModuleHandleW(nullptr);
-    const int tab_width = Scaled(dialog, TabArea.right - TabArea.left);
-    const int tab_height = Scaled(dialog, TabArea.bottom - TabArea.top);
-    const HWND tab =
-        CreateWindowExW(WS_EX_CONTROLPARENT, WC_TABCONTROLW, L"",
-                        WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
-                        Scaled(dialog, TabArea.left), Scaled(dialog, TabArea.top), tab_width,
-                        tab_height, window, nullptr, instance, nullptr);
-    SendMessageW(tab, WM_SETFONT, reinterpret_cast<WPARAM>(dialog.font), FALSE);
-    dialog.tab = tab;
-    for (size_t i = 0; i < PageCount; ++i) {
-        std::wstring name = Language::Text(PageNames[i]);
-        TCITEMW tab_item{};
-        tab_item.mask = TCIF_TEXT;
-        tab_item.pszText = name.data();
-        SendMessageW(tab, TCM_INSERTITEMW, i, reinterpret_cast<LPARAM>(&tab_item));
-    }
-    RECT page_area{0, 0, tab_width, tab_height};
-    TabCtrl_AdjustRect(tab, FALSE, &page_area);
-    for (size_t i = 0; i < PageCount; ++i) {
-        dialog.pages[i] =
-            CreateWindowExW(WS_EX_CONTROLPARENT, PageClass, L"",
-                            WS_CHILD | (i == DisplayPage ? WS_VISIBLE : 0) |
-                                (i == DisplayPage || i == GraphicsPage || i == ControllerPage ||
-                                         i == MousePage || i == OnlinePage
-                                     ? WS_VSCROLL
-                                     : 0),
-                            page_area.left, page_area.top, page_area.right - page_area.left,
-                            page_area.bottom - page_area.top, tab, nullptr, instance, nullptr);
-    }
-    dialog.page_height = page_area.bottom - page_area.top;
-    const POINT page_origin{Scaled(dialog, TabArea.left) + page_area.left,
-                            Scaled(dialog, TabArea.top) + page_area.top};
-
+void BuildDisplay(Dialog& dialog, POINT page_origin) {
     const HWND display_page = dialog.pages[DisplayPage];
     std::vector<HWND> page_order;
     page_order.push_back(MakeControl(dialog, display_page, page_origin, WC_BUTTONW, L"Fullscreen",
@@ -2474,19 +2416,9 @@ void Build(HWND window, Dialog& dialog) {
                                      L"Experimental Speedups", BS_AUTOCHECKBOX | WS_TABSTOP,
                                      IdSpeedups, CheckLeft, SpeedupsTop, CheckWidth, CheckHeight));
     KeepTabOrder(page_order);
-    // Sets the page's scroll bar to scroll it down to bottom.
-    const auto set_scroll = [&](HWND page, int bottom) {
-        RECT area{};
-        GetClientRect(page, &area);
-        SCROLLINFO scroll{sizeof(scroll), SIF_RANGE | SIF_PAGE};
-        scroll.nMax = Scaled(dialog, bottom) - page_origin.y - 1;
-        scroll.nPage = static_cast<UINT>(area.bottom);
-        SetScrollInfo(page, SB_VERT, &scroll, FALSE);
-        dialog.tallest =
-            std::max(dialog.tallest, height + scroll.nMax + 1 - static_cast<int>(area.bottom));
-    };
-    set_scroll(display_page, DisplayPageBottom);
+}
 
+void BuildGraphics(Dialog& dialog, POINT page_origin) {
     const HWND graphics_page = dialog.pages[GraphicsPage];
     std::vector<HWND> graphics_order;
     graphics_order.push_back(MakeControl(dialog, graphics_page, page_origin, WC_STATICW, L"Preset",
@@ -2533,12 +2465,9 @@ void Build(HWND window, Dialog& dialog) {
         SS_LEFT, IdGraphicsNote, LabelLeft, GraphicsNoteTop, ExtrasList.right - LabelLeft,
         5 * InfoHeight));
     KeepTabOrder(graphics_order);
-    set_scroll(graphics_page, GraphicsPageBottom);
-    for (const Settings::Preset& preset : Settings::Presets) {
-        AddText(Item(dialog, IdPreset), Common::UTF8ToUTF16W(preset.name));
-    }
-    AddText(Item(dialog, IdPreset), L"Custom");
+}
 
+void BuildController(Dialog& dialog, POINT page_origin) {
     const HWND controller_page = dialog.pages[ControllerPage];
     const auto add = [&](const wchar_t* type, const wchar_t* text, DWORD style, int id,
                          const RECT& area) {
@@ -2635,8 +2564,9 @@ void Build(HWND window, Dialog& dialog) {
     controller_order.push_back(add(WC_BUTTONW, L"Test Controller Input...",
                                    BS_PUSHBUTTON | WS_TABSTOP, IdPadTest, PadTestButton));
     KeepTabOrder(controller_order);
-    set_scroll(controller_page, ControllerPageBottom);
+}
 
+void BuildMouse(Dialog& dialog, POINT page_origin) {
     const HWND mouse_page = dialog.pages[MousePage];
     const auto add_mouse = [&](const wchar_t* type, const wchar_t* text, DWORD style, int id,
                                const RECT& area) {
@@ -2712,8 +2642,9 @@ void Build(HWND window, Dialog& dialog) {
     mouse_order.push_back(add_mouse(WC_BUTTONW, L"Key Bindings...", BS_PUSHBUTTON | WS_TABSTOP,
                                     IdKeyBindings, KeyBindingsButton));
     KeepTabOrder(mouse_order);
-    set_scroll(mouse_page, MousePageBottom);
+}
 
+void BuildDlc(Dialog& dialog, POINT page_origin) {
     const HWND dlc_page = dialog.pages[DlcPage];
     KeepTabOrder({
         MakeControl(dialog, dlc_page, page_origin, WC_BUTTONW, L"Enable DLC Entitlements",
@@ -2723,7 +2654,9 @@ void Build(HWND window, Dialog& dialog) {
                     BS_AUTOCHECKBOX | WS_TABSTOP, IdHalloween, CheckLeft, ExclusiveTop, CheckWidth,
                     CheckHeight),
     });
+}
 
+void BuildOnline(Dialog& dialog, POINT page_origin) {
     const HWND online_page = dialog.pages[OnlinePage];
     const Phrase sign_up{L"Sign up for shadNet: <a href=\"{0}\">{0}</a>",
                          {Common::UTF8ToUTF16W(GamePatches::ShadNetSignUp)}};
@@ -2796,9 +2729,9 @@ void Build(HWND window, Dialog& dialog) {
         IdProxyNote, proxy_left, ProxyNoteTop, ProxyGroup.right - GroupInset - proxy_left,
         ProxyNoteHeight));
     KeepTabOrder(proxy_order);
-    set_scroll(online_page, OnlineMoreBottom);
-    dialog.more_scroll = Scaled(dialog, OnlineMoreBottom) - page_origin.y - 1;
+}
 
+void BuildTrophies(Dialog& dialog, POINT page_origin) {
     const Phrase trophies{L"Sign in to <a href=\"{0}\">shadNet Trophies</a> to view your trophies.",
                           {Common::UTF8ToUTF16W(GamePatches::ShadNetTrophies)}};
     MakeControl(dialog, dialog.pages[TrophiesPage], page_origin, WC_LINK, trophies, WS_TABSTOP,
@@ -2837,7 +2770,9 @@ void Build(HWND window, Dialog& dialog) {
                     BS_PUSHBUTTON | WS_TABSTOP, row.id + 3, TrophyClearLeft, row.top,
                     TrophyClearWidth, ComboHeight);
     }
+}
 
+void BuildExtras(Dialog& dialog, POINT page_origin) {
     const HWND screenshot_group = MakeControl(
         dialog, dialog.pages[ExtrasPage], page_origin, WC_BUTTONW, L"Screenshots", BS_GROUPBOX,
         IdScreenshotGroup, ScreenshotGroup.left, ScreenshotGroup.top,
@@ -2877,7 +2812,9 @@ void Build(HWND window, Dialog& dialog) {
             SendMessageW(list, TVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&insert))));
     }
     TreeView_SelectItem(list, TreeView_GetRoot(list));
+}
 
+void BuildPaths(Dialog& dialog, POINT page_origin) {
     const HWND paths_page = dialog.pages[PathsPage];
     const int paths_left = GameFolderGroup.left + GroupInset;
     const int paths_width = GameFolderGroup.right - GroupInset - paths_left;
@@ -2945,14 +2882,9 @@ void Build(HWND window, Dialog& dialog) {
     SetWindowTextW(Item(dialog, IdGlobalPath), Common::FS::GetGlobalUserFolder().c_str());
     ShowPaths(dialog, CoreSettings.GetGameDirectory(),
               Common::FS::GetUserFolderMode() == Common::FS::UserFolderMode::Global);
+}
 
-    KeepTabOrder({
-        tab,
-        MakeButton(dialog, window, L"Set To Default", BS_PUSHBUTTON, IdDefaults, DefaultsButton),
-        MakeButton(dialog, window, L"Ok", BS_DEFPUSHBUTTON, IDOK, OkButton),
-        MakeButton(dialog, window, L"Cancel", BS_PUSHBUTTON, IDCANCEL, CancelButton),
-    });
-
+void FillLists(Dialog& dialog) {
     dialog.monitors = ListMonitors();
     for (const Monitor& monitor : dialog.monitors) {
         AddText(Item(dialog, IdMonitor), monitor.label);
@@ -2988,6 +2920,9 @@ void Build(HWND window, Dialog& dialog) {
     for (const int language : Language::Listed()) {
         AddText(Item(dialog, IdLanguage), Phrase{L"{0}", {Language::WideName(language)}});
     }
+}
+
+void ShowSaved(Dialog& dialog) {
     ShowLanguage(dialog, Language::Current());
     ShowDisplay(dialog, dialog.values.display);
     ShowVolume(dialog, CoreSettings.GetVolumeSlider());
@@ -3003,6 +2938,106 @@ void Build(HWND window, Dialog& dialog) {
     ShowTrophyList(dialog);
     ShowOnline(dialog);
     ShowProxy(dialog, dialog.values.proxy);
+}
+
+void Build(HWND window, Dialog& dialog) {
+    g_texts.clear();
+    g_items.clear();
+    SetText(window, L"Gravity Rush 2 - Setup");
+    dialog.dpi = GetDpiForWindow(window);
+    dialog.font =
+        CreateFontW(-MulDiv(8, static_cast<int>(dialog.dpi), 72), 0, 0, 0, FW_NORMAL, FALSE, FALSE,
+                    FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                    DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Tahoma");
+    RECT frame{0, 0, Scaled(dialog, ClientWidth), Scaled(dialog, ClientHeight)};
+    AdjustWindowRectExForDpi(&frame, static_cast<DWORD>(GetWindowLongW(window, GWL_STYLE)), FALSE,
+                             static_cast<DWORD>(GetWindowLongW(window, GWL_EXSTYLE)), dialog.dpi);
+    const int width = frame.right - frame.left;
+    const int height = frame.bottom - frame.top;
+    RECT owner{};
+    GetWindowRect(GetWindow(window, GW_OWNER), &owner);
+    SetWindowPos(window, nullptr, (owner.left + owner.right - width) / 2,
+                 (owner.top + owner.bottom - height) / 2, width, height,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+    dialog.built = {width, height};
+    dialog.tallest = height;
+    dialog.banner =
+        ComposeBanner(*dialog.art, Scaled(dialog, ClientWidth), Scaled(dialog, BannerHeight),
+                      static_cast<float>(dialog.dpi) / USER_DEFAULT_SCREEN_DPI);
+
+    const HINSTANCE instance = GetModuleHandleW(nullptr);
+    const int tab_width = Scaled(dialog, TabArea.right - TabArea.left);
+    const int tab_height = Scaled(dialog, TabArea.bottom - TabArea.top);
+    const HWND tab =
+        CreateWindowExW(WS_EX_CONTROLPARENT, WC_TABCONTROLW, L"",
+                        WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+                        Scaled(dialog, TabArea.left), Scaled(dialog, TabArea.top), tab_width,
+                        tab_height, window, nullptr, instance, nullptr);
+    SendMessageW(tab, WM_SETFONT, reinterpret_cast<WPARAM>(dialog.font), FALSE);
+    dialog.tab = tab;
+    for (size_t i = 0; i < PageCount; ++i) {
+        std::wstring name = Language::Text(PageNames[i]);
+        TCITEMW tab_item{};
+        tab_item.mask = TCIF_TEXT;
+        tab_item.pszText = name.data();
+        SendMessageW(tab, TCM_INSERTITEMW, i, reinterpret_cast<LPARAM>(&tab_item));
+    }
+    RECT page_area{0, 0, tab_width, tab_height};
+    TabCtrl_AdjustRect(tab, FALSE, &page_area);
+    for (size_t i = 0; i < PageCount; ++i) {
+        dialog.pages[i] =
+            CreateWindowExW(WS_EX_CONTROLPARENT, PageClass, L"",
+                            WS_CHILD | (i == DisplayPage ? WS_VISIBLE : 0) |
+                                (i == DisplayPage || i == GraphicsPage || i == ControllerPage ||
+                                         i == MousePage || i == OnlinePage
+                                     ? WS_VSCROLL
+                                     : 0),
+                            page_area.left, page_area.top, page_area.right - page_area.left,
+                            page_area.bottom - page_area.top, tab, nullptr, instance, nullptr);
+    }
+    dialog.page_height = page_area.bottom - page_area.top;
+    const POINT page_origin{Scaled(dialog, TabArea.left) + page_area.left,
+                            Scaled(dialog, TabArea.top) + page_area.top};
+
+    // Sets the page's scroll bar to scroll it down to bottom.
+    const auto set_scroll = [&](HWND page, int bottom) {
+        RECT area{};
+        GetClientRect(page, &area);
+        SCROLLINFO scroll{sizeof(scroll), SIF_RANGE | SIF_PAGE};
+        scroll.nMax = Scaled(dialog, bottom) - page_origin.y - 1;
+        scroll.nPage = static_cast<UINT>(area.bottom);
+        SetScrollInfo(page, SB_VERT, &scroll, FALSE);
+        dialog.tallest =
+            std::max(dialog.tallest, height + scroll.nMax + 1 - static_cast<int>(area.bottom));
+    };
+    BuildDisplay(dialog, page_origin);
+    set_scroll(dialog.pages[DisplayPage], DisplayPageBottom);
+    BuildGraphics(dialog, page_origin);
+    set_scroll(dialog.pages[GraphicsPage], GraphicsPageBottom);
+    for (const Settings::Preset& preset : Settings::Presets) {
+        AddText(Item(dialog, IdPreset), Common::UTF8ToUTF16W(preset.name));
+    }
+    AddText(Item(dialog, IdPreset), L"Custom");
+    BuildController(dialog, page_origin);
+    set_scroll(dialog.pages[ControllerPage], ControllerPageBottom);
+    BuildMouse(dialog, page_origin);
+    set_scroll(dialog.pages[MousePage], MousePageBottom);
+    BuildDlc(dialog, page_origin);
+    BuildOnline(dialog, page_origin);
+    set_scroll(dialog.pages[OnlinePage], OnlineMoreBottom);
+    dialog.more_scroll = Scaled(dialog, OnlineMoreBottom) - page_origin.y - 1;
+    BuildTrophies(dialog, page_origin);
+    BuildExtras(dialog, page_origin);
+    BuildPaths(dialog, page_origin);
+
+    KeepTabOrder({
+        tab,
+        MakeButton(dialog, window, L"Set To Default", BS_PUSHBUTTON, IdDefaults, DefaultsButton),
+        MakeButton(dialog, window, L"Ok", BS_DEFPUSHBUTTON, IDOK, OkButton),
+        MakeButton(dialog, window, L"Cancel", BS_PUSHBUTTON, IDCANCEL, CancelButton),
+    });
+    FillLists(dialog);
+    ShowSaved(dialog);
     SendMessageW(window, DM_SETDEFID, IDOK, 0);
     SetFocus(GetDlgItem(window, IDOK));
 }
