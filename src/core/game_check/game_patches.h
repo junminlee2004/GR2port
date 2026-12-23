@@ -147,7 +147,7 @@ std::vector<Extra> Extras();
 
 /// Whether the built-in patch named name, of category category, applies. listed_on is its flag in
 /// the patch file.
-bool IsEnabled(std::string_view name, std::string_view category, bool listed_on);
+bool IsEnabled(std::string_view name, std::string_view category = {}, bool listed_on = false);
 
 /// After the game's own settings load: sets the vblank, the extra memory and GR2 online for the
 /// chosen settings, and queues the patches GR2port makes itself.

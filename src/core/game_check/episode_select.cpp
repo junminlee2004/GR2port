@@ -156,12 +156,12 @@ std::unique_ptr<IFile> WrapArgs(std::string_view guest_path, std::unique_ptr<IFi
         file->Seek(0, Common::FS::SeekOrigin::SetOrigin);
         return file;
     }
-    const std::string_view launch_script =
-        GamePatches::IsEnabled(GamePatches::EpisodeSelectGranularPatch, {}, false)
-            ? GranularScript
-            : (GamePatches::IsEnabled(GamePatches::EpisodeSelectPatch, {}, false)
-                   ? AllCompleteScript
-                   : "");
+    std::string_view launch_script;
+    if (GamePatches::IsEnabled(GamePatches::EpisodeSelectGranularPatch)) {
+        launch_script = GranularScript;
+    } else if (GamePatches::IsEnabled(GamePatches::EpisodeSelectPatch)) {
+        launch_script = AllCompleteScript;
+    }
     std::string line = ArgsLine(dump, launch_script);
     LOG_INFO(Loader, "GR2port: the game reads args.txt as \"{}\"",
              std::string_view{line}.substr(0, line.size() - 2));
