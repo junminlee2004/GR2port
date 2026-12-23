@@ -146,18 +146,6 @@ void CoreSettingsImpl::ClearGameSpecificOverrides() {
     ClearGroupOverrides(m_gpu);
 }
 
-namespace {
-// The file's contents, or an empty object for no file or one that does not parse.
-json ReadFile(const std::filesystem::path& path) {
-    std::ifstream in{path};
-    if (!in.good()) {
-        return json::object();
-    }
-    json root = json::parse(in, nullptr, false);
-    return root.is_object() ? root : json::object();
-}
-} // namespace
-
 bool CoreSettingsImpl::Save(const std::string& serial) {
     try {
         // ── Global config.json ─────────────────────────────────────
@@ -174,7 +162,7 @@ bool CoreSettingsImpl::Save(const std::string& serial) {
         j["Audio"] = m_audio;
         j["GPU"] = m_gpu;
         // GR2port's own section stays in the file; keys this build does not know are left out.
-        j.update(Gr2Port::Settings::StoredSections(ReadFile(path)));
+        j.update(Gr2Port::Settings::StoredSections());
 
         std::ofstream out(path);
         if (!out) {

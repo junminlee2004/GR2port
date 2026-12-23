@@ -60,10 +60,10 @@ u32 ReadU32(const json& section, const char* key, u32 fallback) {
     return it != section.end() && it->is_number_unsigned() ? it->get<u32>() : fallback;
 }
 
-// A text; none reads as empty.
-std::string ReadText(const json& section, const char* key) {
+// A text, or fallback without one.
+std::string ReadText(const json& section, const char* key, std::string fallback = {}) {
     const auto it = section.find(key);
-    return it != section.end() && it->is_string() ? it->get<std::string>() : std::string{};
+    return it != section.end() && it->is_string() ? it->get<std::string>() : fallback;
 }
 
 constexpr std::pair<Quality, std::string_view> QualityNames[] = {
@@ -154,10 +154,7 @@ Quality ReadSwitchedQuality(const json& section, const char* key, Quality fallba
 }
 
 void ReadGraphics(const json& section, Graphics& graphics) {
-    if (const auto preset = section.find("graphics_preset");
-        preset != section.end() && preset->is_string()) {
-        graphics.preset = preset->get<std::string>();
-    }
+    graphics.preset = ReadText(section, "graphics_preset", graphics.preset);
     graphics.shadows = ReadName(section, "shadow_quality", graphics.shadows, ShadowQualityNames);
     graphics.fog = ReadName(section, "fog_quality", graphics.fog, QualityNames);
     if (graphics.fog == Quality::Off) {
@@ -249,13 +246,8 @@ constexpr std::pair<VSync, std::string_view> VSyncNames[] = {
 
 void ReadGame(const json& section, Game& game) {
     game.frame_rate = ReadU32(section, "frame_rate", game.frame_rate);
-    if (const auto aspect = section.find("aspect");
-        aspect != section.end() && aspect->is_string()) {
-        game.aspect = aspect->get<std::string>();
-    }
-    if (const auto size = section.find("render_size"); size != section.end() && size->is_string()) {
-        game.render_size = size->get<std::string>();
-    }
+    game.aspect = ReadText(section, "aspect", game.aspect);
+    game.render_size = ReadText(section, "render_size", game.render_size);
     game.render_internal = ReadBool(section, "render_internal", game.render_internal);
     game.dynamic_resolution =
         ReadName(section, "dynamic_resolution", game.dynamic_resolution, DynamicResolutionNames);
@@ -306,10 +298,7 @@ Values FromJson(const json& root) {
     mouse.foot_vertical = ReadU32(section, "mouse_foot_vertical", mouse.foot_vertical);
     mouse.shift_horizontal = ReadU32(section, "mouse_shift_horizontal", mouse.shift_horizontal);
     mouse.shift_vertical = ReadU32(section, "mouse_shift_vertical", mouse.shift_vertical);
-    if (const auto prompts = section.find("prompts");
-        prompts != section.end() && prompts->is_string()) {
-        mouse.prompts = prompts->get<std::string>();
-    }
+    mouse.prompts = ReadText(section, "prompts", mouse.prompts);
     mouse.control_type = ReadU32(section, "control_type", mouse.control_type);
     mouse.special_attack_camera = std::min<u32>(
         ReadU32(section, "special_attack_camera_sensitivity", mouse.special_attack_camera), 200);
@@ -334,13 +323,7 @@ Values FromJson(const json& root) {
     display.width = ReadU32(section, "width", display.width);
     display.height = ReadU32(section, "height", display.height);
     display.refresh_rate = ReadU32(section, "refresh_rate", display.refresh_rate);
-    if (const auto vsync = section.find("vsync"); vsync != section.end() && vsync->is_string()) {
-        for (const auto& [value, name] : VSyncNames) {
-            if (vsync->get<std::string>() == name) {
-                display.vsync = value;
-            }
-        }
-    }
+    display.vsync = ReadName(section, "vsync", display.vsync, VSyncNames);
     display.hdr = ReadBool(section, "hdr", display.hdr);
     // The keys before Automatic, hdr_peak_nits and hdr_paper_white_nits, held preset choices that
     // every config saved at their defaults, so they are left behind.
@@ -369,10 +352,7 @@ Values FromJson(const json& root) {
         std::clamp(ReadU32(section, "on_screen_opacity", screen.opacity), OnScreenOpacityLow, 100u);
     screen.hide_after =
         std::min(ReadU32(section, "on_screen_hide_after", screen.hide_after), OnScreenHideHigh);
-    if (const auto layout = section.find("on_screen_layout");
-        layout != section.end() && layout->is_string()) {
-        screen.layout = layout->get<std::string>();
-    }
+    screen.layout = ReadText(section, "on_screen_layout", screen.layout);
     Proxy& proxy = values.proxy;
     proxy.host = ReadText(section, "proxy_host");
     // A number that is no port counts as not set.
@@ -586,7 +566,8 @@ bool Set(const Values& values) {
     return Write(values);
 }
 
-json StoredSections(const json& root) {
+json StoredSections() {
+    const json root = ReadConfig();
     json kept = json::object();
     if (const auto section = root.find(Section); section != root.end() && section->is_object()) {
         kept[Section] = *section;
