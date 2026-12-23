@@ -208,10 +208,8 @@ bool g_behind_copied = false;
 // outlines their lines.
 Image g_carried;
 constexpr vk::Format CarriedFormat = vk::Format::eR32Uint;
-u64 g_grade_address = 0;
-// The copy's frame: the addresses of its fog, 0 where the frame fogs nothing, and of its light,
-// the velocity scale of its motion blur, 0 without one, and whether the blur is motion blur Low's.
-u64 g_light_address = 0;
+// The copied frame's motion blur: its velocity scale, 0 without one, and whether it is motion blur
+// Low's.
 float g_blur_scale = 0.0f;
 bool g_blur_low = false;
 // The darkest and the brightest colours of the picture the grade's Composite makes, a step of 8
@@ -1540,11 +1538,11 @@ void RecordWarp(vk::CommandBuffer cmd, vk::ImageView shown, bool characters, boo
                         .frame = frame,
                         .behind = behind ? 1u : 0u,
                         .list_bloom = Look::ListBloomView() ? 1u : 0u,
-                        .grade = g_grade_address,
+                        .grade = g_packet_address + Scene::GradeOffset,
                         .meter = Look::MeterAddress(),
                         .picture_lowest = g_picture_lowest,
                         .picture_highest = g_picture_highest,
-                        .light = g_light_address,
+                        .light = g_packet_address + Scene::LightOffset,
                         .blur_scale = g_blur_scale,
                         .blur_low = g_blur_low ? 1u : 0u,
                         .inked = g_device->fragment_stores ? 1u : 0u,
@@ -2002,7 +2000,6 @@ void CopyBehind(vk::CommandBuffer cmd, vk::Image scene, vk::ImageView scene_view
         };
     }
     cmd.pushDescriptorSetKHR(vk::PipelineBindPoint::eCompute, g_behind_pass.layout, 0, writes, dl);
-    g_light_address = packet_address + Scene::LightOffset;
     Scene::MotionBlur motion_blur;
     std::memcpy(&motion_blur, packet + Scene::MotionBlurOffset, sizeof(motion_blur));
     g_blur_scale = blur == Blur::None ? 0.0f : motion_blur.velocity_scale;
@@ -2022,7 +2019,7 @@ void CopyBehind(vk::CommandBuffer cmd, vk::Image scene, vk::ImageView scene_view
         .tile_pixels = static_cast<s32>(tile_pixels),
         .filter_pixels = static_cast<s32>(BehindPixels),
         .fogged = Fog::BehindReady() ? 1u : 0u,
-        .light = g_light_address,
+        .light = packet_address + Scene::LightOffset,
         .fog = packet_address + Scene::FogOffset,
     };
     cmd.pushConstants(g_behind_pass.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push),
@@ -2039,7 +2036,6 @@ void CopyBehind(vk::CommandBuffer cmd, vk::Image scene, vk::ImageView scene_view
                  vk::AccessFlagBits2::eShaderStorageRead |
                      vk::AccessFlagBits2::eShaderStorageWrite);
     g_behind_copied = true;
-    g_grade_address = packet_address + Scene::GradeOffset;
     Scene::Grade grade;
     std::memcpy(&grade, packet + Scene::GradeOffset, sizeof(grade));
     SetPictureRange(grade);
