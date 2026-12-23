@@ -45,14 +45,17 @@ float GameAcos(float x) {
     return (1.0 / -(1.0 / sqrt(t))) * AcosPolynomial(-x, t);
 }
 
+float LengthOf(vec3 vector) {
+    return sqrt(vector.z * vector.z + (vector.y * vector.y + vector.x * vector.x));
+}
+
 // The angle at a corner between its edges to the next and the previous corner; false when an
 // edge or the product of their lengths is 0.
 bool CornerAngle(vec3 corner, vec3 next, vec3 previous, out float angle) {
     const vec3 first = next - corner;
     const vec3 second = previous - corner;
-    const float first_length = sqrt(first.z * first.z + (first.y * first.y + first.x * first.x));
-    const float second_length =
-        sqrt(second.z * second.z + (second.y * second.y + second.x * second.x));
+    const float first_length = LengthOf(first);
+    const float second_length = LengthOf(second);
     angle = 0.0;
     if (!(second_length != 0.0 && first_length != 0.0)) {
         return false;
@@ -75,10 +78,6 @@ float Wobble(float seed, uint phase_a, uint phase_b, uint phase_c) {
     return (Wave(fma(seed, K(0x3ad09b89u), K(phase_a))) +
             Wave(fma(seed, K(0x3badd6f3u), K(phase_b)))) +
            Wave(fma(seed, K(0x3b3da4abu), K(phase_c)));
-}
-
-float LengthOf(vec3 vector) {
-    return sqrt(vector.z * vector.z + (vector.y * vector.y + vector.x * vector.x));
 }
 
 // The end moved amount * width along the direction, component by component: on a vector the driver
@@ -190,13 +189,10 @@ void main() {
         return;
     }
     // The vertex is corner `corner` of triangle `triangle`'s 12: the first line's two triangles,
-    // then the second's. A list's triangle t is points 3t, 3t + 1 and 3t + 2, and a strip's
-    // triangle t is points t, t + 1 + t % 2 and t + 2 - t % 2.
+    // then the second's.
     const uint triangle = uint(gl_VertexIndex) / 12u;
     const uint corner = uint(gl_VertexIndex) - 12u * triangle;
-    const uint odd = triangle & 1u;
-    const uvec3 places = strip != 0u ? uvec3(triangle, triangle + 1u + odd, triangle + 2u - odd)
-                                     : 3u * triangle + uvec3(0u, 1u, 2u);
+    const uvec3 places = TrianglePlaces(triangle);
     UiConstants master = VertexConstants(draw);
     vec3 points[3];
     vec4 colours[3];

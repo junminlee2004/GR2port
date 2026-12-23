@@ -81,6 +81,14 @@ uint Vertex(UiDraw draw) {
     return VertexAt(draw, Place());
 }
 
+// The places in the draw of a triangle's corners: a list's triangle t is 3t, 3t + 1 and 3t + 2, and
+// a strip's is t, t + 1 + t % 2 and t + 2 - t % 2.
+uvec3 TrianglePlaces(uint triangle) {
+    const uint odd = triangle & 1u;
+    return strip != 0u ? uvec3(triangle, triangle + 1u + odd, triangle + 2u - odd)
+                       : 3u * triangle + uvec3(0u, 1u, 2u);
+}
+
 // A component as a destination select of the attribute's format picks it: 0, 1 or a loaded one.
 uint Select(uint select, uvec4 loaded, uint one) {
     return select >= 4u ? loaded[select - 4u] : (select == 1u ? one : 0u);
