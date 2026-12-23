@@ -16,7 +16,5 @@
 #include "shadow_budget.glsl"
 
 void main() {
-    const vec4 clip = ParticleRibbonVertex();
-    gl_Position = ShadowBudgeted(vec4(clip.x, clip.y, 0.5 * (clip.z + clip.w), clip.w),
-                                 shadow_budget_address);
+    gl_Position = ShadowBudgeted(VulkanClip(ParticleRibbonVertex()), shadow_budget_address);
 }

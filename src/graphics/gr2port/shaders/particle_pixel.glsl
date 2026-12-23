@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // What the game's particle pixel programs read: Scene::ParticleDraw, whose constants are the game's
-// PfxBufferCommon, the copies of the scene's colour and depth, and the curve texture.
+// PfxBufferCommon, the texture table, the copies of the scene's colour and depth, and the curve
+// texture.
 
 #extension GL_EXT_buffer_reference : require
+#extension GL_EXT_nonuniform_qualifier : require
 #include "address.glsl"
 #include "frame_size.glsl"
+#include "texture_slots.glsl"
 
 // PfxBufferCommon: c_viewMat at 0, c_projMat at 16, their inverses at 32 and 48, c_screenSize
 // (width, height, width, height) at 64, c_clipPlane (near, far, far - near) at 68,
@@ -21,6 +24,14 @@ const uint ClipPlane = 68u;
 const uint MaterialAttr = 72u;
 const uint MaterialAttr2 = 76u;
 
+// The handles of the game's T0 to T3, after the ParticleDraw's constants.
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer ParticleTextures {
+    uint handles[4];
+};
+const uint ParticleTexturesOffset = 352u;
+
+layout(set = 0, binding = 0) uniform texture2D textures[];
+layout(set = 0, binding = 1) uniform sampler texture_sampler;
 layout(set = 1, binding = 0) uniform texture2D curve_texture;
 layout(set = 1, binding = 1) uniform sampler curve_sampler;
 layout(set = 1, binding = 2) uniform texture2D depth_texture;

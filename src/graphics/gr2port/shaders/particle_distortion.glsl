@@ -4,19 +4,8 @@
 // What the game's distortion particle programs share beside particle_pixel.glsl: the distortion map
 // in T0 and the scene read a step along its direction.
 
-#extension GL_EXT_nonuniform_qualifier : require
-
+#include "game_math.glsl"
 #include "particle_pixel.glsl"
-
-#include "texture_slots.glsl"
-layout(set = 0, binding = 0) uniform texture2D textures[];
-layout(set = 0, binding = 1) uniform sampler texture_sampler;
-
-// The handles of the game's T0 to T3, at byte 352 of the ParticleDraw, after the constants.
-layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer ParticleTextures {
-    uint handles[4];
-};
-const uint ParticleTexturesOffset = 352u;
 
 // The distortion map at the place, from -1 to 1. Where c_gpufxUsed.z's bit 3 is set, it holds only
 // its w, in red, and its x, y and z are 1. The game clears the lowest bit of the place's x.
@@ -24,7 +13,7 @@ vec4 DistortionMap(ParticleDraw draw, vec2 place) {
     const uint handle = ParticleTextures(AddressAt(draws_address, draw_index, ParticleDrawBytes,
                                                    ParticleTexturesOffset))
                             .handles[0];
-    const vec2 at = vec2(uintBitsToFloat(floatBitsToUint(place.x) & ~1u), place.y);
+    const vec2 at = vec2(LowBitCleared(place.x), place.y);
     vec4 map;
     if (bitfieldExtract(draw.gpufx_used[2], 3, 1) != 0u) {
         map = vec4(

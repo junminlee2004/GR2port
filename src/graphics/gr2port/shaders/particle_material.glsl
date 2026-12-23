@@ -2,15 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // What the game's mesh particle programs with a material read beside particle_pixel.glsl: the
-// material's constants and maps, and the texture table the maps name.
-
-#extension GL_EXT_nonuniform_qualifier : require
+// material's constants and maps.
 
 #include "particle_pixel.glsl"
-
-#include "texture_slots.glsl"
-layout(set = 0, binding = 0) uniform texture2D textures[];
-layout(set = 0, binding = 1) uniform sampler texture_sampler;
 
 // The material, at byte 880 of the ParticleDraw: the constants of the game's pixel program, then
 // the handles of its maps (colour, normal, mask, layered colour, layered normal).
