@@ -78,42 +78,27 @@ void main() {
     }
     const ivec2 pixel = ivec2(gl_FragCoord.xy);
     const ivec2 step = Axis(axis_address).step;
-    // Every tap is read before the sums.
     const vec4 centre = texelFetch(sampler2D(source_texture, source_sampler), pixel, 0);
-    const vec2 before10 = Packed(pixel + step * -10);
-    const vec2 before8 = Packed(pixel + step * -8);
-    const vec2 before6 = Packed(pixel + step * -6);
-    const vec2 before4 = Packed(pixel + step * -4);
-    const vec2 before2 = Packed(pixel + step * -2);
-    const vec2 after2 = Packed(pixel + step * 2);
-    const vec2 after4 = Packed(pixel + step * 4);
-    const vec2 after6 = Packed(pixel + step * 6);
-    const vec2 after8 = Packed(pixel + step * 8);
-    const vec2 after10 = Packed(pixel + step * 10);
-    const vec2 before12 = Packed(pixel + step * -12);
-    const vec2 after12 = Packed(pixel + step * 12);
-
     // The pixel weighs 2; the taps from 10 pixels before it to 10 after are added in turn.
     const vec3 own = Unpacked(centre.xy);
     vec3 sum = vec3(own.x * 2.0, own.y * 2.0, fma(-own.z, 2.0, 2.0));
-    Add(sum, Unpacked(before10), Weight10);
-    Add(sum, Unpacked(before8), Weight8);
-    Add(sum, Unpacked(before6), Weight6);
-    Add(sum, Unpacked(before4), Weight4);
-    Add(sum, Unpacked(before2), Weight2);
-    Add(sum, Unpacked(after2), Weight2);
-    Add(sum, Unpacked(after4), Weight4);
-    Add(sum, Unpacked(after6), Weight6);
-    Add(sum, Unpacked(after8), Weight8);
-    Add(sum, Unpacked(after10), Weight10);
+    Add(sum, Unpacked(Packed(pixel + step * -10)), Weight10);
+    Add(sum, Unpacked(Packed(pixel + step * -8)), Weight8);
+    Add(sum, Unpacked(Packed(pixel + step * -6)), Weight6);
+    Add(sum, Unpacked(Packed(pixel + step * -4)), Weight4);
+    Add(sum, Unpacked(Packed(pixel + step * -2)), Weight2);
+    Add(sum, Unpacked(Packed(pixel + step * 2)), Weight2);
+    Add(sum, Unpacked(Packed(pixel + step * 4)), Weight4);
+    Add(sum, Unpacked(Packed(pixel + step * 6)), Weight6);
+    Add(sum, Unpacked(Packed(pixel + step * 8)), Weight8);
+    Add(sum, Unpacked(Packed(pixel + step * 10)), Weight10);
 
     // The taps 12 pixels away are summed as a pair first, and z loses 8.8.
-    const vec3 before = Unpacked(before12);
-    const float after_rest = 1.0 - (after12.y * after12.y + after12.x * after12.x);
-    const float after_s = sqrt(after_rest);
-    sum.x = (after12.x * after_s + before.x) * Weight12 + sum.x;
-    sum.y = (after12.y * after_s + before.y) * Weight12 + sum.y;
-    sum.z = ((1.0 - before.z) + after_rest) * Weight12 + (ZOffset + sum.z);
+    const vec3 before = Unpacked(Packed(pixel + step * -12));
+    const vec3 after = Unpacked(Packed(pixel + step * 12));
+    sum.x = (after.x + before.x) * Weight12 + sum.x;
+    sum.y = (after.y + before.y) * Weight12 + sum.y;
+    sum.z = ((1.0 - before.z) + (1.0 - after.z)) * Weight12 + (ZOffset + sum.z);
 
     color0 = vec4(unpackHalf2x16(packHalf2x16(PackNormal(sum))),
                   unpackHalf2x16(packHalf2x16(centre.zw)));
