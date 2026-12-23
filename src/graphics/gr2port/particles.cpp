@@ -691,39 +691,9 @@ void Build() {
         .alphaBlendOp = vk::BlendOp::eAdd,
         .colorWriteMask = AllComponents,
     };
-    // A fog sprite takes its material's values from the vertex program, once a corner. A ribbon
-    // cannot: its place on its curves changes along it.
-    const std::array<std::span<const u32>, FogEndProgram - FogFirstProgram> sprite_fog_flat{
-        SPRITE_FOG_FLAT_FRAG, SPRITE_FOG_SOFT_FLAT_FRAG, SPRITE_FOG_LIT_FLAT_FRAG,
-        SPRITE_FOG_LIT_SOFT_FLAT_FRAG};
-    for (u32 shape = 0; shape < ShapeCount; shape++) {
-        for (u32 program = 0; program < ProgramCount; program++) {
-            const bool flat_material = shape == static_cast<u32>(Scene::ParticleShape::Sprite) &&
-                                       program >= FogFirstProgram && program < FogEndProgram;
-            GraphicsPipelineInfo info{
-                .vertex = flat_material ? std::span<const u32>{SPRITE_MATERIAL_VERT}
-                                        : shapes[shape].vertex,
-                .fragment = flat_material ? sprite_fog_flat[program - FogFirstProgram]
-                                          : shapes[shape].pixels[program],
-                .color = g_scene_format,
-                .depth = g_depth_format,
-                .topology = shapes[shape].topology,
-                .depth_test = true,
-                .depth_write = false,
-                .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                .premultiplied_blend = true,
-                .clear_target_alpha = true,
-                .dynamic_depth_and_cull = true,
-                .push_constant_bytes = sizeof(DrawPush),
-                .set_layouts = draw_sets,
-            };
-            batch.Add(g_draws[shape * ProgramCount + program], info);
-            if (g_half) {
-                info.blend = &Over;
-                batch.Add(g_half_draws[shape * ProgramCount + program], info);
-            }
-        }
-    }
+    // Pass 1's draws replace the colour. They draw into the half target as they are, since it has
+    // the scene's format: they replace its colour and zero its alpha, so none of the scene shows
+    // through.
     constexpr vk::PipelineColorBlendAttachmentState Replace{
         .blendEnable = true,
         .srcColorBlendFactor = vk::BlendFactor::eOne,
@@ -735,31 +705,28 @@ void Build() {
         .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
                           vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA,
     };
-    for (u32 shape = 0; shape < ShapeCount; shape++) {
-        for (u32 program = 0; program < OpaquePrograms; program++) {
-            batch.Add(g_opaque[shape * OpaquePrograms + program],
-                      {
-                          .vertex = shapes[shape].vertex,
-                          .fragment = shapes[shape].pixels[program],
-                          .color = g_scene_format,
-                          .depth = g_depth_format,
-                          .topology = shapes[shape].topology,
-                          .depth_test = true,
-                          .depth_write = false,
-                          .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                          .blend = &Replace,
-                          .dynamic_depth_and_cull = true,
-                          .push_constant_bytes = sizeof(DrawPush),
-                          .set_layouts = draw_sets,
-                      });
+    // A fog sprite takes its material's values from the vertex program, once a corner. A ribbon
+    // cannot: its place on its curves changes along it.
+    const std::array<std::span<const u32>, FogEndProgram - FogFirstProgram> sprite_fog_flat{
+        SPRITE_FOG_FLAT_FRAG, SPRITE_FOG_SOFT_FLAT_FRAG, SPRITE_FOG_LIT_FLAT_FRAG,
+        SPRITE_FOG_LIT_SOFT_FLAT_FRAG};
+    // Each draw blends over the scene; with g_half also over the half target; and, where opaque is
+    // given, pass 1's pipeline replaces the colour.
+    const auto add_scene_draw = [&](GraphicsPipelineInfo info, Pipeline& full, Pipeline& half,
+                                    Pipeline* opaque) {
+        batch.Add(full, info);
+        if (g_half) {
+            info.blend = &Over;
+            batch.Add(half, info);
         }
-    }
-    const GraphicsPipelineInfo effect{
-        .vertex = PARTICLE_EFFECT_VERT,
-        .fragment = PARTICLE_EFFECT_FRAG,
+        if (opaque != nullptr) {
+            info.blend = &Replace;
+            batch.Add(*opaque, info);
+        }
+    };
+    GraphicsPipelineInfo info{
         .color = g_scene_format,
         .depth = g_depth_format,
-        .topology = vk::PrimitiveTopology::eTriangleList,
         .depth_test = true,
         .depth_write = false,
         .depth_compare = vk::CompareOp::eGreaterOrEqual,
@@ -769,18 +736,27 @@ void Build() {
         .push_constant_bytes = sizeof(DrawPush),
         .set_layouts = draw_sets,
     };
-    GraphicsPipelineInfo effect_opaque = effect;
-    effect_opaque.premultiplied_blend = false;
-    effect_opaque.clear_target_alpha = false;
-    effect_opaque.blend = &Replace;
-    batch.Add(g_effect, effect);
-    batch.Add(g_effect_opaque, effect_opaque);
+    for (u32 shape = 0; shape < ShapeCount; shape++) {
+        info.topology = shapes[shape].topology;
+        for (u32 program = 0; program < ProgramCount; program++) {
+            const bool flat_material = shape == static_cast<u32>(Scene::ParticleShape::Sprite) &&
+                                       program >= FogFirstProgram && program < FogEndProgram;
+            info.vertex =
+                flat_material ? std::span<const u32>{SPRITE_MATERIAL_VERT} : shapes[shape].vertex;
+            info.fragment = flat_material ? sprite_fog_flat[program - FogFirstProgram]
+                                          : shapes[shape].pixels[program];
+            const u32 index = shape * ProgramCount + program;
+            add_scene_draw(info, g_draws[index], g_half_draws[index],
+                           program < OpaquePrograms ? &g_opaque[shape * OpaquePrograms + program]
+                                                    : nullptr);
+        }
+    }
+    // Kind 4's effect meshes.
+    info.vertex = PARTICLE_EFFECT_VERT;
+    info.fragment = PARTICLE_EFFECT_FRAG;
+    info.topology = vk::PrimitiveTopology::eTriangleList;
+    add_scene_draw(info, g_effect, g_half_effect, &g_effect_opaque);
     if (g_half) {
-        // Pass 1's pipelines draw into the half target as they are, since it has the scene's
-        // format: they replace its colour and zero its alpha, so none of the scene shows through.
-        GraphicsPipelineInfo half_effect = effect;
-        half_effect.blend = &Over;
-        batch.Add(g_half_effect, half_effect);
         // The scene takes the target's colour plus its own times the target's alpha, and its
         // alpha turns 0 as under any particle.
         constexpr vk::PipelineColorBlendAttachmentState Composite{
@@ -905,62 +881,40 @@ void Build() {
         LOG_ERROR(Render_Vulkan, "GR2port particles: a surface program has no EndHelperBranches");
         return;
     }
-    const std::array<ProgramPair, Scene::ParticleSurfaceVariants> surface_programs{{
-        {PARTICLE_SURFACE_VERT, surface_pixels[0], vk::PrimitiveTopology::eTriangleList},
-        {PARTICLE_SURFACE_TANGENT_VERT, surface_pixels[1], vk::PrimitiveTopology::eTriangleList},
-        {PARTICLE_SURFACE_COLOR_VERT, surface_pixels[2], vk::PrimitiveTopology::eTriangleList},
-        {PARTICLE_SURFACE_TANGENT_COLOR_VERT, surface_pixels[3],
-         vk::PrimitiveTopology::eTriangleList},
-    }};
-    for (u32 i = 0; i < Scene::ParticleSurfaceVariants; i++) {
-        batch.Add(g_surface_pipelines[i], {
-                                              .vertex = surface_programs[i].vertex,
-                                              .fragment = surface_programs[i].fragment,
-                                              .colors = World::SurfaceFormats,
-                                              .depth = g_depth_format,
-                                              .topology = surface_programs[i].topology,
-                                              .depth_test = true,
-                                              .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                                              .dynamic_depth_and_cull = true,
-                                              .push_constant_bytes = sizeof(SurfacePush),
-                                              .set_layouts = draw_sets,
-                                          });
-    }
+    GraphicsPipelineInfo surface{
+        .colors = World::SurfaceFormats,
+        .depth = g_depth_format,
+        .depth_test = true,
+        .depth_compare = vk::CompareOp::eGreaterOrEqual,
+        .dynamic_depth_and_cull = true,
+        .push_constant_bytes = sizeof(SurfacePush),
+        .set_layouts = draw_sets,
+    };
+    const auto add_surface = [&](u32 index, std::span<const u32> vertex,
+                                 std::span<const u32> fragment) {
+        surface.vertex = vertex;
+        surface.fragment = fragment;
+        batch.Add(g_surface_pipelines[index], surface);
+    };
+    add_surface(0, PARTICLE_SURFACE_VERT, surface_pixels[0]);
+    add_surface(1, PARTICLE_SURFACE_TANGENT_VERT, surface_pixels[1]);
+    add_surface(2, PARTICLE_SURFACE_COLOR_VERT, surface_pixels[2]);
+    add_surface(3, PARTICLE_SURFACE_TANGENT_COLOR_VERT, surface_pixels[3]);
+    add_surface(Scene::ParticleSurfaceGem, PARTICLE_GEM_VERT, gem_pixels);
+    // The shapes' G-buffer programs take the draws' push constants.
+    surface.push_constant_bytes = sizeof(DrawPush);
     const std::array<std::span<const u32>, 2> sprite_gbuffer{SPRITE_GBUFFER_FRAG,
                                                              SPRITE_GBUFFER_SOFT_FRAG};
     const std::array<std::span<const u32>, 2> model_gbuffer{SPRITE_GBUFFER_FRAG,
                                                             MODEL_GBUFFER_SOFT_FRAG};
     for (u32 shape = 0; shape < ShapeCount; shape++) {
         const bool model = shape == static_cast<u32>(Scene::ParticleShape::Model);
+        surface.topology = shapes[shape].topology;
         for (u32 soft = 0; soft < 2; soft++) {
-            batch.Add(g_surface_pipelines[Scene::ParticleSurfaceVariants + shape * 2 + soft],
-                      {
-                          .vertex = shapes[shape].vertex,
-                          .fragment = model ? model_gbuffer[soft] : sprite_gbuffer[soft],
-                          .colors = World::SurfaceFormats,
-                          .depth = g_depth_format,
-                          .topology = shapes[shape].topology,
-                          .depth_test = true,
-                          .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                          .dynamic_depth_and_cull = true,
-                          .push_constant_bytes = sizeof(DrawPush),
-                          .set_layouts = draw_sets,
-                      });
+            add_surface(Scene::ParticleSurfaceVariants + shape * 2 + soft, shapes[shape].vertex,
+                        model ? model_gbuffer[soft] : sprite_gbuffer[soft]);
         }
     }
-    batch.Add(g_surface_pipelines[Scene::ParticleSurfaceGem],
-              {
-                  .vertex = PARTICLE_GEM_VERT,
-                  .fragment = gem_pixels,
-                  .colors = World::SurfaceFormats,
-                  .depth = g_depth_format,
-                  .topology = vk::PrimitiveTopology::eTriangleList,
-                  .depth_test = true,
-                  .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                  .dynamic_depth_and_cull = true,
-                  .push_constant_bytes = sizeof(SurfacePush),
-                  .set_layouts = draw_sets,
-              });
     const bool built = batch.Build();
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now() - start)
