@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's particle pixel program 0x1bc252c, a sprite in the fog passes: as sprite_plain.frag,
-// with the colour through the fog before it is premultiplied.
+// The game's particle pixel programs 0x1bc252c, a sprite in the fog passes, and 0x1bdcae8, a
+// model: as sprite_plain.frag, with the colour through the fog before it is premultiplied.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 

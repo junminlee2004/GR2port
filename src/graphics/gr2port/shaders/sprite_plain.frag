@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's particle pixel program 0x1bc0d3c, a sprite: its four maps mixed by the combiner,
-// times the particle's colour and alpha, faded by the depth behind it and coloured by its curve.
+// The game's particle pixel programs 0x1bc0d3c, a sprite, and 0x1bedeb0, a model: the four maps
+// mixed by the combiner, times the particle's colour and alpha, faded by the depth behind it and
+// coloured by its curve.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 

@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's particle pixel program 0x1bd1414, a sprite in the G-buffer pass: as
-// sprite_plain.frag, with the particle's normal packed into the second target and fixed values in
-// the third.
+// The game's particle pixel programs 0x1bd1414, a sprite in the G-buffer pass, and 0x1bec5e8, a
+// model: as sprite_plain.frag, with the particle's normal packed into the second target and fixed
+// values in the third.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 

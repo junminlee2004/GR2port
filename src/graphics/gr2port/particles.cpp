@@ -41,15 +41,12 @@
 #include "graphics/gr2port/shaders/model_blur_soft_frag.h"
 #include "graphics/gr2port/shaders/model_distortion_frag.h"
 #include "graphics/gr2port/shaders/model_distortion_soft_frag.h"
-#include "graphics/gr2port/shaders/model_fog_frag.h"
 #include "graphics/gr2port/shaders/model_fog_lit_frag.h"
 #include "graphics/gr2port/shaders/model_fog_lit_soft_frag.h"
 #include "graphics/gr2port/shaders/model_fog_soft_frag.h"
-#include "graphics/gr2port/shaders/model_gbuffer_frag.h"
 #include "graphics/gr2port/shaders/model_gbuffer_soft_frag.h"
 #include "graphics/gr2port/shaders/model_lit_frag.h"
 #include "graphics/gr2port/shaders/model_lit_soft_frag.h"
-#include "graphics/gr2port/shaders/model_plain_frag.h"
 #include "graphics/gr2port/shaders/model_plain_soft_frag.h"
 #include "graphics/gr2port/shaders/model_shadow_budget_vert.h"
 #include "graphics/gr2port/shaders/model_shadow_vert.h"
@@ -659,8 +656,8 @@ void Build() {
         SPRITE_DISTORTION_SOFT_FRAG, SPRITE_BLUR_FRAG,         SPRITE_BLUR_SOFT_FRAG,
     };
     const Programs model_pixels{
-        MODEL_PLAIN_FRAG,           MODEL_PLAIN_SOFT_FRAG,   MODEL_LIT_FRAG,
-        MODEL_LIT_SOFT_FRAG,        MODEL_FOG_FRAG,          MODEL_FOG_SOFT_FRAG,
+        SPRITE_PLAIN_FRAG,          MODEL_PLAIN_SOFT_FRAG,   MODEL_LIT_FRAG,
+        MODEL_LIT_SOFT_FRAG,        SPRITE_FOG_FRAG,         MODEL_FOG_SOFT_FRAG,
         MODEL_FOG_LIT_FRAG,         MODEL_FOG_LIT_SOFT_FRAG, MODEL_DISTORTION_FRAG,
         MODEL_DISTORTION_SOFT_FRAG, MODEL_BLUR_FRAG,         MODEL_BLUR_SOFT_FRAG,
     };
@@ -936,7 +933,7 @@ void Build() {
     }
     const std::array<std::span<const u32>, 2> sprite_gbuffer{SPRITE_GBUFFER_FRAG,
                                                              SPRITE_GBUFFER_SOFT_FRAG};
-    const std::array<std::span<const u32>, 2> model_gbuffer{MODEL_GBUFFER_FRAG,
+    const std::array<std::span<const u32>, 2> model_gbuffer{SPRITE_GBUFFER_FRAG,
                                                             MODEL_GBUFFER_SOFT_FRAG};
     for (u32 shape = 0; shape < ShapeCount; shape++) {
         const bool model = shape == static_cast<u32>(Scene::ParticleShape::Model);
