@@ -24,15 +24,8 @@ layout(buffer_reference, std430, buffer_reference_align = 4) buffer Row {
     uvec4 row;
 };
 
-// Tables the program only reads, so loads of values a wave shares can be scalar loads.
-layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer TableWords {
-    uint words[];
-};
-layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer TableRow {
-    uvec4 row;
-};
 layout(push_constant) uniform Push {
-    Address effect_in_address;
+    Address effect_address;
     Address description_address;
     Address particle_out_address;
     Address emitter_out_address;
@@ -43,35 +36,7 @@ layout(push_constant) uniform Push {
 
 #define POOL_DESCRIPTIONS description_address
 #include "particle_pools.glsl"
-
-// The records' offsets are 32 bits, so each table's base stays one value for every lane.
-uint EffectWord(uint effect, uint word) {
-    const uint value =
-        TableWords(AddressAt(effect_in_address, min(effect, EffectCount - 1u) * 192u)).words[word];
-    return effect < EffectCount ? value : 0u;
-}
-
-float EffectFloat(uint effect, uint word) {
-    return uintBitsToFloat(EffectWord(effect, word));
-}
-
-uint DescriptionWord(uint description, uint word) {
-    const uint value =
-        TableWords(AddressAt(description_address, min(description, DescriptionCount - 1u) * 256u))
-            .words[word];
-    return description < DescriptionCount ? value : 0u;
-}
-
-float DescriptionFloat(uint description, uint word) {
-    return uintBitsToFloat(DescriptionWord(description, word));
-}
-
-vec4 DescriptionVector(uint description, uint word) {
-    const Address record =
-        AddressAt(description_address, min(description, DescriptionCount - 1u) * 256u);
-    const uvec4 words = TableRow(AddressAt(record, 4u * word)).row;
-    return uintBitsToFloat(description < DescriptionCount ? words : uvec4(0u));
-}
+#include "particle_records.glsl"
 
 uint EmitterWord(uint emitter, uint word) {
     const uint emitters = PoolEmitters();
@@ -340,7 +305,7 @@ vec4 ParentTurn(uint mode, vec4 t) {
 void main() {
     uint object = gl_GlobalInvocationID.x;
     if (!IsNull(active_address)) {
-        TableWords listing = TableWords(active_address);
+        RecordWords listing = RecordWords(active_address);
         if (object >= listing.words[0]) {
             return;
         }

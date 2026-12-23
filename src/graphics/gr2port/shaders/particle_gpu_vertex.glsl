@@ -7,17 +7,9 @@
 
 #extension GL_EXT_buffer_reference : require
 #include "address.glsl"
+#include "particle_records.glsl"
 #include "game_math.glsl"
 #include "game_turns.glsl"
-
-layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer RecordWords {
-    uint words[];
-};
-
-// Four words of a record as one load.
-layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer RecordRow {
-    uvec4 row;
-};
 
 layout(set = 1, binding = 0) uniform texture2D curve_texture;
 layout(set = 1, binding = 1) uniform sampler curve_sampler;
@@ -28,12 +20,8 @@ uint draw_index;
 layout(location = 15) flat out uint draw_index;
 #endif
 
-// Record sizes in bytes: the draw, a particle, an emitter, a description and an effect.
+// A draw's size in bytes.
 const uint ParticleDrawBytes = 1216u;
-const uint ParticleBytes = 64u;
-const uint EmitterBytes = 128u;
-const uint DescriptionBytes = 256u;
-const uint EffectBytes = 192u;
 
 // The draw's words (PfxBufferCommon: c_viewMat at 0, c_projMat at 16, c_clipPlane at 68,
 // c_materialAttr at 72, c_index.x (the first particle) at 80, c_gpufxUsed.w (the first
@@ -58,25 +46,6 @@ uint LiveInstance(uint local) {
 }
 #endif
 
-// Word `word` of record `index` of `size` bytes at `address`, as the game addresses it. The
-// record's offset is 32 bits, so the base stays one value for every lane.
-uint RecordWord(Address address, uint index, uint size, uint word) {
-    return RecordWords(AddressAt(address, index * size)).words[word];
-}
-
-// Word `word` of record `index` of a table of `count`: 0 past the table, as the game's buffer
-// loads past their records give.
-uint TableWord(Address address, uint index, uint count, uint size, uint word) {
-    const uint value = RecordWord(address, min(index, count - 1u), size, word);
-    return index < count ? value : 0u;
-}
-
-vec4 TableVector(Address address, uint index, uint count, uint size, uint word) {
-    const Address at = AddressAt(address, min(index, count - 1u) * size);
-    const uvec4 value = RecordRow(AddressAt(at, 4u * word)).row;
-    return uintBitsToFloat(index < count ? value : uvec4(0u));
-}
-
 uint ParticleWord(uint particle, uint word) {
     return TableWord(particle_address, particle, PoolParticles(), ParticleBytes, word);
 }
@@ -99,18 +68,6 @@ float EmitterFloat(uint emitter, uint word) {
 
 vec4 EmitterVector(uint emitter, uint word) {
     return TableVector(emitter_address, emitter, PoolEmitters(), EmitterBytes, word);
-}
-
-uint DescriptionWord(uint description, uint word) {
-    return TableWord(description_address, description, DescriptionCount, DescriptionBytes, word);
-}
-
-float DescriptionFloat(uint description, uint word) {
-    return uintBitsToFloat(DescriptionWord(description, word));
-}
-
-uint EffectWord(uint effect, uint word) {
-    return TableWord(effect_address, effect, EffectCount, EffectBytes, word);
 }
 
 uint MaterialWord(uint material, uint word) {

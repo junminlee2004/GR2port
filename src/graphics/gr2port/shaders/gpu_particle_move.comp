@@ -19,16 +19,6 @@ layout(local_size_x = 64) in;
 layout(set = 0, binding = 0) uniform texture2D depth_texture;
 layout(set = 0, binding = 1) uniform sampler depth_sampler;
 
-// Read-only, so that loads of values the wave shares can be scalar loads.
-layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Words {
-    uint words[];
-};
-
-// Four words of a record as one load.
-layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Row {
-    uvec4 row;
-};
-
 // Four words of an out particle or path as one store: the only memory the program writes.
 layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer OutRow {
     uvec4 row;
@@ -36,7 +26,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer Ou
 layout(push_constant) uniform Push {
     Address particle_in_address;
     Address emitter_in_address;
-    Address effect_in_address;
+    Address effect_address;
     Address description_address;
     Address particle_out_address;
     // The scene's constants: the view projection (words 0 to 15), its inverse (16 to 31), the
@@ -55,10 +45,11 @@ layout(push_constant) uniform Push {
 
 #define POOL_DESCRIPTIONS description_address
 #include "particle_pools.glsl"
+#include "particle_records.glsl"
 #include "game_turns.glsl"
 
 uint SceneWord(uint word) {
-    return Words(per_scene_address).words[word];
+    return RecordWords(per_scene_address).words[word];
 }
 
 float med3(float a, float b, float c) {
@@ -81,33 +72,8 @@ float SceneFloat(uint word) {
     return uintBitsToFloat(SceneWord(word));
 }
 
-// The records' offsets are 32 bits, so each table's base stays one value for every lane.
-uint EffectWord(uint effect, uint word) {
-    const uint value =
-        Words(AddressAt(effect_in_address, min(effect, EffectCount - 1u) * 192u)).words[word];
-    return effect < EffectCount ? value : 0u;
-}
-
-float EffectFloat(uint effect, uint word) {
-    return uintBitsToFloat(EffectWord(effect, word));
-}
-
-uint DescriptionWord(uint description, uint word) {
-    const Address record =
-        AddressAt(description_address, min(description, DescriptionCount - 1u) * 256u);
-    const uint value = Words(record).words[word];
-    return description < DescriptionCount ? value : 0u;
-}
-
-float DescriptionFloat(uint description, uint word) {
-    return uintBitsToFloat(DescriptionWord(description, word));
-}
-
 uint EmitterWord(uint emitter, uint word) {
-    const uint emitters = PoolEmitters();
-    const uint value =
-        Words(AddressAt(emitter_in_address, min(emitter, emitters - 1u) * 128u)).words[word];
-    return emitter < emitters ? value : 0u;
+    return TableWord(emitter_in_address, emitter, PoolEmitters(), EmitterBytes, word);
 }
 
 float EmitterFloat(uint emitter, uint word) {
@@ -115,17 +81,11 @@ float EmitterFloat(uint emitter, uint word) {
 }
 
 vec4 EmitterVector(uint emitter, uint word) {
-    const uint emitters = PoolEmitters();
-    const Address record = AddressAt(emitter_in_address, min(emitter, emitters - 1u) * 128u);
-    const uvec4 words = Row(AddressAt(record, 4u * word)).row;
-    return uintBitsToFloat(emitter < emitters ? words : uvec4(0u));
+    return TableVector(emitter_in_address, emitter, PoolEmitters(), EmitterBytes, word);
 }
 
 uvec4 ParticleWords(uint particle, uint word) {
-    const uint particles = PoolParticles();
-    const Address record = AddressAt(particle_in_address, min(particle, particles - 1u) * 64u);
-    const uvec4 words = Row(AddressAt(record, 4u * word)).row;
-    return particle < particles ? words : uvec4(0u);
+    return TableRow(particle_in_address, particle, PoolParticles(), ParticleBytes, word);
 }
 
 vec4 ParticleVector(uint particle, uint word) {
@@ -146,7 +106,7 @@ void SetOutVector(uint particle, uint word, vec4 value) {
 vec3 PathEnd(uint particle) {
     const uint particles = PoolParticles();
     const uvec4 words =
-        Row(AddressAt(path_in_address, min(particle, particles - 1u) * 16u)).row;
+        RecordRow(AddressAt(path_in_address, min(particle, particles - 1u) * 16u)).row;
     return uintBitsToFloat(particle < particles ? words.xyz : uvec3(0u));
 }
 
@@ -1222,12 +1182,13 @@ void WindEffector(uint effector, uint effect, DepthView view, inout vec3 moved,
 // word of a 16-byte record.
 uint NoisePerm(uint index) {
     // The table holds 512 permutation records; an index past them reads 0.
-    const uint value = Words(AddressAt(noise_address, (32u + min(index, 511u)) * 16u)).words[0];
+    const uint value =
+        RecordWords(AddressAt(noise_address, (32u + min(index, 511u)) * 16u)).words[0];
     return index < 512u ? value : 0u;
 }
 
 vec4 NoiseGradient(uint index) {
-    return uintBitsToFloat(Row(AddressAt(noise_address, index * 16u)).row);
+    return uintBitsToFloat(RecordRow(AddressAt(noise_address, index * 16u)).row);
 }
 
 // The game's float to int: NaN gives 0, the rest clamps to the int range.

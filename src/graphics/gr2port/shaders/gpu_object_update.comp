@@ -15,23 +15,13 @@ layout(local_size_x = 64) in;
 layout(set = 0, binding = 0) uniform texture2D curve_texture;
 layout(set = 0, binding = 1) uniform sampler curve_sampler;
 
-// Tables the program only reads, so loads of values a wave shares can be scalar loads.
-layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Words {
-    uint words[];
-};
-
-// Four words of a record as one load.
-layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Row {
-    uvec4 row;
-};
-
 // Four words of an out object as one store: the only memory the program writes.
 layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer OutRow {
     uvec4 row;
 };
 layout(push_constant) uniform Push {
     Address emitter_in_address;
-    Address effect_in_address;
+    Address effect_address;
     // Two words an object: its owner's effect and description.
     Address owner_in_address;
     Address description_address;
@@ -42,32 +32,19 @@ layout(push_constant) uniform Push {
 
 #define POOL_DESCRIPTIONS description_address
 #include "particle_pools.glsl"
+#include "particle_records.glsl"
 
-const uint ObjectBytes = 128u;
-const uint EffectBytes = 192u;
-const uint DescriptionBytes = 256u;
-
-// The record's offset is 32 bits, so the table's base stays one value for every lane.
-uint Word(Address address, uint record, uint size, uint byte_offset) {
-    const uint count = RecordsOfSize(size);
-    const uint value =
-        Words(AddressAt(address, min(record, count - 1u) * size)).words[byte_offset >> 2];
-    return record < count ? value : 0u;
+// Words of an object, an emitter's record.
+uint ObjectWord(uint object, uint word) {
+    return TableWord(emitter_in_address, object, RecordsOfSize(EmitterBytes), EmitterBytes, word);
 }
 
-float Float(Address address, uint record, uint size, uint byte_offset) {
-    return uintBitsToFloat(Word(address, record, size, byte_offset));
+uvec4 ObjectRow(uint object, uint word) {
+    return TableRow(emitter_in_address, object, RecordsOfSize(EmitterBytes), EmitterBytes, word);
 }
 
-uvec4 Words4(Address address, uint record, uint size, uint byte_offset) {
-    const uint count = RecordsOfSize(size);
-    const Address at = AddressAt(address, min(record, count - 1u) * size);
-    const uvec4 value = Row(AddressAt(at, byte_offset)).row;
-    return record < count ? value : uvec4(0u);
-}
-
-vec4 Vector(Address address, uint record, uint size, uint byte_offset) {
-    return uintBitsToFloat(Words4(address, record, size, byte_offset));
+vec4 ObjectVector(uint object, uint word) {
+    return uintBitsToFloat(ObjectRow(object, word));
 }
 
 #include "particle_curves.glsl"
@@ -81,7 +58,7 @@ vec4 DescriptionCurve(uint curve, float s) {
 void main() {
     uint object = gl_GlobalInvocationID.x;
     if (!IsNull(active_address)) {
-        Words listing = Words(active_address);
+        RecordWords listing = RecordWords(active_address);
         if (object >= listing.words[0]) {
             return;
         }
@@ -91,21 +68,20 @@ void main() {
     if (object >= PoolEmitters()) {
         return;
     }
-    const Address in_address = emitter_in_address;
-    const uint effect = Words(AddressAt(owner_in_address, object * 8u)).words[0];
-    vec4 place = Vector(in_address, object, ObjectBytes, 0u);
-    vec4 turn = Vector(in_address, object, ObjectBytes, 16u);
-    uvec4 owner_words = uvec4(Word(in_address, object, ObjectBytes, 32u), effect, DeadMark, 0u);
-    uvec4 seed_words = Words4(in_address, object, ObjectBytes, 48u);
-    vec4 past_place = Vector(in_address, object, ObjectBytes, 64u);
-    vec4 past_turn = Vector(in_address, object, ObjectBytes, 80u);
-    vec4 tint = Vector(in_address, object, ObjectBytes, 96u);
-    uint hold = Word(in_address, object, ObjectBytes, 112u);
+    const uint effect = RecordWords(AddressAt(owner_in_address, object * 8u)).words[0];
+    vec4 place = ObjectVector(object, 0u);
+    vec4 turn = ObjectVector(object, 4u);
+    uvec4 owner_words = uvec4(ObjectWord(object, 8u), effect, DeadMark, 0u);
+    uvec4 seed_words = ObjectRow(object, 12u);
+    vec4 past_place = ObjectVector(object, 16u);
+    vec4 past_turn = ObjectVector(object, 20u);
+    vec4 tint = ObjectVector(object, 24u);
+    uint hold = ObjectWord(object, 28u);
     if (effect != 0u) {
-        const uint description = Words(AddressAt(owner_in_address, object * 8u)).words[1];
-        const uvec3 last = Words4(in_address, object, ObjectBytes, 36u).xyz;
-        const uint mode = Word(description_address, description, DescriptionBytes, 16u);
-        const uint description_seed = Word(description_address, description, DescriptionBytes, 28u);
+        const uint description = RecordWords(AddressAt(owner_in_address, object * 8u)).words[1];
+        const uvec3 last = ObjectRow(object, 9u).xyz;
+        const uint mode = DescriptionWord(description, 4u);
+        const uint description_seed = DescriptionWord(description, 7u);
         bool valid;
         vec4 keep_place = past_place;
         vec4 keep_turn = past_turn;
@@ -115,7 +91,7 @@ void main() {
             if (mode != 0u) {
                 owner_words = uvec4(description, effect, last.y, last.z);
                 seed_words.y = mode;
-                seed_words.x = Word(description_address, description, DescriptionBytes, 24u);
+                seed_words.x = DescriptionWord(description, 6u);
                 seed_words.z = description_seed;
                 valid = true;
                 if (effect != last.x) {
@@ -133,7 +109,7 @@ void main() {
             valid = true;
             keep_place = place;
             keep_turn = turn;
-            seed_words.x = Word(effect_in_address, effect, EffectBytes, 152u) + description_seed;
+            seed_words.x = EffectWord(effect, 38u) + description_seed;
             if (effect != last.x) {
                 owner_words.zw = uvec2(0x12fd1u, 0x4797e880u);
                 valid = false;
@@ -149,13 +125,13 @@ void main() {
         if (valid) {
             // The effect's two keys: places (with the scale in w) and turns, and its frame and
             // time; the description's time range, frame count and flags.
-            const uint frame = Word(effect_in_address, effect, EffectBytes, 144u);
-            const float time = Float(effect_in_address, effect, EffectBytes, 148u);
-            const vec4 place_a = Vector(effect_in_address, effect, EffectBytes, 0u);
-            const vec4 place_b = Vector(effect_in_address, effect, EffectBytes, 64u);
-            const vec4 turn_a = Vector(effect_in_address, effect, EffectBytes, 32u);
-            const vec4 turn_b = Vector(effect_in_address, effect, EffectBytes, 96u);
-            const vec4 range = Vector(description_address, description, DescriptionBytes, 0u);
+            const uint frame = EffectWord(effect, 36u);
+            const float time = EffectFloat(effect, 37u);
+            const vec4 place_a = EffectVector(effect, 0u);
+            const vec4 place_b = EffectVector(effect, 16u);
+            const vec4 turn_a = EffectVector(effect, 8u);
+            const vec4 turn_b = EffectVector(effect, 24u);
+            const vec4 range = DescriptionVector(description, 0u);
             const uint frames = floatBitsToUint(range.z);
             const uint flags = floatBitsToUint(range.w);
             hold = frame;
@@ -202,8 +178,8 @@ void main() {
             // blended, negated where they point apart, unit length) and the offset curve.
             const float s =
                 (time - range.x) * (1.0 / (uintBitsToFloat(0x3727c5acu) + (range.y - range.x)));
-            const uint set = Word(effect_in_address, effect, EffectBytes, 180u) << 6;
-            const uint turn_curve = Word(description_address, description, DescriptionBytes, 180u);
+            const uint set = EffectWord(effect, 45u) << 6;
+            const uint turn_curve = DescriptionWord(description, 45u);
             vec4 curve_turn = vec4(0.0, 0.0, 0.0, 1.0);
             vec4 offset = vec4(0.0, 0.0, 0.0, 1.0);
             if (turn_curve != 0u) {
@@ -267,18 +243,18 @@ void main() {
             if (mode != 1u) {
                 // The description's three more curves (words 46, 48 and 47), or its words 20,
                 // 28 and 32 without them.
-                const uint curve_a = Word(description_address, description, DescriptionBytes, 184u);
-                past_place = Vector(description_address, description, DescriptionBytes, 80u);
+                const uint curve_a = DescriptionWord(description, 46u);
+                past_place = DescriptionVector(description, 20u);
                 if (curve_a != 0u) {
                     past_place = DescriptionCurve(curve_a + set, s);
                 }
-                const uint curve_b = Word(description_address, description, DescriptionBytes, 192u);
-                past_turn = Vector(description_address, description, DescriptionBytes, 112u);
+                const uint curve_b = DescriptionWord(description, 48u);
+                past_turn = DescriptionVector(description, 28u);
                 if (curve_b != 0u) {
                     past_turn = DescriptionCurve(curve_b + set, s);
                 }
-                const uint curve_c = Word(description_address, description, DescriptionBytes, 188u);
-                tint = Vector(description_address, description, DescriptionBytes, 128u);
+                const uint curve_c = DescriptionWord(description, 47u);
+                tint = DescriptionVector(description, 32u);
                 if (curve_c != 0u) {
                     tint = DescriptionCurve(curve_c + set, s);
                 }
@@ -293,10 +269,9 @@ void main() {
         }
     }
     // The record's last three words: a four-word read here would pass the record's end.
-    const uvec3 tail = uvec3(Word(in_address, object, ObjectBytes, 116u),
-                             Word(in_address, object, ObjectBytes, 120u),
-                             Word(in_address, object, ObjectBytes, 124u));
-    const Address out_address = AddressAt(emitter_out_address, object * ObjectBytes);
+    const uvec3 tail =
+        uvec3(ObjectWord(object, 29u), ObjectWord(object, 30u), ObjectWord(object, 31u));
+    const Address out_address = AddressAt(emitter_out_address, object * EmitterBytes);
     OutRow(out_address).row = floatBitsToUint(place);
     OutRow(AddressAt(out_address, 16u)).row = floatBitsToUint(turn);
     OutRow(AddressAt(out_address, 32u)).row = owner_words;
