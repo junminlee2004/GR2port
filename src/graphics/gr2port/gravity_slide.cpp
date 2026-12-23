@@ -46,6 +46,11 @@ constexpr Hooks::Entry PullMore{0x8b8719, 8, {0xc5, 0xf8, 0x59, 0x05, 0xaf, 0x9f
 constexpr VAddr PullMoreShare = 0x18426d0;
 constexpr VAddr PullNext = PullMore.address + PullMore.size;
 
+// The slide's flag, at r13, of the frame in which Kat lands from a jump. The point is then the
+// step's motion from her speed in the air: the game has cut the velocity for the landing already,
+// and going to that point undoes the cut.
+constexpr u32 Landing = 0x285;
+
 // vsubps xmm1, xmm1, [r14 + 0x5f20] subtracts the position from the point, for the speed the game
 // keeps along the new direction.
 constexpr Hooks::Entry KeptMotion{
@@ -100,6 +105,21 @@ constexpr VAddr SteeringKept = 0x1f7c8e0;
 constexpr Hooks::Entry Lean{0x8b96f3, 6, {0xc4, 0xe3, 0x79, 0x04, 0xc8, 0x00}};
 constexpr VAddr LeanNext = Lean.address + Lean.size;
 
+// FUN_008af9d0, how the ground turns Kat in a slide: while a count is not 0, the ground
+// turns her about five times faster. A test in each frame raises it or sets it to 0. If it is 0,
+// the ground has to be within 25 degrees of her up direction: mov eax, [rbx + 0x5550]. If not, the
+// contact must not be a step from the last one, compared to the way between them. vmulps xmm3,
+// xmm2, xmm4 and vpermilps xmm5, xmm3, 0 start that, with the last contact and its normal, moved
+// with the ground, in xmm4 and xmm2.
+constexpr Hooks::Entry Stick{0x8b12de, 6, {0x8b, 0x83, 0x50, 0x55, 0x00, 0x00}};
+constexpr Hooks::Entry StayStuck{
+    0x8b11b3, 10, {0xc5, 0xe8, 0x59, 0xdc, 0xc4, 0xe3, 0x79, 0x04, 0xeb, 0x00}};
+constexpr VAddr AfterStickTest = 0x8b13d3;
+constexpr u32 LastContact = 0x180;
+constexpr u32 LastNormal = 0x190;
+// The game compares this field of Kat with 0 before StayStuck and uses the flags after it.
+constexpr u32 SpecialForm = 0x5e44;
+
 // FUN_00bc5cb0, the job that breaks a panel of glass after Kat touches it: vmovss [rcx + 0x18],
 // xmm0 stores the job's time. The game does not read xmm0 again.
 constexpr Hooks::Entry BreakTime{0xbc5f97, 5, {0xc5, 0xfa, 0x11, 0x41, 0x18}};
@@ -114,7 +134,7 @@ constexpr float BreakFrames = 2.0f;
 constexpr u32 KeptBytes = 0xa0;
 
 // The stubs and their constants.
-constexpr size_t StubBytes = 900;
+constexpr size_t StubBytes = 1100;
 
 } // namespace
 
@@ -202,9 +222,14 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     // the gap. The point and the position become the step's motion and zero, because a slow
     // slide's velocity rebuilt from positions stops growing at high frame rates, from rounding.
     const auto pull = [&](VAddr share) {
+        Xbyak::Label moved;
         const void* stub = c.getCurr();
+        c.vsubps(xmm1, xmm1, xmm2);
+        c.cmp(byte[r13 + Landing], 0);
+        c.jne(moved);
         c.vbroadcastss(xmm1, dword[rip + code(StepTime)]);
         c.vmulps(xmm1, xmm1, xmm13);
+        c.L(moved);
         c.vxorps(xmm2, xmm2, xmm2);
         c.vbroadcastss(xmm3, dword[rip + code(FrameShare)]);
         c.vmulps(xmm0, xmm0, xmm3);
@@ -304,6 +329,33 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     c.vshufps(xmm1, xmm0, xmm0, 0);
     c.jmp(code(LeanNext));
 
+    // The way between two contacts is that of a 30 fps frame: over the shorter way of a high frame
+    // rate's frame, a low kerb was a step, and the slide lost its hold on the ground.
+    const void* stick = c.getCurr();
+    c.test(byte[rip + code(WholeFrame)], 1);
+    c.jz(code(AfterStickTest));
+    c.db(Stick.bytes.data(), Stick.size);
+    c.jmp(code(Stick.address + Stick.size));
+
+    Xbyak::Label whole_frame;
+    const void* stay_stuck = c.getCurr();
+    c.test(byte[rip + code(WholeFrame)], 1);
+    c.jnz(whole_frame);
+    c.vmovaps(xword[r14 + LastContact], xmm4);
+    c.vmovaps(xword[r14 + LastNormal], xmm2);
+    c.jmp(code(AfterStickTest));
+    c.L(whole_frame);
+    c.db(StayStuck.bytes.data(), StayStuck.size);
+    c.cmp(dword[rbx + SpecialForm], 0);
+    c.jmp(code(StayStuck.address + StayStuck.size));
+
+    if (Settings::Get().game.frame_rate > 30 &&
+        (Hooks::Replace(module_base, Stick, c, capacity, stick) != Hooks::Result::Hooked ||
+         Hooks::Replace(module_base, StayStuck, c, capacity, stay_stuck) !=
+             Hooks::Result::Hooked)) {
+        LOG_ERROR(Render_Vulkan, "GR2port: the gravity slide's hold is not the expected code");
+        return;
+    }
     if (Hooks::Replace(module_base, LookAhead, c, capacity, look_ahead) != Hooks::Result::Hooked ||
         Hooks::Replace(module_base, PullLess, c, capacity, pull_less) != Hooks::Result::Hooked ||
         Hooks::Replace(module_base, PullMore, c, capacity, pull_more) != Hooks::Result::Hooked ||

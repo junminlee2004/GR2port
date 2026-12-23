@@ -415,3 +415,6 @@
 0x861aef 6
 # field_of_view.cpp MoveEffect: the entry of the effects' move, which the camera manager's screen effects take
 0xd6a470 6
+# gravity_slide.cpp StayStuck, Stick: the test that keeps a slide on the ground
+0x8b11b3 10
+0x8b12de 6
