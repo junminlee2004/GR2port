@@ -351,18 +351,6 @@ u64 PS4_SYSV_ABI OnEndMap(u64 map) {
     return Core::Recompiled::Call(g_end_map, map);
 }
 
-template <typename Function>
-bool Replace(VAddr module_base, const Hooks::Entry& entry, Xbyak::CodeGenerator& c, size_t capacity,
-             Function target, Function& original) {
-    const void* trampoline = nullptr;
-    if (Hooks::Replace(module_base, entry, c, capacity, reinterpret_cast<const void*>(target),
-                       &trampoline) != Hooks::Result::Hooked) {
-        return false;
-    }
-    original = reinterpret_cast<Function>(const_cast<void*>(trampoline));
-    return true;
-}
-
 } // namespace
 
 u64 FindText(u64 texts, const char* key, GraphicsMenu::FindTextFunction find) {
@@ -387,11 +375,11 @@ void AfterDrawClip(u64 handle, u64 context, GraphicsMenu::DrawFunction draw) {
 
 void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     // The map's frame makes the row, so its hook goes on last.
-    if (!Replace(module_base, OpenList, c, capacity, &OnOpenList, g_open_list) ||
-        !Replace(module_base, EndMap, c, capacity, &OnEndMap, g_end_map) ||
+    if (!Hooks::Replace(module_base, OpenList, c, capacity, &OnOpenList, g_open_list) ||
+        !Hooks::Replace(module_base, EndMap, c, capacity, &OnEndMap, g_end_map) ||
         Hooks::Replace(module_base, MoveSelection, c, capacity,
                        reinterpret_cast<const void*>(&OnMoveSelection)) != Hooks::Result::Hooked ||
-        !Replace(module_base, UpdateMap, c, capacity, &OnUpdateMap, g_update_map)) {
+        !Hooks::Replace(module_base, UpdateMap, c, capacity, &OnUpdateMap, g_update_map)) {
         LOG_ERROR(Render_Vulkan, "GR2port: a map menu function is not the expected code");
         return;
     }

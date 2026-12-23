@@ -84,13 +84,10 @@ void PS4_SYSV_ABI RunTask(u64 job, u32) {
 } // namespace
 
 void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
-    const void* original = nullptr;
-    if (!Hooks::Hooked(Hooks::Replace(module_base, Task, c, capacity,
-                                      reinterpret_cast<const void*>(&RunTask), &original))) {
+    if (!Hooks::Replace(module_base, Task, c, capacity, &RunTask, g_original)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the render entry task is not the expected code");
         return;
     }
-    g_original = reinterpret_cast<TaskFunction>(const_cast<void*>(original));
 }
 
 } // namespace Gr2Port::RenderEntries

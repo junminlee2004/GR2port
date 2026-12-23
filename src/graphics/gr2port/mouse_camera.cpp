@@ -287,13 +287,10 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     const Settings::Mouse mouse = Settings::Get().mouse;
     g_foot = {mouse.foot_horizontal / 100.0f, mouse.foot_vertical / 100.0f};
     g_shift = {mouse.shift_horizontal / 100.0f, mouse.shift_vertical / 100.0f};
-    const void* original = nullptr;
-    if (Hooks::Replace(module_base, Turn, c, capacity, reinterpret_cast<const void*>(&OnTurn),
-                       &original) != Hooks::Result::Hooked) {
+    if (!Hooks::Replace(module_base, Turn, c, capacity, &OnTurn, g_turn)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the camera turn is not the expected code");
         return false;
     }
-    g_turn = reinterpret_cast<TurnFunction>(const_cast<void*>(original));
     const Hooks::Result follow =
         Hooks::ObserveEntry(module_base, Follow, c, capacity, &OnFollow, 0);
     if (!Hooks::Hooked(follow)) {

@@ -109,13 +109,10 @@ u64 PS4_SYSV_ABI Collect(u64 lua, u32 what, s32 data) {
 
 void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_two_steps = Settings::Get().game.frame_rate < 30;
-    const void* collector = nullptr;
-    if (!Hooks::Hooked(Hooks::Replace(module_base, Collector, c, capacity,
-                                      reinterpret_cast<const void*>(&Collect), &collector))) {
+    if (!Hooks::Replace(module_base, Collector, c, capacity, &Collect, g_collector)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the script collector is not the expected code");
         return;
     }
-    g_collector = reinterpret_cast<CollectorFunction>(const_cast<void*>(collector));
 }
 
 } // namespace Gr2Port::UpkeepRate

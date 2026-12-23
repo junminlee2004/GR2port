@@ -128,13 +128,10 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         }
         g_jobs[k] = reinterpret_cast<JobFunction>(const_cast<void*>(original));
     }
-    const void* walk = nullptr;
-    if (!Hooks::Hooked(Hooks::Replace(module_base, Walk, c, capacity,
-                                      reinterpret_cast<const void*>(&Walked), &walk))) {
+    if (!Hooks::Replace(module_base, Walk, c, capacity, &Walked, g_walk)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the walk of what is in view is not the expected code");
         return;
     }
-    g_walk = reinterpret_cast<WalkFunction>(const_cast<void*>(walk));
 }
 
 } // namespace Gr2Port::ViewSplit

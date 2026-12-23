@@ -359,24 +359,13 @@ void PS4_SYSV_ABI TestNode(VAddr system, VAddr node) {
     }
 }
 
-template <typename F>
-bool Hook(VAddr module_base, const Hooks::Entry& entry, Xbyak::CodeGenerator& c, size_t capacity,
-          const void* target, F& original) {
-    const void* trampoline = nullptr;
-    if (!Hooks::Hooked(Hooks::Replace(module_base, entry, c, capacity, target, &trampoline))) {
-        return false;
-    }
-    original = reinterpret_cast<F>(const_cast<void*>(trampoline));
-    return true;
-}
-
 } // namespace
 
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     const auto game = [module_base](VAddr address) {
         return module_base + address - Hooks::CodeBase;
     };
-    if (!Hook(module_base, Test, c, capacity, reinterpret_cast<const void*>(&TestNode), g_test)) {
+    if (!Hooks::Replace(module_base, Test, c, capacity, &TestNode, g_test)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the game's occlusion test is not the expected code");
         return false;
     }
@@ -389,11 +378,9 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     if (!Hooks::Holds(module_base, Build) || !Hooks::Holds(module_base, Rasterize) ||
         !Hooks::Holds(module_base, Merge) || !Hooks::Holds(module_base, Reduce) ||
         !Hooks::Hooked(Hooks::ObserveEntry(module_base, Build, c, capacity, &OnBuild, 0)) ||
-        !Hook(module_base, Rasterize, c, capacity, reinterpret_cast<const void*>(&OnRasterize),
-              g_rasterize) ||
-        !Hook(module_base, Merge, c, capacity, reinterpret_cast<const void*>(&OnMerge), g_merge) ||
-        !Hook(module_base, Reduce, c, capacity, reinterpret_cast<const void*>(&OnReduce),
-              g_reduce)) {
+        !Hooks::Replace(module_base, Rasterize, c, capacity, &OnRasterize, g_rasterize) ||
+        !Hooks::Replace(module_base, Merge, c, capacity, &OnMerge, g_merge) ||
+        !Hooks::Replace(module_base, Reduce, c, capacity, &OnReduce, g_reduce)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the game's occlusion grid is not the expected code");
         return false;
     }

@@ -321,14 +321,11 @@ bool InstallSampling(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity
         LOG_ERROR(Render_Vulkan, "GR2port: no room for the timeline player's hooks");
         return false;
     }
-    const void* original = nullptr;
     if (!Hooks::Hooked(Hooks::ObserveEntry(module_base, Player, c, capacity, &OnPlayer, 0)) ||
-        Hooks::Replace(module_base, Curves, c, capacity, reinterpret_cast<const void*>(&OnCurves),
-                       &original) != Hooks::Result::Hooked) {
+        !Hooks::Replace(module_base, Curves, c, capacity, &OnCurves, g_curves)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the timeline player is not the expected code");
         return false;
     }
-    g_curves = reinterpret_cast<CurvesFunction>(const_cast<void*>(original));
 
     const void* gate = c.getCurr();
     Xbyak::Label open;
@@ -384,13 +381,10 @@ bool InstallSampling(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity
 
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_base = module_base;
-    const void* original = nullptr;
-    if (Hooks::Replace(module_base, Apply, c, capacity, reinterpret_cast<const void*>(&OnApply),
-                       &original) != Hooks::Result::Hooked) {
+    if (!Hooks::Replace(module_base, Apply, c, capacity, &OnApply, g_apply)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the camera node's application is not the expected code");
         return false;
     }
-    g_apply = reinterpret_cast<ApplyFunction>(const_cast<void*>(original));
     return InstallSampling(module_base, c, capacity);
 }
 

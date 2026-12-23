@@ -271,27 +271,20 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         return false;
     }
     g_module_base = module_base;
-    const void* original = nullptr;
-    if (Hooks::Replace(module_base, Play, c, capacity, reinterpret_cast<const void*>(&OnPlay),
-                       &original) != Hooks::Result::Hooked) {
+    if (!Hooks::Replace(module_base, Play, c, capacity, &OnPlay, g_play)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the motions' play is not the expected code");
         return false;
     }
-    g_play = reinterpret_cast<PlayFunction>(const_cast<void*>(original));
     // The observers do nothing until OnEventsEnded holds sounds, so it goes in last.
     g_stop = reinterpret_cast<StopFunction>(module_base + StopSound - Hooks::CodeBase);
-    const void* events_ended = nullptr;
     if (!Hooks::Hooked(
             Hooks::ObserveEntry(module_base, EventUpdate, c, capacity, &OnEventUpdate, 0)) ||
         !Hooks::Hooked(
             Hooks::ObserveEntry(module_base, EventsCleared, c, capacity, &OnEventsCleared, 0)) ||
-        Hooks::Replace(module_base, EventsEnded, c, capacity,
-                       reinterpret_cast<const void*>(&OnEventsEnded),
-                       &events_ended) != Hooks::Result::Hooked) {
+        !Hooks::Replace(module_base, EventsEnded, c, capacity, &OnEventsEnded, g_events_ended)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the motions' events are not the expected code");
         return false;
     }
-    g_events_ended = reinterpret_cast<EventsEndedFunction>(const_cast<void*>(events_ended));
     return true;
 }
 

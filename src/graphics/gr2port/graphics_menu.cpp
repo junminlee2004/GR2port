@@ -2067,18 +2067,6 @@ void PS4_SYSV_ABI OnEndSystem(u64 system) {
     Core::Recompiled::Call(g_end_system, system);
 }
 
-template <typename Function>
-bool Replace(VAddr module_base, const Hooks::Entry& entry, Xbyak::CodeGenerator& c, size_t capacity,
-             Function target, Function& original) {
-    const void* trampoline = nullptr;
-    if (Hooks::Replace(module_base, entry, c, capacity, reinterpret_cast<const void*>(target),
-                       &trampoline) != Hooks::Result::Hooked) {
-        return false;
-    }
-    original = reinterpret_cast<Function>(const_cast<void*>(trampoline));
-    return true;
-}
-
 } // namespace
 
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
@@ -2090,10 +2078,10 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     if (capacity - c.getSize() < entries.size() * Hooks::MaxStubBytes ||
         !std::ranges::all_of(
             entries, [&](const Hooks::Entry& entry) { return Hooks::Holds(module_base, entry); }) ||
-        !Replace(module_base, PlaceRows, c, capacity, &OnPlaceRows, g_place_rows) ||
-        !Replace(module_base, SystemFrame, c, capacity, &OnSystemFrame, g_system_frame) ||
-        !Replace(module_base, SlideRows, c, capacity, &OnSlideRows, g_slide_rows) ||
-        !Replace(module_base, EndSystem, c, capacity, &OnEndSystem, g_end_system)) {
+        !Hooks::Replace(module_base, PlaceRows, c, capacity, &OnPlaceRows, g_place_rows) ||
+        !Hooks::Replace(module_base, SystemFrame, c, capacity, &OnSystemFrame, g_system_frame) ||
+        !Hooks::Replace(module_base, SlideRows, c, capacity, &OnSlideRows, g_slide_rows) ||
+        !Hooks::Replace(module_base, EndSystem, c, capacity, &OnEndSystem, g_end_system)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the System Menu is not the expected code");
         return false;
     }

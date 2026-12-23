@@ -428,18 +428,8 @@ void PS4_SYSV_ABI StepScarf(u8* object) {
 
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_module_base = module_base;
-    const auto replace = [&](const Hooks::Entry& entry, StepFunction target,
-                             StepFunction& original) {
-        const void* step = nullptr;
-        if (Hooks::Replace(module_base, entry, c, capacity, reinterpret_cast<const void*>(target),
-                           &step) != Hooks::Result::Hooked) {
-            return false;
-        }
-        original = reinterpret_cast<StepFunction>(const_cast<void*>(step));
-        return true;
-    };
-    if (!replace(ClothEntry, &StepCloth, g_cloth_step) ||
-        !replace(ScarfEntry, &StepScarf, g_scarf_step)) {
+    if (!Hooks::Replace(module_base, ClothEntry, c, capacity, &StepCloth, g_cloth_step) ||
+        !Hooks::Replace(module_base, ScarfEntry, c, capacity, &StepScarf, g_scarf_step)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the cloth's step is not the expected code");
         return false;
     }

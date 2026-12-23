@@ -114,6 +114,20 @@ inline constexpr u32 StackArguments = 2;
 Result Replace(VAddr module_base, const Entry& entry, Xbyak::CodeGenerator& c, size_t capacity,
                const void* target, const void** original = nullptr);
 
+/// Replace for a function of type Function: original gets the function's own code. False when
+/// the hook did not go in.
+template <typename Function>
+bool Replace(VAddr module_base, const Entry& entry, Xbyak::CodeGenerator& c, size_t capacity,
+             Function target, Function& original) {
+    const void* trampoline = nullptr;
+    if (Replace(module_base, entry, c, capacity, reinterpret_cast<const void*>(target),
+                &trampoline) != Result::Hooked) {
+        return false;
+    }
+    original = reinterpret_cast<Function>(const_cast<void*>(trampoline));
+    return true;
+}
+
 /// Makes the function at entry return at once, so its own code no longer runs. The entry must
 /// hold the instructions the entry expects.
 Result Return(VAddr module_base, const Entry& entry);

@@ -687,31 +687,19 @@ u64 PS4_SYSV_ABI OnEndTitle(u64 menu) {
     return Core::Recompiled::Call(g_end_title, menu);
 }
 
-template <typename Function>
-bool Replace(VAddr module_base, const Hooks::Entry& entry, Xbyak::CodeGenerator& c, size_t capacity,
-             Function target, Function& original) {
-    const void* trampoline = nullptr;
-    if (Hooks::Replace(module_base, entry, c, capacity, reinterpret_cast<const void*>(target),
-                       &trampoline) != Hooks::Result::Hooked) {
-        return false;
-    }
-    original = reinterpret_cast<Function>(const_cast<void*>(trampoline));
-    return true;
-}
-
 } // namespace
 
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     SetBase(module_base);
-    if (!Replace(module_base, FindText, c, capacity, &OnFindText, g_find_text) ||
-        !Replace(module_base, MakeButton, c, capacity, &OnMakeButton, g_make_button) ||
-        !Replace(module_base, TickButton, c, capacity, &OnTickButton, g_tick_button) ||
-        !Replace(module_base, DrawClip, c, capacity, &OnDrawClip, g_draw_clip) ||
-        !Replace(module_base, UpdatePage, c, capacity, &OnUpdatePage, g_update_page) ||
-        !Replace(module_base, EndPage, c, capacity, &OnEndPage, g_end_page) ||
-        !Replace(module_base, UpdateTitle, c, capacity, &OnUpdateTitle, g_update_title) ||
-        !Replace(module_base, EndTitle, c, capacity, &OnEndTitle, g_end_title) ||
-        !Replace(module_base, ReadInput, c, capacity, &OnReadInput, g_read_input)) {
+    if (!Hooks::Replace(module_base, FindText, c, capacity, &OnFindText, g_find_text) ||
+        !Hooks::Replace(module_base, MakeButton, c, capacity, &OnMakeButton, g_make_button) ||
+        !Hooks::Replace(module_base, TickButton, c, capacity, &OnTickButton, g_tick_button) ||
+        !Hooks::Replace(module_base, DrawClip, c, capacity, &OnDrawClip, g_draw_clip) ||
+        !Hooks::Replace(module_base, UpdatePage, c, capacity, &OnUpdatePage, g_update_page) ||
+        !Hooks::Replace(module_base, EndPage, c, capacity, &OnEndPage, g_end_page) ||
+        !Hooks::Replace(module_base, UpdateTitle, c, capacity, &OnUpdateTitle, g_update_title) ||
+        !Hooks::Replace(module_base, EndTitle, c, capacity, &OnEndTitle, g_end_title) ||
+        !Hooks::Replace(module_base, ReadInput, c, capacity, &OnReadInput, g_read_input)) {
         LOG_ERROR(Render_Vulkan, "GR2port: a menu function is not the expected code");
         return false;
     }

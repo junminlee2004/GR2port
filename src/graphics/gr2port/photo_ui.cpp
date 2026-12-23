@@ -274,14 +274,10 @@ bool AddRow(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         LOG_ERROR(Render_Vulkan, "GR2port: the photo mode's control list is not the expected code");
         return false;
     }
-    const void* gesture_draw = nullptr;
-    if (!Hooks::Hooked(Hooks::Replace(module_base, GestureDraw, c, capacity,
-                                      reinterpret_cast<const void*>(&DrawGesture),
-                                      &gesture_draw))) {
+    if (!Hooks::Replace(module_base, GestureDraw, c, capacity, &DrawGesture, g_gesture_draw)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the gesture window's drawing is not the expected code");
         return false;
     }
-    g_gesture_draw = reinterpret_cast<GestureDrawFunction>(const_cast<void*>(gesture_draw));
     return true;
 }
 

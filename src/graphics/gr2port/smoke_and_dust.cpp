@@ -57,14 +57,11 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     if (Settings::Get().graphics.smoke_and_dust) {
         return true;
     }
-    const void* original = nullptr;
-    if (!Hooks::Hooked(Hooks::Replace(module_base, Spawn, c, capacity,
-                                      reinterpret_cast<const void*>(&SpawnEffect), &original))) {
+    if (!Hooks::Replace(module_base, Spawn, c, capacity, &SpawnEffect, g_spawn)) {
         LOG_ERROR(Render_Vulkan,
                   "GR2port: the effect spawn is not the expected code, so smoke and dust show");
         return false;
     }
-    g_spawn = reinterpret_cast<SpawnFunction>(const_cast<void*>(original));
     g_registry_load = module_base + RegistryLoad - Hooks::CodeBase;
     LOG_INFO(Render_Vulkan, "GR2port: smoke and dust are off: {} effect files make no effect",
              SmokeHashes.size());

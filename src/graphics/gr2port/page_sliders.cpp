@@ -653,18 +653,15 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     bool hooked = true;
     for (size_t i = 0; i < g_listings.size(); ++i) {
         Listing& listing = g_listings[i];
-        const void* trampoline = nullptr;
         if (capacity - c.getSize() < Hooks::MaxStubBytes ||
             !Hooks::Holds(module_base, listing.page->frame) ||
-            Hooks::Replace(module_base, listing.page->frame, c, capacity,
-                           reinterpret_cast<const void*>(frames[i]),
-                           &trampoline) != Hooks::Result::Hooked) {
+            !Hooks::Replace(module_base, listing.page->frame, c, capacity, frames[i],
+                            listing.frame)) {
             LOG_ERROR(Render_Vulkan, "GR2port: the {} page is not the expected code",
                       listing.page->name);
             hooked = false;
             continue;
         }
-        listing.frame = reinterpret_cast<PageFunction>(const_cast<void*>(trampoline));
     }
     return hooked;
 }
