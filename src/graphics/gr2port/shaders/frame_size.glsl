@@ -28,8 +28,7 @@ vec2 FrameTarget(Address light_constants, vec2 target) {
 // A place from 0 to 1 across the frame as a coordinate of a scene copy of texels texels, for a
 // filtered read.
 vec2 FrameCoord(Address light_constants, vec2 place, vec2 texels) {
-    const vec2 frame = FrameTarget(light_constants, texels);
-    return mix(place, FrameTexel(place * frame, frame, texels) / texels, lessThan(frame, texels));
+    return ImageCoord(place, FrameTarget(light_constants, texels), texels);
 }
 
 #endif

@@ -14,7 +14,6 @@
 #include "scene.glsl"
 #include "point_lights.glsl"
 #include "helper_branches.glsl"
-
 #include "surface.glsl"
 layout(set = 0, binding = 2) uniform sampler clamp_sampler;
 layout(set = 1, binding = 0) uniform sampler2DArrayShadow shadow_map;

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// What the fragment shaders of the world's surfaces share.
+// What the pixel programs of the world's surfaces and the characters share.
 
 #include "texture_slots.glsl"
 layout(set = 0, binding = 0) uniform texture2D textures[];

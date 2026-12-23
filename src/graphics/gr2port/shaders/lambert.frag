@@ -7,7 +7,6 @@
 #extension GL_GOOGLE_include_directive : require
 
 #include "scene.glsl"
-
 #include "surface.glsl"
 layout(set = 1, binding = 0) uniform sampler2DArrayShadow shadow_map;
 layout(set = 1, binding = 2) uniform sampler2DShadow last_shadow_map;

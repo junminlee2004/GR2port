@@ -8,9 +8,7 @@
 #extension GL_KHR_shader_subgroup_ballot : require
 
 #include "catcher.glsl"
-#include "frame_texel.glsl"
 #include "scene.glsl"
-
 #include "surface.glsl"
 
 layout(push_constant) uniform Constants {
@@ -25,25 +23,13 @@ layout(push_constant) uniform Constants {
 layout(location = 3) in vec2 texcoord;
 layout(location = 7) flat in uint draw_index;
 #ifdef CHARACTER_MOTION
-layout(location = 8) in vec3 current_clip;
-layout(location = 9) in vec3 last_clip;
 #ifdef CHARACTER_WARP
-// Motion Warp's characters (FrameGeneration::BeginCharacters): the frame's picture without the HUD
-// and the scene's depth.
-layout(set = 1, binding = 0) uniform sampler2D picture;
-layout(set = 1, binding = 1) uniform sampler2D scene_depth;
-// The frame's colour at the pixel's surface, with alpha 1 where the surface shows there and 0 where
-// a nearer one hides it.
-layout(location = 0) out vec4 colour;
-// The surface shows where its depth is at least this share of the scene's.
-const float ShownDepth = 0.995;
+#define MOTION_WARP
 #else
-// The pixel's place in the last frame's clip space less its place in this frame's, in z how much of
-// that motion Motion Warp carries on (character.vert's Steadiness), and 1 in alpha. A place behind
-// the last frame's camera, or a motion past MaxMotion, is unmeasured: zeros.
+// character.vert's Steadiness.
 layout(location = 11) in float steadiness;
-layout(location = 0) out vec4 motion;
 #endif
+#include "motion_pixel.glsl"
 #endif
 
 // Keeps the pixels character.frag keeps, past the alpha step and the screen door. INTERIOR keeps
@@ -65,16 +51,7 @@ void Shade(uint draw) {
 #endif
 #ifdef CHARACTER_WARP
     // The screen door's holes show what is behind in the frame, which the depth below finds.
-    const vec2 ndc = current_clip.xy / current_clip.z;
-    const vec2 shown = vec2(0.5 * ndc.x + 0.5, 0.5 - 0.5 * ndc.y);
-    // A frame smaller than the scene's images (DynamicResolution) lies in their top left.
-    const vec2 frame = light.scene_size;
-    const vec2 image = vec2(textureSize(scene_depth, 0));
-    const vec2 scene_shown =
-        mix(shown, FrameTexel(shown * frame, frame, image) / image, lessThan(frame, image));
-    const bool showing =
-        gl_FragCoord.z >= ShownDepth * textureLod(scene_depth, scene_shown, 0.0).r;
-    colour = vec4(textureLod(picture, shown, 0.0).rgb, showing ? 1.0 : 0.0);
+    WriteShown(light.scene_size);
 #else
 #ifndef INTERIOR
     if (CharacterDoorShut(table.characters[index].punch_through)) {
@@ -82,10 +59,7 @@ void Shade(uint draw) {
     }
 #endif
 #ifdef CHARACTER_MOTION
-    const vec2 moved = last_clip.xy / last_clip.z - current_clip.xy / current_clip.z;
-    motion = last_clip.z > 0.0 && all(lessThan(abs(moved), vec2(MaxMotion)))
-                 ? vec4(moved, steadiness, 1.0)
-                 : vec4(0.0);
+    WriteMotion(steadiness);
 #endif
 #endif
 }
