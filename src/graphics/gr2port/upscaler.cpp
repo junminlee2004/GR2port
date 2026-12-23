@@ -1517,7 +1517,7 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture) {
     return true;
 }
 
-void Stop() {
+void DeviceGone() {
     if (g_memory != nullptr) {
         FreeContexts();
     }
@@ -1529,10 +1529,6 @@ void Stop() {
     }
     Gr2Fsr3::XessDestroy();
     Sgsr2::Stop();
-}
-
-void DeviceGone() {
-    Stop();
     g_device_gone = true;
 }
 
