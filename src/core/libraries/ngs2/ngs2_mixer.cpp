@@ -1695,13 +1695,13 @@ void EndEvents(Voice& voice) {
     }
 }
 
-// Shapes the grain in system.out by the transition of the voice.
-void ApplyTransition(System& system, const Voice& voice) {
+// Shapes the first channels planes of the grain in system.out by transition.
+void ApplyTransition(System& system, Transition transition, u32 channels) {
     const u32 grain = system.grain;
     const u32 fade = std::min(FadeSamples, grain);
-    for (u32 ch = 0; ch < voice.channels; ++ch) {
+    for (u32 ch = 0; ch < channels; ++ch) {
         float* out = &system.out[static_cast<size_t>(ch) * grain];
-        switch (voice.transition) {
+        switch (transition) {
         case Transition::FadeOutTail:
             for (u32 i = 0; i < fade; ++i) {
                 out[grain - fade + i] *= 1.0f - static_cast<float>(i) / fade;
@@ -1775,7 +1775,7 @@ void RenderSamplerVoice(System& system, Voice& voice) {
         ApplyGain(system, voice);
     }
     RunFilters(system, voice, 1, system.out.data());
-    ApplyTransition(system, voice);
+    ApplyTransition(system, voice.transition, voice.channels);
     Send(system, voice);
     voice.sampler->state.envelope_height = voice.envelope.set ? voice.envelope.height : 1.0f;
     if (!data_left || !envelope_left) {
@@ -2322,13 +2322,13 @@ void RenderMixVoice(System& system, Voice& voice) {
     }
     if (voice.reverb) {
         RunReverb(system, voice);
-        ApplyTransition(system, voice);
+        ApplyTransition(system, voice.transition, voice.channels);
         Send(system, voice);
         return;
     }
     if (voice.delay) {
         RunDelay(system, voice);
-        ApplyTransition(system, voice);
+        ApplyTransition(system, voice.transition, voice.channels);
         Send(system, voice);
         return;
     }
@@ -2349,7 +2349,7 @@ void RenderMixVoice(System& system, Voice& voice) {
     RunCompressor(system, voice, voice.channels);
     RunUserFx(system, voice);
     RunFilters(system, voice, 1, system.out.data());
-    ApplyTransition(system, voice);
+    ApplyTransition(system, voice.transition, voice.channels);
     Send(system, voice);
     if (!envelope_left) {
         voice.events |= RequestKill;
@@ -2466,10 +2466,7 @@ void WriteOutput(System& system, Voice& voice, const OrbisNgs2RenderBufferInfo* 
         }
     }
     mastering.last_gain = mastering.gain;
-    const u32 kept = voice.channels;
-    voice.channels = channels;
-    ApplyTransition(system, voice);
-    voice.channels = kept;
+    ApplyTransition(system, voice.transition, channels);
     const u32 type = buffer.waveformType;
     for (u32 ch = 0; ch < channels; ++ch) {
         const float* from = &system.out[static_cast<size_t>(ch) * grain];
