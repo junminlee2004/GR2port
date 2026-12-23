@@ -6,18 +6,22 @@
 
 #include "scene.glsl"
 
+#if defined(LIST_ACROSS) || defined(LIST_DOWN)
+#define LIST
+#endif
+
 layout(set = 0, binding = 0) uniform sampler2D source;
 layout(set = 0, binding = 1) uniform sampler2D last_bloom;
 // For Motion Warp, the blur keeps apart what the Character list and the enemies change of the bloom
 // (Look::ListBloomView): its sum less the world's own, by the width of the world's depth. A source
 // texel's negative alpha, whose size is the depth term, tells that list_source differs there.
-#ifdef LIST_ACROSS
-// The bright pass of the world behind them, its depth term in alpha (bloom_extract.frag).
+#ifdef LIST
+// With LIST_ACROSS the bright pass of the world behind them (bloom_extract.frag), with LIST_DOWN
+// the first blur's change; the world's depth term in alpha.
 layout(set = 0, binding = 2) uniform sampler2D list_source;
 #endif
 #ifdef LIST_DOWN
-// The first blur's change, the world's depth term in alpha, and the last frame's.
-layout(set = 0, binding = 2) uniform sampler2D list_source;
+// The last frame's change.
 layout(set = 0, binding = 3) uniform sampler2D last_list_bloom;
 #endif
 
@@ -33,7 +37,7 @@ layout(push_constant) uniform Constants {
 layout(location = 0) in vec2 position;
 
 layout(location = 0) out vec4 color;
-#if defined(LIST_ACROSS) || defined(LIST_DOWN)
+#ifdef LIST
 layout(location = 1) out vec4 list_color;
 #endif
 
@@ -43,7 +47,7 @@ const uint Weights = 16u;
 const float VariancePerRow = 1.875;
 // The last frame's bloom fades by this much each frame.
 const float FeedbackFade = 1.0 / 255.0;
-#if defined(LIST_ACROSS) || defined(LIST_DOWN)
+#ifdef LIST
 // The least size of a negative alpha, which keeps the sign of a depth term of 0.
 const float ListLeast = 1.0 / 16384.0;
 #endif
@@ -73,12 +77,23 @@ float RowOf(float depth_term) {
     return clamp(t * t * (3.0 - 2.0 * t) * float(Weights) - 0.5, 0.0, 15.0);
 }
 
+#ifdef LIST
+// What the list changes of the source at uv, whose colour is texel.
+vec3 ListChange(vec3 texel, vec2 uv) {
+#ifdef LIST_ACROSS
+    return texel - texture(list_source, uv).rgb;
+#else
+    return texture(list_source, uv).rgb;
+#endif
+}
+#endif
+
 // The game's bloom blur (PS 0x1bb84d0, and 0x1bb8d3c with the last frame): 32 taps along one axis,
 // half a texel off centre, with a width picked by the depth term in alpha.
 void main() {
     const vec2 uv = 0.5 * position + 0.5;
     const vec4 center = texture(source, uv);
-#if defined(LIST_ACROSS) || defined(LIST_DOWN)
+#ifdef LIST
     const float depth_term = abs(center.a);
 #else
     const float depth_term = center.a;
@@ -90,7 +105,7 @@ void main() {
     const float sum1 = RowSum(row1);
     const float between = row - float(row0);
     vec3 sum = vec3(0.0);
-#if defined(LIST_ACROSS) || defined(LIST_DOWN)
+#ifdef LIST
     // The world's depth term at the texel. Where its row is another, the change is the sum less the
     // world's by its own weights.
     const float world_term = center.a < 0.0 ? texture(list_source, uv).a : depth_term;
@@ -122,19 +137,11 @@ void main() {
             list_sum += (weight - world_weight) * pair;
         }
         if (before.a < 0.0) {
-#ifdef LIST_ACROSS
-            list_sum += world_weight * (before.rgb - texture(list_source, before_uv).rgb);
-#else
-            list_sum += world_weight * texture(list_source, before_uv).rgb;
-#endif
+            list_sum += world_weight * ListChange(before.rgb, before_uv);
             changed = true;
         }
         if (after.a < 0.0) {
-#ifdef LIST_ACROSS
-            list_sum += world_weight * (after.rgb - texture(list_source, after_uv).rgb);
-#else
-            list_sum += world_weight * texture(list_source, after_uv).rgb;
-#endif
+            list_sum += world_weight * ListChange(after.rgb, after_uv);
             changed = true;
         }
         sum += weight * pair;
@@ -170,7 +177,7 @@ void main() {
             sum[c] = 0.0;
         }
     }
-#if defined(LIST_ACROSS) || defined(LIST_DOWN)
+#ifdef LIST
     for (int c = 0; c < 3; c++) {
         if (isnan(list_sum[c]) || isinf(list_sum[c])) {
             list_sum[c] = 0.0;
