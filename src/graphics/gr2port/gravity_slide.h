@@ -21,12 +21,16 @@ class CodeGenerator;
 // ground drops away, as under a breaking panel of glass, a 360 fps step turns all of Kat's speed
 // toward it. Above 30 fps the test looks as far ahead as in a 30 fps frame and the steps of such a
 // frame share its change of speed.
+// A wall bounces the slide back with a velocity that fades within a few 30 fps frames, and each
+// frame on the ground adds what is left of it to the slide's own velocity: more frames, more
+// bounce, 8 times the PS4's at 144 fps. Above 30 fps a bounce adds up to the PS4's.
 // A panel of glass breaks a set time after Kat touches it, and the touch and the break each reach
 // the slide a frame late. Above 30 fps those frames are shorter and the ground goes earlier under
 // her, so the panel's time gains the difference.
 namespace Gr2Port::GravitySlide {
 
-/// Hooks the steering's two steps and, above 30 fps, the ground step and the glass's break time.
+/// Hooks the steering's two steps and, above 30 fps, the ground step, the bounce and the glass's
+/// break time.
 /// Returns whether they went in.
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
