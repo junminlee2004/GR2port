@@ -3,13 +3,18 @@
 
 // The game's particle pixel program 0x1bd2cdc, a GPU particle's sprite in the G-buffer pass: as
 // sprite_plain_soft.frag, with the particle's normal packed into the second target and fixed
-// values in the third, as sprite_gbuffer.frag.
+// values in the third, as sprite_gbuffer.frag. With MODEL 0x1bf6380, a GPU particle's model, as
+// sprite_plain_soft.frag's.
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
 #include "particle_gpu_push.glsl"
 #include "particle_combiner.glsl"
 #include "particle_gpu_material.glsl"
+#ifdef MODEL
+#define PARTICLE_COMBINER_EDGE
+#include "particle_gpu_model.glsl"
+#endif
 
 // sprite_plain_soft.frag's inputs, with the particle's normal beside the place on the curves.
 layout(location = 0) in vec4 attr0;
@@ -36,12 +41,19 @@ void main() {
     const uint curve_offset = floatBitsToUint(attr10.x);
     const float fade_scale = FadeScale(draw, material, curve_offset, attr6.w);
     const vec2 threshold = DissolveThreshold(material, curve_offset, attr6.w);
-    const float particle_alpha =
+    float particle_alpha =
         Eroded(draw, material, curve_offset, attr6.w, attr0.a * combined.a, attr2.xy, attr1.w,
                attr1.x, threshold.x);
     if (uintBitsToFloat(0x34000000u) > particle_alpha) {
         discard;
     }
+#ifdef MODEL
+    const float edge_fade = EdgeFade(material, curve_offset, attr6.w, attr6.z);
+    if (uintBitsToFloat(0x34000000u) > edge_fade) {
+        discard;
+    }
+    particle_alpha = edge_fade * particle_alpha;
+#endif
     const vec2 place = vec2(position.x * (1.0 / draw.constants[ScreenSize]),
                             position.y * (1.0 / draw.constants[ScreenSize + 1u]));
     const float fade = clamp(DepthDistance(draw, place, attr1.x) * fade_scale, 0.0, 1.0);
