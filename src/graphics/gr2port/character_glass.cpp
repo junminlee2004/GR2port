@@ -77,7 +77,6 @@ void Build() {
         return;
     }
     LOG_INFO(Render_Vulkan, "GR2port character glass: pipelines built in {} ms", ms);
-    SavePipelineCache(*g_device);
     g_ready.store(true, std::memory_order_release);
 }
 
