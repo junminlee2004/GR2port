@@ -11,19 +11,13 @@
 #include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/hud_items.h"
+#include "graphics/gr2port/ui_items.h"
 
 namespace Gr2Port::HudItems {
 
 namespace {
 
 using namespace Xbyak::util;
-
-// The pools the game takes each frame's draw items from: the pool in use, each pool's memory, and
-// how many of its bytes are taken.
-constexpr VAddr ItemPool = 0x1f21bac;
-constexpr VAddr ItemPools = 0x1f21bf0;
-constexpr VAddr ItemPoolTaken = 0x1f21c08;
-constexpr size_t ItemPoolCount = 3;
 
 // The HUD table at 0x1ee2ee0 holds a widget of each kind at the kind's index. Not the HUD: the
 // pause menu, whose pages draw through its method 9, and the loading screen with the access
@@ -56,7 +50,7 @@ struct PoolSpans {
 };
 
 VAddr g_base = 0;
-std::array<PoolSpans, ItemPoolCount> g_pools;
+std::array<PoolSpans, UiItems::ItemPoolCount> g_pools;
 
 VAddr Game(VAddr address) {
     return g_base + address - Hooks::CodeBase;
@@ -64,18 +58,18 @@ VAddr Game(VAddr address) {
 
 // The end of the items taken from pool.
 VAddr Taken(u32 pool) {
-    return Load<VAddr>(Game(ItemPools) + pool * sizeof(VAddr)) +
-           Load<u32>(Game(ItemPoolTaken) + pool * sizeof(u32));
+    return Load<VAddr>(Game(UiItems::ItemPools) + pool * sizeof(VAddr)) +
+           Load<u32>(Game(UiItems::ItemPoolTaken) + pool * sizeof(u32));
 }
 
 // Main thread, before the loop over the table: the pool of the frame holds no HUD items yet.
 void PS4_SYSV_ABI OnLoopStart() {
-    g_pools[Load<u32>(Game(ItemPool))].count.store(0, std::memory_order_relaxed);
+    g_pools[Load<u32>(Game(UiItems::ItemPool))].count.store(0, std::memory_order_relaxed);
 }
 
 // Main thread, in place of the loop's call of a widget's drawing.
 void PS4_SYSV_ABI DrawWidget(VAddr widget, u64 index_bytes) {
-    const u32 pool = Load<u32>(Game(ItemPool));
+    const u32 pool = Load<u32>(Game(UiItems::ItemPool));
     const VAddr first = Taken(pool);
     Core::Recompiled::Call(Load<WidgetDrawFunction>(Load<VAddr>(widget) + WidgetDraw), widget);
     const VAddr end = Taken(pool);

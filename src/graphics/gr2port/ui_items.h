@@ -20,6 +20,13 @@ class CodeGenerator;
 // own copies, blurs and colour control come from the engine functions it calls for them.
 namespace Gr2Port::UiItems {
 
+// The pools the game takes each frame's draw items from: the pool the game fills, each pool's
+// memory and the bytes it took. The engine's binders take (pool + 2) % 3 as they run.
+inline constexpr VAddr ItemPool = 0x1f21bac;
+inline constexpr VAddr ItemPools = 0x1f21bf0;
+inline constexpr VAddr ItemPoolTaken = 0x1f21c08;
+inline constexpr u32 ItemPoolCount = 3;
+
 /// A vertex input: the address of the first vertex, the stride, the buffer's format word (the
 /// last word of the engine's buffer descriptor) and the vertices the buffer holds.
 struct Input {

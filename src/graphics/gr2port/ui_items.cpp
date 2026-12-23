@@ -19,24 +19,9 @@ VAddr g_base = 0;
 
 namespace {
 
-// The item pools: the pool the game fills, each pool's memory and the bytes it took.
-constexpr VAddr ItemPool = 0x1f21bac;
-constexpr VAddr ItemPools = 0x1f21bf0;
-constexpr VAddr ItemPoolTaken = 0x1f21c08;
-constexpr u32 ItemPoolCount = 3;
 // An item's function: + 0x10 of its virtual table.
 constexpr u32 ItemFunction = 0x10;
 using ItemFunctionPointer = void PS4_SYSV_ABI (*)(VAddr item);
-
-// The UI target the walk begins with: the frame's back buffer object, or the whole-screen target
-// the game draws into instead while a pool's flag is set.
-constexpr VAddr BackBuffer = 0x1f315a8;
-constexpr VAddr ScreenTarget = 0x1f26358;
-constexpr VAddr ScreenTargetFlags = 0x1f26c90;
-
-// A target object's size.
-constexpr u64 TargetWidth = 0x14;
-constexpr u64 TargetHeight = 0x16;
 
 // void FUN_0150aba0(float blur, target, s32 mode): ScreenDraw's copy of a target, blurred when
 // blur > 0, into the UI target.

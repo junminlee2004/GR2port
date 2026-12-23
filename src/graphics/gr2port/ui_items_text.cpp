@@ -78,10 +78,8 @@ constexpr u64 TextureSampler = 0x50;
 constexpr u64 FontTexture = 0xa8;
 constexpr VAddr DefaultTexture = 0x1f58600;
 
-// The pool the game fills; the engine's binders take (DAT_01f21bac + 2) % 3 as they run for the
-// pool whose screen rectangle they read: its flag, then x, y, width and height, a word each.
-constexpr VAddr FilledPool = 0x1f21bac;
-constexpr u32 Pools = 3;
+// The screen rectangle the engine's binders read for their pool: its flag, then x, y, width and
+// height, a word each.
 constexpr VAddr ScreenRectOn = 0x1f21bb0;
 constexpr std::array<VAddr, 4> ScreenRect{0x1f21bb4, 0x1f21bc0, 0x1f21bcc, 0x1f21bd8};
 // The comic target's size: width, height, then their reciprocals.
@@ -191,7 +189,7 @@ constexpr VAddr CharactersFull = 0x1f27099;
 constexpr u32 CharacterLimit = 0x280;
 
 u32 BinderPool() {
-    return (Load<u32>(Game(FilledPool)) + 2) % Pools;
+    return (Load<u32>(Game(ItemPool)) + 2) % ItemPoolCount;
 }
 
 // A font's texture object.

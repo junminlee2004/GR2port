@@ -127,22 +127,14 @@ constexpr VAddr MissingColor = 0x18b4c50;
 
 // A movie material (type 1): the item's movie (-1 without one), and in its pixel colour's place
 // whether the movie is converted (below 0), whether this frame converts it (1), and its size. The
-// vertex colour without a movie; the screen target, which is never converted; the target a
-// 1920 x 1620 movie is converted into, and the one of the last other size with that size.
+// vertex colour without a movie; the target a 1920 x 1620 movie is converted into, and the one of
+// the last other size with that size. The screen target is never converted.
 constexpr u64 ElementMovie = 0x38;
 constexpr VAddr MovieColor = 0x18b5e70;
-constexpr VAddr ScreenTarget = 0x1f26358;
 constexpr VAddr FullMovieTarget = 0x1f25d18;
 constexpr VAddr MovieTarget = 0x1efbc78;
 constexpr u16 FullMovieWidth = 1920;
 constexpr u16 FullMovieHeight = 1620;
-// The target the conversion leaves bound: the back buffer, or the screen target while the pool's
-// flag is set.
-constexpr VAddr BackBuffer = 0x1f315a8;
-constexpr VAddr ScreenTargetFlags = 0x1f26c90;
-constexpr VAddr FilledPool = 0x1f21bac;
-constexpr u64 TargetWidth = 0x14;
-constexpr u64 TargetHeight = 0x16;
 
 constexpr std::array<float, 4> White{1.0f, 1.0f, 1.0f, 1.0f};
 constexpr std::array<float, 4> PlainUv{1.0f, 0.0f, 0.5f, 0.5f};
@@ -556,7 +548,8 @@ void ReadElement(VAddr item) {
                                                 static_cast<float>(height), 0.0f, 0.0f};
                 convert.ps_bytes = sizeof(size);
                 convert.ps_constants = Keep(size.data(), convert.ps_bytes);
-                const u32 pool = (Load<u32>(Game(FilledPool)) + 2) % 3;
+                // The target the conversion leaves bound.
+                const u32 pool = (Load<u32>(Game(ItemPool)) + 2) % 3;
                 SetTarget(Load<u8>(Game(ScreenTargetFlags) + pool) != 0
                               ? Game(ScreenTarget)
                               : Load<VAddr>(Game(BackBuffer)));

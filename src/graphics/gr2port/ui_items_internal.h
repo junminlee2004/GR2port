@@ -11,6 +11,15 @@
 // What the readers of the game's 2D items share. Draw thread only.
 namespace Gr2Port::UiItems {
 
+// The UI target the walk begins with: the frame's back buffer object, or the whole-screen target
+// the game draws into instead while a pool's flag is set.
+inline constexpr VAddr BackBuffer = 0x1f315a8;
+inline constexpr VAddr ScreenTarget = 0x1f26358;
+inline constexpr VAddr ScreenTargetFlags = 0x1f26c90;
+// A target object's size.
+inline constexpr u64 TargetWidth = 0x14;
+inline constexpr u64 TargetHeight = 0x16;
+
 /// The executable's base address.
 extern VAddr g_base;
 

@@ -33,14 +33,6 @@ constexpr u64 ContextBlendOn = 0xcc08;
 constexpr u64 ContextBlendOps = 0xcc0c;
 constexpr u64 ContextBlendFactors = 0xcc14;
 
-// The pool the game fills, the frame's back buffer object, the whole-screen target and its flag
-// per pool, which makes it the screen drawing's target in place of the back buffer.
-constexpr VAddr ItemPool = 0x1f21bac;
-constexpr u32 ItemPoolCount = 3;
-constexpr VAddr BackBuffer = 0x1f315a8;
-constexpr VAddr ScreenTarget = 0x1f26358;
-constexpr VAddr ScreenTargetFlags = 0x1f26c90;
-
 // A target or texture object: its memory, size, T#, a word whose sign bit is set while the
 // binders may bind it, and S#.
 constexpr u64 ObjectMemory = 0x8;

@@ -101,12 +101,6 @@ constexpr std::array<const char*, Rows.size()> English{"Hide UI", "Rotate Camera
 // which adds the window's draw items for the draw thread to run.
 constexpr Hooks::Entry GestureDraw{0x171aa10, 6, Hooks::FramePrologue};
 using GestureDrawFunction = void PS4_SYSV_ABI (*)(void* window);
-// The pools the game takes each frame's draw items from: the pool in use, each pool's memory, and
-// how many of its bytes are taken.
-constexpr VAddr ItemPool = 0x1f21bac;
-constexpr VAddr ItemPools = 0x1f21bf0;
-constexpr VAddr ItemPoolTaken = 0x1f21c08;
-constexpr size_t ItemPoolCount = 3;
 // The draw thread's call of a draw item's function: mov rdi, rbx; call [rax + 0x10]. rax holds the
 // item's virtual table.
 constexpr Hooks::Entry ItemCall{0x84d1fc, 6, {0x48, 0x89, 0xdf, 0xff, 0x50, 0x10}};
@@ -123,7 +117,7 @@ struct ItemRange {
     std::atomic<VAddr> first{0};
     std::atomic<VAddr> end{0};
 };
-std::array<ItemRange, ItemPoolCount> g_gesture_items;
+std::array<ItemRange, UiItems::ItemPoolCount> g_gesture_items;
 // The place Rotate Camera's row hangs from.
 MenuKit::Node g_rotate_place{};
 
@@ -186,9 +180,9 @@ void PS4_SYSV_ABI OnCameraFrame(u32, const Hooks::Registers* registers, u64) {
 
 // Notes which draw items are the gesture window's.
 void PS4_SYSV_ABI DrawGesture(void* window) {
-    const u32 pool = Load<u32>(MenuKit::Game(ItemPool));
-    const VAddr memory = Load<VAddr>(MenuKit::Game(ItemPools) + u64{pool} * sizeof(VAddr));
-    const VAddr taken = MenuKit::Game(ItemPoolTaken) + u64{pool} * sizeof(u32);
+    const u32 pool = Load<u32>(MenuKit::Game(UiItems::ItemPool));
+    const VAddr memory = Load<VAddr>(MenuKit::Game(UiItems::ItemPools) + u64{pool} * sizeof(VAddr));
+    const VAddr taken = MenuKit::Game(UiItems::ItemPoolTaken) + u64{pool} * sizeof(u32);
     const VAddr first = memory + Load<u32>(taken);
     Core::Recompiled::Call(g_gesture_draw, window);
     g_gesture_items[pool].first.store(first, std::memory_order_relaxed);
