@@ -89,12 +89,9 @@ RibbonChain RibbonStart() {
             return chain;
         }
     }
-    // The particle's life from the description's shortest to longest by its hash, its age t.
+    // The particle's age t, from 0 to 1.
     const uint seed = ParticleWord(particle, 13u);
-    const float shortest = DescriptionFloat(description, 39u);
-    const float longest = DescriptionFloat(description, 43u);
-    const float life = fma(SeedHash(seed) * (longest - shortest), uintBitsToFloat(0x3ec01c14u),
-                           shortest);
+    const float life = ParticleLife(description, seed);
     const float elapsed = life - left;
     const float to_life = 1.0 / life;
     const float t = to_life * elapsed;

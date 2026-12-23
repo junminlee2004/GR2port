@@ -101,6 +101,13 @@ float SeedRandom(uint seed) {
 
 #include "particle_curves.glsl"
 
+// A particle's life, from its description's shortest to longest by its seed's hash.
+float ParticleLife(uint description, uint seed) {
+    const float shortest = DescriptionFloat(description, 39u);
+    const float longest = DescriptionFloat(description, 43u);
+    return fma(SeedHash(seed) * (longest - shortest), uintBitsToFloat(0x3ec01c14u), shortest);
+}
+
 // A curve at x from 0 to 1, between its column and the next by spread times the random value.
 vec4 SpreadCurve(uint curve, float x, float spread, float random) {
     const uint column = curve & 0x7ffu;

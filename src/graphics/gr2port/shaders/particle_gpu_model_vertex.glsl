@@ -96,13 +96,9 @@ ParticleModelSetup ParticleModelSetUp(uint particle, uint instance, bool placed,
         const uint emitter = ParticleWord(particle, 12u) & 0xffffffu;
         const uint kind = emitter != 0u ? EmitterWord(emitter, 10u) : 2u;
         if (shown && emitter != 0u && (kind == 0u || kind == 1u)) {
-            // The particle's life from the description's shortest to longest by its hash, and
-            // its age t from 0 to 1.
+            // The particle's age t, from 0 to 1.
             const uint description = EmitterWord(emitter, 8u);
-            const float shortest = DescriptionFloat(description, 39u);
-            const float longest = DescriptionFloat(description, 43u);
-            const float life = fma(SeedHash(particle_seed) * (longest - shortest),
-                                   uintBitsToFloat(0x3ec01c14u), shortest);
+            const float life = ParticleLife(description, particle_seed);
             const float elapsed = life - left;
             const float t = (1.0 / life) * elapsed;
             if (!(t < 0.0) && !(t > 1.0)) {
