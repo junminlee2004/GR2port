@@ -32,11 +32,12 @@ constexpr Hooks::Entry Size{0x1502307, 8, {0xc5, 0xf2, 0x59, 0x0d, 0xf5, 0x34, 0
 constexpr VAddr SizeNext = 0x150230f;
 constexpr float SizeFactor = 0.4f;
 
-// The chain: its node count, its nodes' drags and its wave's rate. A step advances the wave's
-// phase by the excess times PhaseFactor times the rate, in cycles.
+// The chain: its node count, its nodes' drags, its wave's rate and its limit. A step advances the
+// wave's phase by the excess times PhaseFactor times the rate, in cycles.
 constexpr u32 ChainNodes = 0x40;
 constexpr u32 ChainDrags = 0x80;
 constexpr u32 ChainRate = 0xb0;
+constexpr u32 ChainLimit = 0xa8;
 constexpr float PhaseFactor = 0.8333334f;
 
 // FUN_01590f20, while Kat floats: vmovss xmm0, [0x18c6904] loads 0.045, the air that
@@ -183,14 +184,18 @@ float Response(float drag, float omega) {
     return std::sqrt((1.0f - 2.0f * keep * cosine + keep * keep) * (1.0f - cosine));
 }
 
+float StepFrames() {
+    float step;
+    std::memcpy(&step, Hooks::Code(g_module_base, StepTime), sizeof(step));
+    return step * GameRate;
+}
+
 // The size of the wave's push on chain's middle node for an excess. Steps shorter than a 30 fps
 // frame follow the wave more closely, so the push takes the ratio of a 30 fps step's swing to this
 // step's, at most 1, for the wave's turn in a 30 fps frame and the middle node's drag.
 float PS4_SYSV_ABI FlutterSize(float excess, const u8* chain) {
     const float size = excess * SizeFactor;
-    float step;
-    std::memcpy(&step, Hooks::Code(g_module_base, StepTime), sizeof(step));
-    const float frames = step * GameRate;
+    const float frames = StepFrames();
     if (!(frames > 0.0f) || frames >= 1.0f || !(excess > 0.0f)) {
         return size;
     }
@@ -221,12 +226,6 @@ const void* SizeStub(Xbyak::CodeGenerator& c, const u8* next) {
     Hooks::RestoreRegisters(c);
     c.jmp(next);
     return stub;
-}
-
-float StepFrames() {
-    float step;
-    std::memcpy(&step, Hooks::Code(g_module_base, StepTime), sizeof(step));
-    return step * GameRate;
 }
 
 struct StrandRates {
@@ -503,7 +502,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     }
     Xbyak::Label game_rate;
     const void* limit = c.getCurr();
-    c.vmovss(xmm1, dword[rbx + 0xa8]);
+    c.vmovss(xmm1, dword[rbx + ChainLimit]);
     c.vmulss(xmm1, xmm1, dword[rip + code(StepTime)]);
     c.vmulss(xmm1, xmm1, dword[rip + game_rate]);
     c.vsubss(xmm1, xmm0, xmm1);
