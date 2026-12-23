@@ -28,6 +28,7 @@
 #include "graphics/gr2port/dynamic_resolution.h"
 #include "graphics/gr2port/effect_emitter.h"
 #include "graphics/gr2port/frame_stats.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/low_latency.h"
 #include "graphics/gr2port/meshes.h"
@@ -4747,15 +4748,13 @@ Scene::BranchTiming ReadBranchTiming() {
     };
 }
 
-// The frame rate patches' length of this frame in 30 fps frames. It stays 0 without a patch, when
-// each frame is one 30 fps frame.
-constexpr u64 FrameShare = 0x1f7c600 - Hooks::CodeBase;
 // The frame rate patches' count of frames in a row near their frame rate: from the eighth, a step
 // near the frame rate's is made exactly the frame rate's.
 constexpr u64 NearFrames = 0x1f7c6d8 - Hooks::CodeBase;
 
 double AdvanceGameTime() {
-    const float share = Load<float>(MemoryPatcher::g_eboot_address + FrameShare);
+    const float share = Load<float>(MemoryPatcher::g_eboot_address + FrameShare - Hooks::CodeBase);
+    // Without an fps patch each frame is one 30 fps frame.
     g_game_time += share > 0.0f ? share : 1.0f;
     return g_game_time;
 }
@@ -5073,7 +5072,8 @@ void OnFrame(VAddr frame_graph, VAddr view) {
     }
     header.frame = frame;
     header.game_time = game_time;
-    header.whole_frames = Load<float>(MemoryPatcher::g_eboot_address + FrameShare) <= 0.0f;
+    header.whole_frames =
+        Load<float>(MemoryPatcher::g_eboot_address + FrameShare - Hooks::CodeBase) <= 0.0f;
     header.frame_gap_ns = FrameGap(start);
     header.point_lights = point_lights;
     header.fog = fog.flags;

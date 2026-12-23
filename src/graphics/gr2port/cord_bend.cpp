@@ -6,6 +6,7 @@
 
 #include "common/logging/log.h"
 #include "graphics/gr2port/cord_bend.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/settings.h"
 
@@ -18,10 +19,6 @@ namespace {
 // to the next pair's share.
 constexpr Hooks::Entry SpringShare{0x14f7713, 8, {0xc5, 0xf2, 0x59, 0x0f, 0x48, 0x83, 0xc7, 0x04}};
 constexpr VAddr SpringShareNext = 0x14f771b;
-
-// The frame rate patches' length of this frame in 30 fps frames, at most 1 above 30 fps and at
-// most 2 below.
-constexpr VAddr FrameShare = 0x1f7c600;
 
 // The stack bytes a stub moves down by first: the red zone.
 constexpr s32 RedZone = 128;

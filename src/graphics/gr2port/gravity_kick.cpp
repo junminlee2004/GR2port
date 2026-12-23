@@ -5,15 +5,13 @@
 #include <xbyak/xbyak.h>
 
 #include "common/logging/log.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/gravity_kick.h"
 #include "graphics/gr2port/hooks.h"
 
 namespace Gr2Port::GravityKick {
 
 namespace {
-
-// The game step's time in seconds, a float.
-constexpr VAddr StepTime = 0x1efb104;
 
 // FUN_00896fe0, the gravity kick's update: vmovss xmm3, [0x1efb104] loads the step that scales
 // the sweep's length and its path.

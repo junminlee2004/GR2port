@@ -8,6 +8,7 @@
 #include <xbyak/xbyak.h>
 
 #include "common/logging/log.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/special_cameras.h"
@@ -32,9 +33,6 @@ constexpr VAddr SlideTurnScale = 0x18b7c8c;
 // above it the fps patches' SlideBlend of the way. A 30 fps frame keeps SlideKeep of its turn.
 constexpr VAddr SlideBlend = 0x1f7c7b0;
 constexpr float SlideKeep = 0.65f;
-
-// The fps patches' share of a 30 fps frame that the last frame took, at most 1.
-constexpr VAddr FrameShare = 0x1f7c600;
 
 // The player: the object at PlayerObject in the holder's, a character when its type is
 // CharacterType. Its Panther Mode is not 0 from the mode's start to the end of its exit.

@@ -12,6 +12,7 @@
 #include <xbyak/xbyak.h>
 
 #include "common/logging/log.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/growable_table.h"
 #include "graphics/gr2port/hooks.h"
@@ -226,14 +227,8 @@ constexpr u32 ListedCount = 0x1c4;
 // What OnWait returns for a function that runs its next pass in this game frame.
 constexpr u32 NextPass = 2;
 
-// The frame rate patches' frame length in 30 fps frames (at most 1 above 30 fps, 2 below, without
-// slow motion), flag of a completed 30 fps frame and share of the next one (0 to 1), the game's
-// count of frames, and below 30 fps the 30 fps frames this frame completes (0 to 2, a dword).
-constexpr VAddr FrameShare = 0x1f7c600;
-constexpr VAddr WholeFrame = 0x1f7c608;
-constexpr VAddr FramePhase = 0x1f7c604;
+// The game's count of frames.
 constexpr VAddr GameFrames = 0x1f302e4;
-constexpr VAddr CompletedFrames = 0x1f7c654;
 
 // A loaded function with a frame count, a cage's steps or whole frames. For a count: the
 // instruction that steps it, as the script has it and with the count held; null for the others.

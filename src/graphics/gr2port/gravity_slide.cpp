@@ -5,6 +5,7 @@
 #include <xbyak/xbyak.h>
 
 #include "common/logging/log.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/gravity_slide.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/settings.h"
@@ -12,13 +13,6 @@
 namespace Gr2Port::GravitySlide {
 
 namespace {
-
-// The game step's time in seconds, a float.
-constexpr VAddr StepTime = 0x1efb104;
-
-// The frame rate patches' length of this game frame in 30 fps frames, at most 1. The step's time
-// over this is a 30 fps frame at the current time scale.
-constexpr VAddr FrameShare = 0x1f7c600;
 
 // The frames per second the steering's steps are made for.
 constexpr float StepRate = 30.0f;
@@ -175,7 +169,8 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     }
     Xbyak::Label break_frames;
 
-    // The ground test looks as far ahead as in a 30 fps frame.
+    // The ground test looks as far ahead as in a 30 fps frame. The step's time over FrameShare is
+    // a 30 fps frame at the current time scale.
     const void* look_ahead = c.getCurr();
     c.vmovss(xmm0, dword[rip + code(StepTime)]);
     c.vdivss(xmm0, xmm0, dword[rip + code(FrameShare)]);

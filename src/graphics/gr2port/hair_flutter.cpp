@@ -12,6 +12,7 @@
 
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/hair_flutter.h"
 #include "graphics/gr2port/hooks.h"
@@ -19,9 +20,6 @@
 namespace Gr2Port::HairFlutter {
 
 namespace {
-
-// The game step's time in seconds, a float.
-constexpr VAddr StepTime = 0x1efb104;
 
 // FUN_01501b20, with the air's mean speed along the chain in xmm0: vsubss xmm1, xmm0,
 // [rbx + 0xa8] subtracts the chain's limit, the speed in a frame above which the hair flutters.

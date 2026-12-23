@@ -5,6 +5,7 @@
 
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/part_hits.h"
 
@@ -29,10 +30,6 @@ constexpr u64 HitResult = 0x68;
 
 // The id of the type of a hit, DAT_01ee0828, which FUN_010204d0 sets.
 constexpr u32 HitType = 0x421f6479;
-
-// The frame rate patches' length of this game frame in 30 fps frames, at most 1 above 30 fps and
-// at most 2 below.
-constexpr VAddr FrameShare = 0x1f7c600;
 
 struct EventType {
     u32 id;

@@ -5,6 +5,7 @@
 #include <xbyak/xbyak.h>
 
 #include "common/logging/log.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/path_steps.h"
 #include "graphics/gr2port/settings.h"
@@ -26,10 +27,6 @@ constexpr std::array<Hooks::Entry, 2> Moves{{
     {0xcf4c4d, 8, {0xc5, 0xf8, 0x2e, 0x15, 0xc3, 0x8f, 0xbc, 0x00}},
 }};
 constexpr VAddr LongestMove = 0x18bdc18;
-
-// The frame rate patches' length of this frame in 30 fps frames, at most 1 above 30 fps and at
-// most 2 below.
-constexpr VAddr FrameShare = 0x1f7c600;
 
 // The three stubs.
 constexpr size_t StubBytes = 96;

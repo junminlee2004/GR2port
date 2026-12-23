@@ -10,6 +10,7 @@
 
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/script_timers.h"
 #include "graphics/gr2port/scripted_moves.h"
@@ -36,12 +37,6 @@ constexpr VAddr AfterScriptsNext = 0x15d80e4;
 constexpr Hooks::Entry CameraCall{0x15d9030, 5, {0xe8, 0x6b, 0x4d, 0x01, 0x00}};
 constexpr VAddr CameraFunction = 0x15edda0;
 constexpr VAddr CameraCallNext = 0x15d9035;
-
-// The game clock's step in seconds. At zero the game puts a body straight at its object's position.
-constexpr VAddr StepTime = 0x1efb104;
-
-// The frame rate patches' length of this frame in 30 fps frames, at most 1.
-constexpr VAddr FrameShare = 0x1f7c600;
 
 // An object's world position, its count of moves, and its flags with the bit for a changed
 // transform.
@@ -95,6 +90,7 @@ struct Move {
 using LocalFromWorldFunction = void PS4_SYSV_ABI (*)(VAddr object);
 
 LocalFromWorldFunction g_local_from_world = nullptr;
+// At zero the game puts a body straight at its object's position.
 const float* g_step_time = nullptr;
 const float* g_frame_share = nullptr;
 // The game's script thread only.

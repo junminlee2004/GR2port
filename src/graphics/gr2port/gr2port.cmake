@@ -49,6 +49,7 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/frame_graph_draws.h
     ${CMAKE_CURRENT_LIST_DIR}/frame_stats.cpp
     ${CMAKE_CURRENT_LIST_DIR}/frame_stats.h
+    ${CMAKE_CURRENT_LIST_DIR}/game_clock.h
     ${CMAKE_CURRENT_LIST_DIR}/game_memory.h
     ${CMAKE_CURRENT_LIST_DIR}/glass.cpp
     ${CMAKE_CURRENT_LIST_DIR}/glass.h

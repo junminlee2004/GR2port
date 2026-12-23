@@ -16,6 +16,7 @@
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
 #include "graphics/gr2port/cloth_step.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/hooks.h"
 
@@ -27,8 +28,6 @@ using StepFunction = void PS4_SYSV_ABI (*)(u8* object);
 // Writes the object's animated places to places, in the world if world is 1.
 using PoseFunction = void PS4_SYSV_ABI (*)(u8* object, float* places, u8 world, u8 other_bones);
 
-// The game step's time in seconds, a float.
-constexpr VAddr StepTime = 0x1efb104;
 // The frames per second the steps are made for.
 constexpr float GameRate = 30.0f;
 

@@ -6,6 +6,7 @@
 #include <xbyak/xbyak.h>
 
 #include "common/logging/log.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/mob_float.h"
 
@@ -13,8 +14,7 @@ namespace Gr2Port::MobFloat {
 
 namespace {
 
-// The game step's time in seconds, a float: the one the people's clocks advance by.
-constexpr VAddr StepTime = 0x1efb104;
+// The people's clocks advance by StepTime.
 
 // FUN_0109cb20: vmulss xmm0, xmm0, [0x18c1d7c] makes the sway's angle, the sum of two sines times
 // 0.1 rad. The game writes xmm1 before it reads it again.

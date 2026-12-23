@@ -6,14 +6,12 @@
 
 #include "common/logging/log.h"
 #include "graphics/gr2port/crow_circle.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/hooks.h"
 
 namespace Gr2Port::CrowCircle {
 
 namespace {
-
-// The game step's time in seconds, a float.
-constexpr VAddr StepTime = 0x1efb104;
 
 // FUN_00d25930, with the angle's address in rax: vpermilps xmm11, xmm2, 0xd2, then mov r15d, [rax]
 // loads the angle. The stub reads the angle through xmm11 before it runs the vpermilps.

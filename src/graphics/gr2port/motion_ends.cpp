@@ -10,6 +10,7 @@
 
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/motion_ends.h"
@@ -59,13 +60,6 @@ constexpr u64 MotionPlayhead = 0x40;
 constexpr u64 MotionPlayed = 0x44;
 
 constexpr float FrameRate = 30.0f;
-
-// The game step's time in seconds, a float.
-constexpr VAddr StepTime = 0x1efb104;
-
-// The frame rate patches' length of this game frame in 30 fps frames, at most 1. The step's time
-// over this is a 30 fps frame at the current time scale.
-constexpr VAddr FrameShare = 0x1f7c600;
 
 // FUN_00978380(float time, events, u32 motion, ..., callback) runs a character's events once a
 // frame for the last motion of its puppet's first layer, at time, its playhead in seconds: an
@@ -181,6 +175,7 @@ void PS4_SYSV_ABI OnEventsEnded(u64 character, u64 motion) {
     const u64 layer = KatLayer(player, 0);
     if (layer != 0) {
         const u64 replacing = g_replacing.exchange(0);
+        // The step's time over FrameShare is a 30 fps frame at the current time scale.
         const float frame = Load<float>(player + PlayerRate) * Load<float>(layer + LayerRate) *
                             Load<float>(g_module_base + StepTime - Hooks::CodeBase) /
                             Load<float>(g_module_base + FrameShare - Hooks::CodeBase);

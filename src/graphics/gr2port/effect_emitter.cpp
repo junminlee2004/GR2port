@@ -9,6 +9,7 @@
 
 #include "common/logging/log.h"
 #include "graphics/gr2port/effect_emitter.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/hooks.h"
 
 namespace Gr2Port::EffectEmitter {
@@ -41,8 +42,7 @@ constexpr u32 RecordBytes = 0xb40;
 // The stub and what it keeps take under 145 bytes, after up to 15 bytes of alignment.
 constexpr size_t SpawnStubBytes = 160;
 
-// The game step's time in seconds, a float, and the frames per second the effects are made for.
-constexpr VAddr StepTime = 0x1efb104;
+// The frames per second the effects are made for.
 constexpr float GameRate = 30.0f;
 
 // FUN_00776150, an emitter that the CPU steps, when it spawns by the distance it moved: vminss

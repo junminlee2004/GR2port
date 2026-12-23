@@ -6,14 +6,12 @@
 
 #include "common/logging/log.h"
 #include "graphics/gr2port/float_spin.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/hooks.h"
 
 namespace Gr2Port::FloatSpin {
 
 namespace {
-
-// The game step's time in seconds, a float.
-constexpr VAddr StepTime = 0x1efb104;
 
 // FUN_008e1b80: vmulss xmm2, xmm10, [rbp - 0xa0] makes the angle of the lean in xmm10, times the
 // scale of the turns, 1 in the float and 0.55 otherwise. The game writes xmm3 before it reads it

@@ -11,14 +11,12 @@
 
 #include "common/logging/log.h"
 #include "graphics/gr2port/comic_camera.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/hooks.h"
 
 namespace Gr2Port::ComicCamera {
 
 namespace {
-
-// This frame's real time in 30 fps frames, a float: at most 1 above 30 fps and at most 2 below.
-constexpr VAddr FrameShare = 0x1f7c600;
 
 // FUN_017742c0, a 3D comic page's update, with the page in rbx and the frames since the panel
 // change in r12d: mov edx, [rbx + 0x2e4]; mov eax, [rbx + 0x2e8]; mov ecx, [rbx + 0x2ec]. The game

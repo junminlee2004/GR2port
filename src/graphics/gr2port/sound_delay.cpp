@@ -5,6 +5,7 @@
 
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/sound_delay.h"
 
@@ -15,9 +16,6 @@ namespace {
 // s32 sceSndxInstanceSetPreDelay(float seconds, s32 instance), FUN_006765f0: only the game's two
 // paths that start sound effects and voices call it, with 1/6 s, just before the start.
 constexpr Hooks::Entry SetPreDelay{0x6765f0, 6, Hooks::FramePrologue};
-
-// The frame rate patches' length of this game frame in 30 fps frames, at most 1, a float.
-constexpr VAddr FrameShare = 0x1f7c600;
 
 // The frames the picture takes from the game logic to the swapchain.
 constexpr float PictureFrames = 2.0f;

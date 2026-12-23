@@ -6,15 +6,13 @@
 #include <xbyak/xbyak.h>
 
 #include "common/logging/log.h"
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/water_splashes.h"
 
 namespace Gr2Port::WaterSplashes {
 
 namespace {
-
-// The game step's time in seconds, a float.
-constexpr VAddr StepTime = 0x1efb104;
 
 // FUN_01527a30's loop over the feet, for a fast foot, with the foot's number in r13 and the
 // splash's maker in rdi: test rdi, rdi; je 0x152a5a0 goes on to the next foot without a splash
