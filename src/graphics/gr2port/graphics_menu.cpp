@@ -437,14 +437,6 @@ Names PercentNames(const Settings::PercentLevels& levels) {
     return names;
 }
 
-constexpr std::array<Quality, 7> ShadowQualities{Quality::Max,    Quality::High, Quality::Original,
-                                                 Quality::Medium, Quality::Low,  Quality::Lowest,
-                                                 Quality::Off};
-constexpr std::array<Quality, 3> OcclusionQualities{Quality::Original, Quality::Medium,
-                                                    Quality::Off};
-constexpr std::array<Quality, 3> BlurQualities{Quality::Original, Quality::Low, Quality::Off};
-constexpr std::array<u32, 5> AnisotropyLevels{0, 2, 4, 8, 16};
-
 const auto Table = std::to_array<Setting>({
     {"Preset",
      [](const Values&) {
@@ -524,8 +516,12 @@ const auto Table = std::to_array<Setting>({
      [](const Values&) {
          return Choices({"Max", "High", "PS4 Original", "Medium", "Low", "Lowest", "Off"});
      },
-     [](const Values& values) { return IndexOf(ShadowQualities, values.graphics.shadows, 2); },
-     [](Values& values, int choice) { values.graphics.shadows = ShadowQualities[choice]; },
+     [](const Values& values) {
+         return IndexOf(Settings::ShadowQualities, values.graphics.shadows, 2);
+     },
+     [](Values& values, int choice) {
+         values.graphics.shadows = Settings::ShadowQualities[choice];
+     },
      "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium, Low and "
      "Lowest also drop the shadows of small and distant objects.",
      {Effect::Major, Effect::Major, Effect::Major}},
@@ -567,7 +563,7 @@ const auto Table = std::to_array<Setting>({
          return quality == Quality::Original ? 0 : quality == Quality::Off ? 2 : 1;
      },
      [](Values& values, int choice) {
-         values.graphics.ambient_occlusion = OcclusionQualities[choice];
+         values.graphics.ambient_occlusion = Settings::OcclusionQualities[choice];
      },
      "Soft shadows where surfaces meet, such as in corners and under objects. Half Resolution "
      "computes them at half size.",
@@ -578,7 +574,9 @@ const auto Table = std::to_array<Setting>({
          const Quality quality = values.graphics.motion_blur;
          return quality == Quality::Original ? 0 : quality == Quality::Off ? 2 : 1;
      },
-     [](Values& values, int choice) { values.graphics.motion_blur = BlurQualities[choice]; },
+     [](Values& values, int choice) {
+         values.graphics.motion_blur = Settings::MotionBlurQualities[choice];
+     },
      "Blurs the picture as the camera and objects move. Low takes fewer samples. With an upscaler "
      "on, PS4 Original blurs as Low.",
      {Effect::Moderate, Effect::NoEffect, Effect::Minor}},
@@ -645,10 +643,10 @@ const auto Table = std::to_array<Setting>({
     {"Anisotropic Filtering",
      [](const Values&) { return Choices({"Off", "2x (PS4)", "4x", "8x", "16x"}); },
      [](const Values& values) {
-         return IndexOf(AnisotropyLevels, values.graphics.anisotropic_filtering, 1);
+         return IndexOf(Settings::AnisotropyLevels, values.graphics.anisotropic_filtering, 1);
      },
      [](Values& values, int choice) {
-         values.graphics.anisotropic_filtering = AnisotropyLevels[choice];
+         values.graphics.anisotropic_filtering = Settings::AnisotropyLevels[choice];
      },
      "Keeps textures sharp on surfaces seen at a slant, such as streets and floors. 2x matches the "
      "PS4.",

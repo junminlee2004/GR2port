@@ -399,7 +399,8 @@ std::vector<Settings::Upscaler> ListedUpscalers() {
 
 // The Graphics tab: the preset, a column of rows, the switches as check boxes on the right with the
 // HUD's in a grey box, and the note. The page scrolls down to GraphicsPageBottom. The shadows'
-// choices are in the order of ShadowQualities, the fog's in the order of Settings::Quality.
+// choices are in the order of Settings::ShadowQualities, the fog's in the order of
+// Settings::Quality.
 constexpr int PresetTop = 88;
 constexpr int PassTop = 118;
 constexpr int PassStep = 26;
@@ -411,29 +412,17 @@ constexpr QRect HudBox{QPoint{364, 280}, QPoint{576, 351}};
 constexpr int HudInset = 8;
 constexpr int GraphicsNoteTop = 524;
 constexpr int GraphicsPageBottom = 608;
-// The Texture Streaming choices after Auto, in MB.
-constexpr std::array<u32, 13> TextureStreamingSizes{1024,  1536,  2048,  3072,  4096,  6144, 8192,
-                                                    10240, 11264, 12288, 16384, 24576, 32768};
 constexpr std::array<std::string_view, 7> ShadowChoices{"Max", "High",   "PS4 Original", "Medium",
                                                         "Low", "Lowest", "Off"};
-constexpr std::array ShadowQualities{Settings::Quality::Max,      Settings::Quality::High,
-                                     Settings::Quality::Original, Settings::Quality::Medium,
-                                     Settings::Quality::Low,      Settings::Quality::Lowest,
-                                     Settings::Quality::Off};
 constexpr std::array<std::string_view, 3> FogChoices{"PS4 Original", "Medium", "Low"};
 constexpr std::array<std::string_view, 2> SwitchChoices{"On", "Off"};
-// Ambient occlusion and motion blur offer three qualities each, in the order of their choices.
+// In the order of Settings::OcclusionQualities and Settings::MotionBlurQualities.
 constexpr std::array<std::string_view, 3> OcclusionChoices{"PS4 Original", "Half Resolution",
                                                            "Off"};
-constexpr std::array OcclusionQualities{Settings::Quality::Original, Settings::Quality::Medium,
-                                        Settings::Quality::Off};
 constexpr std::array<std::string_view, 3> MotionBlurChoices{"PS4 Original", "Low", "Off"};
-constexpr std::array MotionBlurQualities{Settings::Quality::Original, Settings::Quality::Low,
-                                         Settings::Quality::Off};
 constexpr std::array<std::string_view, 2> ParticleChoices{"Full Resolution", "Half Resolution"};
 // The most anisotropic filtering samples of each choice; 2 is the game's.
 constexpr std::array<std::string_view, 5> AnisotropyChoices{"Off", "2x (PS4)", "4x", "8x", "16x"};
-constexpr std::array<u32, 5> AnisotropyLevels{0, 2, 4, 8, 16};
 // In the order of Settings::DetailLevels and Settings::FarDetailLevels. OwnDetail is the game's own
 // in both.
 constexpr std::array<std::string_view, 7> DetailChoices{"400%", "200%", "150%", "PS4 Original",
@@ -1249,12 +1238,14 @@ void ReadChoice(const QComboBox* combo, const std::array<Value, Count>& values, 
 
 // A value the choices lack shows as the choice the renderer draws it as.
 void ShowGraphics(const Dialog& dialog, const Settings::Graphics& graphics) {
-    dialog.shadows->setCurrentIndex(IndexOf(ShadowQualities, graphics.shadows, 2));
+    dialog.shadows->setCurrentIndex(IndexOf(Settings::ShadowQualities, graphics.shadows, 2));
     dialog.fog->setCurrentIndex(
         std::min(static_cast<int>(graphics.fog), static_cast<int>(FogChoices.size()) - 1));
     dialog.fog_shadows->setChecked(graphics.fog_shadows);
-    dialog.occlusion->setCurrentIndex(IndexOf(OcclusionQualities, graphics.ambient_occlusion, 1));
-    dialog.motion_blur->setCurrentIndex(IndexOf(MotionBlurQualities, graphics.motion_blur, 0));
+    dialog.occlusion->setCurrentIndex(
+        IndexOf(Settings::OcclusionQualities, graphics.ambient_occlusion, 1));
+    dialog.motion_blur->setCurrentIndex(
+        IndexOf(Settings::MotionBlurQualities, graphics.motion_blur, 0));
     dialog.antialias->setChecked(graphics.antialiasing);
     dialog.bloom->setChecked(graphics.bloom);
     dialog.outlines->setCurrentIndex(static_cast<int>(graphics.outlines));
@@ -1263,7 +1254,7 @@ void ShowGraphics(const Dialog& dialog, const Settings::Graphics& graphics) {
     dialog.particles->setCurrentIndex(graphics.half_resolution_particles ? 1 : 0);
     dialog.smoke->setChecked(graphics.smoke_and_dust);
     dialog.anisotropy->setCurrentIndex(
-        IndexOf(AnisotropyLevels, graphics.anisotropic_filtering, 1));
+        IndexOf(Settings::AnisotropyLevels, graphics.anisotropic_filtering, 1));
     dialog.far_detail->setCurrentIndex(
         IndexOf(Settings::FarDetailLevels, graphics.far_environment_detail, OwnDetail));
     dialog.near_detail->setCurrentIndex(
@@ -1302,14 +1293,14 @@ void ShowUpscaler(const Dialog& dialog, const Settings::Graphics& graphics) {
 // The passes as shown, with the preset they and the Display tab's sizes match.
 Settings::Graphics ReadGraphics(const Dialog& dialog) {
     Settings::Graphics graphics = dialog.values.graphics;
-    ReadChoice(dialog.shadows, ShadowQualities, graphics.shadows);
+    ReadChoice(dialog.shadows, Settings::ShadowQualities, graphics.shadows);
     const int fog = dialog.fog->currentIndex();
     if (fog >= 0 && fog < static_cast<int>(FogChoices.size())) {
         graphics.fog = static_cast<Settings::Quality>(fog);
     }
     graphics.fog_shadows = dialog.fog_shadows->isChecked();
-    ReadChoice(dialog.occlusion, OcclusionQualities, graphics.ambient_occlusion);
-    ReadChoice(dialog.motion_blur, MotionBlurQualities, graphics.motion_blur);
+    ReadChoice(dialog.occlusion, Settings::OcclusionQualities, graphics.ambient_occlusion);
+    ReadChoice(dialog.motion_blur, Settings::MotionBlurQualities, graphics.motion_blur);
     graphics.antialiasing = dialog.antialias->isChecked();
     graphics.bloom = dialog.bloom->isChecked();
     if (const int outlines = dialog.outlines->currentIndex();
@@ -1320,7 +1311,7 @@ Settings::Graphics ReadGraphics(const Dialog& dialog) {
     graphics.glass_refraction = dialog.glass_refraction->isChecked();
     graphics.half_resolution_particles = dialog.particles->currentIndex() == 1;
     graphics.smoke_and_dust = dialog.smoke->isChecked();
-    ReadChoice(dialog.anisotropy, AnisotropyLevels, graphics.anisotropic_filtering);
+    ReadChoice(dialog.anisotropy, Settings::AnisotropyLevels, graphics.anisotropic_filtering);
     ReadChoice(dialog.far_detail, Settings::FarDetailLevels, graphics.far_environment_detail);
     ReadChoice(dialog.near_detail, Settings::DetailLevels, graphics.near_environment_detail);
     ReadChoice(dialog.character_detail, Settings::DetailLevels, graphics.character_detail);
@@ -1428,7 +1419,7 @@ void FillTextureStreaming(Dialog& dialog, u32 saved) {
     }
     dialog.texture_streaming = {0};
     AddText(dialog, dialog.texture_streaming_list, automatic);
-    for (const u32 size : TextureStreamingSizes) {
+    for (const u32 size : Settings::TextureStreamingSizes) {
         dialog.texture_streaming.push_back(size);
         AddText(dialog, dialog.texture_streaming_list, Gigabytes(size));
     }

@@ -675,31 +675,18 @@ constexpr int GraphicsNoteTop = 524;
 constexpr int GraphicsPageBottom = 608;
 // The Texture Streaming list is wider than its combo box, to show the GPU's name.
 constexpr int TextureStreamingListWidth = 280;
-// The Texture Streaming choices after Auto, in MB. One at least the GPU's memory keeps within the
-// driver's budget, as Auto does.
-constexpr std::array<u32, 13> TextureStreamingSizes{1024,  1536,  2048,  3072,  4096,  6144, 8192,
-                                                    10240, 11264, 12288, 16384, 24576, 32768};
 constexpr std::array<const wchar_t*, 7> ShadowChoices{L"Max", L"High",   L"PS4 Original", L"Medium",
                                                       L"Low", L"Lowest", L"Off"};
-constexpr std::array ShadowQualities{Settings::Quality::Max,      Settings::Quality::High,
-                                     Settings::Quality::Original, Settings::Quality::Medium,
-                                     Settings::Quality::Low,      Settings::Quality::Lowest,
-                                     Settings::Quality::Off};
 constexpr std::array<const wchar_t*, 3> FogChoices{L"PS4 Original", L"Medium", L"Low"};
 constexpr std::array<const wchar_t*, 2> SwitchChoices{L"On", L"Off"};
-// Ambient occlusion and motion blur offer three qualities each, in the order of their choices.
+// In the order of Settings::OcclusionQualities and Settings::MotionBlurQualities.
 constexpr std::array<const wchar_t*, 3> OcclusionChoices{L"PS4 Original", L"Half Resolution",
                                                          L"Off"};
-constexpr std::array OcclusionQualities{Settings::Quality::Original, Settings::Quality::Medium,
-                                        Settings::Quality::Off};
 constexpr std::array<const wchar_t*, 3> MotionBlurChoices{L"PS4 Original", L"Low", L"Off"};
-constexpr std::array MotionBlurQualities{Settings::Quality::Original, Settings::Quality::Low,
-                                         Settings::Quality::Off};
 constexpr std::array<const wchar_t*, 2> ParticleChoices{L"Full Resolution", L"Half Resolution"};
 // The most anisotropic filtering samples of each choice; 2 is the game's.
 constexpr std::array<const wchar_t*, 5> AnisotropyChoices{L"Off", L"2x (PS4)", L"4x", L"8x",
                                                           L"16x"};
-constexpr std::array<u32, 5> AnisotropyLevels{0, 2, 4, 8, 16};
 // In the order of Settings::DetailLevels and Settings::FarDetailLevels, and the place of the game's
 // own detail in both.
 constexpr std::array<const wchar_t*, 7> DetailChoices{L"400%", L"200%", L"150%", L"PS4 Original",
@@ -2021,12 +2008,14 @@ void ReadChoice(HWND combo, const std::array<Value, Count>& values, Value& value
 
 // A value the choices lack shows as the choice the renderer draws it as.
 void ShowGraphics(const Dialog& dialog, const Settings::Graphics& graphics) {
-    Select(Item(dialog, IdShadows), IndexOf(ShadowQualities, graphics.shadows, 2));
+    Select(Item(dialog, IdShadows), IndexOf(Settings::ShadowQualities, graphics.shadows, 2));
     Select(Item(dialog, IdFog),
            std::min(static_cast<int>(graphics.fog), static_cast<int>(FogChoices.size()) - 1));
     Check(dialog, IdFogShadows, graphics.fog_shadows);
-    Select(Item(dialog, IdOcclusion), IndexOf(OcclusionQualities, graphics.ambient_occlusion, 1));
-    Select(Item(dialog, IdMotionBlur), IndexOf(MotionBlurQualities, graphics.motion_blur, 0));
+    Select(Item(dialog, IdOcclusion),
+           IndexOf(Settings::OcclusionQualities, graphics.ambient_occlusion, 1));
+    Select(Item(dialog, IdMotionBlur),
+           IndexOf(Settings::MotionBlurQualities, graphics.motion_blur, 0));
     Check(dialog, IdAntialias, graphics.antialiasing);
     Check(dialog, IdBloom, graphics.bloom);
     Select(Item(dialog, IdOutlines), static_cast<int>(graphics.outlines));
@@ -2035,7 +2024,7 @@ void ShowGraphics(const Dialog& dialog, const Settings::Graphics& graphics) {
     Select(Item(dialog, IdParticles), graphics.half_resolution_particles ? 1 : 0);
     Check(dialog, IdSmoke, graphics.smoke_and_dust);
     Select(Item(dialog, IdAnisotropy),
-           IndexOf(AnisotropyLevels, graphics.anisotropic_filtering, 1));
+           IndexOf(Settings::AnisotropyLevels, graphics.anisotropic_filtering, 1));
     Select(Item(dialog, IdFarDetail),
            IndexOf(Settings::FarDetailLevels, graphics.far_environment_detail, OwnDetail));
     Select(Item(dialog, IdNearDetail),
@@ -2073,14 +2062,14 @@ void ShowUpscaler(const Dialog& dialog, const Settings::Graphics& graphics) {
 // The passes as shown, with the preset they and the Display tab's sizes match.
 Settings::Graphics ReadGraphics(const Dialog& dialog) {
     Settings::Graphics graphics = dialog.values.graphics;
-    ReadChoice(Item(dialog, IdShadows), ShadowQualities, graphics.shadows);
+    ReadChoice(Item(dialog, IdShadows), Settings::ShadowQualities, graphics.shadows);
     const int fog = Selected(Item(dialog, IdFog));
     if (fog >= 0 && fog < static_cast<int>(FogChoices.size())) {
         graphics.fog = static_cast<Settings::Quality>(fog);
     }
     graphics.fog_shadows = Checked(dialog, IdFogShadows);
-    ReadChoice(Item(dialog, IdOcclusion), OcclusionQualities, graphics.ambient_occlusion);
-    ReadChoice(Item(dialog, IdMotionBlur), MotionBlurQualities, graphics.motion_blur);
+    ReadChoice(Item(dialog, IdOcclusion), Settings::OcclusionQualities, graphics.ambient_occlusion);
+    ReadChoice(Item(dialog, IdMotionBlur), Settings::MotionBlurQualities, graphics.motion_blur);
     graphics.antialiasing = Checked(dialog, IdAntialias);
     graphics.bloom = Checked(dialog, IdBloom);
     if (const int outlines = Selected(Item(dialog, IdOutlines));
@@ -2091,7 +2080,8 @@ Settings::Graphics ReadGraphics(const Dialog& dialog) {
     graphics.glass_refraction = Checked(dialog, IdGlass);
     graphics.half_resolution_particles = Selected(Item(dialog, IdParticles)) == 1;
     graphics.smoke_and_dust = Checked(dialog, IdSmoke);
-    ReadChoice(Item(dialog, IdAnisotropy), AnisotropyLevels, graphics.anisotropic_filtering);
+    ReadChoice(Item(dialog, IdAnisotropy), Settings::AnisotropyLevels,
+               graphics.anisotropic_filtering);
     ReadChoice(Item(dialog, IdFarDetail), Settings::FarDetailLevels,
                graphics.far_environment_detail);
     ReadChoice(Item(dialog, IdNearDetail), Settings::DetailLevels,
@@ -2264,7 +2254,7 @@ void FillTextureStreaming(Dialog& dialog, u32 saved) {
     }
     dialog.texture_streaming = {0};
     AddText(combo, automatic);
-    for (const u32 size : TextureStreamingSizes) {
+    for (const u32 size : Settings::TextureStreamingSizes) {
         dialog.texture_streaming.push_back(size);
         AddText(combo, Gigabytes(size));
     }

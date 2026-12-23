@@ -317,6 +317,19 @@ inline u32 SceneSize(u32 output, float ratio, bool round_up) {
 inline constexpr std::array<u32, 7> DetailLevels{400, 200, 150, 100, 75, 50, 25};
 /// The choices of Graphics::far_environment_detail: the game's own range last, longer ones before.
 inline constexpr std::array<u32, 4> FarDetailLevels{400, 200, 150, 100};
+/// The choices of the shadows, the ambient occlusion and the motion blur, the anisotropic filtering
+/// levels and the texture streaming budgets in MB, in the order the launchers and the in-game menu
+/// list them. A budget of at least the GPU's memory keeps within the driver's budget, as Auto does.
+inline constexpr std::array<Quality, 7> ShadowQualities{
+    Quality::Max, Quality::High,   Quality::Original, Quality::Medium,
+    Quality::Low, Quality::Lowest, Quality::Off};
+inline constexpr std::array<Quality, 3> OcclusionQualities{Quality::Original, Quality::Medium,
+                                                           Quality::Off};
+inline constexpr std::array<Quality, 3> MotionBlurQualities{Quality::Original, Quality::Low,
+                                                            Quality::Off};
+inline constexpr std::array<u32, 5> AnisotropyLevels{0, 2, 4, 8, 16};
+inline constexpr std::array<u32, 13> TextureStreamingSizes{
+    1024, 1536, 2048, 3072, 4096, 6144, 8192, 10240, 11264, 12288, 16384, 24576, 32768};
 /// Four times the game's distances: from there the game's frame holds several times the items.
 inline constexpr u32 FourfoldDetail = 400;
 /// The choices of Graphics::shadow_distance, from the nearest.
