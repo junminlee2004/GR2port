@@ -44,11 +44,10 @@ vk::ImageView View();
 /// The upscaler's and frame generation's motion, R16G16 like View's but with characters moving
 /// with the camera where CharacterMotion does not measure them, in the general layout after Record.
 /// With Motion Warp and no upscaler, on a GPU whose pixel shaders may write storage images, Record
-/// leaves the image be: MotionFilled is false, and the image holds the Moving list's motion alone,
-/// at the pixels MotionMarksView marks.
+/// leaves the image be: it holds the Moving list's motion alone, at the pixels MotionMarksView
+/// marks.
 vk::Image MotionImage();
 vk::ImageView MotionView();
-bool MotionFilled();
 /// With MotionMarked, where a drawn frame's motion is not the camera's at the scene's depth: a bit
 /// a pixel (scene.glsl's MotionMarkBit) where a character was in front at Record, 16 bits higher
 /// where RecordMovingDraws drew. R32Uint, a texel for 4 by 4 pixels, in the general layout.

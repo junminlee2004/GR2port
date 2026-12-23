@@ -65,10 +65,8 @@ Image g_character_motion_image;
 // With Motion Warp: the blocks where a character may show (CharacterBlocksView).
 bool g_character_blocks = false;
 Image g_character_blocks_image;
-// With Motion Warp: the marks of the scene's motion (MotionMarksView), and whether Record fills
-// the motion's image all the same (MotionFilled).
+// With Motion Warp: the marks of the scene's motion (MotionMarksView).
 bool g_motion_marks = false;
-bool g_motion_filled = false;
 Image g_motion_marks_image;
 Buffer g_clip_history;
 // The vertices each half holds; the capture reads it on the game's draw thread.
@@ -154,9 +152,9 @@ bool Start(const Device& device, Memory& memory) {
     g_motion_marks = FrameGeneration::Warps() && (device.fragment_stores || !g_character_motion);
     // Motion Warp reads the marks instead: only an upscaler or another frame generation needs the
     // motion's image filled.
-    g_motion_filled = g_upscaler_motion && (!g_motion_marks || Upscaler::Active());
-    const std::array<vk::Bool32, 4> constants{g_motion_filled, g_character_motion,
-                                              g_character_blocks, g_motion_marks};
+    const bool motion_filled = g_upscaler_motion && (!g_motion_marks || Upscaler::Active());
+    const std::array<vk::Bool32, 4> constants{motion_filled, g_character_motion, g_character_blocks,
+                                              g_motion_marks};
     const std::array<vk::SpecializationMapEntry, 4> entries{{
         {.constantID = 0, .offset = 0, .size = sizeof(vk::Bool32)},
         {.constantID = 1, .offset = sizeof(vk::Bool32), .size = sizeof(vk::Bool32)},
@@ -174,7 +172,7 @@ bool Start(const Device& device, Memory& memory) {
     const std::array levels_layouts{g_layout, World::DepthLevelLayout()};
     g_levels_pipeline = CreateComputePipeline(device, VELOCITY_LEVELS_COMP, sizeof(u64),
                                               levels_layouts, &specialization);
-    if (g_character_blocks && g_motion_marks && !g_motion_filled) {
+    if (g_character_blocks && g_motion_marks && !motion_filled) {
         g_marks_pipeline =
             CreateComputePipeline(device, VELOCITY_MARKS_COMP, sizeof(u64), levels_layouts);
         if (!g_marks_pipeline.pipeline) {
@@ -428,10 +426,6 @@ vk::ImageView CharacterMotionView() {
 
 vk::ImageView CharacterBlocksView() {
     return g_character_blocks_image.view;
-}
-
-bool MotionFilled() {
-    return g_motion_filled;
 }
 
 bool MotionMarked() {
