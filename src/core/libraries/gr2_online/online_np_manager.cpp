@@ -153,9 +153,7 @@ s32 PS4_SYSV_ABI sceNpCheckCallback() {
 s32 PS4_SYSV_ABI sceNpGetNpId(OrbisUserServiceUserId user_id, OrbisNpId* np_id) {
     const s32 ret = Np::NpManager::sceNpGetNpId(user_id, np_id);
     if (ret != ORBIS_OK && np_id) {
-        *np_id = {};
-        const std::string name = Host::PlayerName();
-        std::strncpy(np_id->handle.data, name.c_str(), sizeof(np_id->handle.data));
+        Np::SetNpId(*np_id, Host::PlayerName());
     }
     return ret;
 }
@@ -163,9 +161,7 @@ s32 PS4_SYSV_ABI sceNpGetNpId(OrbisUserServiceUserId user_id, OrbisNpId* np_id) 
 s32 PS4_SYSV_ABI sceNpGetOnlineId(OrbisUserServiceUserId user_id, OrbisNpOnlineId* online_id) {
     const s32 ret = Np::NpManager::sceNpGetOnlineId(user_id, online_id);
     if (ret != ORBIS_OK && online_id) {
-        *online_id = {};
-        const std::string name = Host::PlayerName();
-        std::strncpy(online_id->data, name.c_str(), sizeof(online_id->data));
+        Np::SetNpOnlineId(*online_id, Host::PlayerName());
     }
     return ret;
 }
