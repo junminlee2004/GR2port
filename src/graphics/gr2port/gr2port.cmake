@@ -209,6 +209,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/point_lights.h
     ${CMAKE_CURRENT_LIST_DIR}/renderer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/renderer.h
+    ${CMAKE_CURRENT_LIST_DIR}/renderer_stats.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/renderer_stats.h
     ${CMAKE_CURRENT_LIST_DIR}/save_slots.cpp
     ${CMAKE_CURRENT_LIST_DIR}/save_slots.h
     ${CMAKE_CURRENT_LIST_DIR}/scene.h
