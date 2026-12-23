@@ -11,92 +11,88 @@ float VertexConstant(uint word) {
     return DrawFloat(116u + word);
 }
 
-// The window of map 0 to 3 that its texture coordinates span. Its time is the age t through the
-// power curve, or with flag 2 the time elapsed. With flag bits 6 and 7 the window scrolls, a random
-// start plus a random speed; else it is a flipbook frame, bits 8 to 15 across and 16 to 23 down.
-vec4 MapWindow(uint material, uint seed, float t, float elapsed, uint map) {
-    const float power = MaterialFloat(material, 116u + map);
-    float curved;
+// The age t through the curve of a map's power. precise here and below: the driver fuses no step on
+// the way to a flipbook's frame.
+float PowerCurve(float power, float t) {
+    precise float curved;
     if (0.0 <= power) {
         curved = exp2(power * log2(abs(t)));
     } else {
         curved = 1.0 - exp2(-power * log2(abs(clamp(1.0 - t, 0.0, 1.0))));
     }
+    return curved;
+}
+
+// The window of a map that scrolls: a random start plus a random speed times the time.
+vec4 ScrolledWindow(uint material, uint seed, uint map, float time) {
+    const float random = SeedRandom(seed + 0x1a8eu);
+    const uint words = 4u * map;
+    const vec4 speed_low = MaterialVector(material, 68u + words);
+    const vec4 start_low = MaterialVector(material, 52u + words);
+    const vec4 speed =
+        fma(vec4(random), MaterialVector(material, 100u + words) - speed_low, speed_low);
+    const vec4 start =
+        fma(vec4(random), MaterialVector(material, 84u + words) - start_low, start_low);
+    return fma(vec4(time), speed, start);
+}
+
+// The frame a flipbook starts at: a random one with the map's flag 1, else 0.
+float RandomFrame(uint flags, uint seed) {
+    const uint across = bitfieldExtract(flags, 8, 8);
+    const uint down = bitfieldExtract(flags, 16, 8);
+    precise float first = 0.0;
+    if (bitfieldExtract(flags, 1, 1) != 0u) {
+        first = uintBitsToFloat(0x3ec01c14u) * (SeedHash(seed + 0x1a8eu) * float(across * down));
+    }
+    return first;
+}
+
+// The window of a flipbook's frame. The map's flags count its frames: bits 8 to 15 across, 16 to
+// 23 down.
+vec4 FrameWindow(uint flags, uint frame) {
+    const uint across = bitfieldExtract(flags, 8, 8);
+    const uint down = bitfieldExtract(flags, 16, 8);
+    const float to_across = 1.0 / float(across);
+    const float to_down = 1.0 / float(down);
+    const uint line = GameDivide(frame, across);
+    const uint column = frame - line * across;
+    const uint row = line - GameDivide(line, down) * down;
+    // The driver leaves the next frame's edges unfused.
+    precise const float next_column = to_across * float(column) + to_across;
+    precise const float next_row = float(row) * to_down + to_down;
+    return vec4(float(column) * to_across, float(row) * to_down, next_column, next_row);
+}
+
+// The window of map 0 to 3 that its texture coordinates span: scrolled with flag bits 6 and 7,
+// else a flipbook frame. Its time is the age t through the power curve, or with flag 2 the time
+// elapsed.
+vec4 MapWindow(uint material, uint seed, float t, float elapsed, uint map) {
+    const float curved = PowerCurve(MaterialFloat(material, 116u + map), t);
     const uint flags = MaterialWord(material, 120u + map);
     const float time = bitfieldExtract(flags, 2, 1) > 0u ? elapsed : curved;
     vec4 window;
     if (bitfieldExtract(flags, 6, 2) != 0u) {
-        const float random = SeedRandom(seed + 0x1a8eu);
-        const uint words = 4u * map;
-        const vec4 speed_low = MaterialVector(material, 68u + words);
-        const vec4 start_low = MaterialVector(material, 52u + words);
-        const vec4 speed =
-            fma(vec4(random), MaterialVector(material, 100u + words) - speed_low, speed_low);
-        const vec4 start =
-            fma(vec4(random), MaterialVector(material, 84u + words) - start_low, start_low);
-        window = fma(vec4(time), speed, start);
+        window = ScrolledWindow(material, seed, map, time);
     } else {
-        const uint across = bitfieldExtract(flags, 8, 8);
-        const uint down = bitfieldExtract(flags, 16, 8);
-        float first = 0.0;
-        if (bitfieldExtract(flags, 1, 1) != 0u) {
-            first = uintBitsToFloat(0x3ec01c14u) *
-                    (SeedHash(seed + 0x1a8eu) * float(across * down));
-        }
-        const float to_across = 1.0 / float(across);
-        const float to_down = 1.0 / float(down);
-        const uint frame = GameUint(fma(time, MaterialFloat(material, 48u + map),
-                                          MaterialFloat(material, 44u + map) + first));
-        const uint line = GameDivide(frame, across);
-        const uint column = frame - line * across;
-        const uint row = line - GameDivide(line, down) * down;
-        // The driver leaves the next frame's edges unfused.
-        precise const float next_column = to_across * float(column) + to_across;
-        precise const float next_row = float(row) * to_down + to_down;
-        window = vec4(float(column) * to_across, float(row) * to_down, next_column, next_row);
+        const float first = RandomFrame(flags, seed);
+        precise const float start = MaterialFloat(material, 44u + map) + first;
+        window =
+            FrameWindow(flags, GameUint(fma(time, MaterialFloat(material, 48u + map), start)));
     }
     return window;
 }
 
-// MapWindow, to be kept in step with it, of its words loaded beforehand.
+// MapWindow of its words loaded beforehand.
 vec4 MapWindowOf(uint material, uint seed, float t, float elapsed, uint map, float power,
                  uint flags, float first_frame, float rate) {
-    float curved;
-    if (0.0 <= power) {
-        curved = exp2(power * log2(abs(t)));
-    } else {
-        curved = 1.0 - exp2(-power * log2(abs(clamp(1.0 - t, 0.0, 1.0))));
-    }
+    const float curved = PowerCurve(power, t);
     const float time = bitfieldExtract(flags, 2, 1) > 0u ? elapsed : curved;
     vec4 window;
     if (bitfieldExtract(flags, 6, 2) != 0u) {
-        const float random = SeedRandom(seed + 0x1a8eu);
-        const uint words = 4u * map;
-        const vec4 speed_low = MaterialVector(material, 68u + words);
-        const vec4 start_low = MaterialVector(material, 52u + words);
-        const vec4 speed =
-            fma(vec4(random), MaterialVector(material, 100u + words) - speed_low, speed_low);
-        const vec4 start =
-            fma(vec4(random), MaterialVector(material, 84u + words) - start_low, start_low);
-        window = fma(vec4(time), speed, start);
+        window = ScrolledWindow(material, seed, map, time);
     } else {
-        const uint across = bitfieldExtract(flags, 8, 8);
-        const uint down = bitfieldExtract(flags, 16, 8);
-        float first = 0.0;
-        if (bitfieldExtract(flags, 1, 1) != 0u) {
-            first = uintBitsToFloat(0x3ec01c14u) *
-                    (SeedHash(seed + 0x1a8eu) * float(across * down));
-        }
-        const float to_across = 1.0 / float(across);
-        const float to_down = 1.0 / float(down);
-        const uint frame = GameUint(fma(time, rate, first_frame + first));
-        const uint line = GameDivide(frame, across);
-        const uint column = frame - line * across;
-        const uint row = line - GameDivide(line, down) * down;
-        // The driver leaves the next frame's edges unfused.
-        precise const float next_column = to_across * float(column) + to_across;
-        precise const float next_row = float(row) * to_down + to_down;
-        window = vec4(float(column) * to_across, float(row) * to_down, next_column, next_row);
+        precise const float start = first_frame + RandomFrame(flags, seed);
+        window = FrameWindow(flags, GameUint(fma(time, rate, start)));
     }
     return window;
 }
