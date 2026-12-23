@@ -255,6 +255,10 @@ uint MotionMarkBit(ivec2 pixel) {
     return 1u << uint(4 * (pixel.y & 3) + (pixel.x & 3));
 }
 
+// A side of the blocks of pixels the velocity pass marks where a character shows
+// (Velocity::CharacterBlockPixels).
+const int CharacterBlockPixels = 32;
+
 // The start of a G2_CH_Interior draw's Character: the game's pixel constants.
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer InteriorConstants {
     mat4 rotation;

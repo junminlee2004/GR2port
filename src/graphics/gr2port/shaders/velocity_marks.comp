@@ -24,7 +24,6 @@ layout(push_constant) uniform Constants {
 
 // velocity.comp's.
 const float ShownDepth = 0.999;
-const int CharacterBlockPixels = 32;
 
 void main() {
     const ivec2 size = ivec2(light.scene_size);

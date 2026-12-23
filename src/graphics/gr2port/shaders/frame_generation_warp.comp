@@ -211,9 +211,6 @@ ivec2 SceneTexel(vec2 uv) {
     return clamp(ivec2(uv * vec2(frame)), ivec2(0), frame - 1);
 }
 
-// velocity.comp's blocks.
-const int CharacterBlockPixels = 32;
-
 // Whether this frame shows the Character list at uv, which it does in none of the pixels of a
 // block that holds none of it: carried tells of the others.
 bool ShowsCharacter(vec2 uv) {

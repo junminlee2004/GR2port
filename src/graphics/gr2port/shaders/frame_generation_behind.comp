@@ -54,13 +54,12 @@ vec3 g_puddle;
 vec2 g_slices;
 vec4 g_fog_colour;
 
-const int BlockPixels = 32;
 // The characters' depth shows where it is at least this share of the scene's.
 const float ShownDepth = 0.999;
 
 // The pixels of a square, and the squares along a block.
 const int SquarePixels = 8;
-const int BlockSquares = BlockPixels / SquarePixels;
+const int BlockSquares = CharacterBlockPixels / SquarePixels;
 
 // Each thread's squares of the group's block that the blocks it looked at have the warp read, a
 // bit each from the first row's first, and all the threads'.
@@ -76,8 +75,8 @@ int FloorOver(int a, int b) {
 // holds the pixel lies within near_pixels of it, the warp asks about the tiles around that texel's
 // tile and their cells of 2 by 2 tiles, and its filter and taps read filter_pixels more.
 uint SquaresRead(ivec2 block, ivec2 other) {
-    const ivec2 first_pixel = other * BlockPixels - near_pixels;
-    const ivec2 last_pixel = other * BlockPixels + BlockPixels - 1 + near_pixels;
+    const ivec2 first_pixel = other * CharacterBlockPixels - near_pixels;
+    const ivec2 last_pixel = other * CharacterBlockPixels + CharacterBlockPixels - 1 + near_pixels;
     const ivec2 first_tile = ivec2(FloorOver(first_pixel.x, tile_pixels),
                                    FloorOver(first_pixel.y, tile_pixels)) - 1;
     const ivec2 last_tile = ivec2(FloorOver(last_pixel.x, tile_pixels),
@@ -89,7 +88,7 @@ uint SquaresRead(ivec2 block, ivec2 other) {
     uint squares = 0u;
     for (int i = 0; i < BlockSquares * BlockSquares; i++) {
         const ivec2 square =
-            block * BlockPixels + SquarePixels * ivec2(i % BlockSquares, i / BlockSquares);
+            block * CharacterBlockPixels + SquarePixels * ivec2(i % BlockSquares, i / BlockSquares);
         if (all(lessThanEqual(square, last)) &&
             all(greaterThanEqual(square + SquarePixels - 1, first))) {
             squares |= 1u << i;
@@ -127,7 +126,7 @@ void main() {
     g_slices = fog.apply_depth.zw;
     g_fog_colour = fog.apply_color;
     const ivec2 block = ivec2(gl_WorkGroupID.xy);
-    const ivec2 last = (frame - 1) / BlockPixels;
+    const ivec2 last = (frame - 1) / CharacterBlockPixels;
     const ivec2 first_around = max(block - reach, ivec2(0));
     const ivec2 around = min(block + reach, last) - first_around + 1;
     uint thread_squares = 0u;
@@ -154,9 +153,9 @@ void main() {
     }
     // The list shows in none of the pixels of a block that is not one of its own.
     const bool own = imageLoad(blocks, block).r != 0u;
-    for (int y = int(gl_LocalInvocationID.y); y < BlockPixels; y += GroupSize) {
-        for (int x = int(gl_LocalInvocationID.x); x < BlockPixels; x += GroupSize) {
-            const ivec2 pixel = block * BlockPixels + ivec2(x, y);
+    for (int y = int(gl_LocalInvocationID.y); y < CharacterBlockPixels; y += GroupSize) {
+        for (int x = int(gl_LocalInvocationID.x); x < CharacterBlockPixels; x += GroupSize) {
+            const ivec2 pixel = block * CharacterBlockPixels + ivec2(x, y);
             const uint square = uint((y / SquarePixels) * BlockSquares + x / SquarePixels);
             if ((squares & (1u << square)) != 0u && all(lessThan(pixel, frame))) {
                 // As velocity.comp's CameraMotion takes it from the reversed depth.

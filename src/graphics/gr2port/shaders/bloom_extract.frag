@@ -45,8 +45,6 @@ layout(location = 1) out vec4 world_color;
 const float ShownDepth = 0.999;
 // The least size of a negative alpha, which keeps the sign of a depth term of 0.
 const float ListLeast = 1.0 / 16384.0;
-// A block's side in pixels (Velocity::CharacterBlockPixels).
-const int BlockPixels = 32;
 // The four samples' places in scene pixels from the texel's centre.
 const vec2 Samples[4] = vec2[4](vec2(1.0, 1.0), vec2(-1.0, 1.0), vec2(1.0, -1.0), vec2(-1.0, -1.0));
 #endif
@@ -128,7 +126,7 @@ void main() {
     bool may_show = false;
     for (int i = 0; i < 4; i++) {
         const ivec2 corner = max(centre + ivec2(i % 2 == 0 ? -3 : 2, i < 2 ? -3 : 2), ivec2(0));
-        if (imageLoad(blocks, min(corner / BlockPixels, last_block)).r != 0u) {
+        if (imageLoad(blocks, min(corner / CharacterBlockPixels, last_block)).r != 0u) {
             may_show = true;
         }
     }

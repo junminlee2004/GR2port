@@ -38,7 +38,6 @@ layout(constant_id = 3) const bool MotionMarks = false;
 // The characters' depth shows where it is at least this share of the scene's
 // (frame_generation_warp.comp's ShowsCharacter), and the scene's only grows nearer from here.
 const float ShownDepth = 0.999;
-const int CharacterBlockPixels = 32;
 // The pixels each way a thread takes (velocity.cpp's GroupPixels, 16 threads of them).
 const int ThreadPixels = 2;
 
