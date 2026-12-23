@@ -12,6 +12,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/loose_mods.h
     ${CMAKE_CURRENT_LIST_DIR}/menu_text.cpp
     ${CMAKE_CURRENT_LIST_DIR}/menu_text.h
+    ${CMAKE_CURRENT_LIST_DIR}/pad_layout.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/pad_layout.h
     ${CMAKE_CURRENT_LIST_DIR}/pad_prompts.cpp
     ${CMAKE_CURRENT_LIST_DIR}/pad_prompts.h
     ${CMAKE_CURRENT_LIST_DIR}/photo_prompts.cpp
