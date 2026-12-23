@@ -19,4 +19,6 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/photo_prompts.cpp
     ${CMAKE_CURRENT_LIST_DIR}/photo_prompts.h
     ${CMAKE_CURRENT_LIST_DIR}/prompt_packs.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/prompt_packs.h)
+    ${CMAKE_CURRENT_LIST_DIR}/prompt_packs.h
+    ${CMAKE_CURRENT_LIST_DIR}/psarc.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/psarc.h)
