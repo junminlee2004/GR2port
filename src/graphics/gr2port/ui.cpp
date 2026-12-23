@@ -92,7 +92,7 @@ constexpr u32 Samplers = 4;
 constexpr u32 ClampSampler = 1;
 
 const Device* g_device = nullptr;
-// ui_masked.frag's speedups variant with its EndHelperBranches set, on AMD's proprietary driver.
+// ui_masked.frag's speedups variant, with its EndHelperBranches set on AMD's proprietary driver.
 std::vector<u32> g_masked_ending;
 Memory* g_memory = nullptr;
 std::array<vk::Sampler, Samplers> g_samplers;
@@ -235,31 +235,23 @@ std::array<std::array<float, 2>, 2> RunScales(vk::Extent2D screen, vk::Extent2D 
 void TargetBarrier(vk::CommandBuffer cmd, u32 target, vk::ImageLayout from, vk::ImageLayout to,
                    vk::PipelineStageFlags2 src_stage, vk::AccessFlags2 src_access,
                    vk::PipelineStageFlags2 dst_stage, vk::AccessFlags2 dst_access) {
-    const vk::ImageMemoryBarrier2 barrier{
-        .srcStageMask = src_stage,
-        .srcAccessMask = src_access,
-        .dstStageMask = dst_stage,
-        .dstAccessMask = dst_access,
-        .oldLayout = from,
-        .newLayout = to,
-        .image = g_images[target].image,
-        .subresourceRange = ColorRange,
-    };
-    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier},
-                         g_device->dispatch);
+    ImageBarrier(*g_device, cmd, g_images[target].image, from, to, src_stage, src_access, dst_stage,
+                 dst_access);
 }
 
-// Targets rest in ShaderReadOnlyOptimal, where any draw may sample them.
+// Outside rendering: begins a rendering over what image holds. The image rests in
+// ShaderReadOnlyOptimal, where the stages of readers sample it.
 // If second is not null, it is the rendering's second attachment, every pixel of which the draws
 // write.
-void BeginTarget(vk::CommandBuffer cmd, u32 target, vk::ImageView second = {}) {
-    TargetBarrier(
-        cmd, target, vk::ImageLayout::eShaderReadOnlyOptimal,
-        vk::ImageLayout::eColorAttachmentOptimal, vk::PipelineStageFlagBits2::eFragmentShader,
-        vk::AccessFlagBits2::eShaderSampledRead, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+void BeginImage(vk::CommandBuffer cmd, const Image& image, vk::PipelineStageFlags2 readers,
+                vk::ImageView second = {}) {
+    ImageBarrier(
+        *g_device, cmd, image.image, vk::ImageLayout::eShaderReadOnlyOptimal,
+        vk::ImageLayout::eColorAttachmentOptimal, readers, vk::AccessFlagBits2::eShaderSampledRead,
+        vk::PipelineStageFlagBits2::eColorAttachmentOutput,
         vk::AccessFlagBits2::eColorAttachmentRead | vk::AccessFlagBits2::eColorAttachmentWrite);
     const vk::RenderingAttachmentInfo color{
-        .imageView = g_images[target].view,
+        .imageView = image.view,
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
         .loadOp = vk::AttachmentLoadOp::eLoad,
         .storeOp = vk::AttachmentStoreOp::eStore,
@@ -271,54 +263,31 @@ void BeginTarget(vk::CommandBuffer cmd, u32 target, vk::ImageView second = {}) {
         .storeOp = vk::AttachmentStoreOp::eStore,
     };
     const std::array colors{color, second_color};
-    cmd.beginRendering({.renderArea = {{0, 0}, g_images[target].extent},
+    cmd.beginRendering({.renderArea = {{0, 0}, image.extent},
                         .layerCount = 1,
                         .colorAttachmentCount = second ? 2u : 1u,
                         .pColorAttachments = colors.data()},
                        g_device->dispatch);
+}
+
+void EndImage(vk::CommandBuffer cmd, const Image& image, vk::PipelineStageFlags2 readers) {
+    cmd.endRendering(g_device->dispatch);
+    ImageBarrier(*g_device, cmd, image.image, vk::ImageLayout::eColorAttachmentOptimal,
+                 vk::ImageLayout::eShaderReadOnlyOptimal,
+                 vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                 vk::AccessFlagBits2::eColorAttachmentWrite, readers,
+                 vk::AccessFlagBits2::eShaderSampledRead);
+}
+
+// Targets rest in ShaderReadOnlyOptimal, where any draw may sample them.
+void BeginTarget(vk::CommandBuffer cmd, u32 target, vk::ImageView second = {}) {
+    BeginImage(cmd, g_images[target], vk::PipelineStageFlagBits2::eFragmentShader, second);
     g_open_target = target;
 }
 
 void EndTarget(vk::CommandBuffer cmd) {
-    cmd.endRendering(g_device->dispatch);
-    TargetBarrier(
-        cmd, g_open_target, vk::ImageLayout::eColorAttachmentOptimal,
-        vk::ImageLayout::eShaderReadOnlyOptimal, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-        vk::AccessFlagBits2::eColorAttachmentWrite, vk::PipelineStageFlagBits2::eFragmentShader,
-        vk::AccessFlagBits2::eShaderSampledRead);
+    EndImage(cmd, g_images[g_open_target], vk::PipelineStageFlagBits2::eFragmentShader);
     g_open_target = Scene::NoUiTarget;
-}
-
-// Outside rendering: begins a rendering into image, which rests in ShaderReadOnlyOptimal where
-// fragment and compute shaders read it.
-void BeginImage(vk::CommandBuffer cmd, const Image& image) {
-    ImageBarrier(
-        *g_device, cmd, image.image, vk::ImageLayout::eShaderReadOnlyOptimal,
-        vk::ImageLayout::eColorAttachmentOptimal,
-        vk::PipelineStageFlagBits2::eFragmentShader | vk::PipelineStageFlagBits2::eComputeShader,
-        vk::AccessFlagBits2::eShaderSampledRead, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-        vk::AccessFlagBits2::eColorAttachmentRead | vk::AccessFlagBits2::eColorAttachmentWrite);
-    const vk::RenderingAttachmentInfo color{
-        .imageView = image.view,
-        .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
-        .loadOp = vk::AttachmentLoadOp::eLoad,
-        .storeOp = vk::AttachmentStoreOp::eStore,
-    };
-    cmd.beginRendering({.renderArea = {{0, 0}, image.extent},
-                        .layerCount = 1,
-                        .colorAttachmentCount = 1,
-                        .pColorAttachments = &color},
-                       g_device->dispatch);
-}
-
-void EndImage(vk::CommandBuffer cmd, const Image& image) {
-    cmd.endRendering(g_device->dispatch);
-    ImageBarrier(
-        *g_device, cmd, image.image, vk::ImageLayout::eColorAttachmentOptimal,
-        vk::ImageLayout::eShaderReadOnlyOptimal, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-        vk::AccessFlagBits2::eColorAttachmentWrite,
-        vk::PipelineStageFlagBits2::eFragmentShader | vk::PipelineStageFlagBits2::eComputeShader,
-        vk::AccessFlagBits2::eShaderSampledRead);
 }
 
 // Whether the target has its gain image, which this makes on first use.
@@ -553,9 +522,7 @@ std::span<const u32> PixelCode(u32 program) {
     case Scene::UiPixelProgram::Frame:
         return PickCode(UI_FRAME_FRAG, UI_FRAME_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Masked:
-        return PickCode(UI_MASKED_FRAG, g_masked_ending.empty()
-                                            ? std::span<const u32>{UI_MASKED_SPEEDUPS_FRAG}
-                                            : g_masked_ending);
+        return PickCode(UI_MASKED_FRAG, g_masked_ending);
     case Scene::UiPixelProgram::Blur:
         return PickCode(UI_BLUR_FRAG, UI_BLUR_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::BlurHistory:
@@ -995,11 +962,9 @@ bool Start(const Device& device, Memory& memory) {
     g_device = &device;
     const Settings::Display display = Settings::Get().display;
     SetContrastSaturation(display.contrast, display.saturation);
-    if (device.driver_id == vk::DriverId::eAmdProprietary) {
-        g_masked_ending = WithConstantTrue(UI_MASKED_SPEEDUPS_FRAG, 0);
-        if (g_masked_ending.empty()) {
-            return false;
-        }
+    g_masked_ending = HelperBranchesEnded(device, UI_MASKED_SPEEDUPS_FRAG);
+    if (g_masked_ending.empty()) {
+        return false;
     }
     g_memory = &memory;
     const auto& dl = device.dispatch;
@@ -1509,12 +1474,16 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
         if (g_open_target != Scene::NoUiTarget) {
             EndTarget(cmd);
         }
-        BeginImage(cmd, *hudless);
+        BeginImage(cmd, *hudless,
+                   vk::PipelineStageFlagBits2::eFragmentShader |
+                       vk::PipelineStageFlagBits2::eComputeShader);
         for (u32 r = 0; r < pending; r++) {
             const Scene::UiRun& run = runs[replays[r]];
             draw(run, *DrawnBy(header, run, g_world_gain), g_world_gain);
         }
-        EndImage(cmd, *hudless);
+        EndImage(cmd, *hudless,
+                 vk::PipelineStageFlagBits2::eFragmentShader |
+                     vk::PipelineStageFlagBits2::eComputeShader);
         pending = 0;
     };
     for (u32 i = first; i < count; i++) {
