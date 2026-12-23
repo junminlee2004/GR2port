@@ -571,6 +571,65 @@ void RecordExposure(vk::CommandBuffer cmd, u64 packet_address, vk::PipelineStage
         vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite);
 }
 
+// With Motion Warp: the bloom's passes that keep apart what the characters whose motion it
+// measures change of it. False when a layout or a pipeline fails.
+bool StartListBloom(const Device& device) {
+    constexpr auto Sampled = vk::DescriptorType::eCombinedImageSampler;
+    constexpr auto Fragment = vk::ShaderStageFlagBits::eFragment;
+    // The scene, its depth, the characters' depth and their measured motion, the blocks they
+    // may show in and the world behind them.
+    const std::array<vk::DescriptorSetLayoutBinding, 6> list_bindings{{
+        {0, Sampled, 1, Fragment, &g_scene_sampler},
+        {1, Sampled, 1, Fragment, &g_depth_sampler},
+        {2, Sampled, 1, Fragment, &g_depth_sampler},
+        {3, Sampled, 1, Fragment, &g_scene_sampler},
+        {4, vk::DescriptorType::eStorageImage, 1, Fragment},
+        {5, Sampled, 1, Fragment, &g_scene_sampler},
+    }};
+    g_list_extract_layout = CreatePushSetLayout(device, list_bindings);
+    // The source, the last bloom, the list's source and the list's last bloom.
+    const std::array<vk::DescriptorSetLayoutBinding, 4> blur_bindings{{
+        {0, Sampled, 1, Fragment, &g_scene_sampler},
+        {1, Sampled, 1, Fragment, &g_scene_sampler},
+        {2, Sampled, 1, Fragment, &g_scene_sampler},
+        {3, Sampled, 1, Fragment, &g_scene_sampler},
+    }};
+    g_list_down_layout = CreatePushSetLayout(device, blur_bindings);
+    if (!g_list_extract_layout || !g_list_down_layout) {
+        return false;
+    }
+    const std::array list_formats{SceneFormat, SceneFormat};
+    g_list_extract = CreateGraphicsPipeline(
+        device,
+        {
+            .vertex = FULLSCREEN_VERT,
+            .fragment = device.fragment_stores ? std::span<const u32>{BLOOM_EXTRACT_LIST_METER_FRAG}
+                                               : std::span<const u32>{BLOOM_EXTRACT_LIST_FRAG},
+            .colors = list_formats,
+            .push_constant_bytes = sizeof(ListExtractPush),
+            .set_layouts = std::array{g_list_extract_layout},
+        });
+    g_list_across =
+        CreateGraphicsPipeline(device, {
+                                           .vertex = FULLSCREEN_VERT,
+                                           .fragment = BLOOM_BLUR_LIST_ACROSS_FRAG,
+                                           .colors = list_formats,
+                                           .push_constant_bytes = sizeof(BlurPush),
+                                           .set_layouts = std::array{g_list_down_layout},
+                                       });
+    g_list_down = CreateGraphicsPipeline(device, {
+                                                     .vertex = FULLSCREEN_VERT,
+                                                     .fragment = BLOOM_BLUR_LIST_DOWN_FRAG,
+                                                     .colors = list_formats,
+                                                     .push_constant_bytes = sizeof(BlurPush),
+                                                     .set_layouts = std::array{g_list_down_layout},
+                                                 });
+    if (!g_list_extract.pipeline || !g_list_across.pipeline || !g_list_down.pipeline) {
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
@@ -661,61 +720,8 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
                                                 .set_layouts = pair_set,
                                             });
     // Motion Warp moves the bloom of the characters whose motion it measures.
-    if (FrameGeneration::Warps() && Velocity::CharacterMotion()) {
-        constexpr auto Sampled = vk::DescriptorType::eCombinedImageSampler;
-        constexpr auto Fragment = vk::ShaderStageFlagBits::eFragment;
-        // The scene, its depth, the characters' depth and their measured motion, the blocks they
-        // may show in and the world behind them.
-        const std::array<vk::DescriptorSetLayoutBinding, 6> list_bindings{{
-            {0, Sampled, 1, Fragment, &g_scene_sampler},
-            {1, Sampled, 1, Fragment, &g_depth_sampler},
-            {2, Sampled, 1, Fragment, &g_depth_sampler},
-            {3, Sampled, 1, Fragment, &g_scene_sampler},
-            {4, vk::DescriptorType::eStorageImage, 1, Fragment},
-            {5, Sampled, 1, Fragment, &g_scene_sampler},
-        }};
-        g_list_extract_layout = CreatePushSetLayout(device, list_bindings);
-        // The source, the last bloom, the list's source and the list's last bloom.
-        const std::array<vk::DescriptorSetLayoutBinding, 4> blur_bindings{{
-            {0, Sampled, 1, Fragment, &g_scene_sampler},
-            {1, Sampled, 1, Fragment, &g_scene_sampler},
-            {2, Sampled, 1, Fragment, &g_scene_sampler},
-            {3, Sampled, 1, Fragment, &g_scene_sampler},
-        }};
-        g_list_down_layout = CreatePushSetLayout(device, blur_bindings);
-        if (!g_list_extract_layout || !g_list_down_layout) {
-            return false;
-        }
-        const std::array list_formats{SceneFormat, SceneFormat};
-        g_list_extract = CreateGraphicsPipeline(
-            device, {
-                        .vertex = FULLSCREEN_VERT,
-                        .fragment = device.fragment_stores
-                                        ? std::span<const u32>{BLOOM_EXTRACT_LIST_METER_FRAG}
-                                        : std::span<const u32>{BLOOM_EXTRACT_LIST_FRAG},
-                        .colors = list_formats,
-                        .push_constant_bytes = sizeof(ListExtractPush),
-                        .set_layouts = std::array{g_list_extract_layout},
-                    });
-        g_list_across =
-            CreateGraphicsPipeline(device, {
-                                               .vertex = FULLSCREEN_VERT,
-                                               .fragment = BLOOM_BLUR_LIST_ACROSS_FRAG,
-                                               .colors = list_formats,
-                                               .push_constant_bytes = sizeof(BlurPush),
-                                               .set_layouts = std::array{g_list_down_layout},
-                                           });
-        g_list_down =
-            CreateGraphicsPipeline(device, {
-                                               .vertex = FULLSCREEN_VERT,
-                                               .fragment = BLOOM_BLUR_LIST_DOWN_FRAG,
-                                               .colors = list_formats,
-                                               .push_constant_bytes = sizeof(BlurPush),
-                                               .set_layouts = std::array{g_list_down_layout},
-                                           });
-        if (!g_list_extract.pipeline || !g_list_across.pipeline || !g_list_down.pipeline) {
-            return false;
-        }
+    if (FrameGeneration::Warps() && Velocity::CharacterMotion() && !StartListBloom(device)) {
+        return false;
     }
     g_tonemap = CreateGraphicsPipeline(device, {
                                                    .vertex = FULLSCREEN_VERT,
