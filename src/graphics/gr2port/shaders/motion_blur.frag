@@ -6,6 +6,9 @@
 // weighted by speed and depth. Each float step and the half-float result follow the program's.
 #version 460
 #extension GL_EXT_buffer_reference : require
+#extension GL_GOOGLE_include_directive : require
+
+#include "motion_blur.glsl"
 
 layout(set = 0, binding = 0) uniform texture2D color_texture;
 layout(set = 0, binding = 1) uniform texture2D neighbor_texture;
@@ -64,20 +67,13 @@ float Weight(float distance, vec2 tap, float slope, float near_edge, float depth
     return 2.0 * (cylinder * centre_cylinder) + spread;
 }
 
-// The speed and depth term of a motion and the port's reversed depth, as
-// motion_blur_compress.comp stores them.
+// The compression of a pixel's motion, as the image motion_blur_compress.comp writes holds it.
 vec2 Compress(vec2 velocity, float reversed_depth) {
     const float depth = 1.0 - reversed_depth;
-    const vec2 size = constants.size.xy;
-    const float scale = constants.velocity_scale;
-    const float moved_y = (scale * size.y) * velocity.y;
-    const float moved_x = ((size.x * scale) * velocity.x) * 0.5;
-    const float half_y = -0.5 * moved_y;
-    const float length2 = half_y * half_y + moved_x * moved_x;
-    const float view_z = constants.inverse_z.x * (2.0 * depth + -1.0) + constants.inverse_z.y;
-    const float speed = 0.03125 * sqrt(max(uintBitsToFloat(0x358637bdu), length2));
-    const float reach = min(1.0, 0.03125 * (1.0 / view_z));
-    return unpackHalf2x16(packHalf2x16(vec2(speed, reach)));
+    const float inverse_view_z =
+        constants.inverse_z.x * (2.0 * depth + -1.0) + constants.inverse_z.y;
+    return unpackHalf2x16(packHalf2x16(
+        Compress(velocity, constants.size.xy, constants.velocity_scale, inverse_view_z)));
 }
 
 // The compressed values at a tap.
