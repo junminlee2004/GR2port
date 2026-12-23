@@ -276,6 +276,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/velocity.cpp
     ${CMAKE_CURRENT_LIST_DIR}/velocity.h
     ${CMAKE_CURRENT_LIST_DIR}/vegetation.h
+    ${CMAKE_CURRENT_LIST_DIR}/vulkan_driver.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/vulkan_driver.h
     ${CMAKE_CURRENT_LIST_DIR}/window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/window.h
     ${CMAKE_CURRENT_LIST_DIR}/water.cpp
