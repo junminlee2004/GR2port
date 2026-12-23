@@ -134,8 +134,6 @@ HWND MakeControl(const Tester& tester, HWND parent, const wchar_t* type, const s
     return control;
 }
 
-// Lists the pads connected now and tests the one shown: the one tested before while it is
-// connected, else the pad with wanted, else the first.
 // Names the buttons, which on Automatic prompts follow the pad tested.
 void NameButtons(HWND window, Tester& tester) {
     const std::string layout = tester.session.NamesLayout(tester.prompts);
@@ -147,6 +145,8 @@ void NameButtons(HWND window, Tester& tester) {
         Tr(L"Hold {0} to close.", {CombinationText("options, back", true, layout)}).c_str());
 }
 
+// Lists the pads connected now and tests the one shown: the one tested before while it is
+// connected, else the pad with wanted, else the first.
 void ShowPads(HWND window, Tester& tester, const std::string& wanted) {
     tester.pads = tester.session.Pads();
     const HWND list = GetDlgItem(window, IdPadList);
