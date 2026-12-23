@@ -1199,20 +1199,20 @@ VAddr Object(const OwnRow& row) {
 }
 
 u64 HandleOf(const OwnRow& row) {
-    return Read<u64>(Object(row) + RowHandle);
+    return Load<u64>(Object(row) + RowHandle);
 }
 
 u64 ClipOf(const OwnRow& row) {
     const u64 handle = HandleOf(row);
-    return handle != 0 ? Read<u64>(handle + HandleClip) : 0;
+    return handle != 0 ? Load<u64>(handle + HandleClip) : 0;
 }
 
 bool Loaded(const OwnRow& row) {
-    return row.made && Read<s32>(Object(row) + RowLoad) == RowReady;
+    return row.made && Load<s32>(Object(row) + RowLoad) == RowReady;
 }
 
 bool Selected(u64 row) {
-    return Read<u8>(row + RowSelected) != 0;
+    return Load<u8>(row + RowSelected) != 0;
 }
 
 void Select(u64 row, bool selected) {
@@ -1226,11 +1226,11 @@ bool Raven() {
 // The System Menu's own rows, in their order.
 std::vector<u64> MenuRows(u64 system) {
     std::vector<u64> rows;
-    const u64 first = Read<u64>(system + SystemListFirst);
-    const u64 last = Read<u64>(system + SystemListLast);
+    const u64 first = Load<u64>(system + SystemListFirst);
+    const u64 last = Load<u64>(system + SystemListLast);
     const size_t count = std::min<size_t>((last - first) / 8, ListRows - (Raven() ? 1 : 0));
     for (size_t i = 0; i < count; ++i) {
-        if (const u64 row = Read<u64>(first + i * 8); row != 0) {
+        if (const u64 row = Load<u64>(first + i * 8); row != 0) {
             rows.push_back(row);
         }
     }
@@ -1246,18 +1246,18 @@ bool MakeRow(OwnRow& row, const std::array<std::string, 3>& keys, float length) 
     row.keys = {};
     row.texts = {};
     row.hung = false;
-    const u64 heap = Read<u64>(Game(Heap));
+    const u64 heap = Load<u64>(Game(Heap));
     u64 request = 0;
     if (Call<AlignFunction>(HeapAlign)(heap, &request, 0x20, RequestBytes) != 0 || request == 0) {
         return false;
     }
-    Write<s32>(request, 1);
-    Write<u64>(request + RequestCallback, 0);
-    Write<u64>(request + RequestArgument, 0);
-    Write<u64>(object, Game(RowClass));
-    Write<s32>(object + RowKind, RowButton);
+    Store<s32>(request, 1);
+    Store<u64>(request + RequestCallback, 0);
+    Store<u64>(request + RequestArgument, 0);
+    Store<u64>(object, Game(RowClass));
+    Store<s32>(object + RowKind, RowButton);
     Call<HandleFunction>(MakeHandle)(object + RowHandle);
-    Write<float>(object + RowLength, length);
+    Store<float>(object + RowLength, length);
     const u64 clip = ClipOf(row);
     if (clip == 0) {
         Call<FreeFunction>(HeapFree)(heap, request);
@@ -1274,18 +1274,18 @@ bool MakeRow(OwnRow& row, const std::array<std::string, 3>& keys, float length) 
     if (!row.made_keys[2].empty()) {
         bind(bindings, reinterpret_cast<const char*>(Game(Text03)), row.made_keys[2].c_str());
         width(CaptionWidth, bindings, row.made_keys[2].c_str());
-        Write<u8>(object + RowCaptioned, 1);
+        Store<u8>(object + RowCaptioned, 1);
     }
-    if (Read<u32>(Game(DecideButton)) != 1) {
+    if (Load<u32>(Game(DecideButton)) != 1) {
         bind(bindings, reinterpret_cast<const char*>(Game(CircleSlot)),
              reinterpret_cast<const char*>(Game(CrossSlot)));
     }
     const char* const asset = reinterpret_cast<const char*>(Game(RowAsset));
     Call<LoadFunction>(LoadClip)(request, clip, asset, asset);
     Call<ReserveFunction>(Reserve)(object + RowNodeList, RowNodes);
-    Write<s32>(object + RowLoad, RowLoading);
-    Write<u64>(request + RequestCallback, Game(RowLoaded));
-    Write<u64>(request + RequestArgument, object);
+    Store<s32>(object + RowLoad, RowLoading);
+    Store<u64>(request + RequestCallback, Game(RowLoaded));
+    Store<u64>(request + RequestArgument, object);
     // The last reference to the request runs its callback and frees it.
     if (std::atomic_ref<s32>{*reinterpret_cast<s32*>(request)}.fetch_sub(1) == 1) {
         Call<RowFunction>(RowLoaded)(object);
@@ -1319,17 +1319,17 @@ constexpr size_t CaptionNode = 3;
 // caption's node.
 void AttachTexts(OwnRow& row) {
     const u64 handle = HandleOf(row);
-    const Track* const tracks = Read<const Track*>(handle + HandleFirstTrack);
-    const u64 nodes = Read<u64>(Object(row) + RowNodeList + 8);
+    const Track* const tracks = Load<const Track*>(handle + HandleFirstTrack);
+    const u64 nodes = Load<u64>(Object(row) + RowNodeList + 8);
     const u32 control = tracks[ControlTrack].node;
     const std::array<AttachedText, 3> places{{
         {control, 0, 0},
         {control, 1, 0},
-        {Read<u32>(nodes + CaptionNode * sizeof(u32)), 0, 0},
+        {Load<u32>(nodes + CaptionNode * sizeof(u32)), 0, 0},
     }};
     for (size_t i = 0; i < row.texts.size(); ++i) {
         const u64 entry = Call<AttachFunction>(AttachText)(handle, places[i].node, places[i].index);
-        row.texts[i] = entry != 0 ? Read<u64>(entry + 8) : 0;
+        row.texts[i] = entry != 0 ? Load<u64>(entry + 8) : 0;
     }
 }
 
@@ -1342,16 +1342,16 @@ void PlaceTexts(const OwnRow& row) {
         if (text == 0) {
             continue;
         }
-        Write<float>(text + TextCanvasY, PlateY(Read<float>(text + TextCanvasY) - ValueRise));
+        Store<float>(text + TextCanvasY, PlateY(Load<float>(text + TextCanvasY) - ValueRise));
         if ((i == 0) != selected) {
-            Write<u8>(text + TextShown, 0);
+            Store<u8>(text + TextShown, 0);
         }
     }
     if (const u64 caption = row.texts[ValueTexts]; caption != 0) {
         const float middle = 0.5f * CanvasWidth + row.place.world[12] * UnitPixels;
-        Write<float>(caption + TextCanvasX,
-                     middle + (Read<float>(caption + TextCanvasX) - middle) * PlateScale());
-        Write<float>(caption + TextCanvasY, PlateY(Read<float>(caption + TextCanvasY)));
+        Store<float>(caption + TextCanvasX,
+                     middle + (Load<float>(caption + TextCanvasX) - middle) * PlateScale());
+        Store<float>(caption + TextCanvasY, PlateY(Load<float>(caption + TextCanvasY)));
     }
 }
 
@@ -1375,11 +1375,11 @@ std::array<std::string, 3> KeysOf(const Setting& setting, const Values& values) 
 
 // Shows the row disabled or not, as FUN_01306fd0 shows a System Menu row that is.
 void Cover(OwnRow& row, bool disabled) {
-    Write<u8>(Object(row) + RowDisabled, disabled ? 1 : 0);
+    Store<u8>(Object(row) + RowDisabled, disabled ? 1 : 0);
     const u64 clip = ClipOf(row);
-    const u32 node = Read<u32>(Read<u64>(Object(row) + RowNodeList + 8) + CoverNode * sizeof(u32));
+    const u32 node = Load<u32>(Load<u64>(Object(row) + RowNodeList + 8) + CoverNode * sizeof(u32));
     if (clip != 0 && node != NoNode) {
-        Write<float>(Read<u64>(clip + ClipNodes) + u64{node} * sizeof(Node) + NodeShown,
+        Store<float>(Load<u64>(clip + ClipNodes) + u64{node} * sizeof(Node) + NodeShown,
                      disabled ? 1.0f : 0.0f);
     }
 }
@@ -1414,13 +1414,13 @@ void ShowCursor() {
 
 // Hangs the Graphics Settings row from the System Menu's empty place below its rows.
 void HangEntry(u64 system) {
-    const u64 layout = Read<u64>(Read<u64>(system + SystemLayout) + HandleClip);
+    const u64 layout = Load<u64>(Load<u64>(system + SystemLayout) + HandleClip);
     const u32 node = FindNode(layout, Raven() ? SixthPlace : SeventhPlace);
     const u64 clip = ClipOf(g_entry);
     if (node == NoNode || clip == 0) {
         return;
     }
-    Write<u64>(clip + ClipParent, Read<u64>(layout + ClipNodes) + u64{node} * sizeof(Node));
+    Store<u64>(clip + ClipParent, Load<u64>(layout + ClipNodes) + u64{node} * sizeof(Node));
     Call<CanvasFunction>(SetCanvas)(clip, Game(Canvas), 0, CanvasWidth, CanvasHeight);
     Call<RowFlagFunction>(ShowRow)(Object(g_entry), 1);
     g_entry.hung = true;
@@ -1434,7 +1434,7 @@ void HangSlots() {
         if (!Loaded(slot) || clip == 0) {
             continue;
         }
-        Write<u64>(clip + ClipParent, reinterpret_cast<u64>(&slot.place));
+        Store<u64>(clip + ClipParent, reinterpret_cast<u64>(&slot.place));
         Call<CanvasFunction>(SetCanvas)(clip, Game(Canvas), 0, CanvasWidth, CanvasHeight);
         Call<RowFlagFunction>(ShowRow)(Object(slot), 1);
         AttachTexts(slot);
@@ -1444,13 +1444,13 @@ void HangSlots() {
 
 // Places the page's rows from the System Menu's first two places, which move with its layout.
 void PlaceSlots(u64 system) {
-    const u64 layout = Read<u64>(Read<u64>(system + SystemLayout) + HandleClip);
+    const u64 layout = Load<u64>(Load<u64>(system + SystemLayout) + HandleClip);
     const u32 first = FindNode(layout, FirstPlace);
     const u32 second = FindNode(layout, SecondPlace);
     if (first == NoNode || second == NoNode) {
         return;
     }
-    const Node* const nodes = Read<const Node*>(layout + ClipNodes);
+    const Node* const nodes = Load<const Node*>(layout + ClipNodes);
     const Node& top = nodes[first];
     const Node& next = nodes[second];
     for (size_t i = 0; i < g_slots.size(); ++i) {
@@ -1465,7 +1465,7 @@ void PlaceSlots(u64 system) {
 
 void MakeRows(u64 system) {
     const std::vector<u64> rows = MenuRows(system);
-    const float length = rows.empty() ? 0.0f : Read<float>(rows.front() + RowLength);
+    const float length = rows.empty() ? 0.0f : Load<float>(rows.front() + RowLength);
     bool made = MakeRow(g_entry, {EntryKey, EntrySelectedKey, ""}, length);
     for (size_t i = 0; i < g_slots.size(); ++i) {
         made = made && MakeRow(g_slots[i],
@@ -1492,7 +1492,7 @@ void Animate(u64 row, u32 mode) {
 
 void PS4_SYSV_ABI OnSlideRows(u64 system, u32 mode) {
     const bool own = system == g_system && g_entry.hung;
-    const s32 category = Read<s32>(system + SystemCategory);
+    const s32 category = Load<s32>(system + SystemCategory);
     // The System Menu selects its first row when it opens again; the cursor stays on the
     // Graphics Settings row.
     if (own && category == MenuCategory && mode == SlideIn && Selected(Object(g_entry))) {
@@ -1525,13 +1525,13 @@ bool Slides(u64 system, u32 mode) {
 
 // Sets the page's header: the header of a sub-page, with the page's title.
 void ShowHeader(u64 system) {
-    const u64 header = Read<u64>(system + SystemHeader);
-    const u32 node = FindNode(Read<u64>(header + HandleClip), HeaderText);
+    const u64 header = Load<u64>(system + SystemHeader);
+    const u32 node = FindNode(Load<u64>(header + HandleClip), HeaderText);
     if (node == NoNode) {
         return;
     }
     if (const u64 entry = Call<AttachFunction>(AttachText)(header, node, 0); entry != 0) {
-        Call<SetKeyFunction>(SetTextKey)(Read<u64>(entry + 8), HeaderKey);
+        Call<SetKeyFunction>(SetTextKey)(Load<u64>(entry + 8), HeaderKey);
     }
 }
 
@@ -1641,12 +1641,12 @@ bool NeedsNotice() {
 
 void Close(u64 page, u64 system) {
     Sound(BackSound);
-    Call<OpenPageFunction>(OpenPage)(Read<u64>(Game(PauseMenu)), -1);
+    Call<OpenPageFunction>(OpenPage)(Load<u64>(Game(PauseMenu)), -1);
     OnSlideRows(system, SlideOut);
-    Write<u8>(system + SystemKeep, 1);
-    Write<s32>(page + PageState, PageClosing);
+    Store<u8>(system + SystemKeep, 1);
+    Store<s32>(page + PageState, PageClosing);
     Call<SystemFunction>(KeepValues)(system);
-    Write<u8>(page + PageSaveWait, 0);
+    Store<u8>(page + PageSaveWait, 0);
     g_phase = Phase::Closing;
 }
 
@@ -1674,12 +1674,12 @@ void Leave(u64 page, u64 system, bool close) {
 }
 
 void TakeInput(u64 page, u64 system, u64 input) {
-    if (Read<u8>(input + InputEnabled) == 0) {
+    if (Load<u8>(input + InputEnabled) == 0) {
         return;
     }
-    const u32 pressed = Read<u32>(input + InputPressed);
-    const u32 held = Read<u32>(input + InputHeld);
-    const u32 repeated = Read<u32>(input + InputRepeated);
+    const u32 pressed = Load<u32>(input + InputPressed);
+    const u32 held = Load<u32>(input + InputHeld);
+    const u32 repeated = Load<u32>(input + InputRepeated);
     // With both directions of an axis held, the axis moves nothing.
     const bool vertical = (held & UpButtons) == 0 || (held & DownButtons) == 0;
     const bool horizontal = (held & LeftButtons) == 0 || (held & RightButtons) == 0;
@@ -1703,10 +1703,10 @@ void TakeInput(u64 page, u64 system, u64 input) {
 // Moves the selection onto the Graphics Settings row and off it before the page reads its input,
 // and starts the press when the row is chosen. True when the page must not see this input.
 bool Steer(u64 page, u64 system, u64 input) {
-    if (Read<s32>(page + PageState) != PageInput || Read<u8>(input + InputEnabled) == 0) {
+    if (Load<s32>(page + PageState) != PageInput || Load<u8>(input + InputEnabled) == 0) {
         return false;
     }
-    const u32 pressed = Read<u32>(input + InputPressed);
+    const u32 pressed = Load<u32>(input + InputPressed);
     if ((pressed & (OptionsButton | ButtonBit(CancelButton))) != 0) {
         return false;
     }
@@ -1714,8 +1714,8 @@ bool Steer(u64 page, u64 system, u64 input) {
     if (rows.empty()) {
         return false;
     }
-    const u32 held = Read<u32>(input + InputHeld);
-    const u32 repeated = Read<u32>(input + InputRepeated);
+    const u32 held = Load<u32>(input + InputHeld);
+    const u32 repeated = Load<u32>(input + InputRepeated);
     const bool vertical = (held & UpButtons) == 0 || (held & DownButtons) == 0;
     const bool up = vertical && (repeated & UpButtons) != 0;
     const bool down = vertical && (repeated & DownButtons) != 0;
@@ -1793,7 +1793,7 @@ bool Run(u64 page, u64 system, u64 input) {
         return true;
     case Phase::Backing:
         if (!Slides(system, SlideOut)) {
-            Write<s32>(page + PageState, PageEnter);
+            Store<s32>(page + PageState, PageEnter);
             g_phase = Phase::List;
         }
         return true;
@@ -1806,12 +1806,12 @@ bool Run(u64 page, u64 system, u64 input) {
 // A row's opacity: its place's, which the System Menu's slides fade, times its own slide's.
 float Opacity(const OwnRow& row) {
     const u64 handle = HandleOf(row);
-    const u64 clip = handle != 0 ? Read<u64>(handle + HandleClip) : 0;
+    const u64 clip = handle != 0 ? Load<u64>(handle + HandleClip) : 0;
     if (clip == 0) {
         return 0.0f;
     }
-    const Track* const tracks = Read<const Track*>(handle + HandleFirstTrack);
-    const Node* const nodes = Read<const Node*>(clip + ClipNodes);
+    const Track* const tracks = Load<const Track*>(handle + HandleFirstTrack);
+    const Node* const nodes = Load<const Node*>(clip + ClipNodes);
     if (tracks == nullptr || nodes == nullptr) {
         return 0.0f;
     }
@@ -2011,7 +2011,7 @@ void Tick(u64 system) {
 }
 
 u64 PS4_SYSV_ABI OnPlaceRows(u64 system) {
-    if (!g_broken && Read<s32>(system + SystemLoad) == SystemClipsLoaded) {
+    if (!g_broken && Load<s32>(system + SystemLoad) == SystemClipsLoaded) {
         if (g_system != system) {
             MakeRows(system);
         }
@@ -2034,18 +2034,18 @@ u64 PS4_SYSV_ABI OnPlaceRows(u64 system) {
 }
 
 void PS4_SYSV_ABI OnSystemFrame(u64 page) {
-    const u64 system = Read<u64>(Game(SystemObject));
+    const u64 system = Load<u64>(Game(SystemObject));
     if (g_broken || system == 0 || system != g_system || !g_entry.hung ||
-        Read<u8>(page + PageActive) == 0) {
+        Load<u8>(page + PageActive) == 0) {
         Core::Recompiled::Call(g_system_frame, page);
         return;
     }
-    const u64 input = Read<u64>(Read<u64>(Game(PauseMenu)) + PauseMenuInput);
+    const u64 input = Load<u64>(Load<u64>(Game(PauseMenu)) + PauseMenuInput);
     if (Run(page, system, input)) {
-        const u8 enabled = Read<u8>(input + InputEnabled);
-        Write<u8>(input + InputEnabled, 0);
+        const u8 enabled = Load<u8>(input + InputEnabled);
+        Store<u8>(input + InputEnabled, 0);
         Core::Recompiled::Call(g_system_frame, page);
-        Write<u8>(input + InputEnabled, enabled);
+        Store<u8>(input + InputEnabled, enabled);
     } else {
         Core::Recompiled::Call(g_system_frame, page);
     }
@@ -2165,15 +2165,15 @@ u64 FindText(u64 texts, const char* key, FindTextFunction find) {
 
 void AfterDrawClip(u64 handle, u64 context, DrawFunction draw) {
     const u64 system = g_system;
-    if (system == 0 || g_broken || Read<u64>(Game(SystemObject)) != system) {
+    if (system == 0 || g_broken || Load<u64>(Game(SystemObject)) != system) {
         return;
     }
-    const u64 rows = Read<u64>(system + SystemRows);
-    const u64 first = rows != 0 ? Read<u64>(rows) : 0;
-    if (first == 0 || handle != Read<u64>(first + RowHandle)) {
+    const u64 rows = Load<u64>(system + SystemRows);
+    const u64 first = rows != 0 ? Load<u64>(rows) : 0;
+    if (first == 0 || handle != Load<u64>(first + RowHandle)) {
         return;
     }
-    const s32 category = Read<s32>(system + SystemCategory);
+    const s32 category = Load<s32>(system + SystemCategory);
     if (category == MenuCategory && g_entry.hung) {
         Core::Recompiled::Call(draw, HandleOf(g_entry), context);
     } else if (category == PageCategory && g_phase != Phase::List) {

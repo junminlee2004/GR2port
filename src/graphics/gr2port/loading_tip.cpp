@@ -70,7 +70,7 @@ void DrawTip() {
 // tip stays with the icon's next showing until the icon goes idle.
 void PS4_SYSV_ABI OnIconDrawn(u32, const Hooks::Arguments* arguments, u64) {
     for (size_t i = 0; i < TitleAnswers.size(); ++i) {
-        const s32 answer = Read<s32>(Game(TitleAnswers[i]));
+        const s32 answer = Load<s32>(Game(TitleAnswers[i]));
         g_due |= answer >= FirstLoadAnswer && g_answers[i] < FirstLoadAnswer;
         g_answers[i] = answer;
     }
@@ -78,14 +78,14 @@ void PS4_SYSV_ABI OnIconDrawn(u32, const Hooks::Arguments* arguments, u64) {
         return;
     }
     const VAddr icon = arguments->rdi;
-    if (Read<s32>(icon + IconFrames) < 0) {
+    if (Load<s32>(icon + IconFrames) < 0) {
         g_due = !g_started;
         g_started = false;
         return;
     }
     g_started = true;
-    if ((Read<s32>(icon + IconQuiet) == 0 || Read<s32>(icon + IconLoud) != 0) &&
-        Read<s32>(icon + IconPhase) > 0) {
+    if ((Load<s32>(icon + IconQuiet) == 0 || Load<s32>(icon + IconLoud) != 0) &&
+        Load<s32>(icon + IconPhase) > 0) {
         DrawTip();
     }
 }

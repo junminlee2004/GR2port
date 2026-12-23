@@ -147,22 +147,22 @@ std::mutex g_records_mutex;
 std::array<std::vector<u8>, Keys.size()> g_records;
 
 u64 ClipOf(const Row& row) {
-    return Read<u64>(row.handle + HandleClip);
+    return Load<u64>(row.handle + HandleClip);
 }
 
 const Track* TrackOf(const Row& row, size_t index) {
-    return Read<const Track*>(row.handle + HandleFirstTrack) + index;
+    return Load<const Track*>(row.handle + HandleFirstTrack) + index;
 }
 
 // The quick menu's rows in the order it shows them.
 std::array<Row*, GameRows + 1> Order(u64 list) {
-    Row* const rows = Read<Row*>(list + ListRows);
+    Row* const rows = Load<Row*>(list + ListRows);
     return {&rows[0], &g_row, &rows[1], &rows[2], &rows[3], &rows[4]};
 }
 
 // Makes the row's clip and starts its load, as the map makes its own rows'.
 void Make() {
-    const u64 heap = Read<u64>(Game(Heap));
+    const u64 heap = Load<u64>(Game(Heap));
     Request* request = nullptr;
     if (Call<AlignFunction>(HeapAlign)(heap, &request, 0x20, sizeof(Request)) != 0) {
         return;
@@ -187,7 +187,7 @@ void ForTexts(Use use) {
     for (u32 i = 0; i < Keys.size(); ++i) {
         if (const u64 entry = Call<AttachTextFunction>(AttachText)(g_row.handle, node, i);
             entry != 0) {
-            use(Read<AttachedText>(entry).text, i);
+            use(Load<AttachedText>(entry).text, i);
         }
     }
 }
@@ -201,13 +201,13 @@ void SetUp() {
     g_row.root = FindNode(ClipOf(g_row), RootNode);
     ForTexts([](u64 text, u32 i) {
         Call<SetTextKeyFunction>(SetTextKey)(text, Keys[i]);
-        Write<float>(text + TextWidth, RowTextWidth);
-        Write<u8>(text + TextLaidOut, 0);
+        Store<float>(text + TextWidth, RowTextWidth);
+        Store<u8>(text + TextLaidOut, 0);
     });
 }
 
 void ShowText(bool selected) {
-    ForTexts([selected](u64 text, u32 i) { Write<u8>(text + TextHidden, (i == 1) != selected); });
+    ForTexts([selected](u64 text, u32 i) { Store<u8>(text + TextHidden, (i == 1) != selected); });
 }
 
 void PlaceLast() {
@@ -224,16 +224,16 @@ void Show(u64 list) {
     const std::array<Row*, GameRows + 1> order = Order(list);
     // The place of each of the game's rows, then the added place.
     std::array<const Node*, GameRows + 1> places{};
-    places[0] = Read<const Node*>(ClipOf(*order[0]) + ClipParent);
+    places[0] = Load<const Node*>(ClipOf(*order[0]) + ClipParent);
     for (size_t i = 1; i < GameRows; ++i) {
-        places[i] = Read<const Node*>(ClipOf(*order[i + 1]) + ClipParent);
+        places[i] = Load<const Node*>(ClipOf(*order[i + 1]) + ClipParent);
     }
     places[GameRows] = &g_below;
     g_above = places[GameRows - 2];
     g_last = places[GameRows - 1];
     PlaceLast();
     for (size_t i = 1; i < order.size(); ++i) {
-        Write<const Node*>(ClipOf(*order[i]) + ClipParent, places[i]);
+        Store<const Node*>(ClipOf(*order[i]) + ClipParent, places[i]);
     }
     g_first = order[0]->handle;
     g_row.selected = 0;
@@ -241,9 +241,9 @@ void Show(u64 list) {
     ShowText(false);
     PlayTrack(g_row.handle, SlideTrack, SlideIn);
     // The length the quick menu gave its own rows.
-    const u64 states = Read<u64>(ClipOf(*order[0]) + ClipNodeStates);
+    const u64 states = Load<u64>(ClipOf(*order[0]) + ClipNodeStates);
     const Track& length = *TrackOf(*order[0], LengthTrack);
-    const double time = Read<double>(states + u64{length.node} * NodeStateBytes + StateTime);
+    const double time = Load<double>(states + u64{length.node} * NodeStateBytes + StateTime);
     const Track& own = *TrackOf(g_row, LengthTrack);
     Call<PlayFunction>(Play)(0.0f, static_cast<float>(time), ClipOf(g_row), own.node, own.first[0]);
 }
@@ -270,7 +270,7 @@ void Tick(u64 list) {
         PlayTrack(g_row.handle, SlideTrack, Idle);
     }
     if (busy) {
-        Write<u8>(list + ListBusy, 1);
+        Store<u8>(list + ListBusy, 1);
     }
     Call<HandleFunction>(TickClip)(g_row.handle);
     Call<MoveNodeFunction>(MoveNode)(ClipOf(g_row), g_row.root, list + ListOffset);
@@ -279,13 +279,13 @@ void Tick(u64 list) {
 u64 PS4_SYSV_ABI OnOpenList(u64 map) {
     const u64 result = Core::Recompiled::Call(g_open_list, map);
     g_row.enabled = 0;
-    const u64 list = Read<u64>(map + MapList);
-    if (g_row.handle == 0 || Read<s32>(list + ListState) != ListOpen ||
-        Read<s32>(ClipOf(g_row) + ClipLoad) < ClipReady) {
+    const u64 list = Load<u64>(map + MapList);
+    if (g_row.handle == 0 || Load<s32>(list + ListState) != ListOpen ||
+        Load<s32>(ClipOf(g_row) + ClipLoad) < ClipReady) {
         return result;
     }
     // The clip has no tracks until its first set-up.
-    if (TrackOf(g_row, 0) == Read<const Track*>(g_row.handle + HandleLastTrack)) {
+    if (TrackOf(g_row, 0) == Load<const Track*>(g_row.handle + HandleLastTrack)) {
         SetUp();
     }
     Show(list);
@@ -293,7 +293,7 @@ u64 PS4_SYSV_ABI OnOpenList(u64 map) {
 }
 
 bool PS4_SYSV_ABI OnMoveSelection(u64 list, char up) {
-    if (Read<s32>(list + ListState) != ListOpen || Read<u8>(list + ListBusy) != 0) {
+    if (Load<s32>(list + ListState) != ListOpen || Load<u8>(list + ListBusy) != 0) {
         return false;
     }
     const std::array<Row*, GameRows + 1> order = Order(list);
@@ -318,25 +318,25 @@ u64 PS4_SYSV_ABI OnUpdateMap(u64 map) {
     if (g_row.handle == 0) {
         Make();
     }
-    const u64 list = Read<u64>(map + MapList);
-    const u64 input = Read<u64>(Read<u64>(Game(PauseMenu)) + PauseMenuInput);
-    const u32 pressed = Read<u32>(input + InputPressed);
+    const u64 list = Load<u64>(map + MapList);
+    const u64 input = Load<u64>(Load<u64>(Game(PauseMenu)) + PauseMenuInput);
+    const u32 pressed = Load<u32>(input + InputPressed);
     const u32 decide = ButtonBit(DecideButton);
-    const bool shown = g_row.enabled != 0 && Read<s32>(list + ListState) == ListOpen;
+    const bool shown = g_row.enabled != 0 && Load<s32>(list + ListState) == ListOpen;
     const bool back =
-        shown && g_row.selected != 0 && Read<u8>(list + ListBusy) == 0 && (pressed & decide) != 0;
+        shown && g_row.selected != 0 && Load<u8>(list + ListBusy) == 0 && (pressed & decide) != 0;
     if (shown) {
         PlaceLast();
     }
     if (back) {
         // The quick menu closes as it does for the cancel button.
-        Write<u32>(input + InputPressed, (pressed & ~decide) | ButtonBit(CancelButton));
+        Store<u32>(input + InputPressed, (pressed & ~decide) | ButtonBit(CancelButton));
     }
     const u64 result = Core::Recompiled::Call(g_update_map, map);
     if (back) {
-        Write<u32>(input + InputPressed, pressed);
+        Store<u32>(input + InputPressed, pressed);
     }
-    if (g_row.enabled != 0 && Read<s32>(list + ListState) == ListOpen) {
+    if (g_row.enabled != 0 && Load<s32>(list + ListState) == ListOpen) {
         Tick(list);
     }
     return result;
@@ -345,7 +345,7 @@ u64 PS4_SYSV_ABI OnUpdateMap(u64 map) {
 u64 PS4_SYSV_ABI OnEndMap(u64 map) {
     if (g_row.handle != 0) {
         Call<HandleFunction>(EndClip)(g_row.handle);
-        Call<FreeFunction>(HeapFree)(Read<u64>(Game(Heap)), g_row.handle);
+        Call<FreeFunction>(HeapFree)(Load<u64>(Game(Heap)), g_row.handle);
         g_row = {};
     }
     return Core::Recompiled::Call(g_end_map, map);

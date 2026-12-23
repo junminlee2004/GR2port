@@ -10,6 +10,7 @@
 
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
+#include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/motion_ends.h"
 
@@ -104,18 +105,6 @@ std::mutex g_held_mutex;
 std::vector<s32> g_held;
 std::atomic<u64> g_held_events{0};
 std::atomic<float> g_held_until{0.0f};
-
-template <typename T>
-T Load(u64 address) {
-    T value;
-    std::memcpy(&value, reinterpret_cast<const void*>(address), sizeof(value));
-    return value;
-}
-
-template <typename T>
-void Store(u64 address, T value) {
-    std::memcpy(reinterpret_cast<void*>(address), &value, sizeof(value));
-}
 
 // The layer at index of Kat's motion player, or 0 when player is another one or has no such
 // layer.

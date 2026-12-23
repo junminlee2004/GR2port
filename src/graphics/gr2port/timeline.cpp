@@ -11,6 +11,7 @@
 
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
+#include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/timeline.h"
 
@@ -118,13 +119,6 @@ std::mutex g_tracks_mutex;
 std::unordered_map<u64, TrackNode> g_tracks;
 std::unordered_map<u64, u32> g_steps;
 
-template <typename T>
-T Read(u64 address) {
-    T value;
-    std::memcpy(&value, reinterpret_cast<const void*>(address), sizeof(value));
-    return value;
-}
-
 u8* Code(VAddr address) {
     return reinterpret_cast<u8*>(g_base + address - Hooks::CodeBase);
 }
@@ -136,9 +130,9 @@ bool Holds(VAddr address, const std::array<u8, N>& bytes) {
 
 // Whether node plays within its range.
 bool Plays(u64 node) {
-    const s32 count = Read<s32>(node + NodeCount);
-    return Read<u8>(node + NodePlaying) != 0 && Read<s32>(node + NodeStart) <= count &&
-           count < Read<s32>(node + NodeEnd);
+    const s32 count = Load<s32>(node + NodeCount);
+    return Load<u8>(node + NodePlaying) != 0 && Load<s32>(node + NodeStart) <= count &&
+           count < Load<s32>(node + NodeEnd);
 }
 
 // Whether the node on this thread stepped this game frame and plays within its range.
@@ -148,20 +142,20 @@ bool Playing() {
 
 // The part of a frame since the node's count last moved.
 float Fraction() {
-    const float remainder = Read<float>(g_base + Remainder - Hooks::CodeBase);
+    const float remainder = Load<float>(g_base + Remainder - Hooks::CodeBase);
     return remainder > 0.0f ? std::min(remainder, 0.999f) : 0.0f;
 }
 
 u32 CurrentFrame() {
-    return Read<u32>(g_base + GameFrame - Hooks::CodeBase);
+    return Load<u32>(g_base + GameFrame - Hooks::CodeBase);
 }
 
 void PS4_SYSV_ABI OnPlayer(u32, const Hooks::Registers* registers, u64) {
     const u64 node = registers->rdi;
     t_node = node;
     t_stepped = false;
-    const u64 begin = Read<u64>(node + NodeTracks);
-    const u64 end = Read<u64>(node + NodeTracksEnd);
+    const u64 begin = Load<u64>(node + NodeTracks);
+    const u64 end = Load<u64>(node + NodeTracksEnd);
     if (begin == 0 || end < begin || end - begin > MaxTracks * sizeof(u64)) {
         return;
     }
@@ -174,7 +168,7 @@ void PS4_SYSV_ABI OnPlayer(u32, const Hooks::Registers* registers, u64) {
         std::erase_if(g_steps, [frame](const auto& entry) { return frame - entry.second > 2; });
     }
     for (u64 at = begin; at < end; at += sizeof(u64)) {
-        const u64 track = Read<u64>(at);
+        const u64 track = Load<u64>(at);
         if (track != 0) {
             g_tracks[track] = {node, frame};
         }
@@ -216,8 +210,8 @@ u32 PS4_SYSV_ABI ClipTicks() {
 }
 
 void PS4_SYSV_ABI OnCurves(float frame, u64 object, u32 name, u64 curves) {
-    if (Playing() && frame == static_cast<float>(Read<s32>(t_node + NodeCount))) {
-        frame = std::min(frame + Fraction(), static_cast<float>(Read<s32>(t_node + NodeEnd)));
+    if (Playing() && frame == static_cast<float>(Load<s32>(t_node + NodeCount))) {
+        frame = std::min(frame + Fraction(), static_cast<float>(Load<s32>(t_node + NodeEnd)));
     }
     Core::Recompiled::Call(g_curves, frame, object, name, curves);
 }
@@ -231,7 +225,7 @@ bool Unset(const u8* camera) {
 }
 
 void PS4_SYSV_ABI OnApply(u64 node, u64 data) {
-    if (Read<u64>(g_base + ActiveNode - Hooks::CodeBase) != node || data == 0) {
+    if (Load<u64>(g_base + ActiveNode - Hooks::CodeBase) != node || data == 0) {
         Core::Recompiled::Call(g_apply, node, data);
         return;
     }

@@ -93,7 +93,7 @@ std::vector<u8> MakeRecord(u64 model, std::string_view text) {
     const u16 characters = static_cast<u16>(
         std::ranges::count_if(text, [](char byte) { return (byte & 0xc0) != 0x80; }));
     const u16 bytes = static_cast<u16>(text.size());
-    const s16 attributes = Read<s16>(model + 4) > 0 ? 1 : 0;
+    const s16 attributes = Load<s16>(model + 4) > 0 ? 1 : 0;
     const size_t attribute_offset = RecordHeader + ((text.size() + 4) & ~size_t{3});
     std::vector<u8> record(attribute_offset + attributes * RecordAttribute);
     std::memcpy(record.data(), reinterpret_cast<const void*>(model), RecordHeader);
@@ -102,7 +102,7 @@ std::vector<u8> MakeRecord(u64 model, std::string_view text) {
     std::memcpy(record.data() + 4, &attributes, sizeof(attributes));
     std::memcpy(record.data() + RecordHeader, text.data(), text.size());
     if (attributes != 0) {
-        const u64 model_attribute = model + RecordHeader + ((Read<u16>(model + 2) + 4) & ~3);
+        const u64 model_attribute = model + RecordHeader + ((Load<u16>(model + 2) + 4) & ~3);
         u8* const attribute = record.data() + attribute_offset;
         std::memcpy(attribute, reinterpret_cast<const void*>(model_attribute), RecordAttribute);
         const u16 first = 0;
@@ -113,7 +113,7 @@ std::vector<u8> MakeRecord(u64 model, std::string_view text) {
 }
 
 int ShownLanguage() {
-    const char* const code = g_base != 0 ? Read<const char*>(Game(LanguageCode)) : nullptr;
+    const char* const code = g_base != 0 ? Load<const char*>(Game(LanguageCode)) : nullptr;
     if (code != nullptr) {
         for (const GameLanguage& language : GameLanguages) {
             if (std::strcmp(code, language.code) == 0) {
@@ -131,11 +131,11 @@ std::string Shown(std::string_view english) {
 
 bool CircleDecides() {
     // The game keeps 1 for Circle and 2 for Cross.
-    return g_base != 0 && Read<u32>(Game(DecideButton)) == 1;
+    return g_base != 0 && Load<u32>(Game(DecideButton)) == 1;
 }
 
 u32 ButtonBit(VAddr number) {
-    const u32 bit = Read<u32>(Game(number));
+    const u32 bit = Load<u32>(Game(number));
     return bit < 0x1b ? 1u << bit : 0;
 }
 
@@ -148,12 +148,12 @@ void OpenDialog(const char* key, s32 kind, s32 choice) {
 }
 
 s32 Answer() {
-    return Read<s32>(Read<u64>(Game(Dialog)) + DialogAnswer);
+    return Load<s32>(Load<u64>(Game(Dialog)) + DialogAnswer);
 }
 
 void PlayTrack(u64 handle, size_t track_index, size_t animation) {
-    Track* const first = Read<Track*>(handle + HandleFirstTrack);
-    const Track* const last = Read<const Track*>(handle + HandleLastTrack);
+    Track* const first = Load<Track*>(handle + HandleFirstTrack);
+    const Track* const last = Load<const Track*>(handle + HandleLastTrack);
     if (static_cast<size_t>(last - first) <= track_index) {
         return;
     }
@@ -161,31 +161,31 @@ void PlayTrack(u64 handle, size_t track_index, size_t animation) {
     if (static_cast<size_t>(track.last - track.first) <= animation) {
         return;
     }
-    Call<PlayFunction>(Play)(1.0f / 30.0f, 0.0f, Read<u64>(handle + HandleClip), track.node,
+    Call<PlayFunction>(Play)(1.0f / 30.0f, 0.0f, Load<u64>(handle + HandleClip), track.node,
                              track.first[animation]);
     track.reversed = 0;
     track.current = static_cast<u32>(animation);
 }
 
 bool Playing(u64 handle, size_t track_index, size_t animation) {
-    const Track* const first = Read<const Track*>(handle + HandleFirstTrack);
-    const Track* const last = Read<const Track*>(handle + HandleLastTrack);
-    const u64 clip = Read<u64>(handle + HandleClip);
+    const Track* const first = Load<const Track*>(handle + HandleFirstTrack);
+    const Track* const last = Load<const Track*>(handle + HandleLastTrack);
+    const u64 clip = Load<u64>(handle + HandleClip);
     if (static_cast<size_t>(last - first) <= track_index || clip == 0) {
         return false;
     }
     const Track& track = first[track_index];
     if (static_cast<size_t>(track.last - track.first) <= animation ||
-        track.node >= Read<u32>(Read<u64>(clip + ClipResource) + ResourceStateCount)) {
+        track.node >= Load<u32>(Load<u64>(clip + ClipResource) + ResourceStateCount)) {
         return false;
     }
-    const u64 state = Read<u64>(clip + ClipNodeStates) + u64{track.node} * NodeStateBytes;
+    const u64 state = Load<u64>(clip + ClipNodeStates) + u64{track.node} * NodeStateBytes;
     const u32 id = track.first[animation];
-    if (id >= Read<u32>(Read<u64>(state + StateAnimations) + AnimationCount) ||
-        Read<u32>(state + StateAnimation) != id) {
+    if (id >= Load<u32>(Load<u64>(state + StateAnimations) + AnimationCount) ||
+        Load<u32>(state + StateAnimation) != id) {
         return false;
     }
-    const float speed = Read<float>(state + StateSpeed);
+    const float speed = Load<float>(state + StateSpeed);
     return track.reversed == 0 ? speed > 0.0f : speed < 0.0f;
 }
 
@@ -193,11 +193,11 @@ u32 FindNode(u64 clip, u32 hash) {
     if (clip == 0) {
         return NoNode;
     }
-    const u64 resource = Read<u64>(clip + ClipResource);
-    const u32 count = Read<u32>(resource + ResourceNodeCount);
-    const u64 nodes = Read<u64>(resource + ResourceNodes);
+    const u64 resource = Load<u64>(clip + ClipResource);
+    const u32 count = Load<u32>(resource + ResourceNodeCount);
+    const u64 nodes = Load<u64>(resource + ResourceNodes);
     for (u32 i = 0; i < count; ++i) {
-        if (Read<u32>(Read<u64>(nodes + u64{i} * 8) + NodeHash) == hash) {
+        if (Load<u32>(Load<u64>(nodes + u64{i} * 8) + NodeHash) == hash) {
             return i;
         }
     }

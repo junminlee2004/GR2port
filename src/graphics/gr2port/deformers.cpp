@@ -69,8 +69,6 @@ constexpr u32 LoggedInstances = 4;
 constexpr u32 ChunkInstances = 4096;
 constexpr u32 MostHandles = 0x80000000u;
 
-using Capture::Load;
-
 u64 Aligned(u64 bytes) {
     return (bytes + CopyAlignment - 1) & ~(CopyAlignment - 1);
 }

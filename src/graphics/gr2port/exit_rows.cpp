@@ -319,13 +319,13 @@ void Quit() {
 
 // The node a button's clip hangs from.
 const Node* PlaceOf(const Button& button) {
-    const u64 clip = button.handle != 0 ? Read<u64>(button.handle + HandleClip) : 0;
-    return clip != 0 ? Read<const Node*>(clip + ClipParent) : nullptr;
+    const u64 clip = button.handle != 0 ? Load<u64>(button.handle + HandleClip) : 0;
+    return clip != 0 ? Load<const Node*>(clip + ClipParent) : nullptr;
 }
 
 // Hangs the row's clip one row below the game's last row.
 void Place(Row& row) {
-    const u64 clip = Read<u64>(row.button.handle + HandleClip);
+    const u64 clip = Load<u64>(row.button.handle + HandleClip);
     if (row.base == nullptr || clip == 0) {
         return;
     }
@@ -334,24 +334,24 @@ void Place(Row& row) {
     for (size_t i = 12; i < 15; ++i) {
         row.place.world[i] += row.to->world[i] - row.from->world[i];
     }
-    Write<const Node*>(clip + ClipParent, &row.place);
+    Store<const Node*>(clip + ClipParent, &row.place);
 }
 
 void End(Row& row) {
     if (!row.made) {
         return;
     }
-    const u64 live = Read<u64>(Game(LiveObjects));
+    const u64 live = Load<u64>(Game(LiveObjects));
     if (live != 0) {
         Call<ObjectFunction>(MutexLock)(live + LiveMutex);
-        u64* const first = Read<u64*>(live + LiveFirst);
-        u64* const last = Read<u64*>(live + LiveLast);
-        Write<u64*>(live + LiveLast, std::remove(first, last, reinterpret_cast<u64>(&row.button)));
+        u64* const first = Load<u64*>(live + LiveFirst);
+        u64* const last = Load<u64*>(live + LiveLast);
+        Store<u64*>(live + LiveLast, std::remove(first, last, reinterpret_cast<u64>(&row.button)));
         Call<ObjectFunction>(MutexUnlock)(live + LiveMutex);
     }
     if (row.button.handle != 0) {
         Call<ObjectFunction>(EndClip)(row.button.handle);
-        Call<HeapFreeFunction>(HeapFree)(Read<u64>(Game(Heap)), row.button.handle);
+        Call<HeapFreeFunction>(HeapFree)(Load<u64>(Game(Heap)), row.button.handle);
     }
     row.button = {};
     row.made = false;
@@ -366,10 +366,10 @@ u64 Update(ObjectFunction update, u64 menu, u64 input, bool masked) {
     if (!masked) {
         return Core::Recompiled::Call(update, menu);
     }
-    const u8 enabled = Read<u8>(input + InputEnabled);
-    Write<u8>(input + InputEnabled, 0);
+    const u8 enabled = Load<u8>(input + InputEnabled);
+    Store<u8>(input + InputEnabled, 0);
     const u64 result = Core::Recompiled::Call(update, menu);
-    Write<u8>(input + InputEnabled, enabled);
+    Store<u8>(input + InputEnabled, enabled);
     return result;
 }
 
@@ -429,7 +429,7 @@ u64 PS4_SYSV_ABI OnUpdatePage(u64 page) {
     if (!row.made) {
         return Core::Recompiled::Call(g_update_page, page);
     }
-    const std::array<Button*, 3> rows = Read<std::array<Button*, 3>>(page + PageRows);
+    const std::array<Button*, 3> rows = Load<std::array<Button*, 3>>(page + PageRows);
     row.anchor = rows[2];
     row.from = PlaceOf(*rows[1]);
     row.to = PlaceOf(*rows[2]);
@@ -448,13 +448,13 @@ u64 PS4_SYSV_ABI OnUpdatePage(u64 page) {
         // The page's own frame takes Yes as the answer about the title.
         return 0;
     }
-    const u64 input = Read<u64>(Read<u64>(Game(PauseMenu)) + PauseMenuInput);
+    const u64 input = Load<u64>(Load<u64>(Game(PauseMenu)) + PauseMenuInput);
     // With none of its rows selected, the page refuses a decision.
     bool masked = row.button.selected != 0 && !IsShown(row.button);
-    if (Read<s32>(page + PageState) == PageInput && row.phase == Phase::Idle &&
-        IsShown(row.button) && Read<u8>(input + InputEnabled) != 0) {
-        const u32 pressed = Read<u32>(input + InputPressed);
-        const u32 repeated = Read<u32>(input + InputRepeated);
+    if (Load<s32>(page + PageState) == PageInput && row.phase == Phase::Idle &&
+        IsShown(row.button) && Load<u8>(input + InputEnabled) != 0) {
+        const u32 pressed = Load<u32>(input + InputPressed);
+        const u32 repeated = Load<u32>(input + InputRepeated);
         const bool decide = (pressed & ButtonBit(DecideButton)) != 0;
         const bool up = (repeated & UpButtons) != 0;
         const bool down = (repeated & DownButtons) != 0;
@@ -464,7 +464,7 @@ u64 PS4_SYSV_ABI OnUpdatePage(u64 page) {
             if (decide) {
                 Sound(PageDecideSound);
                 Call<ObjectFunction>(LeavePage)(page);
-                Write<s32>(page + PageState, PageDecided);
+                Store<s32>(page + PageState, PageDecided);
                 Slide(row.button);
                 row.phase = Phase::Leaving;
             } else if (up) {
@@ -495,18 +495,18 @@ u64 PS4_SYSV_ABI OnUpdatePage(u64 page) {
     const u64 result = Update(g_update_page, page, input, masked);
     const bool hidden = std::ranges::all_of(
         rows, [](const Button* button) { return button->state == ButtonHidden; });
-    const s32 state = Read<s32>(page + PageState);
+    const s32 state = Load<s32>(page + PageState);
     if (row.phase == Phase::Leaving && state == PageDecided && hidden &&
         row.button.state == ButtonHidden) {
         Ask(row);
-        Write<s32>(page + PageState, PageAsking);
+        Store<s32>(page + PageState, PageAsking);
     }
     if (std::ranges::any_of(
             rows, [](const Button* button) { return button->state == ButtonSlidingOut; })) {
         Slide(row.button);
     }
     if (row.button.state == ButtonHidden && row.phase == Phase::Idle && row.base != nullptr &&
-        (state == PageOpening || state == PageInput) && Read<s32>(page + PageStarted) == 3) {
+        (state == PageOpening || state == PageInput) && Load<s32>(page + PageStarted) == 3) {
         if (std::ranges::any_of(rows, [](const Button* button) { return button->selected != 0; })) {
             SetSelected(&row.button, false);
         }
@@ -522,19 +522,19 @@ u64 PS4_SYSV_ABI OnEndPage(u64 page) {
 
 // Adds the row's caption to the title menu's captions, hidden as the menu makes its own.
 void AddCaption(u64 menu) {
-    const u64 layout = Read<u64>(menu + TitleLayout);
-    const u32 node = Read<u32>(menu + TitleCaptionNode);
+    const u64 layout = Load<u64>(menu + TitleLayout);
+    const u32 node = Load<u32>(menu + TitleCaptionNode);
     const u64 made = Call<AttachTextFunction>(AttachText)(layout, node, TitleOwnRow);
     if (made == 0) {
         return;
     }
-    Call<SetTextKeyFunction>(SetTextKey)(Read<AttachedText>(made).text, CaptionKey);
-    const AttachedText* const last = Read<const AttachedText*>(layout + HandleLastText);
-    for (const AttachedText* text = Read<const AttachedText*>(layout + HandleFirstText);
+    Call<SetTextKeyFunction>(SetTextKey)(Load<AttachedText>(made).text, CaptionKey);
+    const AttachedText* const last = Load<const AttachedText*>(layout + HandleLastText);
+    for (const AttachedText* text = Load<const AttachedText*>(layout + HandleFirstText);
          text != last; ++text) {
         if (text->node == node && text->index == TitleOwnRow) {
-            Write<std::array<float, 4>>(text->text + TextScale, {1.0f, 1.0f, 1.0f, 0.0f});
-            Write<u8>(text->text + TextHidden, 1);
+            Store<std::array<float, 4>>(text->text + TextScale, {1.0f, 1.0f, 1.0f, 0.0f});
+            Store<u8>(text->text + TextHidden, 1);
             break;
         }
     }
@@ -551,12 +551,12 @@ void ShowTitleRow(Row& row, u64 menu, const std::array<Button*, TitleRowCount>& 
             ++missing;
         }
     }
-    const u64 layout = Read<u64>(Read<u64>(menu + TitleLayout) + HandleClip);
-    const std::array<u32, 2> places = Read<std::array<u32, 2>>(menu + TitlePlaces);
+    const u64 layout = Load<u64>(Load<u64>(menu + TitleLayout) + HandleClip);
+    const std::array<u32, 2> places = Load<std::array<u32, 2>>(menu + TitlePlaces);
     if (last == nullptr || layout == 0 || places[0] == NoNode || places[1] == NoNode) {
         return;
     }
-    const Node* const nodes = Read<const Node*>(layout + ClipNodes);
+    const Node* const nodes = Load<const Node*>(layout + ClipNodes);
     row.base = PlaceOf(*last);
     row.from = nodes + places[0];
     row.to = nodes + places[1];
@@ -565,9 +565,9 @@ void ShowTitleRow(Row& row, u64 menu, const std::array<Button*, TitleRowCount>& 
     }
     // The menu moves a list's rows down by a distance for each row the story lacks.
     alignas(16) const std::array<float, 4> drop{
-        0.0f, static_cast<float>(missing) * Read<float>(menu + TitleRowDrop), 0.0f, 0.0f};
+        0.0f, static_cast<float>(missing) * Load<float>(menu + TitleRowDrop), 0.0f, 0.0f};
     if (row.button.root != NoNode) {
-        Call<MoveNodeFunction>(MoveNode)(Read<u64>(row.button.handle + HandleClip), row.button.root,
+        Call<MoveNodeFunction>(MoveNode)(Load<u64>(row.button.handle + HandleClip), row.button.root,
                                          drop.data());
     }
     if (!row.captioned) {
@@ -581,22 +581,22 @@ void ShowTitleRow(Row& row, u64 menu, const std::array<Button*, TitleRowCount>& 
 // Moves the title menu's selection onto the row and off it, and asks when the row is chosen. It
 // runs when the menu has read the pad, before the menu's own input code.
 void SteerTitle(Row& row, u64 menu, u64 input) {
-    const auto rows = Read<std::array<Button*, TitleRowCount>>(menu + TitleRows);
-    const s32 state = Read<s32>(menu + TitleState);
-    const u32 pressed = Read<u32>(input + InputPressed);
-    const u32 repeated = Read<u32>(input + InputRepeated);
+    const auto rows = Load<std::array<Button*, TitleRowCount>>(menu + TitleRows);
+    const s32 state = Load<s32>(menu + TitleState);
+    const u32 pressed = Load<u32>(input + InputPressed);
+    const u32 repeated = Load<u32>(input + InputRepeated);
     const bool decide = (pressed & ButtonBit(DecideButton)) != 0;
     const bool cancel = (pressed & ButtonBit(CancelButton)) != 0;
     const bool down = (repeated & DownButtons) != 0;
     const bool up = (repeated & UpButtons) != 0;
-    const s32 selected = Read<s32>(menu + TitleSelected);
+    const s32 selected = Load<s32>(menu + TitleSelected);
     const bool listed = state == TitleOpening || state == TitleListed;
     // No input while the question is open. With the added row selected, only the button that closes
     // the list gets through: the menu's other input code reads its rows by the selected number.
     bool masked =
         row.phase != Phase::Idle || (listed && selected == TitleOwnRow && (decide || !cancel));
     if (listed && row.phase == Phase::Idle && IsShown(row.button) &&
-        Read<u8>(input + InputEnabled) != 0) {
+        Load<u8>(input + InputEnabled) != 0) {
         s32 first = -1;
         s32 last = -1;
         for (s32 i = 0; i < static_cast<s32>(TitleRowCount); ++i) {
@@ -607,7 +607,7 @@ void SteerTitle(Row& row, u64 menu, u64 input) {
         }
         const auto select = [&](s32 from, s32 to, u32 sound) {
             SetSelected(from == TitleOwnRow ? &row.button : rows[from], false);
-            Write<s32>(menu + TitleSelected, to);
+            Store<s32>(menu + TitleSelected, to);
             SetSelected(to == TitleOwnRow ? &row.button : rows[to], true);
             Sound(sound);
         };
@@ -638,14 +638,14 @@ void SteerTitle(Row& row, u64 menu, u64 input) {
         }
     }
     if (masked) {
-        Write<u32>(input + InputPressed, 0);
-        Write<u32>(input + InputRepeated, 0);
+        Store<u32>(input + InputPressed, 0);
+        Store<u32>(input + InputRepeated, 0);
     }
 }
 
 u64 PS4_SYSV_ABI OnReadInput(u64 input) {
     const u64 result = Core::Recompiled::Call(g_read_input, input);
-    if (g_title_menu != 0 && input == Read<u64>(g_title_menu + TitleInput)) {
+    if (g_title_menu != 0 && input == Load<u64>(g_title_menu + TitleInput)) {
         SteerTitle(g_title, g_title_menu, input);
     }
     return result;
@@ -656,7 +656,7 @@ u64 PS4_SYSV_ABI OnUpdateTitle(u64 menu) {
     if (!row.made) {
         return Core::Recompiled::Call(g_update_title, menu);
     }
-    const auto rows = Read<std::array<Button*, TitleRowCount>>(menu + TitleRows);
+    const auto rows = Load<std::array<Button*, TitleRowCount>>(menu + TitleRows);
     row.anchor = rows[TitleAnchorRow];
     if (row.phase == Phase::Asking) {
         const s32 answer = Answer();
@@ -676,7 +676,7 @@ u64 PS4_SYSV_ABI OnUpdateTitle(u64 menu) {
         Slide(row.button);
     }
     if (row.button.state == ButtonHidden && row.phase == Phase::Idle &&
-        Read<s32>(menu + TitleState) == TitleListed) {
+        Load<s32>(menu + TitleState) == TitleListed) {
         ShowTitleRow(row, menu, rows);
     }
     return result;

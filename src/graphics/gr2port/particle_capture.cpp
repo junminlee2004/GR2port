@@ -27,7 +27,6 @@ namespace Gr2Port::ParticleCapture {
 
 namespace {
 
-using Capture::Load;
 using Capture::Matrix;
 using Capture::Multiply;
 

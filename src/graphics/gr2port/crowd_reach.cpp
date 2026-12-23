@@ -9,6 +9,7 @@
 #include "core/game_check/game_patches.h"
 #include "core/recompiled/recompiled.h"
 #include "graphics/gr2port/crowd_reach.h"
+#include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/hooks.h"
 
 namespace Gr2Port::CrowdReach {
@@ -68,13 +69,6 @@ using PushObjectFunction = void PS4_SYSV_ABI (*)(u64 lua, u64 object);
 
 VAddr g_module_base = 0;
 float g_scale = 1.0f;
-
-template <typename T>
-T Load(VAddr address) {
-    T value;
-    std::memcpy(&value, reinterpret_cast<const void*>(address), sizeof(value));
-    return value;
-}
 
 template <typename T>
 T Game(VAddr address) {

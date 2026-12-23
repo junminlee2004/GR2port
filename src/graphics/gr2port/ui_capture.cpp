@@ -30,8 +30,6 @@ namespace Gr2Port::UiCapture {
 
 namespace {
 
-using Capture::Load;
-
 // The index of the draw thread's context of the last frame, which is its back buffer's.
 constexpr VAddr PreviousContextIndex = 0x1f585f4;
 // The frame's back buffer, of three. A target object holds its size at +0x14 and its T# at +0x30.

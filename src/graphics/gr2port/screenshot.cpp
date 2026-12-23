@@ -137,7 +137,7 @@ void Request() {
 void PlayShutter() {
     if (!g_shutter.load(std::memory_order_relaxed) ||
         !g_shutter.exchange(false, std::memory_order_relaxed) ||
-        MenuKit::Read<u64>(MenuKit::Game(SoundTable)) == 0) {
+        Load<u64>(MenuKit::Game(SoundTable)) == 0) {
         return;
     }
     SoundRecord sound{};

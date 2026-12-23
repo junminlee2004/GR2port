@@ -22,8 +22,6 @@ namespace Gr2Port::Movies {
 
 namespace {
 
-using Capture::Load;
-
 // FUN_01519400(player): returns 1 when it copied a new frame. The player holds the frame's record,
 // or the placeholder before the first frame. A record holds the destination's pitch (u16) and its
 // memory, whose first word is the surface.

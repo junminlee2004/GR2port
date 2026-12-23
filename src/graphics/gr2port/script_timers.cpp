@@ -12,6 +12,7 @@
 #include <xbyak/xbyak.h>
 
 #include "common/logging/log.h"
+#include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/growable_table.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/script_timers.h"
@@ -319,19 +320,12 @@ std::array<Passes, 64> g_passes{};
 float g_last_frame = 1.0f;
 float g_moved_frames = 1.0f;
 
-template <typename T>
-T Read(u64 address) {
-    T value;
-    std::memcpy(&value, reinterpret_cast<const void*>(address), sizeof(value));
-    return value;
-}
-
 bool IsString(u64 constant, std::string_view text) {
-    if ((Read<u32>(constant + ConstantType) & TypeMask) != StringType) {
+    if ((Load<u32>(constant + ConstantType) & TypeMask) != StringType) {
         return false;
     }
-    const u64 string = Read<u64>(constant);
-    return Read<u64>(string + StringLength) == text.size() &&
+    const u64 string = Load<u64>(constant);
+    return Load<u64>(string + StringLength) == text.size() &&
            std::memcmp(reinterpret_cast<const void*>(string + StringCharacters), text.data(),
                        text.size()) == 0;
 }
@@ -339,16 +333,16 @@ bool IsString(u64 constant, std::string_view text) {
 // The one number constant of the function that equals the timer's step, when the function also
 // holds the timer's name.
 double* StepConstant(u64 function, const Timer& timer) {
-    const u64 constants = Read<u64>(function + Constants);
-    const u32 count = Read<u32>(function + ConstantCount);
+    const u64 constants = Load<u64>(function + Constants);
+    const u32 count = Load<u32>(function + ConstantCount);
     double* found = nullptr;
     bool named = false;
     for (u32 i = 0; i < count; i++) {
         const u64 constant = constants + i * ConstantBytes;
         if (IsString(constant, timer.name)) {
             named = true;
-        } else if (Read<u32>(constant + ConstantType) == NumberType &&
-                   Read<double>(constant) == timer.step) {
+        } else if (Load<u32>(constant + ConstantType) == NumberType &&
+                   Load<double>(constant) == timer.step) {
             if (found != nullptr) {
                 return nullptr;
             }
@@ -359,7 +353,7 @@ double* StepConstant(u64 function, const Timer& timer) {
 }
 
 bool IsNumber(u64 constant, double value) {
-    return Read<u32>(constant + ConstantType) == NumberType && Read<double>(constant) == value;
+    return Load<u32>(constant + ConstantType) == NumberType && Load<double>(constant) == value;
 }
 
 // The instruction that leaves a count where it is: a for loop's jump back without its step, an
@@ -380,8 +374,8 @@ u32 HeldInstruction(u64 function, u32 instruction) {
         }
         return OpMove | (instruction & ~(OpcodeMask | (OperandCMask << OperandCShift)));
     }
-    const u64 constants = Read<u64>(function + Constants);
-    const u32 count = std::min(Read<u32>(function + ConstantCount), OperandConstant);
+    const u64 constants = Load<u64>(function + Constants);
+    const u32 count = std::min(Load<u32>(function + ConstantCount), OperandConstant);
     const u32 one = operand & ~OperandConstant;
     if (one >= count || !IsNumber(constants + one * ConstantBytes, 1.0)) {
         return 0;
@@ -428,7 +422,7 @@ void AddFrameCount(u64 function, u32 first_line, u32 last_line, u32 code_size) {
             count.code_size != code_size) {
             continue;
         }
-        u32* const code = Read<u32*>(function + Code);
+        u32* const code = Load<u32*>(function + Code);
         const u32 held = HeldInstruction(function, code[count.pc]);
         if (held != 0) {
             AddStepped(function, code + count.pc, code[count.pc], held, false);
@@ -438,9 +432,9 @@ void AddFrameCount(u64 function, u32 first_line, u32 last_line, u32 code_size) {
 
 void PS4_SYSV_ABI OnLoaded(u32, const Hooks::Arguments* arguments, u64) {
     const u64 function = arguments->rsi;
-    const u32 first_line = Read<u32>(function + FirstLine);
-    const u32 last_line = Read<u32>(function + LastLine);
-    const u32 code_size = Read<u32>(function + CodeSize);
+    const u32 first_line = Load<u32>(function + FirstLine);
+    const u32 last_line = Load<u32>(function + LastLine);
+    const u32 code_size = Load<u32>(function + CodeSize);
     if (g_counts_hooked) {
         AddFrameCount(function, first_line, last_line, code_size);
     }
@@ -479,27 +473,27 @@ void PS4_SYSV_ABI OnFree(u32, const Hooks::Registers* registers, u64) {
 }
 
 u32 GameFrame() {
-    return Read<u32>(g_base + GameFrames - Hooks::CodeBase);
+    return Load<u32>(g_base + GameFrames - Hooks::CodeBase);
 }
 
 bool IsWholeFrame() {
-    return (Read<u8>(g_base + WholeFrame - Hooks::CodeBase) & 1) != 0;
+    return (Load<u8>(g_base + WholeFrame - Hooks::CodeBase) & 1) != 0;
 }
 
 // The call of the script function that waits or measures a vector: such a native runs under a
 // script function of its own. Returns 0 if a native asks for it.
 u64 ScriptCall(u64 state) {
-    const u64 wrapper = Read<u64>(Read<u64>(state + StateCall) + CallPrevious);
-    const u64 caller = wrapper != 0 ? Read<u64>(wrapper + CallPrevious) : 0;
-    return caller != 0 && (Read<u8>(caller + CallStatus) & CallIsLua) != 0 ? caller : 0;
+    const u64 wrapper = Load<u64>(Load<u64>(state + StateCall) + CallPrevious);
+    const u64 caller = wrapper != 0 ? Load<u64>(wrapper + CallPrevious) : 0;
+    return caller != 0 && (Load<u8>(caller + CallStatus) & CallIsLua) != 0 ? caller : 0;
 }
 
 u64 CalledFunction(u64 call) {
-    return Read<u64>(Read<u64>(Read<u64>(call)) + ClosureFunction);
+    return Load<u64>(Load<u64>(Load<u64>(call)) + ClosureFunction);
 }
 
 u64 NextInstruction(u64 call, u64 function) {
-    return (Read<u64>(call + CallNextInstruction) - Read<u64>(function + Code)) / sizeof(u32);
+    return (Load<u64>(call + CallNextInstruction) - Load<u64>(function + Code)) / sizeof(u32);
 }
 
 void WritePosition(VAddr object, const Position& position) {
@@ -513,12 +507,12 @@ void PS4_SYSV_ABI OnSetTransform(u32, const Hooks::Registers* registers, u64) {
         return;
     }
     const u64 state = registers->rdi;
-    const u64 native = Read<u64>(state + StateCall);
-    const u64 caller = Read<u64>(native + CallPrevious);
-    if (caller == 0 || (Read<u8>(caller + CallStatus) & CallIsLua) == 0) {
+    const u64 native = Load<u64>(state + StateCall);
+    const u64 caller = Load<u64>(native + CallPrevious);
+    if (caller == 0 || (Load<u8>(caller + CallStatus) & CallIsLua) == 0) {
         return;
     }
-    const u64 function = Read<u64>(Read<u64>(Read<u64>(caller)) + ClosureFunction);
+    const u64 function = Load<u64>(Load<u64>(Load<u64>(caller)) + ClosureFunction);
     bool is_cage = false;
     for (u32 i = 0; i < g_stepped.Size(); i++) {
         const Stepped& stepped = g_stepped[i];
@@ -529,12 +523,12 @@ void PS4_SYSV_ABI OnSetTransform(u32, const Hooks::Registers* registers, u64) {
         return;
     }
     CageRide* const ride = FindRide(state, true);
-    const u64 userdata = Read<u64>(Read<u64>(native) + FirstArgument);
-    const VAddr object = Read<VAddr>(userdata + UserdataObject);
+    const u64 userdata = Load<u64>(Load<u64>(native) + FirstArgument);
+    const VAddr object = Load<VAddr>(userdata + UserdataObject);
     *ride = {.coroutine = state,
              .object = object,
-             .type = Read<VAddr>(object),
-             .from = Read<Position>(object + LocalPosition)};
+             .type = Load<VAddr>(object),
+             .from = Load<Position>(object + LocalPosition)};
 }
 
 // After each length of a vector: the way Raven came becomes that of one 30 fps frame.
@@ -545,13 +539,13 @@ void PS4_SYSV_ABI OnVectorLength(u32, const Hooks::Arguments* arguments, u64) {
         return;
     }
     const u64 function = CalledFunction(caller);
-    if (Read<u32>(function + FirstLine) != RaceFirstLine ||
-        Read<u32>(function + LastLine) != RaceLastLine ||
-        Read<u32>(function + CodeSize) != RaceCodeSize ||
+    if (Load<u32>(function + FirstLine) != RaceFirstLine ||
+        Load<u32>(function + LastLine) != RaceLastLine ||
+        Load<u32>(function + CodeSize) != RaceCodeSize ||
         NextInstruction(caller, function) != RaceWayMeasured) {
         return;
     }
-    double* const length = reinterpret_cast<double*>(Read<u64>(state + StateTop) - ConstantBytes);
+    double* const length = reinterpret_cast<double*>(Load<u64>(state + StateTop) - ConstantBytes);
     *length /= g_moved_frames;
 }
 
@@ -585,7 +579,7 @@ u32 HoldWait(u64 state, u64 caller, u64 function) {
             }
             CageRide* const ride = FindRide(state, false);
             if (ride != nullptr) {
-                ride->to = Read<Position>(ride->object + LocalPosition);
+                ride->to = Load<Position>(ride->object + LocalPosition);
                 ride->frame = GameFrame();
                 ride->moving = true;
             }
@@ -603,8 +597,8 @@ bool IsStepped(u64 function) {
 // Whether the patches' wait holds the function to whole frames.
 bool IsListed(u64 function) {
     const u64 key =
-        (((u64{Read<u32>(function + FirstLine)} << 24) | Read<u32>(function + LastLine)) << 16) |
-        Read<u32>(function + CodeSize);
+        (((u64{Load<u32>(function + FirstLine)} << 24) | Load<u32>(function + LastLine)) << 16) |
+        Load<u32>(function + CodeSize);
     const auto* const list =
         reinterpret_cast<const u64*>(g_base + ListedFunctions - Hooks::CodeBase);
     return std::binary_search(list, list + ListedCount, key);
@@ -613,7 +607,7 @@ bool IsListed(u64 function) {
 // Whether the coroutine runs its function's next pass now: the game frame runs a pass for each
 // 30 fps frame it completes.
 bool AnotherPass(u64 state) {
-    const u32 completed = Read<u32>(g_base + CompletedFrames - Hooks::CodeBase);
+    const u32 completed = Load<u32>(g_base + CompletedFrames - Hooks::CodeBase);
     if (completed < 2) {
         return false;
     }
@@ -777,15 +771,15 @@ void AfterScripts() {
     }
     const bool whole = IsWholeFrame();
     g_moved_frames = (whole ? 0.0f : g_moved_frames) + g_last_frame;
-    g_last_frame = Read<float>(g_base + FrameShare - Hooks::CodeBase);
+    g_last_frame = Load<float>(g_base + FrameShare - Hooks::CodeBase);
     const u32 frame = GameFrame();
-    const float share = Read<float>(g_base + FramePhase - Hooks::CodeBase);
+    const float share = Load<float>(g_base + FramePhase - Hooks::CodeBase);
     for (u32 i = 0; i < g_rides.Size(); i++) {
         CageRide& ride = g_rides[i];
         if (!ride.moving) {
             continue;
         }
-        if (Read<VAddr>(ride.object) != ride.type) {
+        if (Load<VAddr>(ride.object) != ride.type) {
             ride = {};
             continue;
         }
@@ -807,7 +801,7 @@ void OnFrame() {
     if (g_base == 0 || !g_frame_share) {
         return;
     }
-    const double frames = Read<float>(g_base + FrameShare - Hooks::CodeBase);
+    const double frames = Load<float>(g_base + FrameShare - Hooks::CodeBase);
     std::scoped_lock lock{g_mutex};
     for (const Loaded& loaded : g_loaded) {
         if (loaded.function != 0) {

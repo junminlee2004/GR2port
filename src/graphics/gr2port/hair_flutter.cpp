@@ -12,6 +12,7 @@
 
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
+#include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/hair_flutter.h"
 #include "graphics/gr2port/hooks.h"
 
@@ -251,18 +252,6 @@ float StepFrames() {
     float step;
     std::memcpy(&step, Hooks::Code(g_module_base, StepTime), sizeof(step));
     return step * GameRate;
-}
-
-template <typename T>
-T Field(const u8* object, u32 offset) {
-    T value;
-    std::memcpy(&value, object + offset, sizeof(value));
-    return value;
-}
-
-template <typename T>
-void SetField(u8* object, u32 offset, T value) {
-    std::memcpy(object + offset, &value, sizeof(value));
 }
 
 struct StrandRates {

@@ -132,8 +132,6 @@ constexpr u8 Evicting = 1;
 constexpr u8 Evicted = 2;
 constexpr u8 Rescued = 3;
 
-using Capture::Load;
-
 // Meshes come in chunks, made as the handles run out. A shape's handle field holds MostHandles
 // when it has none.
 constexpr u32 ChunkMeshes = 4096;

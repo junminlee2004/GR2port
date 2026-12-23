@@ -4,12 +4,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstring>
 #include <xbyak/xbyak.h>
 
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
 #include "graphics/gr2port/face_pictures.h"
+#include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/hooks.h"
 
 namespace Gr2Port::FacePictures {
@@ -52,13 +52,6 @@ constexpr float KeySlack = 0.005f;
 constexpr size_t StubBytes = 32;
 
 VAddr g_module_base = 0;
-
-template <typename T>
-T Field(const u8* object, u32 offset) {
-    T value;
-    std::memcpy(&value, object + offset, sizeof(value));
-    return value;
-}
 
 void PS4_SYSV_ABI SampleAtKeys(float time, const u8* animation, const u8* skeleton,
                                Output* output) {

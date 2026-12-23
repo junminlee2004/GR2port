@@ -3,9 +3,8 @@
 
 #pragma once
 
-#include <cstring>
-
 #include "common/types.h"
+#include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/ui_items.h"
 
@@ -14,14 +13,6 @@ namespace Gr2Port::UiItems {
 
 /// The executable's base address.
 extern VAddr g_base;
-
-/// A value of the game's memory.
-template <typename T>
-T Load(VAddr address) {
-    T value;
-    std::memcpy(&value, reinterpret_cast<const void*>(address), sizeof(value));
-    return value;
-}
 
 /// The game's address of a GoldHEN address.
 inline VAddr Game(VAddr address) {

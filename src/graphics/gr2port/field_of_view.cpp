@@ -90,7 +90,6 @@ VAddr g_screen_effect_moved = 0;
 VAddr g_frame_data = 0;
 
 void PS4_SYSV_ABI OnMoveEffect(u32, const Hooks::Registers* registers, u64) {
-    using Capture::Load;
     if (registers->ret != g_screen_effect_moved) {
         return;
     }
@@ -204,7 +203,6 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
 }
 
 ScreenEffects ScreenEffectsOf(VAddr view) {
-    using Capture::Load;
     const u32 frame = Load<u32>(view + ViewFrameNumber);
     const MovedEffects& moved = g_moved_effects[frame % g_moved_effects.size()];
     if (moved.frame.load(std::memory_order_acquire) != frame) {

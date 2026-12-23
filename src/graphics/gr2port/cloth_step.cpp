@@ -16,6 +16,7 @@
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
 #include "graphics/gr2port/cloth_step.h"
+#include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/hooks.h"
 
 namespace Gr2Port::ClothStep {
@@ -81,18 +82,6 @@ struct alignas(16) Vector {
 VAddr g_module_base = 0;
 StepFunction g_cloth_step = nullptr;
 StepFunction g_scarf_step = nullptr;
-
-template <typename T>
-T Field(const u8* object, u32 offset) {
-    T value;
-    std::memcpy(&value, object + offset, sizeof(value));
-    return value;
-}
-
-template <typename T>
-void SetField(u8* object, u32 offset, T value) {
-    std::memcpy(object + offset, &value, sizeof(value));
-}
 
 Vector operator+(const Vector& a, const Vector& b) {
     return {a.x + b.x, a.y + b.y, a.z + b.z, 0.0f};

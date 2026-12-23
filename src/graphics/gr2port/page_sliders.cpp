@@ -290,17 +290,17 @@ VAddr Object(const Slider& slider) {
 }
 
 bool Loaded(const Slider& slider) {
-    return slider.made && Read<s32>(Object(slider) + SliderLoad) == SliderReady;
+    return slider.made && Load<s32>(Object(slider) + SliderLoad) == SliderReady;
 }
 
 u64 ClipOf(u64 row) {
-    const u64 handle = Read<u64>(row + RowHandle);
-    return handle != 0 ? Read<u64>(handle + HandleClip) : 0;
+    const u64 handle = Load<u64>(row + RowHandle);
+    return handle != 0 ? Load<u64>(handle + HandleClip) : 0;
 }
 
 template <typename Function>
 GameFunction<Function> Method(u64 row, u64 slot) {
-    return {reinterpret_cast<Function>(Read<u64>(Read<u64>(row) + slot))};
+    return {reinterpret_cast<Function>(Load<u64>(Load<u64>(row) + slot))};
 }
 
 void Show(u64 row, bool shown) {
@@ -318,7 +318,7 @@ bool Selected(u64 row) {
 Amounts AmountsOf(const Listing& listing) {
     Amounts amounts{};
     for (size_t i = 0; i < listing.page->added.size(); ++i) {
-        amounts[i] = static_cast<u32>(Read<s32>(Object(listing.sliders[i]) + SliderValue)) *
+        amounts[i] = static_cast<u32>(Load<s32>(Object(listing.sliders[i]) + SliderValue)) *
                      listing.page->added[i].step;
     }
     return amounts;
@@ -351,18 +351,18 @@ bool Make(Slider& slider, const Added& added, s32 value) {
     const VAddr object = Object(slider);
     slider.object = {};
     slider.key = std::string{KeyPrefix} + added.caption;
-    const u64 heap = Read<u64>(Game(Heap));
+    const u64 heap = Load<u64>(Game(Heap));
     u64 request = 0;
     if (Call<AlignFunction>(HeapAlign)(heap, &request, 0x20, RequestBytes) != 0 || request == 0) {
         return false;
     }
-    Write<s32>(request, 1);
-    Write<u64>(request + RequestCallback, 0);
-    Write<u64>(request + RequestArgument, 0);
-    Write<u64>(object, Game(SliderClass));
-    Write<s32>(object + RowKind, SliderKind);
-    Write<s32>(object + SliderHigh, SliderTop);
-    Write<s32>(object + SliderValue, value);
+    Store<s32>(request, 1);
+    Store<u64>(request + RequestCallback, 0);
+    Store<u64>(request + RequestArgument, 0);
+    Store<u64>(object, Game(SliderClass));
+    Store<s32>(object + RowKind, SliderKind);
+    Store<s32>(object + SliderHigh, SliderTop);
+    Store<s32>(object + SliderValue, value);
     Call<HandleFunction>(MakeHandle)(object + RowHandle);
     const u64 clip = ClipOf(object);
     if (clip == 0) {
@@ -375,9 +375,9 @@ bool Make(Slider& slider, const Added& added, s32 value) {
     Call<WidthFunction>(BindWidth)(CaptionWidth, bindings, slider.key.c_str());
     const char* const asset = reinterpret_cast<const char*>(Game(SliderAsset));
     Call<LoadFunction>(LoadClip)(request, clip, asset, asset);
-    Write<s32>(object + SliderLoad, SliderLoading);
-    Write<u64>(request + RequestCallback, Game(SliderLoaded));
-    Write<u64>(request + RequestArgument, object);
+    Store<s32>(object + SliderLoad, SliderLoading);
+    Store<u64>(request + RequestCallback, Game(SliderLoaded));
+    Store<u64>(request + RequestArgument, object);
     // The last reference to the request runs its callback and frees it.
     if (std::atomic_ref<s32>{*reinterpret_cast<s32*>(request)}.fetch_sub(1) == 1) {
         Call<RowFunction>(SliderLoaded)(object);
@@ -389,10 +389,10 @@ bool Make(Slider& slider, const Added& added, s32 value) {
 
 void HangFrom(u64 row, u64 place) {
     const u64 clip = ClipOf(row);
-    if (Read<u64>(clip + ClipParent) == place) {
+    if (Load<u64>(clip + ClipParent) == place) {
         return;
     }
-    Write<u64>(clip + ClipParent, place);
+    Store<u64>(clip + ClipParent, place);
     Call<CanvasFunction>(SetCanvas)(clip, Game(Canvas), 0, CanvasWidth, CanvasHeight);
 }
 
@@ -432,9 +432,9 @@ void Move(Listing& listing, int from, int to) {
 // Steps an added slider's value as the page steps its own: by 1, by FastStep once its button was
 // held for FastRepeats frames, and around to the other end on a fresh press at an end.
 void Step(const Listing& listing, u64 slider, s32 sign, u32 held) {
-    const s32 value = Read<s32>(slider + SliderValue);
-    const s32 low = Read<s32>(slider + SliderLow);
-    const s32 high = Read<s32>(slider + SliderHigh);
+    const s32 value = Load<s32>(slider + SliderValue);
+    const s32 low = Load<s32>(slider + SliderLow);
+    const s32 high = Load<s32>(slider + SliderHigh);
     const s32 next =
         held < 2 && value == (sign > 0 ? high : low)
             ? (sign > 0 ? low : high)
@@ -442,7 +442,7 @@ void Step(const Listing& listing, u64 slider, s32 sign, u32 held) {
     if (next == value) {
         return;
     }
-    Write<s32>(slider + SliderValue, next);
+    Store<s32>(slider + SliderValue, next);
     Apply(listing);
     Sound(sign > 0 ? UpSound : DownSound);
 }
@@ -478,12 +478,12 @@ void Leave(const Listing& listing, int at, size_t row, u32 sound) {
 // Moves the cursor through the list and steps the added sliders ahead of the page's own input
 // code, in its order of Down, Left, Up and Right. True when the page must not see this input.
 bool Steer(Listing& listing, u64 input) {
-    if (Read<u8>(input + InputEnabled) == 0) {
+    if (Load<u8>(input + InputEnabled) == 0) {
         return false;
     }
-    const u32 pressed = Read<u32>(input + InputPressed);
-    const u32 held = Read<u32>(input + InputHeld);
-    const u32 repeated = Read<u32>(input + InputRepeated);
+    const u32 pressed = Load<u32>(input + InputPressed);
+    const u32 held = Load<u32>(input + InputHeld);
+    const u32 repeated = Load<u32>(input + InputRepeated);
     const bool horizontal = (held & LeftButtons) == 0 || (held & RightButtons) == 0;
     if (horizontal) {
         listing.right = (held & RightButtons) != 0 ? std::min(listing.right + 1, FastRepeats) : 0;
@@ -581,38 +581,38 @@ void ShowBar(Listing& listing) {
         .bottom = bottom,
         .thumb_top = thumb_top,
         .thumb_bottom = thumb_top + thumb,
-        .opacity = Read<s32>(g_system + SystemCategory) == listing.page->category
+        .opacity = Load<s32>(g_system + SystemCategory) == listing.page->category
                        ? std::clamp(first.opacity, 0.0f, 1.0f)
                        : 0.0f,
     });
 }
 
 void OnPage(Listing& listing, u64 page) {
-    if (!g_hung || Read<u64>(Game(SystemObject)) != g_system) {
+    if (!g_hung || Load<u64>(Game(SystemObject)) != g_system) {
         Core::Recompiled::Call(listing.frame, page);
         return;
     }
-    const u64 input = Read<u64>(Read<u64>(Game(PauseMenu)) + PauseMenuInput);
-    const s32 state = Read<s32>(page + PageState);
+    const u64 input = Load<u64>(Load<u64>(Game(PauseMenu)) + PauseMenuInput);
+    const s32 state = Load<s32>(page + PageState);
     if (state == PageEnter) {
         Open(listing);
     }
     if (state == PageInput && Steer(listing, input)) {
-        const u8 enabled = Read<u8>(input + InputEnabled);
-        Write<u8>(input + InputEnabled, 0);
+        const u8 enabled = Load<u8>(input + InputEnabled);
+        Store<u8>(input + InputEnabled, 0);
         Core::Recompiled::Call(listing.frame, page);
-        Write<u8>(input + InputEnabled, enabled);
+        Store<u8>(input + InputEnabled, enabled);
         // The page's input code sets the repeats' pace from its own counts.
         if (std::max(listing.right, listing.left) >= FastRepeats) {
-            Write<u32>(input + InputRepeatFrames, FastFrames);
+            Store<u32>(input + InputRepeatFrames, FastFrames);
         }
     } else {
         Core::Recompiled::Call(listing.frame, page);
     }
-    const s32 next = Read<s32>(page + PageState);
+    const s32 next = Load<s32>(page + PageState);
     if (state == PageInput && next == PageReset) {
         for (const Slider& slider : listing.Sliders()) {
-            Write<s32>(Object(slider) + SliderValue, SliderDefault);
+            Store<s32>(Object(slider) + SliderValue, SliderDefault);
         }
         Apply(listing);
     } else if (state == PageInput && next == PageClosing) {
@@ -639,7 +639,7 @@ Listing* Shown(u64 system) {
     if (system != g_system || !g_hung) {
         return nullptr;
     }
-    const s32 category = Read<s32>(system + SystemCategory);
+    const s32 category = Load<s32>(system + SystemCategory);
     const auto shown = std::ranges::find_if(g_listings, [category](const Listing& listing) {
         return listing.frame != nullptr && listing.page->category == category;
     });
@@ -711,15 +711,15 @@ void Hang(u64 system) {
             continue;
         }
         const Page& page = *listing.page;
-        const u64 rows = Read<u64>(system + page.rows);
+        const u64 rows = Load<u64>(system + page.rows);
         for (size_t i = 0; i < page.row_count; ++i) {
-            listing.rows[i] = Read<u64>(rows + i * sizeof(u64));
+            listing.rows[i] = Load<u64>(rows + i * sizeof(u64));
         }
         size_t listed = page.added_above ? page.added.size() : 0;
         for (size_t i = 0; i < page.own.size(); ++i) {
             const u64 row = listing.rows[page.own[i]];
             listing.list[listed++] = row;
-            listing.places[i] = Read<u64>(ClipOf(row) + ClipParent);
+            listing.places[i] = Load<u64>(ClipOf(row) + ClipParent);
         }
         listed = page.added_above ? 0 : listed;
         for (const Slider& slider : listing.Sliders()) {
@@ -757,7 +757,7 @@ void Slide(u64 system, u32 mode) {
     }
     for (const Slider& slider : listing->Sliders()) {
         const u64 row = Object(slider);
-        const u64 handle = Read<u64>(row + RowHandle);
+        const u64 handle = Load<u64>(row + RowHandle);
         if (mode == SlideIn) {
             PlayTrack(handle, SlideTrack, Selected(row) ? SelectedAnimation : InAnimation);
             PlayTrack(handle, KnobTrack, InAnimation);
@@ -774,7 +774,7 @@ void Draw(u64 system, u64 context, DrawFunction draw) {
         return;
     }
     for (const Slider& slider : listing->Sliders()) {
-        Core::Recompiled::Call(draw, Read<u64>(Object(slider) + RowHandle), context);
+        Core::Recompiled::Call(draw, Load<u64>(Object(slider) + RowHandle), context);
     }
 }
 

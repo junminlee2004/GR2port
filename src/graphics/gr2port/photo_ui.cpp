@@ -129,13 +129,12 @@ MenuKit::Node g_rotate_place{};
 
 // The loaded clip of the list's slot, or 0; with row, only while the slot shows that row.
 VAddr SlotClipOf(VAddr list, u32 slot, const ListRow* row = nullptr) {
-    const VAddr object =
-        MenuKit::Read<VAddr>(MenuKit::Read<VAddr>(list + ListSlots) + slot * sizeof(VAddr));
-    if (object == 0 || MenuKit::Read<s32>(object + SlotState) < SlotLoaded ||
-        (row != nullptr && MenuKit::Read<const ListRow*>(object + SlotRow) != row)) {
+    const VAddr object = Load<VAddr>(Load<VAddr>(list + ListSlots) + slot * sizeof(VAddr));
+    if (object == 0 || Load<s32>(object + SlotState) < SlotLoaded ||
+        (row != nullptr && Load<const ListRow*>(object + SlotRow) != row)) {
         return 0;
     }
-    return MenuKit::Read<VAddr>(object + SlotClip);
+    return Load<VAddr>(object + SlotClip);
 }
 
 // Hangs Rotate Camera's row one row below Hide UI's: from Hide UI's place, moved by the step from
@@ -147,8 +146,8 @@ void PlaceRotateRow(VAddr list) {
     if (rotate == 0 || hide == 0 || filter == 0) {
         return;
     }
-    const auto* const above = MenuKit::Read<const MenuKit::Node*>(filter + MenuKit::ClipParent);
-    const auto* const place = MenuKit::Read<const MenuKit::Node*>(hide + MenuKit::ClipParent);
+    const auto* const above = Load<const MenuKit::Node*>(filter + MenuKit::ClipParent);
+    const auto* const place = Load<const MenuKit::Node*>(hide + MenuKit::ClipParent);
     if (above == nullptr || place == nullptr) {
         return;
     }
@@ -156,7 +155,7 @@ void PlaceRotateRow(VAddr list) {
     for (size_t axis = 12; axis < 15; ++axis) {
         g_rotate_place.world[axis] += place->world[axis] - above->world[axis];
     }
-    MenuKit::Write<const MenuKit::Node*>(rotate + MenuKit::ClipParent, &g_rotate_place);
+    Store<const MenuKit::Node*>(rotate + MenuKit::ClipParent, &g_rotate_place);
 }
 
 // Before the list's frame: asks for the added rows while there is a Filter Effect row, and takes
@@ -164,15 +163,15 @@ void PlaceRotateRow(VAddr list) {
 void PS4_SYSV_ABI OnListFrame(u32, const Hooks::Registers* registers, u64) {
     const VAddr list = registers->rdi;
     const VAddr slots = list + SlotRows;
-    const auto* filter = MenuKit::Read<const ListRow*>(slots + FilterSlot * sizeof(VAddr));
+    const auto* filter = Load<const ListRow*>(slots + FilterSlot * sizeof(VAddr));
     const bool wanted = filter != nullptr && filter->header == 0;
     for (u32 i = 0; i < Rows.size(); ++i) {
         const VAddr slot = slots + RowSlots[i] * sizeof(VAddr);
-        const auto* row = MenuKit::Read<const ListRow*>(slot);
+        const auto* row = Load<const ListRow*>(slot);
         if (wanted && row == nullptr) {
-            MenuKit::Write(slot, &Rows[i]);
+            Store(slot, &Rows[i]);
         } else if (!wanted && row == &Rows[i]) {
-            MenuKit::Write<const ListRow*>(slot, nullptr);
+            Store<const ListRow*>(slot, nullptr);
         }
     }
 }
@@ -187,13 +186,13 @@ void PS4_SYSV_ABI OnCameraFrame(u32, const Hooks::Registers* registers, u64) {
 
 // Notes which draw items are the gesture window's.
 void PS4_SYSV_ABI DrawGesture(void* window) {
-    const u32 pool = MenuKit::Read<u32>(MenuKit::Game(ItemPool));
-    const VAddr memory = MenuKit::Read<VAddr>(MenuKit::Game(ItemPools) + u64{pool} * sizeof(VAddr));
+    const u32 pool = Load<u32>(MenuKit::Game(ItemPool));
+    const VAddr memory = Load<VAddr>(MenuKit::Game(ItemPools) + u64{pool} * sizeof(VAddr));
     const VAddr taken = MenuKit::Game(ItemPoolTaken) + u64{pool} * sizeof(u32);
-    const VAddr first = memory + MenuKit::Read<u32>(taken);
+    const VAddr first = memory + Load<u32>(taken);
     Core::Recompiled::Call(g_gesture_draw, window);
     g_gesture_items[pool].first.store(first, std::memory_order_relaxed);
-    g_gesture_items[pool].end.store(memory + MenuKit::Read<u32>(taken), std::memory_order_relaxed);
+    g_gesture_items[pool].end.store(memory + Load<u32>(taken), std::memory_order_relaxed);
 }
 
 // In place of the draw thread's call of a draw item: while the screen drawing is hidden, the
@@ -209,8 +208,8 @@ void PS4_SYSV_ABI RunItem(VAddr item) {
 
 // Any thread: whether the pause menu shows.
 bool PauseMenuOpen() {
-    const VAddr menu = MenuKit::Read<VAddr>(MenuKit::Game(MenuKit::PauseMenu));
-    const u32 state = menu != 0 ? MenuKit::Read<u32>(menu + PauseMenuState) : 0;
+    const VAddr menu = Load<VAddr>(MenuKit::Game(MenuKit::PauseMenu));
+    const u32 state = menu != 0 ? Load<u32>(menu + PauseMenuState) : 0;
     return state >= 2 && state <= 7;
 }
 
@@ -222,7 +221,7 @@ bool WindowOpen() {
         return false;
     }
     for (u64 i = 0; i < CameraWindowCount; i++) {
-        if (MenuKit::Read<u8>(camera + CameraWindows + i) != 0) {
+        if (Load<u8>(camera + CameraWindows + i) != 0) {
             return true;
         }
     }
@@ -254,7 +253,7 @@ u32 Filter() {
     if (!CameraOut() || camera == 0 || g_hidden.load(std::memory_order_relaxed)) {
         return Filters;
     }
-    return std::min(MenuKit::Read<u32>(camera + CameraFilter), Filters);
+    return std::min(Load<u32>(camera + CameraFilter), Filters);
 }
 
 void ToggleHidden() {

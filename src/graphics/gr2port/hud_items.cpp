@@ -3,12 +3,12 @@
 
 #include <array>
 #include <atomic>
-#include <cstring>
 
 #include <xbyak/xbyak.h>
 
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
+#include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/hud_items.h"
 
@@ -57,13 +57,6 @@ struct PoolSpans {
 
 VAddr g_base = 0;
 std::array<PoolSpans, ItemPoolCount> g_pools;
-
-template <typename T>
-T Load(VAddr address) {
-    T value;
-    std::memcpy(&value, reinterpret_cast<const void*>(address), sizeof(value));
-    return value;
-}
 
 VAddr Game(VAddr address) {
     return g_base + address - Hooks::CodeBase;

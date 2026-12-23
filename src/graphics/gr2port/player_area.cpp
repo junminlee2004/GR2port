@@ -4,10 +4,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstring>
 
 #include "common/logging/log.h"
 #include "core/game_check/game_patches.h"
+#include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/player_area.h"
 
@@ -63,23 +63,16 @@ struct Box {
 };
 
 template <typename T>
-T Read(u64 address) {
-    T value;
-    std::memcpy(&value, reinterpret_cast<const void*>(address), sizeof(value));
-    return value;
-}
-
-template <typename T>
 T Global(VAddr address) {
-    return Read<T>(g_module_base + address - Hooks::CodeBase);
+    return Load<T>(g_module_base + address - Hooks::CodeBase);
 }
 
 bool IsArea(u64 object) {
     const u32 area = Global<u32>(AreaKind);
-    const u64 kinds = Read<u64>(Read<u64>(Global<u64>(Kinds)) + 8);
-    u32 kind = Read<u32>(object + Kind);
+    const u64 kinds = Load<u64>(Load<u64>(Global<u64>(Kinds)) + 8);
+    u32 kind = Load<u32>(object + Kind);
     while (kind != 0 && kind != area) {
-        kind = Read<u32>(Read<u64>(kinds + (kind - 1) * sizeof(u64)) + BaseKind);
+        kind = Load<u32>(Load<u64>(kinds + (kind - 1) * sizeof(u64)) + BaseKind);
     }
     return kind != 0;
 }
@@ -87,22 +80,22 @@ bool IsArea(u64 object) {
 // Calls visit with each child area of an area.
 template <typename Visit>
 void ForEachChild(u64 area, const Visit& visit) {
-    u64 link = Read<u64>(area + FirstLink);
+    u64 link = Load<u64>(area + FirstLink);
     while (link != 0 && link != area + LastLink) {
-        const u64 child = Read<u64>(link + LinkedObject);
+        const u64 child = Load<u64>(link + LinkedObject);
         if (child == 0) {
             return;
         }
         if (IsArea(child)) {
             visit(child);
         }
-        link = Read<u64>(child + NextLink);
+        link = Load<u64>(child + NextLink);
     }
 }
 
 // The margin the game's file gives an area.
 float FileMargin(u64 area) {
-    return Read<float>(area + Margin) / g_margin_scale;
+    return Load<float>(area + Margin) / g_margin_scale;
 }
 
 Box Grown(Box box, float margin) {
@@ -125,13 +118,13 @@ bool Holds(const Box& outer, const Box& inner) {
 // A box the game keeps for an area, with the file's margin in place of the area's. It still holds
 // the boxes of child areas with their grown margins.
 Box WithFileMargin(u64 area, u64 box) {
-    return Grown(Read<Box>(area + box), FileMargin(area) - Read<float>(area + Margin));
+    return Grown(Load<Box>(area + box), FileMargin(area) - Load<float>(area + Margin));
 }
 
 // The box along the axes that holds box, transformed by the transform at an address.
 Box Transformed(const Box& box, u64 transform) {
-    const auto [x, y, z, w] = Read<std::array<float, 4>>(transform);
-    const auto position = Read<std::array<float, 3>>(transform + 16);
+    const auto [x, y, z, w] = Load<std::array<float, 4>>(transform);
+    const auto position = Load<std::array<float, 3>>(transform + 16);
     const std::array<std::array<float, 3>, 3> rows{{
         {1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)},
         {2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)},
@@ -154,16 +147,16 @@ Box Transformed(const Box& box, u64 transform) {
 // The box in an area's own axes that holds its model and the boxes of its child areas, each grown
 // by the file's margin. The game builds it the same way with its margins (FUN_00985820).
 Box Content(u64 area) {
-    const u64 model_box = Read<u64>(area + Model) + ModelBox;
-    Box content = Read<Box>(model_box + Read<s32>(model_box));
+    const u64 model_box = Load<u64>(area + Model) + ModelBox;
+    Box content = Load<Box>(model_box + Load<s32>(model_box));
     // Without the area's margin, the box the game keeps goes past the model only where the box of
     // a child area does, so most areas need no look at their children.
     if (Holds(Grown(content, Rounding),
-              Grown(Read<Box>(area + OwnBox), -Read<float>(area + Margin)))) {
+              Grown(Load<Box>(area + OwnBox), -Load<float>(area + Margin)))) {
         return content;
     }
     ForEachChild(area, [&](u64 child) {
-        if (Read<u64>(child + Model) == 0) {
+        if (Load<u64>(child + Model) == 0) {
             return;
         }
         const Box box =
@@ -187,8 +180,8 @@ bool Meet(const Box& a, const Box& b) {
 
 bool PS4_SYSV_ABI OnFindSmallest(u64 area, float* smallest, u64* found) {
     // The box with the file's margins lies inside this one, and holds those of the child areas.
-    const Box player = Read<Box>(Global<u64>(PlayerBox));
-    if (Read<u8>(area + MeetsPlayer) == 0 || !Meet(WithFileMargin(area, WorldBox), player)) {
+    const Box player = Load<Box>(Global<u64>(PlayerBox));
+    if (Load<u8>(area + MeetsPlayer) == 0 || !Meet(WithFileMargin(area, WorldBox), player)) {
         return false;
     }
     bool has_child = false;
@@ -197,7 +190,7 @@ bool PS4_SYSV_ABI OnFindSmallest(u64 area, float* smallest, u64* found) {
         has_child = true;
         in_child |= OnFindSmallest(child, smallest, found);
     });
-    if (Read<u8>(area + StandIn) != 0) {
+    if (Load<u8>(area + StandIn) != 0) {
         return false;
     }
     if (in_child) {
@@ -231,7 +224,7 @@ void PS4_SYSV_ABI OnFindNearest(u64 area, const std::array<float, 4>* place, flo
         OnFindNearest(child, place, nearest, found);
         has_child = true;
     });
-    if (has_child || Read<u8>(area + StandIn) != 0) {
+    if (has_child || Load<u8>(area + StandIn) != 0) {
         return;
     }
     const Box box = WithFileMargin(area, WorldBox);

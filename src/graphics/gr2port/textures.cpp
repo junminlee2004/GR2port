@@ -171,8 +171,6 @@ struct TilingParams {
 };
 static_assert(sizeof(TilingParams) <= ParamsBytes);
 
-using Capture::Load;
-
 // What a capture reads of a texture at each draw that names it. It is apart from the rest of the
 // texture so that four textures share a cache line.
 struct Sampled {

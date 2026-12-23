@@ -5,7 +5,6 @@
 
 #include <array>
 #include <cstddef>
-#include <cstring>
 #include <span>
 #include <string>
 #include <string_view>
@@ -13,6 +12,7 @@
 
 #include "common/types.h"
 #include "core/recompiled/recompiled.h"
+#include "graphics/gr2port/game_memory.h"
 
 // What GR2port's rows in the game's menus share: the game's code and data by GoldHEN address, the
 // pad input its menus read, its clips, text records, sounds and dialog.
@@ -111,18 +111,6 @@ void SetBase(VAddr module_base);
 
 /// The address the game's GoldHEN address has in this process.
 VAddr Game(VAddr address);
-
-template <typename T>
-T Read(VAddr address) {
-    T value;
-    std::memcpy(&value, reinterpret_cast<const void*>(address), sizeof(T));
-    return value;
-}
-
-template <typename T>
-void Write(VAddr address, T value) {
-    std::memcpy(reinterpret_cast<void*>(address), &value, sizeof(T));
-}
 
 /// A function of the game, which a call runs through Core::Recompiled::Call.
 template <typename Function>

@@ -22,8 +22,6 @@ namespace Gr2Port::OcclusionTest {
 
 namespace {
 
-using Capture::Load;
-
 // FUN_013f75f0(system, jobs) builds the grid of a view: with jobs, one clears six raster buffers,
 // six rasterize every sixth occluder triangle into one each, four merge them into the first, and
 // four reduce it to the grid. Without jobs it does the same itself.

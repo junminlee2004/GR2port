@@ -14,6 +14,7 @@
 #include "core/recompiled/recompiled.h"
 #include "input/controller.h"
 
+#include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/stick_tilt.h"
 
@@ -74,18 +75,6 @@ Quaternion Multiply(const Quaternion& a, const Quaternion& b) {
         a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
         a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
     };
-}
-
-template <typename T>
-T Load(u64 address) {
-    T value;
-    std::memcpy(&value, reinterpret_cast<const void*>(address), sizeof(value));
-    return value;
-}
-
-template <typename T>
-void Store(u64 address, const T& value) {
-    std::memcpy(reinterpret_cast<void*>(address), &value, sizeof(value));
 }
 
 bool PadHasGyro() {
