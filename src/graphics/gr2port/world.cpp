@@ -399,50 +399,37 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
     const std::span<const u32> decal_vertex = PickCode(WORLD_DECAL_VERT, WORLD_DECAL_SPEEDUPS_VERT);
     const std::span<const u32> decal_fragment =
         PickCode(WORLD_DECAL_FRAG, WORLD_DECAL_SPEEDUPS_FRAG);
-    g_decals = CreateGraphicsPipeline(device, {
-                                                  .vertex = decal_vertex,
-                                                  .fragment = decal_fragment,
-                                                  .colors = SurfaceFormats,
-                                                  .depth = depth_format,
-                                                  .cull = vk::CullModeFlagBits::eFront,
-                                                  .alpha_blend = true,
-                                                  .keep_target_alpha = true,
-                                                  .push_constant_bytes = sizeof(DecalPush),
-                                                  .set_layouts = decal_sets,
-                                              });
-    g_front_decals =
-        CreateGraphicsPipeline(device, {
-                                           .vertex = decal_vertex,
-                                           .fragment = decal_fragment,
-                                           .colors = SurfaceFormats,
-                                           .depth = depth_format,
-                                           .cull = vk::CullModeFlagBits::eBack,
-                                           .depth_test = true,
-                                           .depth_write = false,
-                                           .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                                           .depth_bias = true,
-                                           .alpha_blend = true,
-                                           .keep_target_alpha = true,
-                                           .push_constant_bytes = sizeof(DecalPush),
-                                           .set_layouts = decal_sets,
-                                       });
+    GraphicsPipelineInfo decal_info{
+        .vertex = decal_vertex,
+        .fragment = decal_fragment,
+        .colors = SurfaceFormats,
+        .depth = depth_format,
+        .cull = vk::CullModeFlagBits::eFront,
+        .alpha_blend = true,
+        .keep_target_alpha = true,
+        .push_constant_bytes = sizeof(DecalPush),
+        .set_layouts = decal_sets,
+    };
+    g_decals = CreateGraphicsPipeline(device, decal_info);
+    decal_info.cull = vk::CullModeFlagBits::eBack;
+    decal_info.depth_test = true;
+    decal_info.depth_write = false;
+    decal_info.depth_compare = vk::CompareOp::eGreaterOrEqual;
+    decal_info.depth_bias = true;
+    g_front_decals = CreateGraphicsPipeline(device, decal_info);
     const std::array light_sets{Textures::SetLayout(), Shadows::SetLayout(), g_set_layout};
     const std::span<const u32> light_fragment = PickCode(DEFERRED_FRAG, DEFERRED_SPEEDUPS_FRAG);
-    g_light = CreateGraphicsPipeline(device, {
-                                                 .vertex = FULLSCREEN_VERT,
-                                                 .fragment = light_fragment,
-                                                 .color = scene_format,
-                                                 .push_constant_bytes = sizeof(LightPush),
-                                                 .set_layouts = light_sets,
-                                             });
+    GraphicsPipelineInfo light_info{
+        .vertex = FULLSCREEN_VERT,
+        .fragment = light_fragment,
+        .color = scene_format,
+        .push_constant_bytes = sizeof(LightPush),
+        .set_layouts = light_sets,
+    };
+    g_light = CreateGraphicsPipeline(device, light_info);
     if (Settings::Speedups()) {
-        g_usual_light = CreateGraphicsPipeline(device, {
-                                                           .vertex = FULLSCREEN_VERT,
-                                                           .fragment = DEFERRED_USUAL_FRAG,
-                                                           .color = scene_format,
-                                                           .push_constant_bytes = sizeof(LightPush),
-                                                           .set_layouts = light_sets,
-                                                       });
+        light_info.fragment = DEFERRED_USUAL_FRAG;
+        g_usual_light = CreateGraphicsPipeline(device, light_info);
     }
     const std::array line_sets{g_lines_layout};
     g_lines_pipeline =
