@@ -6,6 +6,8 @@
 // hash, and moves by its position, scaled and turned by the mesh's matrix and the object's
 // rotation; in mode 3 the vertex's normal, turned the same way, adds to its velocity. The object's
 // count then goes back to 0. Words the game does not name are named by what this program does.
+// With SKINNED it is the skinned mesh's program 0x1c366b8: the vertex's four bones from the skin
+// stream take the matrix's place.
 #version 460
 #extension GL_EXT_buffer_reference : require
 #extension GL_GOOGLE_include_directive : require
@@ -15,6 +17,42 @@ layout(local_size_x = 256) in;
 
 #include "gpu_sample.glsl"
 
+#ifdef SKINNED
+#define SKIN_PALETTE_BONES_ONLY
+#include "skin_palette.glsl"
+
+// The matrix of the vertex's skin: four RGBA16 FLOAT weights and four 16-bit bone indices.
+mat3x4 SkinMatrix(Words constants, uint palette_bones, uint vertex_index, bool inside) {
+    const uint skin = (constants.words[SampleSkinStride] & 0xffffu) *
+                      min(vertex_index, constants.words[SampleVertices] - 1u);
+    const uint weights_at = (constants.words[SampleWeights] + skin) >> 2;
+    const uint bones_at = (constants.words[SampleBones] + skin) >> 2;
+    const uvec4 skin_words = uvec4(Words(weights_address).words[weights_at],
+                                   Words(weights_address).words[weights_at + 1u],
+                                   Words(weights_address).words[bones_at],
+                                   Words(weights_address).words[bones_at + 1u]);
+    const uvec4 picked = inside ? skin_words : uvec4(0u);
+    const vec4 weights = vec4(unpackHalf2x16(picked.x), unpackHalf2x16(picked.y));
+    const uint bones01 = picked.z;
+    const uint bones23 = picked.w;
+    const uvec4 bones =
+        uvec4(bones01 & 0xffffu, bones01 >> 16, bones23 & 0xffffu, bones23 >> 16);
+    return mat3x4(BlendedRow(palette_address, palette_bones, weights, bones, 0u),
+                  BlendedRow(palette_address, palette_bones, weights, bones, 1u),
+                  BlendedRow(palette_address, palette_bones, weights, bones, 2u));
+}
+
+vec3 MovedPoint(mat3x4 rows, vec3 scale, vec3 point) {
+    const vec3 scaled = scale * point;
+    return vec3(SkinnedRow(rows[0], scaled), SkinnedRow(rows[1], scaled),
+                SkinnedRow(rows[2], scaled));
+}
+
+vec3 MovedDirection(mat3x4 rows, vec3 direction) {
+    return vec3(SkinnedDirection(rows[0], direction), SkinnedDirection(rows[1], direction),
+                SkinnedDirection(rows[2], direction));
+}
+#else
 // Row `row` of the mesh's matrix times a scaled point, with 1 as its fourth component. The scale
 // multiplies the matrix first, as the driver builds the game's program: it rounds apart.
 float ScaledPointRow(Words constants, uint row, vec3 scale, vec3 point) {
@@ -32,6 +70,19 @@ float MatrixDirectionRow(Words constants, uint row, vec3 direction) {
                                          constants.words[at + 2u]));
     return fma(m.z, direction.z, fma(m.y, direction.y, m.x * direction.x));
 }
+
+vec3 MovedPoint(Words constants, vec3 scale, vec3 point) {
+    return vec3(ScaledPointRow(constants, 0u, scale, point),
+                ScaledPointRow(constants, 1u, scale, point),
+                ScaledPointRow(constants, 2u, scale, point));
+}
+
+vec3 MovedDirection(Words constants, vec3 direction) {
+    return vec3(MatrixDirectionRow(constants, 0u, direction),
+                MatrixDirectionRow(constants, 1u, direction),
+                MatrixDirectionRow(constants, 2u, direction));
+}
+#endif
 
 void main() {
     Words constants = Words(constants_address);
@@ -73,6 +124,10 @@ void main() {
     const float inverse_duration = 1.0 / duration;
     const uint first = Word(emitter_out_address, object, 128u, ObjectFirst);
     const uint cursor_start = Word(emitter_out_address, object, 128u, ObjectCursor);
+#ifdef SKINNED
+    // The skin stride's high 16 bits hold the palette's bones.
+    const uint palette_bones = constants.words[SampleSkinStride] >> 16;
+#endif
 
     // At most a pool of placings, which keeps the loop short on bad data. A placing past the
     // object's pool wraps to a particle again, which the same thread places again, in order.
@@ -113,13 +168,16 @@ void main() {
             const bool inside = vertex_index < constants.words[SampleVertices];
             const uint offset = constants.words[SampleStride] *
                                 min(vertex_index, constants.words[SampleVertices] - 1u);
+#ifdef SKINNED
+            const mat3x4 mover = SkinMatrix(constants, palette_bones, vertex_index, inside);
+#else
+            Words mover = constants;
+#endif
 
             if (constants.words[SampleMode] == ModeNormals) {
                 const uint packed = vertices.words[(constants.words[SampleNormal] + offset) >> 2];
                 const vec3 normal = normal_scale * VertexNormal(inside ? packed : 0u);
-                const vec3 world = vec3(MatrixDirectionRow(constants, 0u, normal),
-                                        MatrixDirectionRow(constants, 1u, normal),
-                                        MatrixDirectionRow(constants, 2u, normal));
+                const vec3 world = MovedDirection(mover, normal);
                 const vec3 velocity = Vector(particle_out_address, particle, 64u, ParticleVelocity);
                 SetVector(particle_out_address, particle, 64u, ParticleVelocity,
                           fma(Turned(rotation, world), vec3(scale), velocity));
@@ -128,9 +186,7 @@ void main() {
             const uvec3 words =
                 uvec3(vertices.words[at], vertices.words[at + 1u], vertices.words[at + 2u]);
             const vec3 vertex = uintBitsToFloat(inside ? words : uvec3(0u));
-            const vec3 world = vec3(ScaledPointRow(constants, 0u, position_scale, vertex),
-                                    ScaledPointRow(constants, 1u, position_scale, vertex),
-                                    ScaledPointRow(constants, 2u, position_scale, vertex));
+            const vec3 world = MovedPoint(mover, position_scale, vertex);
             const vec3 position = Vector(particle_out_address, particle, 64u, ParticlePosition);
             SetVector(particle_out_address, particle, 64u, ParticlePosition,
                       fma(vec3(scale), Turned(rotation, world), position));
