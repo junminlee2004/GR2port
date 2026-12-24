@@ -307,19 +307,18 @@ void GameController::UpdateOrientationLocked(u64 timestamp) {
 }
 
 // The gyro turns it with the pad at once, and the accelerometer, which also reads the hands' moves,
-// pulls it back over UpTime.
+// pulls it back over UpTime. Both as the sensors read: the swap and the inversions of the game's
+// gyro would turn it against the accelerometer.
 void GameController::UpdateUpLocked(float delta_time) {
     constexpr float UpTime = 0.25f;
     const float share = 1.0f - std::exp(-delta_time / UpTime);
-    const auto& turn = m_state.angularVelocity;
-    const auto& read = m_state.acceleration;
-    const auto [x, y, z] = m_up;
-    m_up[0] += (y * turn.z - z * turn.y) * delta_time;
-    m_up[1] += (z * turn.x - x * turn.z) * delta_time;
-    m_up[2] += (x * turn.y - y * turn.x) * delta_time;
-    m_up[0] += (read.x - m_up[0]) * share;
-    m_up[1] += (read.y - m_up[1]) * share;
-    m_up[2] += (read.z - m_up[2]) * share;
+    const std::array<float, 3> up = m_up;
+    for (size_t i = 0; i < 3; ++i) {
+        const size_t j = (i + 1) % 3;
+        const size_t k = (i + 2) % 3;
+        m_up[i] += (up[j] * gyro_buf[k] - up[k] * gyro_buf[j]) * delta_time;
+        m_up[i] += (accel_buf[i] - m_up[i]) * share;
+    }
 }
 
 float GameController::Lean() {
