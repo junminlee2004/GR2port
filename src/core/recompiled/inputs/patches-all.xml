@@ -21892,6 +21892,38 @@
             <Line Type="bytes" Address="0x018c7e60" Value="00002045000020450000b4440000b44400002045000020450000b4440000b444"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Resolution 3200x1800 (1800p, 16:9) (READ NOTES)" Category="Resolution/No upscaling/16:9" Note="3200x1800, 16:9. Needs Additional DMem Allocation 128 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a00000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="080766b9080766be800c66ba800c"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00004845c704820000e144"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="800c000069c808070000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="800c000069c808070000"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="800c000041be800c0000b908070000bb08070000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="20030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="20030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="20030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="20030000b9c2010000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000484541c746240000e144"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000484543c7443e1c0000e144"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="800c0000b9080700004531c04531c941c787c0920000800c000041c787c492000008070000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="20030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="20030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="20030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="20030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00004845c704820000e144"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00004845000061440000803f0000000000000000000061440000803f000000000000c844000000000000803f000000000000c8440000e144"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000048450000e1440ad7a339b4a2113a"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000c84400006144000048450000e144"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000c84400006144000048450000e144"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000c84400006144000048450000e144"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00004845000048450000e1440000e14400004845000048450000e1440000e144"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Resolution 3840x2160 (2160p, 16:9) (READ NOTES)" Category="Resolution/No upscaling/16:9" Note="3840x2160, 16:9. Needs Additional DMem Allocation 128 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
@@ -22380,6 +22412,55 @@
             <Line Type="bytes" Address="0x018c375c" Value="cdcccc3f"/>
             <Line Type="bytes" Address="0x018c4ea4" Value="cdcccc3f"/>
             <Line Type="bytes" Address="0x018c7e60" Value="00002045000020450000c8440000c84400002045000020450000c8440000c844"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="16:10 3200x2000 (READ NOTES)" Category="Resolution/No upscaling/16:10" Note="3200x2000, 16:10. Needs Additional DMem Allocation 128 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a00000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="d00766b9d00766be800c66ba800c"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00004845c704820000fa44"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="800c000069c8d0070000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="800c000069c8d0070000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="800c000041be800c0000b9d0070000bbd0070000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="20030000b9f4010000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="20030000b9f4010000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="20030000b9f4010000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="20030000b9f4010000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000484541c746240000fa44"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000484543c7443e1c0000fa44"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="800c0000b9d00700004531c04531c941c787c0920000800c000041c787c4920000d0070000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="20030000b9f4010000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="20030000b9f4010000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="20030000b9f4010000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="20030000b9f4010000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00004845c704820000fa44"/>
+            <Line Type="bytes" Address="0x01888a20" Value="0000484500007a440000803f000000000000000000007a440000803f000000000000c844000000000000803f000000000000c8440000fa44"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000048450000fa440ad7a3396f12033a"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000c84400007a44000048450000fa44"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000c84400007a44000048450000fa44"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000c84400007a44000048450000fa44"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3098" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3168" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3198" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3260" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c365c" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3714" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c375c" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00004845000048450000fa440000fa4400004845000048450000fa440000fa44"/>
         </PatchList>
     </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="16:10 3840x2400 (4K) (READ NOTES)" Category="Resolution/No upscaling/16:10" Note="3840x2400, 16:10. Needs Additional DMem Allocation 2048 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
@@ -22924,6 +23005,55 @@
             <Line Type="bytes" Address="0x018c7e60" Value="00002045000020450000d5440000d54400002045000020450000d5440000d544"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="3:2 3200x2136 (READ NOTES)" Category="Resolution/No upscaling/3:2" Note="3200x2136, 3:2. Needs Additional DMem Allocation 128 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a00000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="580866b9580866be800c66ba800c"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00004845c7048200800545"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="800c000069c858080000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="800c000069c858080000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="800c000041be800c0000b958080000bb58080000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="20030000b916020000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="20030000b916020000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="20030000b916020000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="20030000b916020000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000484541c7462400800545"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000484543c7443e1c00800545"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="800c0000b9580800004531c04531c941c787c0920000800c000041c787c492000058080000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="20030000b916020000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="20030000b916020000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="20030000b916020000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="20030000b916020000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00004845c7048200800545"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00004845008085440000803f0000000000000000008085440000803f000000000000c844000000000000803f000000000000c84400800545"/>
+            <Line Type="bytes" Address="0x0189e630" Value="00004845008005450ad7a3390474f539"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000c844008085440000484500800545"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000c844008085440000484500800545"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000c844008085440000484500800545"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3098" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3168" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3198" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3260" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c365c" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3714" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c375c" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="0000484500004845008005450080054500004845000048450080054500800545"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="3:2 3840x2560 (4K) (READ NOTES)" Category="Resolution/No upscaling/3:2" Note="3840x2560, 3:2. Needs Additional DMem Allocation 2048 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
@@ -23466,6 +23596,55 @@
             <Line Type="bytes" Address="0x018c7e60" Value="00002045000020450000e5440000e54400002045000020450000e5440000e544"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="7:5 3200x2288 (READ NOTES)" Category="Resolution/No upscaling/7:5" Note="3200x2288, 7:5. Needs Additional DMem Allocation 128 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a00000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="f00866b9f00866be800c66ba800c"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00004845c7048200000f45"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="800c000069c8f0080000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="800c000069c8f0080000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="800c000041be800c0000b9f0080000bbf0080000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="20030000b93c020000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="20030000b93c020000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="20030000b93c020000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="20030000b93c020000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000484541c7462400000f45"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000484543c7443e1c00000f45"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="800c0000b9f00800004531c04531c941c787c0920000800c000041c787c4920000f0080000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="20030000b93c020000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="20030000b93c020000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="20030000b93c020000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="20030000b93c020000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00004845c7048200000f45"/>
+            <Line Type="bytes" Address="0x01888a20" Value="0000484500008f440000803f000000000000000000008f440000803f000000000000c844000000000000803f000000000000c84400000f45"/>
+            <Line Type="bytes" Address="0x0189e630" Value="0000484500000f450ad7a3399825e539"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000c84400008f440000484500000f45"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000c84400008f440000484500000f45"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000c84400008f440000484500000f45"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x018c3098" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x018c3168" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x018c3198" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x018c3260" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x018c365c" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x018c3714" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x018c375c" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="000048450000484500000f4500000f45000048450000484500000f4500000f45"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="7:5 3840x2744 (4K) (READ NOTES)" Category="Resolution/No upscaling/7:5" Note="3840x2744, 7:5. Needs Additional DMem Allocation 3072 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
@@ -24006,6 +24185,55 @@
             <Line Type="bytes" Address="0x018c375c" Value="abaaaa3f"/>
             <Line Type="bytes" Address="0x018c4ea4" Value="abaaaa3f"/>
             <Line Type="bytes" Address="0x018c7e60" Value="00002045000020450000f0440000f04400002045000020450000f0440000f044"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="4:3 3200x2400 (READ NOTES)" Category="Resolution/No upscaling/4:3" Note="3200x2400, 4:3. Needs Additional DMem Allocation 128 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a00000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="600966b9600966be800c66ba800c"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00004845c7048200001645"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="800c000069c860090000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="800c000069c860090000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="800c000041be800c0000b960090000bb60090000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="20030000b958020000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="20030000b958020000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="20030000b958020000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="20030000b958020000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000484541c7462400001645"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000484543c7443e1c00001645"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="800c0000b9600900004531c04531c941c787c0920000800c000041c787c492000060090000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="20030000b958020000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="20030000b958020000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="20030000b958020000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="20030000b958020000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00004845c7048200001645"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00004845000096440000803f0000000000000000000096440000803f000000000000c844000000000000803f000000000000c84400001645"/>
+            <Line Type="bytes" Address="0x0189e630" Value="00004845000016450ad7a3390e74da39"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000c844000096440000484500001645"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000c844000096440000484500001645"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000c844000096440000484500001645"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3098" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3168" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3198" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3260" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c365c" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3714" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c375c" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="0000484500004845000016450000164500004845000048450000164500001645"/>
         </PatchList>
     </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="4:3 3840x2880 (4K) (READ NOTES)" Category="Resolution/No upscaling/4:3" Note="3840x2880, 4:3. Needs Additional DMem Allocation 3072 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
@@ -24620,6 +24848,64 @@
             <Line Type="bytes" Address="0x018c375c" Value="00000040"/>
             <Line Type="bytes" Address="0x018c4ea4" Value="00000040"/>
             <Line Type="bytes" Address="0x018c7e60" Value="00003445000034450000b4440000b44400003445000034450000b4440000b444"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="18:9 3600x1800 (READ NOTES)" Category="Resolution/No upscaling/18:9" Note="3600x1800, 18:9. Needs Additional DMem Allocation 128 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a00000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="080766b9080766be100e66ba100e"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00006145c704820000e144"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="00000040"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="100e000069c808070000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="100e000069c808070000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="00000040"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="100e000041be100e0000b908070000bb08070000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="84030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="84030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="84030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="84030000b9c2010000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000614541c746240000e144"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000614543c7443e1c0000e144"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="100e0000b9080700004531c04531c941c787c0920000100e000041c787c492000008070000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="84030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="84030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="84030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="84030000b9c2010000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="00000040"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="00000040"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="00000040"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00006145c704820000e144"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00006145000061440000803f0000000000000000000061440000803f000000000000e144000000000000803f000000000000e1440000e144"/>
+            <Line Type="bytes" Address="0x01896d30" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x01897960" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189b080" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189b990" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000061450000e144b4a29139b4a2113a"/>
+            <Line Type="bytes" Address="0x018a1130" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000e14400006144000061450000e144"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000e14400006144000061450000e144"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000e14400006144000061450000e144"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3098" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3168" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3198" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3260" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c365c" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3714" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c375c" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00006145000061450000e1440000e14400006145000061450000e1440000e144"/>
         </PatchList>
     </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="18:9 4320x2160 (4K) (READ NOTES)" Category="Resolution/No upscaling/18:9" Note="4320x2160, 18:9. Needs Additional DMem Allocation 2048 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
@@ -25263,6 +25549,64 @@
             <Line Type="bytes" Address="0x018c7e60" Value="00003e4500003e450000b4440000b44400003e4500003e450000b4440000b444"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="19:9 3800x1800 (READ NOTES)" Category="Resolution/No upscaling/19:9" Note="3800x1800, 19:9. Needs Additional DMem Allocation 128 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a00000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="080766b9080766bed80e66bad80e"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00806d45c704820000e144"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="721c0740"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="d80e000069c808070000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="d80e000069c808070000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="721c0740"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="d80e000041bed80e0000b908070000bb08070000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="b6030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="b6030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="b6030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="b6030000b9c2010000"/>
+            <Line Type="bytes" Address="0x013de098" Value="00806d4541c746240000e144"/>
+            <Line Type="bytes" Address="0x013de146" Value="00806d4543c7443e1c0000e144"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="d80e0000b9080700004531c04531c941c787c0920000d80e000041c787c492000008070000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="b6030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="b6030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="b6030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="b6030000b9c2010000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="721c0740"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="721c0740"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="721c0740"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00806d45c704820000e144"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00806d45000061440000803f0000000000000000000061440000803f000000000080ed44000000000000803f000000000080ed440000e144"/>
+            <Line Type="bytes" Address="0x01896d30" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x01897960" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189b080" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189b990" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189e630" Value="00806d450000e14474f88939b4a2113a"/>
+            <Line Type="bytes" Address="0x018a1130" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0080ed440000614400806d450000e144"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0080ed440000614400806d450000e144"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0080ed440000614400806d450000e144"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3098" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3168" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3198" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3260" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c365c" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3714" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c375c" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00806d4500806d450000e1440000e14400806d4500806d450000e1440000e144"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="19:9 4560x2160 (4K) (READ NOTES)" Category="Resolution/No upscaling/19:9" Note="4560x2160, 19:9. Needs Additional DMem Allocation 2048 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
@@ -25902,6 +26246,64 @@
             <Line Type="bytes" Address="0x018c375c" Value="abaa0a40"/>
             <Line Type="bytes" Address="0x018c4ea4" Value="abaa0a40"/>
             <Line Type="bytes" Address="0x018c7e60" Value="00004345000043450000b4440000b44400004345000043450000b4440000b444"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="19.5:9 3904x1800 (READ NOTES)" Category="Resolution/No upscaling/19.5:9" Note="3904x1800, 19.5:9. Needs Additional DMem Allocation 128 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a00000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="080766b9080766be400f66ba400f"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00007445c704820000e144"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="400f000069c808070000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="400f000069c808070000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="400f000041be400f0000b908070000bb08070000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="d0030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="d0030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="d0030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="d0030000b9c2010000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000744541c746240000e144"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000744543c7443e1c0000e144"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="400f0000b9080700004531c04531c941c787c0920000400f000041c787c492000008070000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="d0030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="d0030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="d0030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="d0030000b9c2010000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00007445c704820000e144"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00007445000061440000803f0000000000000000000061440000803f000000000000f444000000000000803f000000000000f4440000e144"/>
+            <Line Type="bytes" Address="0x01896d30" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x01897960" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189b080" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189b990" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000074450000e1448a4b8639b4a2113a"/>
+            <Line Type="bytes" Address="0x018a1130" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000f44400006144000074450000e144"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000f44400006144000074450000e144"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000f44400006144000074450000e144"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3098" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3168" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3198" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3260" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c365c" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3714" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c375c" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00007445000074450000e1440000e14400007445000074450000e1440000e144"/>
         </PatchList>
     </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="19.5:9 4680x2160 (4K) (READ NOTES)" Category="Resolution/No upscaling/19.5:9" Note="4680x2160, 19.5:9. Needs Additional DMem Allocation 3072 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
@@ -26545,6 +26947,64 @@
             <Line Type="bytes" Address="0x018c7e60" Value="00004845000048450000b4440000b44400004845000048450000b4440000b444"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="20:9 4000x1800 (READ NOTES)" Category="Resolution/No upscaling/20:9" Note="4000x1800, 20:9. Needs Additional DMem Allocation 128 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a00000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="080766b9080766bea00f66baa00f"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00007a45c704820000e144"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="a00f000069c808070000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="a00f000069c808070000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="a00f000041bea00f0000b908070000bb08070000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="e8030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="e8030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="e8030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="e8030000b9c2010000"/>
+            <Line Type="bytes" Address="0x013de098" Value="00007a4541c746240000e144"/>
+            <Line Type="bytes" Address="0x013de146" Value="00007a4543c7443e1c0000e144"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="a00f0000b9080700004531c04531c941c787c0920000a00f000041c787c492000008070000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="e8030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="e8030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="e8030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="e8030000b9c2010000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00007a45c704820000e144"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00007a45000061440000803f0000000000000000000061440000803f000000000000fa44000000000000803f000000000000fa440000e144"/>
+            <Line Type="bytes" Address="0x01896d30" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x01897960" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189b080" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189b990" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189e630" Value="00007a450000e1446f128339b4a2113a"/>
+            <Line Type="bytes" Address="0x018a1130" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000fa440000614400007a450000e144"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000fa440000614400007a450000e144"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000fa440000614400007a450000e144"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3098" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3168" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3198" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3260" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c365c" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3714" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c375c" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00007a4500007a450000e1440000e14400007a4500007a450000e1440000e144"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="20:9 4800x2160 (4K) (READ NOTES)" Category="Resolution/No upscaling/20:9" Note="4800x2160, 20:9. Needs Additional DMem Allocation 3072 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
@@ -27184,6 +27644,64 @@
             <Line Type="bytes" Address="0x018c375c" Value="55551540"/>
             <Line Type="bytes" Address="0x018c4ea4" Value="55551540"/>
             <Line Type="bytes" Address="0x018c7e60" Value="00005245000052450000b4440000b44400005245000052450000b4440000b444"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 21:9 (7:3) 4200x1800 (READ NOTES)" Category="Resolution/No upscaling/Ultrawide 21:9" Note="4200x1800, 21:9. Needs Additional DMem Allocation 128 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a00000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="080766b9080766be681066ba6810"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00408345c704820000e144"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="55551540"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="6810000069c808070000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="6810000069c808070000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="55551540"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="6810000041be68100000b908070000bb08070000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="1a040000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="1a040000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="1a040000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="1a040000b9c2010000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0040834541c746240000e144"/>
+            <Line Type="bytes" Address="0x013de146" Value="0040834543c7443e1c0000e144"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="68100000b9080700004531c04531c941c787c09200006810000041c787c492000008070000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="1a040000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="1a040000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="1a040000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="1a040000b9c2010000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="55551540"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="55551540"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="55551540"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00408345c704820000e144"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00408345000061440000803f0000000000000000000061440000803f0000000000400345000000000000803f00000000004003450000e144"/>
+            <Line Type="bytes" Address="0x01896d30" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x01897960" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189b080" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189b990" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189e630" Value="004083450000e14434a97939b4a2113a"/>
+            <Line Type="bytes" Address="0x018a1130" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0040034500006144004083450000e144"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0040034500006144004083450000e144"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0040034500006144004083450000e144"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3098" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3168" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3198" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3260" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c365c" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3714" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c375c" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00408345004083450000e1440000e14400408345004083450000e1440000e144"/>
         </PatchList>
     </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 21:9 (7:3) 5040x2160 (4K) (READ NOTES)" Category="Resolution/No upscaling/Ultrawide 21:9" Note="5040x2160, 21:9. Needs Additional DMem Allocation 3072 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
@@ -27827,6 +28345,64 @@
             <Line Type="bytes" Address="0x018c7e60" Value="00005745000057450000b4440000b44400005745000057450000b4440000b444"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 2.39:1 4304x1800 (READ NOTES)" Category="Resolution/No upscaling/Ultrawide 2.39:1" Note="4304x1800, 2.39:1. Needs Additional DMem Allocation 128 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a00000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="080766b9080766bed01066bad010"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00808645c704820000e144"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="d010000069c808070000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="d010000069c808070000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="d010000041bed0100000b908070000bb08070000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="34040000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="34040000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="34040000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="34040000b9c2010000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0080864541c746240000e144"/>
+            <Line Type="bytes" Address="0x013de146" Value="0080864543c7443e1c0000e144"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="d0100000b9080700004531c04531c941c787c0920000d010000041c787c492000008070000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="34040000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="34040000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="34040000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="34040000b9c2010000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00808645c704820000e144"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00808645000061440000803f0000000000000000000061440000803f0000000000800645000000000000803f00000000008006450000e144"/>
+            <Line Type="bytes" Address="0x01896d30" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x01897960" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189b080" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189b990" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189e630" Value="008086450000e144d5a07339b4a2113a"/>
+            <Line Type="bytes" Address="0x018a1130" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0080064500006144008086450000e144"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0080064500006144008086450000e144"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0080064500006144008086450000e144"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3098" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3168" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3198" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3260" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c365c" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3714" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c375c" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00808645008086450000e1440000e14400808645008086450000e1440000e144"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 2.39:1 5160x2160 (4K) (READ NOTES)" Category="Resolution/No upscaling/Ultrawide 2.39:1" Note="5160x2160, 2.39:1. Needs Additional DMem Allocation 3072 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
@@ -28466,6 +29042,64 @@
             <Line Type="bytes" Address="0x018c375c" Value="66660640"/>
             <Line Type="bytes" Address="0x018c4ea4" Value="66660640"/>
             <Line Type="bytes" Address="0x018c7e60" Value="00003d4500003d450000b4440000b44400003d4500003d450000b4440000b444"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 21:10 3784x1800 (READ NOTES)" Category="Resolution/No upscaling/Ultrawide 21:10" Note="3784x1800, 21:10. Needs Additional DMem Allocation 128 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a00000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="080766b9080766bec80e66bac80e"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00806c45c704820000e144"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="66660640"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="c80e000069c808070000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="c80e000069c808070000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="66660640"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="c80e000041bec80e0000b908070000bb08070000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="b2030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="b2030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="b2030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="b2030000b9c2010000"/>
+            <Line Type="bytes" Address="0x013de098" Value="00806c4541c746240000e144"/>
+            <Line Type="bytes" Address="0x013de146" Value="00806c4543c7443e1c0000e144"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="c80e0000b9080700004531c04531c941c787c0920000c80e000041c787c492000008070000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="b2030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="b2030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="b2030000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="b2030000b9c2010000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="66660640"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="66660640"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="66660640"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00806c45c704820000e144"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00806c45000061440000803f0000000000000000000061440000803f000000000080ec44000000000000803f000000000080ec440000e144"/>
+            <Line Type="bytes" Address="0x01896d30" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x01897960" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189b080" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189b990" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189e630" Value="00806c450000e144cd8d8a39b4a2113a"/>
+            <Line Type="bytes" Address="0x018a1130" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0080ec440000614400806c450000e144"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0080ec440000614400806c450000e144"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0080ec440000614400806c450000e144"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3098" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3168" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3198" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3260" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c365c" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3714" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c375c" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00806c4500806c450000e1440000e14400806c4500806c450000e1440000e144"/>
         </PatchList>
     </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 21:10 4536x2160 (4K) (READ NOTES)" Category="Resolution/No upscaling/Ultrawide 21:10" Note="4536x2160, 21:10. Needs Additional DMem Allocation 2048 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
@@ -29110,6 +29744,65 @@
             <Line Type="bytes" Address="0x018c7e60" Value="0000a0450000a0450000b4440000b4440000a0450000a0450000b4440000b444"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Super ultrawide 32:9 6400x1800 (READ NOTES)" Category="Resolution/No upscaling/Super ultrawide 32:9" Note="6400x1800, 32:9. Needs Additional DMem Allocation 3072 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a00000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="080766b9080766be001966ba0019"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="0000c845c704820000e144"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="398e6340"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="0019000069c808070000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="0019000069c808070000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="398e6340"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="0019000041be00190000b908070000bb08070000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="40060000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="40060000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="40060000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="40060000b9c2010000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000c84541c746240000e144"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000c84543c7443e1c0000e144"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="00190000b9080700004531c04531c941c787c09200000019000041c787c492000008070000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="40060000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="40060000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="40060000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="40060000b9c2010000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="398e6340"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="398e6340"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="398e6340"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="0000c845c704820000e144"/>
+            <Line Type="bytes" Address="0x0183e088" Value="0000004001000000"/>
+            <Line Type="bytes" Address="0x01888a20" Value="0000c845000061440000803f0000000000000000000061440000803f0000000000004845000000000000803f00000000000048450000e144"/>
+            <Line Type="bytes" Address="0x01896d30" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x01897960" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189b080" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189b990" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189e630" Value="0000c8450000e1440ad72339b4a2113a"/>
+            <Line Type="bytes" Address="0x018a1130" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x018b975c" Value="00004845000061440000c8450000e144"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="00004845000061440000c8450000e144"/>
+            <Line Type="bytes" Address="0x018c1388" Value="00004845000061440000c8450000e144"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3098" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3168" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3198" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3260" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c365c" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3714" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c375c" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="0000c8450000c8450000e1440000e1440000c8450000c8450000e1440000e144"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Super ultrawide 32:9 7680x2160 (4K) (READ NOTES)" Category="Resolution/No upscaling/Super ultrawide 32:9" Note="7680x2160, 32:9. Needs Additional DMem Allocation 3072 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
@@ -29749,6 +30442,65 @@
             <Line Type="bytes" Address="0x018c375c" Value="cdcc4c40"/>
             <Line Type="bytes" Address="0x018c4ea4" Value="cdcc4c40"/>
             <Line Type="bytes" Address="0x018c7e60" Value="00009045000090450000b4440000b44400009045000090450000b4440000b444"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Super ultrawide 32:10 5760x1800 (READ NOTES)" Category="Resolution/No upscaling/Super ultrawide 32:10" Note="5760x1800, 32:10. Needs Additional DMem Allocation 3072 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a00000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="080766b9080766be801666ba8016"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="0000b445c704820000e144"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="8016000069c808070000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="8016000069c808070000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="8016000041be80160000b908070000bb08070000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="a0050000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="a0050000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="a0050000b9c2010000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="a0050000b9c2010000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000b44541c746240000e144"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000b44543c7443e1c0000e144"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="80160000b9080700004531c04531c941c787c09200008016000041c787c492000008070000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="a0050000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="a0050000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="a0050000b9c2010000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="a0050000b9c2010000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="0000b445c704820000e144"/>
+            <Line Type="bytes" Address="0x0183e088" Value="0000004001000000"/>
+            <Line Type="bytes" Address="0x01888a20" Value="0000b445000061440000803f0000000000000000000061440000803f0000000000003445000000000000803f00000000000034450000e144"/>
+            <Line Type="bytes" Address="0x01896d30" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x01897960" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189b080" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189b990" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189e630" Value="0000b4450000e144610b3639b4a2113a"/>
+            <Line Type="bytes" Address="0x018a1130" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x018b975c" Value="00003445000061440000b4450000e144"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="00003445000061440000b4450000e144"/>
+            <Line Type="bytes" Address="0x018c1388" Value="00003445000061440000b4450000e144"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3098" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3168" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3198" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3260" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c365c" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3714" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c375c" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="0000b4450000b4450000e1440000e1440000b4450000b4450000e1440000e144"/>
         </PatchList>
     </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Super ultrawide 32:10 6912x2160 (4K) (READ NOTES)" Category="Resolution/No upscaling/Super ultrawide 32:10" Note="6912x2160, 32:10. Needs Additional DMem Allocation 3072 (extra_dmem_in_mbytes). In the launcher it is on the Experimental tab, which only a game's own settings show: right-click the game &gt; Game-specific Settings... &gt; Create Game-specific Settings from Global Settings (or Configure Game-specific Settings) &gt; Experimental &gt; Additional DMem Allocation, then Save." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
