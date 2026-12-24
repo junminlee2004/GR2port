@@ -561,18 +561,23 @@ void GameControllers::TryOpenSDLControllers() {
                 c->ConnectController(pad);
                 PadSpeaker::Attach(pad);
                 if (CoreSettings.IsMotionControlsEnabled() && PromptPacks::MotionAllowed()) {
-                    if (SDL_SetGamepadSensorEnabled(c->m_sdl_gamepad, SDL_SENSOR_GYRO, true)) {
+                    // Only a pair of Joy-Cons has a second gyro and accelerometer, the left one's.
+                    const bool left = CoreSettings.IsJoyConLeftGyro() &&
+                                      SDL_GamepadHasSensor(c->m_sdl_gamepad, SDL_SENSOR_GYRO_L);
+                    const SDL_SensorType gyro = left ? SDL_SENSOR_GYRO_L : SDL_SENSOR_GYRO;
+                    const SDL_SensorType accel = left ? SDL_SENSOR_ACCEL_L : SDL_SENSOR_ACCEL;
+                    if (SDL_SetGamepadSensorEnabled(c->m_sdl_gamepad, gyro, true)) {
                         c->m_gyro = true;
                         const float poll_rate =
-                            SDL_GetGamepadSensorDataRate(c->m_sdl_gamepad, SDL_SENSOR_GYRO);
+                            SDL_GetGamepadSensorDataRate(c->m_sdl_gamepad, gyro);
                         LOG_INFO(Input, "Gyro initialized, poll rate: {}", poll_rate);
                     } else {
                         LOG_ERROR(Input, "Failed to initialize gyro controls for gamepad {}",
                                   c->user_id);
                     }
-                    if (SDL_SetGamepadSensorEnabled(c->m_sdl_gamepad, SDL_SENSOR_ACCEL, true)) {
+                    if (SDL_SetGamepadSensorEnabled(c->m_sdl_gamepad, accel, true)) {
                         const float poll_rate =
-                            SDL_GetGamepadSensorDataRate(c->m_sdl_gamepad, SDL_SENSOR_ACCEL);
+                            SDL_GetGamepadSensorDataRate(c->m_sdl_gamepad, accel);
                         LOG_INFO(Input, "Accel initialized, poll rate: {}", poll_rate);
                     } else {
                         LOG_ERROR(Input, "Failed to initialize accel controls for gamepad {}",

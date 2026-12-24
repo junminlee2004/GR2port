@@ -334,6 +334,8 @@ struct InputSettings {
     Setting<bool> gyro_invert_yaw{false};    // specific
     Setting<bool> gyro_invert_x{false};      // specific
     Setting<bool> gyro_invert_roll{false};   // specific
+    // A pair of Joy-Cons has a gyro in each half. Off uses the right one's.
+    Setting<bool> joycon_left_gyro{false}; // specific
     // A rotation slower than this, in degrees per second, counts as none. 0 turns this off.
     Setting<int> gyro_deadzone{0}; // specific
     Setting<bool> use_unified_input_config{true};
@@ -359,6 +361,7 @@ struct InputSettings {
             make_override<InputSettings>("gyro_invert_yaw", &InputSettings::gyro_invert_yaw),
             make_override<InputSettings>("gyro_invert_x", &InputSettings::gyro_invert_x),
             make_override<InputSettings>("gyro_invert_roll", &InputSettings::gyro_invert_roll),
+            make_override<InputSettings>("joycon_left_gyro", &InputSettings::joycon_left_gyro),
             make_override<InputSettings>("gyro_deadzone", &InputSettings::gyro_deadzone),
             make_override<InputSettings>("background_controller_input",
                                          &InputSettings::background_controller_input),
@@ -377,7 +380,7 @@ struct InputSettings {
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(InputSettings, cursor_state, cursor_hide_timeout,
                                    usb_device_backend, use_special_pad, special_pad_class,
                                    motion_controls_enabled, gyro_swap_yaw_roll, gyro_invert_yaw,
-                                   gyro_invert_x, gyro_invert_roll, gyro_deadzone,
+                                   gyro_invert_x, gyro_invert_roll, joycon_left_gyro, gyro_deadzone,
                                    use_unified_input_config, default_controller_id,
                                    background_controller_input, ime_accessibility_enabled,
                                    ime_url_mail_short_panel, camera_id, is_circle_enter,
@@ -728,6 +731,7 @@ public:
     SETTING_FORWARD_BOOL(m_input, GyroInvertYaw, gyro_invert_yaw)
     SETTING_FORWARD_BOOL(m_input, GyroInvertX, gyro_invert_x)
     SETTING_FORWARD_BOOL(m_input, GyroInvertRoll, gyro_invert_roll)
+    SETTING_FORWARD_BOOL(m_input, JoyConLeftGyro, joycon_left_gyro)
     SETTING_FORWARD(m_input, GyroDeadzone, gyro_deadzone)
     SETTING_FORWARD_BOOL(m_input, BackgroundControllerInput, background_controller_input)
     SETTING_FORWARD_BOOL(m_input, ImeAccessibilityEnabled, ime_accessibility_enabled)

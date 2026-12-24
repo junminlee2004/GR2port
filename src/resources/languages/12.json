@@ -15,6 +15,7 @@
     "Invert Gyro Yaw": "Käänteinen gyron kierto",
     "Invert Gyro Pitch": "Käänteinen gyron nyökkäys",
     "Invert Gyro Roll": "Käänteinen gyron kallistus",
+    "Use Left Joy-Con Gyro": "Käytä vasemman Joy-Conin gyroa",
     "Enable Vibration": "Ota värinä käyttöön",
     "Enable Background Controller Input": "Ota ohjain käyttöön taustalla",
     "Gyro Deadzone": "Gyron kuollut alue",

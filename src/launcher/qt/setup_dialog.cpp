@@ -123,6 +123,8 @@ constexpr std::array Toggles{
            false},
     Toggle{"Invert Gyro Roll", &CoreSettingsImpl::IsGyroInvertRoll,
            &CoreSettingsImpl::SetGyroInvertRoll, false},
+    Toggle{"Use Left Joy-Con Gyro", &CoreSettingsImpl::IsJoyConLeftGyro,
+           &CoreSettingsImpl::SetJoyConLeftGyro, false},
     Toggle{"Enable Vibration", &CoreSettingsImpl::IsVibrationEnabled,
            &CoreSettingsImpl::SetVibrationEnabled, true},
     Toggle{"Enable Background Controller Input", &CoreSettingsImpl::IsBackgroundControllerInput,

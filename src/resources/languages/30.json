@@ -15,6 +15,7 @@
     "Invert Gyro Yaw": "Інверсія рискання гіроскопа",
     "Invert Gyro Pitch": "Інверсія тангажу гіроскопа",
     "Invert Gyro Roll": "Інверсія крену гіроскопа",
+    "Use Left Joy-Con Gyro": "Використовувати гіроскоп лівого Joy-Con",
     "Enable Vibration": "Увімкнути вібрацію",
     "Enable Background Controller Input": "Увімкнути фонове введення з контролера",
     "Gyro Deadzone": "Мертва зона гіроскопа",

@@ -80,15 +80,15 @@ constexpr int VerifyNoteTop = 327;
 constexpr int VerifyRowTop = 360;
 
 // The Controller tab: GR2Launcher's controller settings in two columns of group boxes.
-constexpr Area ControllerGroup{18, 88, 290, 280};
+constexpr Area ControllerGroup{18, 88, 290, 284};
 constexpr Area ActivePadGroup{300, 88, 577, 154};
-constexpr Area DefaultPadGroup{300, 160, 577, 280};
+constexpr Area DefaultPadGroup{300, 160, 577, 284};
 constexpr Area SetDefaultPadButton{312, 220, 565, 243};
 constexpr Area RemoveDefaultPadButton{312, 249, 565, 272};
 constexpr int GroupInset = 12;
-constexpr int ToggleTop = 108;
-constexpr int ToggleStep = 18;
-constexpr int GyroDeadzoneTop = 234;
+constexpr int ToggleTop = 104;
+constexpr int ToggleStep = 17;
+constexpr int GyroDeadzoneTop = 240;
 constexpr int PadTop = 108;
 constexpr int PadIdTop = 134;
 constexpr int DefaultPadNameTop = 180;

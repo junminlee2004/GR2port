@@ -15,6 +15,7 @@
     "Invert Gyro Yaw": "ジャイロのヨーを反転する",
     "Invert Gyro Pitch": "ジャイロのピッチを反転する",
     "Invert Gyro Roll": "ジャイロのロールを反転する",
+    "Use Left Joy-Con Gyro": "左Joy-Conのジャイロを使う",
     "Enable Vibration": "振動を有効にする",
     "Enable Background Controller Input": "バックグラウンドでもコントローラーを使う",
     "Gyro Deadzone": "ジャイロのデッドゾーン",

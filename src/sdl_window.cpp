@@ -566,9 +566,11 @@ void WindowSDL::OnGamepadEvent(const SDL_Event* event) {
     case SDL_EVENT_GAMEPAD_SENSOR_UPDATE:
         switch ((SDL_SensorType)event->gsensor.sensor) {
         case SDL_SENSOR_GYRO:
+        case SDL_SENSOR_GYRO_L:
             controllers[gamepad]->UpdateSensorGyro(event->gsensor.data);
             break;
         case SDL_SENSOR_ACCEL:
+        case SDL_SENSOR_ACCEL_L:
             controllers[gamepad]->UpdateAcceleration(event->gsensor.data);
             break;
         default:

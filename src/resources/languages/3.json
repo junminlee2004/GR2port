@@ -15,6 +15,7 @@
     "Invert Gyro Yaw": "Invertir guiñada del giroscopio",
     "Invert Gyro Pitch": "Invertir cabeceo del giroscopio",
     "Invert Gyro Roll": "Invertir alabeo del giroscopio",
+    "Use Left Joy-Con Gyro": "Usar el giroscopio del Joy-Con izquierdo",
     "Enable Vibration": "Activar vibración",
     "Enable Background Controller Input": "Mando activo en segundo plano",
     "Gyro Deadzone": "Zona muerta del giroscopio",

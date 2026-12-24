@@ -15,6 +15,7 @@
     "Invert Gyro Yaw": "กลับทิศ Yaw ของไจโร",
     "Invert Gyro Pitch": "กลับทิศ Pitch ของไจโร",
     "Invert Gyro Roll": "กลับทิศ Roll ของไจโร",
+    "Use Left Joy-Con Gyro": "ใช้ไจโรของ Joy-Con ซ้าย",
     "Enable Vibration": "เปิดใช้การสั่น",
     "Enable Background Controller Input": "รับอินพุตคอนโทรลเลอร์ขณะอยู่เบื้องหลัง",
     "Gyro Deadzone": "เดดโซนของไจโร",

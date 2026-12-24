@@ -15,6 +15,7 @@
     "Invert Gyro Yaw": "反转陀螺仪偏航",
     "Invert Gyro Pitch": "反转陀螺仪俯仰",
     "Invert Gyro Roll": "反转陀螺仪翻滚",
+    "Use Left Joy-Con Gyro": "使用左 Joy-Con 的陀螺仪",
     "Enable Vibration": "启用振动",
     "Enable Background Controller Input": "启用后台控制器输入",
     "Gyro Deadzone": "陀螺仪死区",

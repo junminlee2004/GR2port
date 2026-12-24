@@ -15,6 +15,7 @@
     "Invert Gyro Yaw": "Gyro: Gierachse invertieren",
     "Invert Gyro Pitch": "Gyro: Nickachse invertieren",
     "Invert Gyro Roll": "Gyro: Rollachse invertieren",
+    "Use Left Joy-Con Gyro": "Gyro des linken Joy-Con verwenden",
     "Enable Vibration": "Vibration aktivieren",
     "Enable Background Controller Input": "Controller-Eingabe im Hintergrund aktivieren",
     "Gyro Deadzone": "Gyro: Totzone",
