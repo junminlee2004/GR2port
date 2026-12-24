@@ -17,6 +17,9 @@ struct GraphicsPipelineInfo {
     std::span<const u32> vertex;
     /// None for a depth-only pipeline.
     std::span<const u32> fragment;
+    /// If not 0, the fragment program's subgroups have this size, on a device with
+    /// subgroup_size_control.
+    u32 fragment_subgroup = 0;
     /// Undefined for no colour attachment. colors, when not empty, replaces it with several.
     vk::Format color = vk::Format::eUndefined;
     std::span<const vk::Format> colors;

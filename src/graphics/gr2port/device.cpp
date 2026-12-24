@@ -540,11 +540,17 @@ bool MakeDevice(Device& d) {
     // The detile shaders of 8-bit and 16-bit pixels (textures.cpp) use these where the GPU has
     // them: an Adreno 6xx has no 8-bit access, and the older ones no 16-bit access.
     const auto sizes =
-        d.gpu.getFeatures2<vk::PhysicalDeviceFeatures2, Features11, Features12>(d.dispatch);
+        d.gpu.getFeatures2<vk::PhysicalDeviceFeatures2, Features11, Features12, Features13>(
+            d.dispatch);
     d.storage_8bit = sizes.get<Features12>().storageBuffer8BitAccess != VK_FALSE;
     d.storage_16bit = sizes.get<Features11>().storageBuffer16BitAccess != VK_FALSE;
     features12.storageBuffer8BitAccess = d.storage_8bit;
     features11.storageBuffer16BitAccess = d.storage_16bit;
+    // For particles_pipelines.cpp's 16-bit programs.
+    d.adreno_model = AdrenoModel(d.gpu.getProperties(d.dispatch).deviceName.data());
+    d.subgroup_size_control =
+        d.adreno_model / 100 == 6 && sizes.get<Features13>().subgroupSizeControl != VK_FALSE;
+    features13.subgroupSizeControl = d.subgroup_size_control;
     // For the upscalers, which check for it: the renderer's shaders need no 64-bit integers.
     features.features.shaderInt64 = supported.shaderInt64;
     const std::array<float, 3> priorities{1.0f, 1.0f, 1.0f};
@@ -763,7 +769,6 @@ bool MakeDevice(Device& d) {
     MenuSettings::SetGpuVendor(properties.vendorID);
     // With the experimental speedups the Adreno 830 draws flickering squares of wrong colours, from
     // an unknown cause: the Adreno 8xx draw without them.
-    d.adreno_model = AdrenoModel(properties.deviceName.data());
     if (d.adreno_model / 100 == 8 && Settings::Get().display.experimental_speedups) {
         Settings::TurnOffSpeedups();
         LOG_INFO(Render_Vulkan, "GR2port: Experimental Speedups are off on the {}",

@@ -98,7 +98,7 @@ float Modulo4(float x) {
 // The alpha through its dissolve, 0 where it is gone: where the smaller noise times the alpha, to
 // the power of erosion w and times z, is below the threshold, or the alpha to the power of y and
 // times x is below the dither. An erosion x or z below 2^-23 turns it off.
-float Dissolved(float alpha, vec2 place, vec4 erosion, float threshold) {
+F16 float Dissolved(F16 float alpha, vec2 place, vec4 erosion, float threshold) {
     if (min(erosion.x, erosion.z) < uintBitsToFloat(0x34000000u)) {
         return alpha;
     }
@@ -171,8 +171,8 @@ float ErodedAlpha(ParticleDraw draw, uint material, uint curve_offset, float x, 
 }
 
 // ErodedAlpha without the clamp: the combiner's programs dissolve their alpha as it is.
-float Eroded(ParticleDraw draw, uint material, uint curve_offset, float x, float alpha,
-             vec2 coordinates, float scale, float distance, float threshold) {
+F16 float Eroded(ParticleDraw draw, uint material, uint curve_offset, float x,
+                 F16 float alpha, vec2 coordinates, float scale, float distance, float threshold) {
     const vec4 erosion = Erosion(material, curve_offset, x);
     const vec2 place = coordinates * ((draw.constants[ClipPlane + 2u] * scale) * (1.0 / distance));
     return Dissolved(alpha, place, erosion, threshold);
@@ -183,14 +183,15 @@ float Eroded(ParticleDraw draw, uint material, uint curve_offset, float x, float
 // premultiplied, with alpha times 1 - c_materialAttr.x. c_gpufxUsed.z holds the curve from bit 4,
 // 0 for none, and from bit 18 what picks the place on it: 0 the alpha, 1 the vector's length, 2
 // the fade, 3 the value in thousandths.
-vec4 MaterialColor(ParticleDraw draw, vec3 color, float particle_alpha, float fade,
-                   vec2 threshold, vec2 vector, float value, uint curve_offset) {
-    float alpha = particle_alpha * fade;
-    float fade_out = fade;
+F16 vec4 MaterialColor(ParticleDraw draw, F16 vec3 color, F16 float particle_alpha,
+                       F16 float fade, vec2 threshold, vec2 vector, float value,
+                       uint curve_offset) {
+    F16 float alpha = particle_alpha * fade;
+    F16 float fade_out = fade;
     const uint curve = bitfieldExtract(draw.gpufx_used[2], 4, 14);
     if (curve > 0u) {
-        float x = clamp(max(0.0, alpha), 0.0, 1.0);
-        float alpha_scale = 1.0;
+        F16 float x = clamp(max(0.0, alpha), 0.0, 1.0);
+        F16 float alpha_scale = 1.0;
         const uint pick = bitfieldExtract(draw.gpufx_used[2], 18, 4);
         if (pick != 0u) {
             alpha_scale = alpha;
@@ -205,7 +206,7 @@ vec4 MaterialColor(ParticleDraw draw, vec3 color, float particle_alpha, float fa
                 x = 0.0;
             }
         }
-        const vec4 curve_color = CurveColor(curve + curve_offset, x);
+        const F16 vec4 curve_color = CurveColor(curve + curve_offset, x);
         color = curve_color.rgb * color;
         alpha = alpha_scale * curve_color.a;
     }
@@ -224,22 +225,27 @@ vec4 MaterialColor(ParticleDraw draw, vec3 color, float particle_alpha, float fa
     if (uintBitsToFloat(0x34000000u) > alpha) {
         discard;
     }
-    const vec3 premultiplied = alpha * color;
-    const float coverage = clamp((1.0 - draw.constants[MaterialAttr]) * alpha, 0.0, 1.0);
+    const F16 vec3 premultiplied = alpha * color;
+    const F16 float coverage = clamp((1.0 - draw.constants[MaterialAttr]) * alpha, 0.0, 1.0);
+#ifdef F16_VALUES
+    return vec4(premultiplied, coverage);
+#else
     return vec4(unpackHalf2x16(packHalf2x16(premultiplied.rg)),
                 unpackHalf2x16(packHalf2x16(vec2(premultiplied.b, coverage))));
+#endif
 }
 
 // MaterialColor's colour and alpha before the alpha premultiplies them, for the programs that
 // fog the colour first.
-vec4 MaterialCurved(ParticleDraw draw, vec3 color, float particle_alpha, float fade,
-                    vec2 threshold, vec2 vector, float value, uint curve_offset) {
-    float alpha = particle_alpha * fade;
-    float fade_out = fade;
+F16 vec4 MaterialCurved(ParticleDraw draw, F16 vec3 color, F16 float particle_alpha,
+                        F16 float fade, vec2 threshold, vec2 vector, float value,
+                        uint curve_offset) {
+    F16 float alpha = particle_alpha * fade;
+    F16 float fade_out = fade;
     const uint curve = bitfieldExtract(draw.gpufx_used[2], 4, 14);
     if (curve > 0u) {
-        float x = clamp(max(0.0, alpha), 0.0, 1.0);
-        float alpha_scale = 1.0;
+        F16 float x = clamp(max(0.0, alpha), 0.0, 1.0);
+        F16 float alpha_scale = 1.0;
         const uint pick = bitfieldExtract(draw.gpufx_used[2], 18, 4);
         if (pick != 0u) {
             alpha_scale = alpha;
@@ -254,7 +260,7 @@ vec4 MaterialCurved(ParticleDraw draw, vec3 color, float particle_alpha, float f
                 x = 0.0;
             }
         }
-        const vec4 curve_color = CurveColor(curve + curve_offset, x);
+        const F16 vec4 curve_color = CurveColor(curve + curve_offset, x);
         color = curve_color.rgb * color;
         alpha = alpha_scale * curve_color.a;
     }

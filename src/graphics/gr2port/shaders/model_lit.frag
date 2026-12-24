@@ -19,7 +19,7 @@
 // Colour and alpha; distance in x; map 0's coordinates in x and y, the curve's vector in z and w;
 // map 1's coordinates, the curve's value in z; maps 2 and 3's coordinates; view normal; view
 // tangent and its sign; view position; curve and material, as bits.
-layout(location = 0) in vec4 attr0;
+layout(location = 0) in F16 vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;
 layout(location = 3) in vec4 attr3;
@@ -29,26 +29,27 @@ layout(location = 6) in vec4 attr6;
 layout(location = 7) in vec4 attr7;
 layout(location = 8) in vec4 attr8;
 layout(location = 10) flat in vec4 attr10;
-layout(location = 0) out vec4 color0;
+layout(location = 0) out F16 vec4 color0;
 
 void main() {
     ParticleDraw draw = Draw();
     const vec2 position = GamePosition(draw);
     const Layers layers = CombinerLayers(draw, floatBitsToUint(attr10.y), attr2.xy, attr3.xy,
                                          attr4.xy, attr5.xy);
-    const vec4 combined = Combined(draw, layers);
+    const F16 vec4 combined = Combined(draw, layers);
     DiscardFaint(combined.a);
-    const vec3 n = ModelNormal(draw, layers, attr6.xyz, attr7.xyz, attr7.w);
-    const float n_dot_l = DirectionalDot(n);
+    const F16 vec3 n = ModelNormal(draw, layers, attr6.xyz, attr7.xyz, attr7.w);
+    const F16 float n_dot_l = DirectionalDot(n);
     const vec2 place = FramePlace(draw, position);
-    const vec3 lit = ModelLight(place, attr8.xyz, n, n_dot_l, NoLightShift);
-    const float fade = DepthFade(draw, place, attr1.x);
-    const vec4 curved = CurvedColor(draw, (attr0.rgb * combined.rgb) * lit, attr0.a * combined.a,
-                                    fade, attr2.zw, attr3.z, floatBitsToUint(attr10.x));
+    const F16 vec3 lit = ModelLight(place, attr8.xyz, n, n_dot_l, NoLightShift);
+    const F16 float fade = DepthFade(draw, place, attr1.x);
+    const F16 vec4 curved =
+        CurvedColor(draw, (attr0.rgb * combined.rgb) * lit, attr0.a * combined.a, fade, attr2.zw,
+                    attr3.z, floatBitsToUint(attr10.x));
 #ifdef PARTICLE_FOG
-    const vec3 color = Fogged(curved.rgb, place, attr8.xyz);
+    const F16 vec3 color = Fogged(curved.rgb, place, attr8.xyz);
 #else
-    const vec3 color = curved.rgb;
+    const F16 vec3 color = curved.rgb;
 #endif
     color0 = Premultiplied(draw, color, curved.a);
 }

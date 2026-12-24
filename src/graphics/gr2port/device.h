@@ -55,6 +55,8 @@ struct Device {
     /// (storageBuffer8BitAccess, storageBuffer16BitAccess).
     bool storage_8bit = false;
     bool storage_16bit = false;
+    /// Pipelines may name their subgroups' size (subgroupSizeControl); only asked of an Adreno 6xx.
+    bool subgroup_size_control = false;
     /// A lost device reports the last checkpoints (VK_NV_device_diagnostic_checkpoints).
     bool checkpoints = false;
     /// A lost device reports the fault (VK_EXT_device_fault).

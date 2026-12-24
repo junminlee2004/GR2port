@@ -21,7 +21,7 @@
 
 // sprite_plain_soft.frag's inputs, with the particle's angle beside the distance, in y, the
 // normal's x and y, where no layer gives it, in the vector, and the view position before the curve.
-layout(location = 0) in vec4 attr0;
+layout(location = 0) in F16 vec4 attr0;
 layout(location = 1) in vec4 attr1;
 layout(location = 2) in vec4 attr2;
 layout(location = 3) in vec4 attr3;
@@ -30,7 +30,7 @@ layout(location = 5) in vec4 attr5;
 layout(location = 6) in vec4 attr6;
 layout(location = 8) in vec4 attr8;
 layout(location = 10) flat in vec4 attr10;
-layout(location = 0) out vec4 color0;
+layout(location = 0) out F16 vec4 color0;
 
 void main() {
     ParticleDraw draw = Draw();
@@ -38,24 +38,24 @@ void main() {
     const uint set = floatBitsToUint(attr10.y);
     const uint material = GpuMaterial(draw, set, floatBitsToUint(attr10.z));
     const Layers layers = CombinerLayers(draw, set, attr2.xy, attr3.xy, attr4.xy, attr5.xy);
-    const vec4 combined = Combined(draw, layers);
+    const F16 vec4 combined = Combined(draw, layers);
     DiscardFaint(combined.a);
     const uint curve_offset = floatBitsToUint(attr10.x);
     const float fade_scale = FadeScale(draw, material, curve_offset, attr6.w);
     const vec2 threshold = DissolveThreshold(material, curve_offset, attr6.w);
-    const float particle_alpha =
+    const F16 float particle_alpha =
         Eroded(draw, material, curve_offset, attr6.w, attr0.a * combined.a, attr2.xy, attr1.w,
                attr1.x, threshold.x);
     DiscardFaint(particle_alpha);
-    const vec3 n = SpriteNormal(draw, layers, attr2.zw, attr1.y);
-    const float n_dot_l = DirectionalDot(n);
+    const F16 vec3 n = SpriteNormal(draw, layers, attr2.zw, attr1.y);
+    const F16 float n_dot_l = DirectionalDot(n);
     const vec2 shift = LightShift(material, curve_offset, attr6.w);
     const vec2 place = FramePlace(draw, position);
-    const vec3 lit = SpriteLight(draw, place, attr8.xyz, n, n_dot_l, shift);
-    const float fade = clamp(DepthDistance(draw, place, attr1.x) * fade_scale, 0.0, 1.0);
-    const vec3 color = (attr0.rgb * combined.rgb) * lit;
+    const F16 vec3 lit = SpriteLight(draw, place, attr8.xyz, n, n_dot_l, shift);
+    const F16 float fade = clamp(DepthDistance(draw, place, attr1.x) * fade_scale, 0.0, 1.0);
+    const F16 vec3 color = (attr0.rgb * combined.rgb) * lit;
 #ifdef PARTICLE_FOG
-    const vec4 curved = MaterialCurved(draw, color, particle_alpha, fade, threshold,
+    const F16 vec4 curved = MaterialCurved(draw, color, particle_alpha, fade, threshold,
                                        attr2.zw, attr3.z, curve_offset);
     color0 = Premultiplied(
         draw, MaterialFogged(material, curve_offset, attr6.w, curved.rgb, place, attr8.xyz),

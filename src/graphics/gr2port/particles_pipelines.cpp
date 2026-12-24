@@ -28,12 +28,18 @@
 #include "graphics/gr2port/shaders/model_blur_soft_frag.h"
 #include "graphics/gr2port/shaders/model_distortion_frag.h"
 #include "graphics/gr2port/shaders/model_distortion_soft_frag.h"
+#include "graphics/gr2port/shaders/model_fog_lit_f16_frag.h"
 #include "graphics/gr2port/shaders/model_fog_lit_frag.h"
+#include "graphics/gr2port/shaders/model_fog_lit_soft_f16_frag.h"
 #include "graphics/gr2port/shaders/model_fog_lit_soft_frag.h"
+#include "graphics/gr2port/shaders/model_fog_soft_f16_frag.h"
 #include "graphics/gr2port/shaders/model_fog_soft_frag.h"
 #include "graphics/gr2port/shaders/model_gbuffer_soft_frag.h"
+#include "graphics/gr2port/shaders/model_lit_f16_frag.h"
 #include "graphics/gr2port/shaders/model_lit_frag.h"
+#include "graphics/gr2port/shaders/model_lit_soft_f16_frag.h"
 #include "graphics/gr2port/shaders/model_lit_soft_frag.h"
+#include "graphics/gr2port/shaders/model_plain_soft_f16_frag.h"
 #include "graphics/gr2port/shaders/model_plain_soft_frag.h"
 #include "graphics/gr2port/shaders/model_shadow_budget_vert.h"
 #include "graphics/gr2port/shaders/model_shadow_vert.h"
@@ -72,22 +78,34 @@
 #include "graphics/gr2port/shaders/sprite_blur_soft_frag.h"
 #include "graphics/gr2port/shaders/sprite_distortion_frag.h"
 #include "graphics/gr2port/shaders/sprite_distortion_soft_frag.h"
+#include "graphics/gr2port/shaders/sprite_fog_f16_frag.h"
+#include "graphics/gr2port/shaders/sprite_fog_flat_f16_frag.h"
 #include "graphics/gr2port/shaders/sprite_fog_flat_frag.h"
 #include "graphics/gr2port/shaders/sprite_fog_frag.h"
+#include "graphics/gr2port/shaders/sprite_fog_lit_f16_frag.h"
+#include "graphics/gr2port/shaders/sprite_fog_lit_flat_f16_frag.h"
 #include "graphics/gr2port/shaders/sprite_fog_lit_flat_frag.h"
 #include "graphics/gr2port/shaders/sprite_fog_lit_frag.h"
+#include "graphics/gr2port/shaders/sprite_fog_lit_soft_f16_frag.h"
+#include "graphics/gr2port/shaders/sprite_fog_lit_soft_flat_f16_frag.h"
 #include "graphics/gr2port/shaders/sprite_fog_lit_soft_flat_frag.h"
 #include "graphics/gr2port/shaders/sprite_fog_lit_soft_frag.h"
+#include "graphics/gr2port/shaders/sprite_fog_soft_f16_frag.h"
+#include "graphics/gr2port/shaders/sprite_fog_soft_flat_f16_frag.h"
 #include "graphics/gr2port/shaders/sprite_fog_soft_flat_frag.h"
 #include "graphics/gr2port/shaders/sprite_fog_soft_frag.h"
 #include "graphics/gr2port/shaders/sprite_gbuffer_frag.h"
 #include "graphics/gr2port/shaders/sprite_gbuffer_soft_frag.h"
+#include "graphics/gr2port/shaders/sprite_lit_f16_frag.h"
 #include "graphics/gr2port/shaders/sprite_lit_frag.h"
+#include "graphics/gr2port/shaders/sprite_lit_soft_f16_frag.h"
 #include "graphics/gr2port/shaders/sprite_lit_soft_frag.h"
 #include "graphics/gr2port/shaders/sprite_material_vert.h"
 #include "graphics/gr2port/shaders/sprite_motion_frag.h"
 #include "graphics/gr2port/shaders/sprite_motion_vert.h"
+#include "graphics/gr2port/shaders/sprite_plain_f16_frag.h"
 #include "graphics/gr2port/shaders/sprite_plain_frag.h"
+#include "graphics/gr2port/shaders/sprite_plain_soft_f16_frag.h"
 #include "graphics/gr2port/shaders/sprite_plain_soft_frag.h"
 #include "graphics/gr2port/shaders/sprite_ribbon_shadow_budget_vert.h"
 #include "graphics/gr2port/shaders/sprite_ribbon_shadow_vert.h"
@@ -119,15 +137,30 @@ constexpr Programs ModelPixels{
     MODEL_DISTORTION_FRAG, MODEL_DISTORTION_SOFT_FRAG, MODEL_BLUR_FRAG,    MODEL_BLUR_SOFT_FRAG,
 };
 
+// The programs before the distortion's that keep their colours in 16-bit floats (f16.glsl).
+using F16Programs = std::array<std::span<const u32>, FogEndProgram>;
+
+constexpr F16Programs SpriteF16Pixels{
+    SPRITE_PLAIN_F16_FRAG,    SPRITE_PLAIN_SOFT_F16_FRAG,   SPRITE_LIT_F16_FRAG,
+    SPRITE_LIT_SOFT_F16_FRAG, SPRITE_FOG_F16_FRAG,          SPRITE_FOG_SOFT_F16_FRAG,
+    SPRITE_FOG_LIT_F16_FRAG,  SPRITE_FOG_LIT_SOFT_F16_FRAG,
+};
+constexpr F16Programs ModelF16Pixels{
+    SPRITE_PLAIN_F16_FRAG,   MODEL_PLAIN_SOFT_F16_FRAG,   MODEL_LIT_F16_FRAG,
+    MODEL_LIT_SOFT_F16_FRAG, SPRITE_FOG_F16_FRAG,         MODEL_FOG_SOFT_F16_FRAG,
+    MODEL_FOG_LIT_F16_FRAG,  MODEL_FOG_LIT_SOFT_F16_FRAG,
+};
+
 struct Shape {
     std::span<const u32> vertex;
     vk::PrimitiveTopology topology;
     const Programs& pixels;
+    const F16Programs& f16_pixels;
 };
 constexpr std::array<Shape, ShapeCount> Shapes{{
-    {SPRITE_VERT, vk::PrimitiveTopology::eTriangleStrip, SpritePixels},
-    {SPRITE_RIBBON_VERT, vk::PrimitiveTopology::eTriangleStrip, SpritePixels},
-    {MODEL_VERT, vk::PrimitiveTopology::eTriangleList, ModelPixels},
+    {SPRITE_VERT, vk::PrimitiveTopology::eTriangleStrip, SpritePixels, SpriteF16Pixels},
+    {SPRITE_RIBBON_VERT, vk::PrimitiveTopology::eTriangleStrip, SpritePixels, SpriteF16Pixels},
+    {MODEL_VERT, vk::PrimitiveTopology::eTriangleList, ModelPixels, ModelF16Pixels},
 }};
 
 constexpr vk::ColorComponentFlags AllComponents =
@@ -165,7 +198,7 @@ void AddCompute(PipelineBatch& batch, const PipelineInputs& inputs, Pipelines& p
 }
 
 // The draws over the scene and, with half_resolution_particles, over the half target.
-void AddSceneDraws(PipelineBatch& batch, const PipelineInputs& inputs,
+void AddSceneDraws(PipelineBatch& batch, const Device& device, const PipelineInputs& inputs,
                    std::span<const vk::DescriptorSetLayout> draw_sets, Pipelines& pipelines) {
     // The half target's blend: colour as over the scene, and alpha, the share of the scene that
     // shows through, scaled by one minus the fragment's alpha.
@@ -198,14 +231,27 @@ void AddSceneDraws(PipelineBatch& batch, const PipelineInputs& inputs,
     const std::array<std::span<const u32>, FogEndProgram - FogFirstProgram> sprite_fog_flat{
         SPRITE_FOG_FLAT_FRAG, SPRITE_FOG_SOFT_FLAT_FRAG, SPRITE_FOG_LIT_FLAT_FRAG,
         SPRITE_FOG_LIT_SOFT_FLAT_FRAG};
+    const std::array<std::span<const u32>, FogEndProgram - FogFirstProgram> sprite_fog_flat_f16{
+        SPRITE_FOG_FLAT_F16_FRAG, SPRITE_FOG_SOFT_FLAT_F16_FRAG, SPRITE_FOG_LIT_FLAT_F16_FRAG,
+        SPRITE_FOG_LIT_SOFT_FLAT_F16_FRAG};
+    // Over the half target an Adreno 6xx draws the 16-bit programs, a fifth faster where they cover
+    // much of it. By itself Turnip runs them 128 wide, slower than the 32-bit programs at 64.
+    constexpr u32 F16Subgroup = 64;
+    const bool f16 = device.driver_id == vk::DriverId::eMesaTurnip && device.subgroup_size_control;
     // Each draw blends over the scene; with inputs.half also over the half target; and, where
-    // opaque is given, pass 1's pipeline replaces the colour.
-    const auto add_scene_draw = [&](GraphicsPipelineInfo info, Pipeline& full, Pipeline& half,
-                                    Pipeline* opaque) {
+    // opaque is given, pass 1's pipeline replaces the colour. half_f16, when not empty, is the half
+    // target's fragment program.
+    const auto add_scene_draw = [&](GraphicsPipelineInfo info, std::span<const u32> half_f16,
+                                    Pipeline& full, Pipeline& half, Pipeline* opaque) {
         batch.Add(full, info);
         if (inputs.half) {
-            info.blend = &Over;
-            batch.Add(half, info);
+            GraphicsPipelineInfo half_info = info;
+            half_info.blend = &Over;
+            if (!half_f16.empty()) {
+                half_info.fragment = half_f16;
+                half_info.fragment_subgroup = F16Subgroup;
+            }
+            batch.Add(half, half_info);
         }
         if (opaque != nullptr) {
             info.blend = &Replace;
@@ -233,8 +279,13 @@ void AddSceneDraws(PipelineBatch& batch, const PipelineInputs& inputs,
                 flat_material ? std::span<const u32>{SPRITE_MATERIAL_VERT} : Shapes[shape].vertex;
             info.fragment = flat_material ? sprite_fog_flat[program - FogFirstProgram]
                                           : Shapes[shape].pixels[program];
+            std::span<const u32> half_f16;
+            if (f16 && program < FogEndProgram) {
+                half_f16 = flat_material ? sprite_fog_flat_f16[program - FogFirstProgram]
+                                         : Shapes[shape].f16_pixels[program];
+            }
             const u32 index = shape * ProgramCount + program;
-            add_scene_draw(info, pipelines.draws[index], pipelines.half_draws[index],
+            add_scene_draw(info, half_f16, pipelines.draws[index], pipelines.half_draws[index],
                            program < OpaquePrograms
                                ? &pipelines.opaque[shape * OpaquePrograms + program]
                                : nullptr);
@@ -244,7 +295,7 @@ void AddSceneDraws(PipelineBatch& batch, const PipelineInputs& inputs,
     info.vertex = PARTICLE_EFFECT_VERT;
     info.fragment = PARTICLE_EFFECT_FRAG;
     info.topology = vk::PrimitiveTopology::eTriangleList;
-    add_scene_draw(info, pipelines.effect, pipelines.half_effect, &pipelines.effect_opaque);
+    add_scene_draw(info, {}, pipelines.effect, pipelines.half_effect, &pipelines.effect_opaque);
 }
 
 // The passes that make the half target's depth and move the target into the scene.
@@ -421,7 +472,7 @@ bool BuildPipelines(const Device& device, const PipelineInputs& inputs, Pipeline
     PipelineBatch batch{device};
     const std::array draw_sets{Textures::SetLayout(), inputs.draw_layout};
     AddCompute(batch, inputs, pipelines);
-    AddSceneDraws(batch, inputs, draw_sets, pipelines);
+    AddSceneDraws(batch, device, inputs, draw_sets, pipelines);
     if (inputs.half) {
         AddHalfPasses(batch, inputs, pipelines);
     }

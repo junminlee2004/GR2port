@@ -565,12 +565,20 @@ gr2port_add_shader(model_blur_soft.frag model_blur_soft_frag)
 gr2port_add_shader(model_distortion.frag model_distortion_frag)
 gr2port_add_shader(model_distortion_soft.frag model_distortion_soft_frag)
 gr2port_add_shader(model_lit.frag model_fog_lit_frag -DPARTICLE_FOG)
+gr2port_add_shader(model_lit.frag model_fog_lit_f16_frag -DPARTICLE_FOG -DF16_VALUES)
 gr2port_add_shader(model_lit_soft.frag model_fog_lit_soft_frag -DPARTICLE_FOG)
+gr2port_add_shader(model_lit_soft.frag model_fog_lit_soft_f16_frag -DPARTICLE_FOG -DF16_VALUES)
 gr2port_add_shader(sprite_plain_soft.frag model_fog_soft_frag -DMODEL -DPARTICLE_FOG)
+gr2port_add_shader(sprite_plain_soft.frag model_fog_soft_f16_frag -DMODEL -DPARTICLE_FOG
+                   -DF16_VALUES)
 gr2port_add_shader(model_lit.frag model_lit_frag)
+gr2port_add_shader(model_lit.frag model_lit_f16_frag -DF16_VALUES)
 gr2port_add_shader(model_lit_soft.frag model_lit_soft_frag)
+gr2port_add_shader(model_lit_soft.frag model_lit_soft_f16_frag -DF16_VALUES)
 gr2port_add_shader(sprite_plain_soft.frag model_plain_soft_frag -DMODEL
                    -DPARTICLE_COMBINER_EDGE_ROUNDED)
+gr2port_add_shader(sprite_plain_soft.frag model_plain_soft_f16_frag -DMODEL
+                   -DPARTICLE_COMBINER_EDGE_ROUNDED -DF16_VALUES)
 gr2port_add_shader(model_shadow.vert model_shadow_vert)
 gr2port_add_shader(model_shadow.vert model_shadow_budget_vert -DSHADOW_BUDGET)
 gr2port_add_shader(sprite_gbuffer.frag sprite_gbuffer_frag)
@@ -616,21 +624,37 @@ gr2port_add_shader(sprite_shadow.vert sprite_shadow_vert)
 gr2port_add_shader(sprite_shadow.vert sprite_shadow_budget_vert -DSHADOW_BUDGET)
 gr2port_add_shader(sprite_shadow_soft.frag sprite_shadow_soft_frag)
 gr2port_add_shader(sprite_plain.frag sprite_fog_frag -DPARTICLE_FOG)
+gr2port_add_shader(sprite_plain.frag sprite_fog_f16_frag -DPARTICLE_FOG -DF16_VALUES)
 gr2port_add_shader(sprite_lit.frag sprite_fog_lit_frag -DPARTICLE_FOG)
+gr2port_add_shader(sprite_lit.frag sprite_fog_lit_f16_frag -DPARTICLE_FOG -DF16_VALUES)
 gr2port_add_shader(sprite_lit_soft.frag sprite_fog_lit_soft_frag -DPARTICLE_FOG)
+gr2port_add_shader(sprite_lit_soft.frag sprite_fog_lit_soft_f16_frag -DPARTICLE_FOG -DF16_VALUES)
 gr2port_add_shader(sprite_plain_soft.frag sprite_fog_soft_frag -DPARTICLE_FOG)
+gr2port_add_shader(sprite_plain_soft.frag sprite_fog_soft_f16_frag -DPARTICLE_FOG -DF16_VALUES)
 gr2port_add_shader(sprite_plain.frag sprite_fog_flat_frag -DPARTICLE_FOG
                    -DPARTICLE_FLAT_MATERIAL)
+gr2port_add_shader(sprite_plain.frag sprite_fog_flat_f16_frag -DPARTICLE_FOG
+                   -DPARTICLE_FLAT_MATERIAL -DF16_VALUES)
 gr2port_add_shader(sprite_lit.frag sprite_fog_lit_flat_frag -DPARTICLE_FOG
                    -DPARTICLE_FLAT_MATERIAL)
+gr2port_add_shader(sprite_lit.frag sprite_fog_lit_flat_f16_frag -DPARTICLE_FOG
+                   -DPARTICLE_FLAT_MATERIAL -DF16_VALUES)
 gr2port_add_shader(sprite_lit_soft.frag sprite_fog_lit_soft_flat_frag -DPARTICLE_FOG
                    -DPARTICLE_FLAT_MATERIAL)
+gr2port_add_shader(sprite_lit_soft.frag sprite_fog_lit_soft_flat_f16_frag -DPARTICLE_FOG
+                   -DPARTICLE_FLAT_MATERIAL -DF16_VALUES)
 gr2port_add_shader(sprite_plain_soft.frag sprite_fog_soft_flat_frag -DPARTICLE_FOG
                    -DPARTICLE_FLAT_MATERIAL)
+gr2port_add_shader(sprite_plain_soft.frag sprite_fog_soft_flat_f16_frag -DPARTICLE_FOG
+                   -DPARTICLE_FLAT_MATERIAL -DF16_VALUES)
 gr2port_add_shader(sprite_lit.frag sprite_lit_frag)
+gr2port_add_shader(sprite_lit.frag sprite_lit_f16_frag -DF16_VALUES)
 gr2port_add_shader(sprite_lit_soft.frag sprite_lit_soft_frag)
+gr2port_add_shader(sprite_lit_soft.frag sprite_lit_soft_f16_frag -DF16_VALUES)
 gr2port_add_shader(sprite_plain.frag sprite_plain_frag)
+gr2port_add_shader(sprite_plain.frag sprite_plain_f16_frag -DF16_VALUES)
 gr2port_add_shader(sprite_plain_soft.frag sprite_plain_soft_frag)
+gr2port_add_shader(sprite_plain_soft.frag sprite_plain_soft_f16_frag -DF16_VALUES)
 gr2port_add_shader(color_backup.comp color_backup_comp)
 gr2port_add_shader(emitter_color.comp emitter_color_comp)
 gr2port_add_shader(emitter_color.comp emitter_color_probe_comp -DPROBE)

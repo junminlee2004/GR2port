@@ -282,8 +282,12 @@ Pipeline CreateGraphicsPipeline(const Device& d, const GraphicsPipelineInfo& inf
         .pName = "main",
         .pSpecializationInfo = turn,
     }};
+    const vk::PipelineShaderStageRequiredSubgroupSizeCreateInfo subgroup{
+        .requiredSubgroupSize = info.fragment_subgroup,
+    };
     if (fragment) {
         stages.push_back({
+            .pNext = info.fragment_subgroup != 0 ? &subgroup : nullptr,
             .stage = vk::ShaderStageFlagBits::eFragment,
             .module = fragment,
             .pName = "main",

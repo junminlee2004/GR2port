@@ -32,7 +32,7 @@ layout(location = 12) flat in vec2 flat_last_moves;
 
 // A map at the place with a bias of 0. Where its bit of c_gpufxUsed.z (3 for T0 down to 0 for
 // T3) is set, the map holds only its w, in red, and its x, y and z are 1.
-vec4 CombinerMap(ParticleDraw draw, uint map, vec2 place) {
+F16 vec4 CombinerMap(ParticleDraw draw, uint map, vec2 place) {
     const uint handle = ParticleTextures(AddressAt(draws_address, draw_index, ParticleDrawBytes,
                                                    ParticleTexturesOffset))
                             .handles[map];
@@ -40,13 +40,13 @@ vec4 CombinerMap(ParticleDraw draw, uint map, vec2 place) {
 #ifdef PARTICLE_COMBINER_NEAREST_MAP3
     // The shadow programs read map 3 through the depth's sampler (nearest, clamped).
     if (map == 3u) {
-        const vec4 texel = texture(
+        const F16 vec4 texel = texture(
             sampler2D(textures[nonuniformEXT(handle & TextureSlotMask)], depth_sampler), at, 0.0);
         return bitfieldExtract(draw.gpufx_used[2], 0, 1) != 0u ? vec4(1.0, 1.0, 1.0, texel.x)
                                                                 : texel;
     }
 #endif
-    vec4 color;
+    F16 vec4 color;
     if (bitfieldExtract(draw.gpufx_used[2], 3 - int(map), 1) != 0u) {
         color = vec4(
             1.0, 1.0, 1.0,
@@ -61,32 +61,30 @@ vec4 CombinerMap(ParticleDraw draw, uint map, vec2 place) {
 }
 
 // A layer's luminance (Rec. 709) times its alpha.
-float LuminanceAlpha(vec4 color) {
-    return color.a * fma(color.b, uintBitsToFloat(0x3d93dd98u),
-                         fma(color.g, uintBitsToFloat(0x3f371759u),
-                             uintBitsToFloat(0x3e59b3d0u) * color.r));
+F16 float LuminanceAlpha(F16 vec4 color) {
+    return color.a * fma(color.b, 0.0722, fma(color.g, 0.7152, 0.2126 * color.r));
 }
 
 // The four ways a combiner stage takes a layer, by c_gpufxUsed.y's fields: its luminance times
 // alpha everywhere; its colour with alpha 1; its colour and alpha; white with its alpha. x keeps
 // the colour, y keeps the alpha, z puts the luminance times alpha in all four.
-const vec4 OperandWays[4] = vec4[4](vec4(0.0, 0.0, 1.0, 0.0), vec4(1.0, 0.0, 0.0, 0.0),
+const F16 vec4 OperandWays[4] = vec4[4](vec4(0.0, 0.0, 1.0, 0.0), vec4(1.0, 0.0, 0.0, 0.0),
                                     vec4(1.0, 1.0, 0.0, 0.0), vec4(0.0, 1.0, 0.0, 0.0));
 
 // The way a field of c_gpufxUsed.y names; 0 for fields 4 to 7, past the game's table.
-vec4 OperandWay(uint field) {
-    const vec4 way = OperandWays[min(field, 3u)];
+F16 vec4 OperandWay(uint field) {
+    const F16 vec4 way = OperandWays[min(field, 3u)];
     return field < 4u ? way : vec4(0.0);
 }
 
 // A layer taken by a stage, in the order of operations of the game's programs.
-vec4 Operand(vec4 layer, float luminance_alpha, vec4 way) {
-    const float red = 1.0 + (way.x * layer.r + -way.x);
-    const float green = way.x * layer.g + (1.0 - way.x);
-    const float blue = way.x * layer.b + (1.0 - way.x);
-    const float alpha = 1.0 + (layer.a * way.y + -way.y);
-    const float keep = 1.0 - way.z;
-    const float share = way.z * luminance_alpha;
+F16 vec4 Operand(F16 vec4 layer, F16 float luminance_alpha, F16 vec4 way) {
+    const F16 float red = 1.0 + (way.x * layer.r + -way.x);
+    const F16 float green = way.x * layer.g + (1.0 - way.x);
+    const F16 float blue = way.x * layer.b + (1.0 - way.x);
+    const F16 float alpha = 1.0 + (layer.a * way.y + -way.y);
+    const F16 float keep = 1.0 - way.z;
+    const F16 float share = way.z * luminance_alpha;
     return vec4(way.z * luminance_alpha + (-way.z * red + red), fma(keep, green, share),
                 fma(keep, blue, share), fma(keep, alpha, share));
 }
@@ -94,14 +92,14 @@ vec4 Operand(vec4 layer, float luminance_alpha, vec4 way) {
 // The eight layers a combiner works on: the four maps, then the three stages' results; the last
 // is white.
 struct Layers {
-    vec4 color[8];
-    float luminance_alpha[8];
+    F16 vec4 color[8];
+    F16 float luminance_alpha[8];
 };
 
 // One layer's colour and its luminance times alpha.
 struct Layer {
-    vec4 color;
-    float luminance_alpha;
+    F16 vec4 color;
+    F16 float luminance_alpha;
 };
 
 // Layer `index`, picked by a switch: an array read at a runtime index puts the layers in scratch
@@ -133,14 +131,14 @@ Layer LayerAt(Layers layers, uint index) {
 void CombinerStage(ParticleDraw draw, inout Layers layers, int a, int b, uint into) {
     const Layer first = LayerAt(layers, bitfieldExtract(draw.gpufx_used[0], a, 3));
     const Layer second = LayerAt(layers, bitfieldExtract(draw.gpufx_used[0], a - 3, 3));
-    const vec4 x = Operand(first.color, first.luminance_alpha,
+    const F16 vec4 x = Operand(first.color, first.luminance_alpha,
                            OperandWay(bitfieldExtract(draw.gpufx_used[1], b, 3)));
-    const vec4 y = Operand(second.color, second.luminance_alpha,
+    const F16 vec4 y = Operand(second.color, second.luminance_alpha,
                            OperandWay(bitfieldExtract(draw.gpufx_used[1], b - 3, 3)));
     const uint mix = bitfieldExtract(draw.gpufx_used[1], b - 6, 3);
-    vec4 result = vec4(1.0);
+    F16 vec4 result = vec4(1.0);
     if (mix == 1u) {
-        const float rest = 1.0 - x.a;
+        const F16 float rest = 1.0 - x.a;
         result = vec4(fma(vec3(rest), y.rgb, x.rgb * x.a), y.a * rest + x.a);
     } else if (mix == 2u) {
         result = vec4(x.rgb * x.a + y.rgb, x.a + y.a);
@@ -170,13 +168,13 @@ Layers CombinerLayers(ParticleDraw draw, uint material_index, vec2 place0, vec2 
     Layers layers;
     layers.color[0] = CombinerMap(draw, 0u, place0);
     layers.luminance_alpha[0] = LuminanceAlpha(layers.color[0]);
-    const vec2 move0 = 2.0 * layers.color[0].rg + -1.0;
+    const F16 vec2 move0 = 2.0 * layers.color[0].rg + -1.0;
     layers.color[1] = CombinerMap(draw, 1u, move0 * from0.x + place1);
     layers.luminance_alpha[1] = LuminanceAlpha(layers.color[1]);
-    const vec2 move1 = 2.0 * layers.color[1].rg + -1.0;
+    const F16 vec2 move1 = 2.0 * layers.color[1].rg + -1.0;
     layers.color[2] = CombinerMap(draw, 2u, move1 * from1.x + (from0.y * move0 + place2));
     layers.luminance_alpha[2] = LuminanceAlpha(layers.color[2]);
-    const vec2 move2 = 2.0 * layers.color[2].rg + -1.0;
+    const F16 vec2 move2 = 2.0 * layers.color[2].rg + -1.0;
     layers.color[3] = CombinerMap(draw, 3u,
                                   from2 * move2 + (move1 * from1.y + (move0 * from0.z + place3)));
     layers.luminance_alpha[3] = LuminanceAlpha(layers.color[3]);
@@ -197,17 +195,17 @@ Layers CombinerLayers(ParticleDraw draw, uint material_index, vec2 place0, vec2 
 // The colour and alpha of the layers that c_gpufxUsed.x's bits 27 and 24 pick (7 for white).
 // c_gpufxUsed.z's bits 31 and 30 add the colour layer's colour and its luminance times alpha, bits
 // 29 and 28 the alpha layer's.
-vec4 Combined(ParticleDraw draw, Layers layers) {
-    vec3 color = vec3(1.0);
+F16 vec4 Combined(ParticleDraw draw, Layers layers) {
+    F16 vec3 color = vec3(1.0);
     const uint color_layer = bitfieldExtract(draw.gpufx_used[0], 27, 3);
     if (color_layer < 7u) {
         const Layer layer = LayerAt(layers, color_layer);
-        const float base =
+        const F16 float base =
             layer.luminance_alpha * float(bitfieldExtract(draw.gpufx_used[2], 30, 1));
         color = fma(layer.color.rgb, vec3(float(bitfieldExtract(draw.gpufx_used[2], 31, 1))),
                     vec3(base));
     }
-    float alpha = 1.0;
+    F16 float alpha = 1.0;
     const uint alpha_layer = bitfieldExtract(draw.gpufx_used[0], 24, 3);
     if (alpha_layer < 7u) {
         const Layer layer = LayerAt(layers, alpha_layer);
@@ -218,22 +216,22 @@ vec4 Combined(ParticleDraw draw, Layers layers) {
 }
 
 // The particle's colour and alpha from its maps through the combiner.
-vec4 CombinedMaps(ParticleDraw draw, uint material_index, vec2 place0, vec2 place1, vec2 place2,
-                  vec2 place3) {
+F16 vec4 CombinedMaps(ParticleDraw draw, uint material_index, vec2 place0, vec2 place1,
+                       vec2 place2, vec2 place3) {
     return Combined(draw, CombinerLayers(draw, material_index, place0, place1, place2, place3));
 }
 
 // The colour and alpha through ApplyCurveOrDiscard.
-vec4 CurvedColor(ParticleDraw draw, vec3 color, float particle_alpha, float fade, vec2 vector,
-                 float value, uint curve_offset) {
-    const float alpha =
+F16 vec4 CurvedColor(ParticleDraw draw, F16 vec3 color, F16 float particle_alpha,
+                      F16 float fade, vec2 vector, float value, uint curve_offset) {
+    const F16 float alpha =
         ApplyCurveOrDiscard(draw, color, particle_alpha, fade, vector, value, curve_offset);
     return vec4(color, alpha);
 }
 
 // The colour and alpha through ApplyCurve with no fade, the alpha times c_materialAttr2.w.
-vec4 UnfadedCurved(ParticleDraw draw, vec3 color, float alpha, vec2 vector, float value,
-                   uint curve_offset) {
+F16 vec4 UnfadedCurved(ParticleDraw draw, F16 vec3 color, F16 float alpha, vec2 vector,
+                        float value, uint curve_offset) {
     alpha = ApplyCurve(draw, color, alpha, 1.0, vector, value, curve_offset);
     return vec4(color, draw.constants[MaterialAttr2 + 3u] * alpha);
 }
