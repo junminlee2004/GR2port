@@ -954,6 +954,8 @@ public class LauncherActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL);
         buttonsParams.setMargins(0, 0, dp(56), 0);
         layout.addView(buttons, buttonsParams);
+        // A pad's focus grows a button past its column's edges.
+        layout.setClipChildren(false);
         play.requestFocus();
         return layout;
     }
