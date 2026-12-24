@@ -109,7 +109,7 @@ For NVIDIA GPUs, a GPU architecture equivalent to or newer than Maxwell is requi
 - A fully native renderer built from the ground up pass by pass, delivering impeccable performance, graphical accuracy, and stability
 - 30-360fps supported, with gameplay timing the same at every frame rate
 - 544p-8k resolution supported
-- Ultrawide, 4:3, 3:2, and 16:10 supported
+- Ultrawide, 4:3, 7:5, 3:2, 16:10, 18:9, 19:9, 19.5:9, and 20:9 supported
 - HDR support
 - Feature-complete online mode
 - Feature-complete photo mode, photo export, and in-game photo gallery

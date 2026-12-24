@@ -354,21 +354,9 @@ struct TipPlace {
 };
 TipPlace g_tip_place;
 
-// The scale of a plate's width on the canvas. Where the screen drawing keeps its 16:9 shape, the
-// fit squeezes the canvas but not the plates; on a taller screen the texts spread to stay on
-// them.
+// The scale of a plate's width on the canvas: 1 where the screen drawing keeps its 16:9 shape.
 float PlateScale() {
-    return Ui::FitsScreen() ? std::max(1.0f, g_plate_scale) : g_plate_scale;
-}
-
-// As PlateScale, a plate's height on the canvas: 1 where the game stretches its canvas.
-float PlateHeightScale() {
-    return Ui::FitsScreen() ? std::max(1.0f, g_plate_scale) : 1.0f;
-}
-
-// A canvas height spread about the canvas's middle by PlateHeightScale.
-float PlateY(float y) {
-    return 0.5f * CanvasHeight + (y - 0.5f * CanvasHeight) * PlateHeightScale();
+    return Ui::FitsScreen() ? 1.0f : g_plate_scale;
 }
 
 VAddr Object(const OwnRow& row) {
@@ -519,7 +507,7 @@ void PlaceTexts(const OwnRow& row) {
         if (text == 0) {
             continue;
         }
-        Store<float>(text + TextCanvasY, PlateY(Load<float>(text + TextCanvasY) - ValueRise));
+        Store<float>(text + TextCanvasY, Load<float>(text + TextCanvasY) - ValueRise);
         if ((i == 0) != selected) {
             Store<u8>(text + TextShown, 0);
         }
@@ -528,7 +516,6 @@ void PlaceTexts(const OwnRow& row) {
         const float middle = 0.5f * CanvasWidth + row.place.world[12] * UnitPixels;
         Store<float>(caption + TextCanvasX,
                      middle + (Load<float>(caption + TextCanvasX) - middle) * PlateScale());
-        Store<float>(caption + TextCanvasY, PlateY(Load<float>(caption + TextCanvasY)));
     }
 }
 
@@ -1019,8 +1006,8 @@ void ShowBar() {
     g_thumb_time = now;
     const Node& first = g_slots.front().place;
     const Node& last = g_slots.back().place;
-    const float top = PlateY(0.5f * CanvasHeight - first.world[13] * UnitPixels - BarAbove);
-    const float bottom = PlateY(0.5f * CanvasHeight - last.world[13] * UnitPixels + BarBelow);
+    const float top = 0.5f * CanvasHeight - first.world[13] * UnitPixels - BarAbove;
+    const float bottom = 0.5f * CanvasHeight - last.world[13] * UnitPixels + BarBelow;
     const float thumb = std::max(MinThumb, (bottom - top) * shown / count);
     const float thumb_top = top + (bottom - top - thumb) * g_thumb;
     const float x = 0.5f * CanvasWidth + first.world[12] * UnitPixels + BarRight * PlateScale();

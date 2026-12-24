@@ -341,7 +341,7 @@ constexpr std::array SizeFields{
 };
 
 // The lines of the patches for aspects other than 16:9 that hold only the aspect's ratio, a float
-// or four.
+// or four. Those of four are the menus' cameras, which the patches narrower than 16:9 leave alone.
 constexpr std::array<u64, 24> AspectLines{
     0x0085b42b, 0x00865cc3, 0x014d9dbb, 0x014d9fc9, 0x014da1eb, 0x01896d30, 0x01897960, 0x0189a2c0,
     0x0189b080, 0x0189b990, 0x0189bd90, 0x018a1130, 0x018c2ba0, 0x018c2be8, 0x018c3098, 0x018c3168,

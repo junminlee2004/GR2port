@@ -303,8 +303,8 @@
 0x17734b6 8
 # comic_camera.cpp Gaps (4dc7bd57)
 0x17760a0 8
-# marker_fit.cpp, installed only with an aspect whose UI is fitted (16:10, 21:10, 21:9,
-# 2.39:1, 32:10, 32:9); the census that made the list ran at 16:9
+# marker_fit.cpp, installed only with an aspect other than 16:9; the census that made the list
+# ran at 16:9
 0x13ebe60 6
 0x17303ea 5
 0x173734f 5

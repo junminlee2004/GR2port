@@ -10,9 +10,10 @@
 // - With a fit scale the whole drawing instead goes to the middle of the target at 16:9. A corner
 //   at the target's edge stays there, so backdrops and fades still reach it, but not a movie's or a
 //   marker's, which may lie past the 16:9 canvas.
-// - A triangle in perspective stays as drawn, as its camera has the screen's shape. A comic page's
-//   camera keeps 16:9, so it fits too; its corners stay at the edge only on an axis where the
-//   triangle reaches both edges, as the page's paper does and its sliding panels do not.
+// - A triangle in perspective stays as drawn on a wider screen, as its camera has the screen's
+//   shape. A comic page's camera, and on a taller screen every menu's, keeps 16:9, so it fits too;
+//   its corners stay at the edge only on an axis where the triangle reaches both edges, as the
+//   page's paper does and its sliding panels do not.
 
 #ifdef TEXT_STAGE
 
@@ -37,16 +38,9 @@ float Finder(float position, float edge, float scale) {
     return sign(position) * (edge * scale + outside * (1.0 - edge * scale) / (1.0 - edge));
 }
 
-// A position in the viewport's -1 to 1 range in the target's, and back.
-vec2 ToTarget(vec2 at) {
-    return (viewport.xy + (at * 0.5 + 0.5) * viewport.zw) / target_size * 2.0 - 1.0;
-}
-vec2 FromTarget(vec2 at) {
-    return ((at * 0.5 + 0.5) * target_size - viewport.xy) / viewport.zw * 2.0 - 1.0;
-}
-
-// How near a corner must be to the target's edge to reach it.
-const float EdgeReach = 0.99;
+// How near a corner must be to the target's edge to reach it. The title's logo ends 5 of the
+// canvas's 1080 rows short of the edge, at 0.9907, and does not.
+const float EdgeReach = 0.995;
 
 // Where corner `corner` of the triangle at `positions` goes, from the bounds and the kind of the
 // whole triangle.
@@ -72,7 +66,7 @@ vec4 TextCorner(UiDraw draw, vec4 positions[3], uint corner) {
     const bool finder = (flags & DrawFinder) != 0u;
     const bool scaled = any(lessThan(fit_scale, vec2(1.0)));
     bool affine = true;
-    bool canvas_camera = (flags & DrawCanvasCamera) != 0u;
+    bool canvas_camera = (flags & DrawCanvasCamera) != 0u || fit_scale.y < 1.0;
     for (int i = 0; i < 3; i++) {
         affine = affine && abs(positions[i].w - 1.0) < 1.0e-3;
         canvas_camera = canvas_camera && positions[i].w > 0.0;

@@ -232,6 +232,11 @@ void main() {
     const bool far_side = at == 1u || at == 4u || at == 5u;
     const vec3 place = (far_side ? -0.5 : 0.5) * line.across + (at_end ? line.end : line.start);
     gl_Position = TransformPosition(constants, place);
+    // Where the screen drawing keeps its 16:9 shape, the strokes go to the middle with the panels.
+    if (any(lessThan(fit_scale, vec2(1.0)))) {
+        gl_Position.xy = gl_Position.xy * fit_scale +
+                         FromTarget(ToTarget(vec2(0.0)) * fit_scale) * gl_Position.w;
+    }
     attr0 = at_end ? CornerColour(colours, second_line ? c : b) : CornerColour(colours, a);
     attr1 = vec4(at_end ? line.size : 0.0, far_side ? constants.constants[16] : 0.0, line.size,
                  line.phase);

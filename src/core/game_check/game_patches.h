@@ -53,8 +53,9 @@ struct Aspect {
 
 inline constexpr std::array Aspects{
     Aspect{"16:9", "Resolution/No upscaling/16:9", 16.0f / 9.0f, false},
-    Aspect{"4:3", "Resolution/No upscaling/4:3", 4.0f / 3.0f, false},
-    Aspect{"3:2", "Resolution/No upscaling/3:2", 3.0f / 2.0f, false},
+    Aspect{"4:3", "Resolution/No upscaling/4:3", 4.0f / 3.0f, true},
+    Aspect{"7:5", "Resolution/No upscaling/7:5", 7.0f / 5.0f, true},
+    Aspect{"3:2", "Resolution/No upscaling/3:2", 3.0f / 2.0f, true},
     Aspect{"16:10", "Resolution/No upscaling/16:10", 16.0f / 10.0f, true},
     Aspect{"18:9", "Resolution/No upscaling/18:9", 18.0f / 9.0f, true},
     Aspect{"21:10", "Resolution/No upscaling/Ultrawide 21:10", 21.0f / 10.0f, true},

@@ -31,8 +31,8 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer UiC
 };
 layout(push_constant) uniform Push {
     Address draws_address;
-    // ui_text.glsl's: the text's scale; the fit scale, 1 on an axis that keeps the game's layout;
-    // the target's size; and the run's viewport, x, y, width and height.
+    // For ui_text.glsl and ui_stroke.vert: the text's scale; the fit scale, 1 on an axis that keeps
+    // the game's layout; the target's size; and the run's viewport, x, y, width and height.
     vec2 text_scale;
     vec2 fit_scale;
     vec2 target_size;

@@ -134,3 +134,11 @@ uvec4 AttributeWords(UiDraw draw, uint slot, uint vertex) {
 vec4 Attribute(UiDraw draw, uint slot, uint vertex) {
     return uintBitsToFloat(AttributeWords(draw, slot, vertex));
 }
+
+// A position in the viewport's -1 to 1 range in the target's, and back.
+vec2 ToTarget(vec2 at) {
+    return (viewport.xy + (at * 0.5 + 0.5) * viewport.zw) / target_size * 2.0 - 1.0;
+}
+vec2 FromTarget(vec2 at) {
+    return ((at * 0.5 + 0.5) * target_size - viewport.xy) / viewport.zw * 2.0 - 1.0;
+}

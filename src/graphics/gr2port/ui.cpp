@@ -1426,7 +1426,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
         };
         cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                           &push, dl);
-        vk::Viewport viewport{
+        const vk::Viewport viewport{
             .x = run.viewport[0] * drawn[0],
             .y = run.viewport[1] * drawn[1],
             .width = run.viewport[2] * drawn[0],
@@ -1434,16 +1434,6 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
             .minDepth = 0.0f,
             .maxDepth = 1.0f,
         };
-        // The strokes' program does not fit them, so their viewport narrows around the target's
-        // middle instead.
-        if (run.vertex == StrokeVertex) {
-            const float middle_x = 0.5f * static_cast<float>(target.width);
-            const float middle_y = 0.5f * static_cast<float>(target.height);
-            viewport.x = middle_x + (viewport.x - middle_x) * fit_scale[0];
-            viewport.width *= fit_scale[0];
-            viewport.y = middle_y + (viewport.y - middle_y) * fit_scale[1];
-            viewport.height *= fit_scale[1];
-        }
         cmd.setViewport(0, viewport, dl);
         cmd.setScissor(0, vk::Rect2D{{0, 0}, g_images[run.target].extent}, dl);
         // At 16:9 a movie's frame covers the whole picture; beside the fitted frame the game's
