@@ -172,6 +172,7 @@ public:
     /// A reading of the device's own gyroscope or accelerometer, for player 1.
     void OnDeviceSensor(const SDL_SensorEvent& event);
 #endif
+    /// The place of a pad among the controllers, or 255 for one that is not open.
     u8 GetGamepadIndexFromJoystickId(SDL_JoystickID id);
     static std::optional<u8> GetControllerIndexFromUserID(s32 user_id);
     static std::optional<u8> GetControllerIndexFromControllerID(s32 controller_id);

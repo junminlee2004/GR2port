@@ -21,6 +21,7 @@
 #include "core/prompt_packs/prompt_packs.h"
 #include "core/user_settings.h"
 #include "input/controller.h"
+#include "input/input_handler.h"
 #include "input/pad_speaker.h"
 #include "input/selected_pad.h"
 
@@ -509,6 +510,8 @@ void GameControllers::TryOpenSDLControllers() {
                 }
             }
             if (!still_connected) {
+                // The releases SDL sends for a closed pad do not reach the bindings.
+                Input::ReleasePadInputs();
                 PadSpeaker::Detach(pad);
                 SDL_CloseGamepad(pad);
                 controllers[i]->DisconnectController();
@@ -626,10 +629,9 @@ void GameControllers::OnDeviceSensor(const SDL_SensorEvent& event) {
 }
 #endif
 u8 GameControllers::GetGamepadIndexFromJoystickId(SDL_JoystickID id) {
-    auto g = SDL_GetGamepadFromID(id);
-    ASSERT(g != nullptr);
-    for (int i = 0; i < 5; i++) {
-        if (controllers[i]->m_sdl_gamepad == g) {
+    SDL_Gamepad* const pad = SDL_GetGamepadFromID(id);
+    for (int i = 0; pad != nullptr && i < 5; i++) {
+        if (controllers[i]->m_sdl_gamepad == pad) {
             return i;
         }
     }
