@@ -53,14 +53,6 @@ constexpr Hooks::Entry SlideRows{0x1310660, 6, Hooks::FramePrologue};
 // void FUN_0130d290(system): ends the System Menu's clips and rows.
 constexpr Hooks::Entry EndSystem{0x130d290, 6, Hooks::FramePrologue};
 
-// void FUN_01716410(vector, count): reserves a vector of u32.
-constexpr VAddr Reserve = 0x1716410;
-// void FUN_01306fd0(row): finishes a System Menu row once its clip loaded.
-constexpr VAddr RowLoaded = 0x1306fd0;
-// void FUN_01307660(row): ends a row's clip handle and frees its node list; the row stays.
-constexpr VAddr EndRow = 0x1307660;
-// void FUN_01307790(row, mode): plays a row's slide: in, out, back to rest or the press.
-constexpr VAddr AnimateRow = 0x1307790;
 // void FUN_01307bc0(row, char shown) and FUN_01307c20(row, char selected)
 constexpr VAddr ShowRow = 0x1307bc0;
 constexpr VAddr SelectRow = 0x1307c20;
@@ -78,15 +70,6 @@ constexpr u32 CanvasHeight = 1080;
 // The object every System page shares, and the story: "crow" in Raven's Choice.
 constexpr VAddr SystemObject = 0x1eee210;
 constexpr VAddr Story = 0x1c80890;
-// The game's names: the row clip, its text slots and its button prompts.
-constexpr VAddr RowAsset = 0x18f3e7d;
-constexpr VAddr Text01 = 0x18f7194;
-constexpr VAddr Text02 = 0x18f719b;
-constexpr VAddr Text03 = 0x18f3e76;
-constexpr VAddr CircleSlot = 0x18f72d1;
-constexpr VAddr CrossSlot = 0x18f72df;
-// The class of a System Menu row.
-constexpr VAddr RowClass = 0x1ae7d40;
 
 // The System object: the clip handles of its layout and header, the System Menu's rows, every
 // row, whether a page change keeps the object, the category it shows, and its load: 2 once its
@@ -111,28 +94,13 @@ constexpr s32 PageEnter = 0;
 constexpr s32 PageInput = 2;
 constexpr s32 PageClosing = 5;
 
-// A System Menu row. Its length, from 0 to 1, widens its text from 370 to 470 pixels.
-constexpr size_t RowBytes = 0x48;
-constexpr u64 RowKind = 0x08;
-constexpr u64 RowHandle = 0x10;
-constexpr u64 RowNodeList = 0x18;
-constexpr u64 RowLoad = 0x38;
+// A System Menu row.
 constexpr u64 RowSelected = 0x3d;
-constexpr u64 RowCaptioned = 0x3f;
-constexpr u64 RowLength = 0x44;
 // Whether a row is disabled. FUN_01306fd0 shows it by the shown flag of the row's cover node.
 constexpr u64 RowDisabled = 0x40;
 constexpr size_t CoverNode = 5;
 constexpr u64 NodeShown = 0xc4;
-constexpr s32 RowButton = 1;
-constexpr s32 RowLoading = 1;
-constexpr s32 RowReady = 2;
-constexpr u64 RowNodes = 6;
-constexpr float TextWidth = 370.0f;
-constexpr float CaptionWidth = 580.0f;
-// A row's slides, as FUN_01307790 and FUN_01310660 take them.
-constexpr u32 SlideIn = 0;
-constexpr u32 SlideOut = 1;
+// A row's other slides, as FUN_01307790 takes them.
 constexpr u32 SlideRest = 2;
 constexpr u32 Press = 3;
 // Track 0 moves the row's control node. A press plays its animation 6 and track 4's animation 0.
@@ -140,17 +108,11 @@ constexpr size_t ControlTrack = 0;
 constexpr size_t PressAnimation = 6;
 constexpr size_t PressSecondTrack = 4;
 
-// A clip's text bindings.
-constexpr u64 ClipBindings = 0x08;
 // An attached text: the canvas pixel it draws from, from the left and down from the top, and
 // whether its next draw shows it. Its clip handle's frame sets them from the text's node.
 constexpr u64 TextCanvasX = 0xc0;
 constexpr u64 TextCanvasY = 0xc4;
 constexpr u64 TextShown = 0x167;
-// A load request: its references, its callback and the callback's argument.
-constexpr u64 RequestBytes = 0x18;
-constexpr u64 RequestCallback = 0x08;
-constexpr u64 RequestArgument = 0x10;
 
 constexpr u32 DecideSound = 0x8bed3ae5;
 constexpr u32 UpSound = 0xda16c583;
@@ -222,11 +184,6 @@ constexpr char EntryKey[] = "gr2port_gfx_menu_1";
 constexpr char EntrySelectedKey[] = "gr2port_gfx_menu_2";
 constexpr char HeaderKey[] = "gr2port_gfx_header";
 constexpr char NoticeKey[] = "gr2port_gfx_restart";
-constexpr std::string_view LabelPrefix = "gr2port_gfx_l_";
-// A value's style: the first for a row's first text slot, which the selected look shows, the
-// second for its second, which the plain look shows.
-constexpr std::string_view SelectedValuePrefix = "gr2port_gfx_v1_";
-constexpr std::string_view PlainValuePrefix = "gr2port_gfx_v2_";
 // The rows' own text slots stay empty, since a clip lays them out only once. The texts that
 // show are attached to the rows' nodes, and take new keys.
 constexpr std::string_view BlankPrefix = "gr2port_gfx_blank_";
@@ -238,14 +195,7 @@ constexpr char Notice[] = "Some changes take effect the next time the game start
 constexpr char EffectsTitle[] = "Effect on performance:";
 
 using HandleFunction = void PS4_SYSV_ABI (*)(u64 handle);
-using BindFunction = void PS4_SYSV_ABI (*)(u64 bindings, const char* slot, const char* key);
-using WidthFunction = void PS4_SYSV_ABI (*)(float width, u64 bindings, const char* key);
-using LoadFunction = void PS4_SYSV_ABI (*)(u64 request, u64 clip, const char* asset,
-                                           const char* name);
-using ReserveFunction = void PS4_SYSV_ABI (*)(u64 vector, u64 count);
-using RowFunction = void PS4_SYSV_ABI (*)(u64 row);
 using RowFlagFunction = void PS4_SYSV_ABI (*)(u64 row, u8 flag);
-using RowModeFunction = void PS4_SYSV_ABI (*)(u64 row, u32 mode);
 using CanvasFunction = void PS4_SYSV_ABI (*)(u64 clip, u64 canvas, u32 zero, u32 width, u32 height);
 using SystemFunction = void PS4_SYSV_ABI (*)(u64 system);
 using SystemModeFunction = void PS4_SYSV_ABI (*)(u64 system, u32 mode);
@@ -255,8 +205,6 @@ using PageFunction = void PS4_SYSV_ABI (*)(u64 page);
 using OpenPageFunction = void PS4_SYSV_ABI (*)(u64 menu, s32 page);
 using AttachFunction = u64 PS4_SYSV_ABI (*)(u64 handle, u32 node, u32 index);
 using SetKeyFunction = void PS4_SYSV_ABI (*)(u64 text, const char* key);
-using AlignFunction = s32 PS4_SYSV_ABI (*)(u64 heap, u64* block, u64 alignment, u64 size);
-using FreeFunction = void PS4_SYSV_ABI (*)(u64 heap, u64 block);
 
 constexpr std::array<const char*, 5> EffectNames{"", "No Effect", "Minor", "Moderate", "Major"};
 // The parts a setting's effects are on, in their order.
@@ -273,7 +221,7 @@ std::string NameOf(const Setting& setting, const Values& values) {
 // was made with, which the game reads until the row loaded; its attached texts and their keys: the
 // value's selected and plain look and the caption; and the node it hangs from on the page.
 struct OwnRow {
-    alignas(32) std::array<u8, RowBytes> object{};
+    alignas(32) std::array<u8, ButtonRowBytes> object{};
     std::array<std::string, 3> made_keys;
     std::array<u64, 3> texts{};
     std::array<std::string, 3> keys;
@@ -402,62 +350,15 @@ std::vector<u64> MenuRows(u64 system) {
     return rows;
 }
 
-// Makes a row as the System Menu makes its own: its clip shows keys[0], keys[1] while selected
-// and the caption keys[2], at a length from 0 to 1.
+// Makes a row that shows keys, at a length from 0 to 1.
 bool MakeRow(OwnRow& row, const std::array<std::string, 3>& keys, float length) {
-    const VAddr object = Object(row);
     row.object = {};
     row.made_keys = keys;
     row.keys = {};
     row.texts = {};
     row.hung = false;
-    const u64 heap = Load<u64>(Game(Heap));
-    u64 request = 0;
-    if (Call<AlignFunction>(HeapAlign)(heap, &request, 0x20, RequestBytes) != 0 || request == 0) {
-        return false;
-    }
-    Store<s32>(request, 1);
-    Store<u64>(request + RequestCallback, 0);
-    Store<u64>(request + RequestArgument, 0);
-    Store<u64>(object, Game(RowClass));
-    Store<s32>(object + RowKind, RowButton);
-    Call<HandleFunction>(MakeHandle)(object + RowHandle);
-    Store<float>(object + RowLength, length);
-    const u64 clip = ClipOf(row);
-    if (clip == 0) {
-        Call<FreeFunction>(HeapFree)(heap, request);
-        return false;
-    }
-    const auto bind = Call<BindFunction>(BindText);
-    const auto width = Call<WidthFunction>(BindWidth);
-    const u64 bindings = clip + ClipBindings;
-    const float text_width = length * 100.0f + TextWidth;
-    bind(bindings, reinterpret_cast<const char*>(Game(Text01)), row.made_keys[0].c_str());
-    width(text_width, bindings, row.made_keys[0].c_str());
-    bind(bindings, reinterpret_cast<const char*>(Game(Text02)), row.made_keys[1].c_str());
-    width(text_width, bindings, row.made_keys[1].c_str());
-    if (!row.made_keys[2].empty()) {
-        bind(bindings, reinterpret_cast<const char*>(Game(Text03)), row.made_keys[2].c_str());
-        width(CaptionWidth, bindings, row.made_keys[2].c_str());
-        Store<u8>(object + RowCaptioned, 1);
-    }
-    if (Load<u32>(Game(DecideButton)) != 1) {
-        bind(bindings, reinterpret_cast<const char*>(Game(CircleSlot)),
-             reinterpret_cast<const char*>(Game(CrossSlot)));
-    }
-    const char* const asset = reinterpret_cast<const char*>(Game(RowAsset));
-    Call<LoadFunction>(LoadClip)(request, clip, asset, asset);
-    Call<ReserveFunction>(Reserve)(object + RowNodeList, RowNodes);
-    Store<s32>(object + RowLoad, RowLoading);
-    Store<u64>(request + RequestCallback, Game(RowLoaded));
-    Store<u64>(request + RequestArgument, object);
-    // The last reference to the request runs its callback and frees it.
-    if (std::atomic_ref<s32>{*reinterpret_cast<s32*>(request)}.fetch_sub(1) == 1) {
-        Call<RowFunction>(RowLoaded)(object);
-        Call<FreeFunction>(HeapFree)(heap, request);
-    }
-    row.made = true;
-    return true;
+    row.made = MakeButtonRow(Object(row), row.made_keys, length);
+    return row.made;
 }
 
 // Ends a row's clip. A row whose clip still loads would take the load's callback after its end,

@@ -6,7 +6,6 @@ package io.github.junminlee2004.gr2port;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -519,12 +518,8 @@ final class OnScreenControls extends FrameLayout
         power.addView(OnScreenEditor.label(context, "On Screen Controls", 16,
             OnScreenEditor.TEXT), new LinearLayout.LayoutParams(0,
             ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        final Switch toggle = new Switch(context);
+        final Switch toggle = OnScreenEditor.toggle(context);
         toggle.setChecked(on);
-        toggle.setThumbTintList(checked(Color.WHITE, 0xFF8C8C8C));
-        toggle.setTrackTintList(checked(0x99FFFFFF, 0x40FFFFFF));
-        toggle.setFocusable(false);
-        toggle.setClickable(false);
         power.addView(toggle);
         power.setOnClickListener(new OnClickListener() {
             @Override
@@ -654,11 +649,6 @@ final class OnScreenControls extends FrameLayout
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         return row;
-    }
-
-    private static ColorStateList checked(int checked, int unchecked) {
-        return new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}},
-            new int[] {checked, unchecked});
     }
 
     // A slider of low to high under its name and value. If zero is not null, it is the text at 0.

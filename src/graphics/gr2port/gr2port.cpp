@@ -75,6 +75,7 @@
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/shadow_distance.h"
 #include "graphics/gr2port/slide_camera.h"
+#include "graphics/gr2port/slide_motion.h"
 #include "graphics/gr2port/smoke_and_dust.h"
 #include "graphics/gr2port/sound_delay.h"
 #include "graphics/gr2port/special_cameras.h"
@@ -195,6 +196,7 @@ void Install(VAddr module_base) {
     FacePictures::Install(module_base, c, StubAreaSize);
     GravityKick::Install(module_base, c, StubAreaSize);
     GravitySlide::Install(module_base, c, StubAreaSize);
+    SlideMotion::Install(module_base, c, StubAreaSize);
     ScriptTimers::Install(module_base, c, StubAreaSize);
     Catcher::Stacks::SetGame(module_base);
     Catcher::Outside::Set(Catcher::Outside::Crumb::GameBase, module_base);

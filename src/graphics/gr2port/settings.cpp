@@ -308,6 +308,7 @@ Values FromJson(const json& root) {
         std::min<u32>(ReadU32(section, "camera_sensitivity", mouse.camera_sensitivity), 200);
     mouse.motion_sensitivity =
         std::min<u32>(ReadU32(section, "motion_sensitivity", mouse.motion_sensitivity), 200);
+    mouse.slide_motion = ReadBool(section, "slide_motion_steering", mouse.slide_motion);
     mouse.dpi = std::clamp(ReadU32(section, "mouse_dpi", mouse.dpi), MouseDpiLow, MouseDpiHigh);
     Display& display = values.display;
     display.fullscreen = ReadBool(section, "fullscreen", display.fullscreen);
@@ -414,6 +415,7 @@ json ToJson(const Values& values) {
         {"panther_camera_sensitivity", values.mouse.panther_camera},
         {"camera_sensitivity", values.mouse.camera_sensitivity},
         {"motion_sensitivity", values.mouse.motion_sensitivity},
+        {"slide_motion_steering", values.mouse.slide_motion},
         {"mouse_dpi", values.mouse.dpi},
         {"on_screen_controls", values.on_screen.on},
         {"on_screen_size", values.on_screen.size},

@@ -101,9 +101,10 @@ constexpr int SliderValueWidth = 36;
 // The value of an HDR slider: Automatic, or nits.
 constexpr int NitValueWidth = 110;
 
-// The Controller tab's sensitivity sliders: their group box, the places each shows and the
-// setting's steps per place.
-constexpr Area SensitivityGroup{18, 518, 577, 704};
+// The Controller tab's sensitivity sliders: their group box, the check box under them, the places
+// each shows and the setting's steps per place.
+constexpr Area SensitivityGroup{18, 518, 577, 726};
+constexpr int SlideMotionTop = 702;
 constexpr int SensitivityPlaces = 100;
 constexpr int SensitivityStep = 2;
 
@@ -114,14 +115,14 @@ constexpr int SpeedHigh = 300;
 constexpr int MouseDpiTop = 226;
 constexpr int PromptsTop = 274;
 // The Controller tab shows the same setting. That page scrolls down to ControllerPageBottom.
-constexpr int PadPromptsTop = 712;
+constexpr int PadPromptsTop = 734;
 constexpr int MouseNoteTop = 328;
 constexpr int TouchSwipeTop = 384;
 constexpr int TouchSwipeNoteTop = 404;
 constexpr Area KeyBindingsButton{18, 444, 178, 467};
-constexpr Area PadBindingsButton{433, 712, 577, 734};
-constexpr Area PadTestButton{433, 740, 577, 762};
-constexpr int ControllerPageBottom = 770;
+constexpr Area PadBindingsButton{433, 734, 577, 756};
+constexpr Area PadTestButton{433, 762, 577, 784};
+constexpr int ControllerPageBottom = 792;
 constexpr int MousePageBottom = 475;
 constexpr int TrophyPopupsTop = 118;
 constexpr Area TrophyViewerButton{18, 146, 178, 169};

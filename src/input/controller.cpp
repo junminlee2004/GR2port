@@ -302,7 +302,30 @@ void GameController::UpdateOrientationLocked(u64 timestamp) {
     Libraries::Pad::OrbisFQuaternion orientation{};
     CalculateOrientation(m_state.angularVelocity, delta_time, m_state.orientation, orientation);
     m_state.orientation = orientation;
+    UpdateUpLocked(delta_time);
     m_last_orientation_update = timestamp;
+}
+
+// The gyro turns it with the pad at once, and the accelerometer, which also reads the hands' moves,
+// pulls it back over UpTime.
+void GameController::UpdateUpLocked(float delta_time) {
+    constexpr float UpTime = 0.25f;
+    const float share = 1.0f - std::exp(-delta_time / UpTime);
+    const auto& turn = m_state.angularVelocity;
+    const auto& read = m_state.acceleration;
+    const auto [x, y, z] = m_up;
+    m_up[0] += (y * turn.z - z * turn.y) * delta_time;
+    m_up[1] += (z * turn.x - x * turn.z) * delta_time;
+    m_up[2] += (x * turn.y - y * turn.x) * delta_time;
+    m_up[0] += (read.x - m_up[0]) * share;
+    m_up[1] += (read.y - m_up[1]) * share;
+    m_up[2] += (read.z - m_up[2]) * share;
+}
+
+float GameController::Lean() {
+    std::lock_guard lock{m_state_mutex};
+    const float length = std::hypot(m_up[0], m_up[1], m_up[2]);
+    return length > 0.0f ? std::asin(std::clamp(m_up[0] / length, -1.0f, 1.0f)) : 0.0f;
 }
 
 void GameController::ApplySyntheticMotionLocked(u64 timestamp) {

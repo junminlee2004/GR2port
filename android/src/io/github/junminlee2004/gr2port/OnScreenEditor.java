@@ -18,11 +18,12 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
+import android.widget.Switch;
 import android.widget.TextView;
 
 // The pad's layout editor, in the launcher and over the game: a touch picks a control and moves it,
-// and a card, which moves by its title, sets its size. Its controls take no focus: over the game
-// that stays the game's.
+// and a card, which moves by its title, sets its size and turns it off. Its controls take no focus:
+// over the game that stays the game's.
 final class OnScreenEditor extends FrameLayout implements OnScreenPad.Listener {
     interface Done {
         // The layout the edit made, or null when it was cancelled.
@@ -39,6 +40,7 @@ final class OnScreenEditor extends FrameLayout implements OnScreenPad.Listener {
     private final TextView title;
     private final TextView value;
     private final SeekBar bar;
+    private final Switch power;
     private int selected = -1;
 
     OnScreenEditor(Context context, int background, String layout, int size, final Done done) {
@@ -80,11 +82,31 @@ final class OnScreenEditor extends FrameLayout implements OnScreenPad.Listener {
         });
         card.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT));
-        card.addView(label(context, "Drag a control to move it.", 13, TEXT_DIM));
+        card.addView(label(context, "Tap a control to change it, or drag it to move it.", 13,
+            TEXT_DIM));
+
+        LinearLayout powerRow = new LinearLayout(context);
+        powerRow.setOrientation(LinearLayout.HORIZONTAL);
+        powerRow.setGravity(Gravity.CENTER_VERTICAL);
+        powerRow.setMinimumHeight(dp(context, 44));
+        powerRow.addView(label(context, "Show in Game", 15, TEXT), new LinearLayout.LayoutParams(0,
+            ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        power = toggle(context);
+        powerRow.addView(power);
+        powerRow.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (selected >= 0) {
+                    pad.setOn(selected, !pad.isOn(selected));
+                    show();
+                }
+            }
+        });
+        card.addView(powerRow);
 
         LinearLayout sizeRow = new LinearLayout(context);
         sizeRow.setOrientation(LinearLayout.HORIZONTAL);
-        sizeRow.setPadding(0, dp(context, 10), 0, 0);
+        sizeRow.setPadding(0, dp(context, 4), 0, 0);
         sizeRow.addView(label(context, "Size", 15, TEXT), new LinearLayout.LayoutParams(0,
             ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         value = label(context, "", 15, TEXT_DIM);
@@ -148,9 +170,11 @@ final class OnScreenEditor extends FrameLayout implements OnScreenPad.Listener {
         show();
     }
 
-    // The card's title and size for the picked control.
+    // The card's title, switch and size for the picked control.
     private void show() {
         title.setText(selected < 0 ? "Edit Layout" : OnScreenPad.NAMES[selected]);
+        power.setEnabled(selected >= 0);
+        power.setChecked(selected < 0 || pad.isOn(selected));
         bar.setEnabled(selected >= 0);
         int scale = selected < 0 ? 100 : pad.getScale(selected);
         bar.setProgress(scale - OnScreenPad.SCALE_LOW);
@@ -210,6 +234,21 @@ final class OnScreenEditor extends FrameLayout implements OnScreenPad.Listener {
         button.setMinimumWidth(0);
         button.setFocusable(false);
         return button;
+    }
+
+    // A switch that its row's click turns.
+    static Switch toggle(Context context) {
+        Switch toggle = new Switch(context);
+        toggle.setThumbTintList(checked(Color.WHITE, 0xFF8C8C8C));
+        toggle.setTrackTintList(checked(0x99FFFFFF, 0x40FFFFFF));
+        toggle.setFocusable(false);
+        toggle.setClickable(false);
+        return toggle;
+    }
+
+    private static ColorStateList checked(int checked, int unchecked) {
+        return new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}},
+            new int[] {checked, unchecked});
     }
 
     // A white slider of 0 to max.

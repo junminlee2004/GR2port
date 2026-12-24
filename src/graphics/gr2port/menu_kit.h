@@ -69,6 +69,28 @@ constexpr u32 DownButtons = 0x1001000;
 constexpr u32 LeftButtons = 0x2002000;
 constexpr u32 RightButtons = 0x4000800;
 
+// A System Menu row: its clip handle, a button row's list of its nodes, and its load: RowReady once
+// its clip loaded.
+constexpr u64 RowHandle = 0x10;
+constexpr u64 RowNodeList = 0x18;
+constexpr u64 RowLoad = 0x38;
+constexpr s32 RowReady = 2;
+constexpr size_t ButtonRowBytes = 0x48;
+// A button row's length from 0 to 1, which widens its text from 370 to 470 pixels.
+constexpr u64 RowLength = 0x44;
+// void FUN_01307660(row): ends a button row's clip handle and frees its node list; the row stays.
+constexpr VAddr EndRow = 0x1307660;
+// void FUN_01307790(row, mode): plays a button row's slide: in, out, back to rest or the press.
+constexpr VAddr AnimateRow = 0x1307790;
+constexpr u32 SlideIn = 0;
+constexpr u32 SlideOut = 1;
+
+// The start of the keys of a button row's texts in GR2port's rows, before the English text: its
+// caption, its value in the selected look and its value in the plain look.
+constexpr std::string_view LabelPrefix = "gr2port_gfx_l_";
+constexpr std::string_view SelectedValuePrefix = "gr2port_gfx_v1_";
+constexpr std::string_view PlainValuePrefix = "gr2port_gfx_v2_";
+
 // A clip handle: the clip, its tracks and the texts attached to its nodes.
 constexpr u64 HandleClip = 0x00;
 constexpr u64 HandleFirstTrack = 0x10;
@@ -140,6 +162,8 @@ static_assert(sizeof(TextStyle) == 0x70);
 /// The game's function that finds a text by its key, and a clip handle's draw function.
 using FindTextFunction = u64 PS4_SYSV_ABI (*)(u64 texts, const char* key);
 using DrawFunction = void PS4_SYSV_ABI (*)(u64 handle, u64 context);
+using RowFunction = void PS4_SYSV_ABI (*)(u64 row);
+using RowModeFunction = void PS4_SYSV_ABI (*)(u64 row, u32 mode);
 
 /// Keeps the base the game's executable loaded at; Game takes addresses from it.
 void SetBase(VAddr module_base);
@@ -163,6 +187,11 @@ template <typename Function>
 GameFunction<Function> Call(VAddr address) {
     return {reinterpret_cast<Function>(Game(address))};
 }
+
+/// Makes a button row in the ButtonRowBytes zeros at row, as the System Menu makes its own: its
+/// clip shows keys[0] while selected, keys[1] otherwise and the caption keys[2], if any. The game
+/// reads the keys until the row is RowReady. The length, 0 to 1, widens the text's room.
+bool MakeButtonRow(VAddr row, const std::array<std::string, 3>& keys, float length);
 
 /// The record of text in the style of the game's record model.
 std::vector<u8> MakeRecord(u64 model, std::string_view text);

@@ -16,7 +16,8 @@ import android.view.WindowInsets;
 
 // A PlayStation pad's buttons and sticks for touches. Over the game it tells the pad and the
 // touches outside its controls, and the game draws it from its sprites; in the editor a touch picks
-// a control and moves it. A control the layout does not name keeps its default place.
+// a control and moves it. A control the layout does not name keeps its default place, and one that
+// is off neither shows nor takes touches over the game.
 final class OnScreenPad extends View {
     interface Listener {
         // The pad now: the buttons held, as the bits of the game's pad, and the sticks a byte each
@@ -119,6 +120,10 @@ final class OnScreenPad extends View {
     // How far past a button's edge a touch still presses it.
     private static final float BUTTON_SLOP = 6;
     private static final float LINE = 2.2f;
+    // How opaque the editor draws a control that is off.
+    private static final float OFF_ALPHA = 0.25f;
+    // What ends the layout's entry of a control that is off.
+    private static final String OFF = "off";
 
     // What a pointer that is down does until it lifts.
     private static final int NONE = 0;
@@ -134,9 +139,11 @@ final class OnScreenPad extends View {
     private final Path path = new Path();
     private Listener listener;
 
-    // The layout: whether it names the control, the centre as a part of the view and the size in
-    // percent; and what the view's size makes of it, the centre in pixels and the pixels of a dp.
+    // The layout: whether it names the control, whether the control is off, the centre as a part of
+    // the view and the size in percent; and what the view's size makes of it, the centre in pixels
+    // and the pixels of a dp.
     private final boolean[] placed = new boolean[COUNT];
+    private final boolean[] off = new boolean[COUNT];
     private final float[] partX = new float[COUNT];
     private final float[] partY = new float[COUNT];
     private final int[] scale = new int[COUNT];
@@ -209,6 +216,7 @@ final class OnScreenPad extends View {
     void setLayout(String layout) {
         for (int i = 0; i < COUNT; i++) {
             placed[i] = false;
+            off[i] = false;
             scale[i] = 100;
         }
         for (String entry : layout.split(";")) {
@@ -216,7 +224,8 @@ final class OnScreenPad extends View {
             String[] values = colon < 0 ? new String[0] : entry.substring(colon + 1).split(",");
             int control = colon < 0 ? -1 : java.util.Arrays.asList(KEYS).indexOf(
                 entry.substring(0, colon));
-            if (control < 0 || values.length != 3) {
+            boolean isOff = values.length == 4 && values[3].equals(OFF);
+            if (control < 0 || (values.length != 3 && !isOff)) {
                 continue;
             }
             try {
@@ -225,6 +234,7 @@ final class OnScreenPad extends View {
                 scale[control] =
                     Math.max(SCALE_LOW, Math.min(SCALE_HIGH, Integer.parseInt(values[2])));
                 placed[control] = true;
+                off[control] = isOff;
             } catch (NumberFormatException e) {
                 // The control keeps its default place.
             }
@@ -246,14 +256,17 @@ final class OnScreenPad extends View {
                 .append(Math.round(centreX[i] / getWidth() * 10000f)).append(',')
                 .append(Math.round(centreY[i] / getHeight() * 10000f)).append(',')
                 .append(scale[i]);
+            if (off[i]) {
+                layout.append(',').append(OFF);
+            }
         }
         return layout.toString();
     }
 
-    // Whether the controls are where the default layout puts them.
+    // Whether the controls are all on and where the default layout puts them.
     private boolean isDefaultLayout() {
         for (int i = 0; i < COUNT; i++) {
-            if (placed[i] || scale[i] != 100) {
+            if (placed[i] || off[i] || scale[i] != 100) {
                 return false;
             }
         }
@@ -287,6 +300,16 @@ final class OnScreenPad extends View {
     void setScale(int control, int percent) {
         scale[control] = percent;
         place();
+    }
+
+    boolean isOn(int control) {
+        return !off[control];
+    }
+
+    // While editing: turns the control on or off.
+    void setOn(int control, boolean on) {
+        off[control] = !on;
+        invalidate();
     }
 
     // The places and the sizes of the layout's values and the view's size.
@@ -418,7 +441,8 @@ final class OnScreenPad extends View {
     private int roleAt(float x, float y) {
         for (int stick = 0; stick < 2; stick++) {
             int control = LEFT_STICK + stick;
-            if (!held(stick) && Math.hypot(x - centreX[control], y - centreY[control])
+            if (!off[control] && !held(stick)
+                    && Math.hypot(x - centreX[control], y - centreY[control])
                     <= STICK_RADIUS * STICK_GRAB * unit[control]) {
                 return STICK + stick;
             }
@@ -427,7 +451,7 @@ final class OnScreenPad extends View {
             return BUTTON;
         }
         for (int group = DPAD; group <= FACE; group++) {
-            if (Math.abs(x - centreX[group]) <= HALF_WIDTH[group] * unit[group]
+            if (!off[group] && Math.abs(x - centreX[group]) <= HALF_WIDTH[group] * unit[group]
                     && Math.abs(y - centreY[group]) <= HALF_HEIGHT[group] * unit[group]) {
                 return BUTTON;
             }
@@ -441,7 +465,8 @@ final class OnScreenPad extends View {
         float dx = x - centreX[DPAD];
         float dy = y - centreY[DPAD];
         double distance = Math.hypot(dx, dy);
-        if (distance >= DPAD_REST * unit[DPAD] && distance <= DPAD_REACH * unit[DPAD]) {
+        if (!off[DPAD] && distance >= DPAD_REST * unit[DPAD]
+                && distance <= DPAD_REACH * unit[DPAD]) {
             // Eight ways: each arm for the three eighths of a turn about it.
             int eighth = (int) Math.floor(Math.toDegrees(Math.atan2(dx, -dy)) / 45.0 + 0.5) & 7;
             pressed |= DPAD_BITS[(eighth + 1) / 2 & 3];
@@ -453,13 +478,13 @@ final class OnScreenPad extends View {
         for (int i = 0; i < 4; i++) {
             float bx = centreX[FACE] + AROUND_X[i] * FACE_OFFSET * unit[FACE];
             float by = centreY[FACE] + AROUND_Y[i] * FACE_OFFSET * unit[FACE];
-            if (Math.hypot(x - bx, y - by) <= reach) {
+            if (!off[FACE] && Math.hypot(x - bx, y - by) <= reach) {
                 pressed |= FACE_BITS[i];
             }
         }
         for (int i = L1; i < COUNT; i++) {
             float slop = BUTTON_SLOP * unit[i];
-            if (Math.abs(x - centreX[i]) <= HALF_WIDTH[i] * unit[i] + slop
+            if (!off[i] && Math.abs(x - centreX[i]) <= HALF_WIDTH[i] * unit[i] + slop
                     && Math.abs(y - centreY[i]) <= HALF_HEIGHT[i] * unit[i] + slop) {
                 pressed |= BITS[i];
             }
@@ -576,19 +601,19 @@ final class OnScreenPad extends View {
         if (painter != null) {
             return;
         }
-        float alpha = editing ? 1f : opacity;
         for (int i = 0; i < 4; i++) {
-            arm(canvas, i, (buttons & DPAD_BITS[i]) != 0, alpha);
+            arm(canvas, i, (buttons & DPAD_BITS[i]) != 0, alphaOf(DPAD));
         }
         for (int i = 0; i < 4; i++) {
-            face(canvas, i, (buttons & FACE_BITS[i]) != 0, alpha);
+            face(canvas, i, (buttons & FACE_BITS[i]) != 0, alphaOf(FACE));
         }
         for (int stick = 0; stick < 2; stick++) {
+            float alpha = alphaOf(LEFT_STICK + stick);
             ring(canvas, stick, alpha);
             nub(canvas, stick, tiltX[stick], tiltY[stick], held(stick), alpha);
         }
         for (int i = L1; i < COUNT; i++) {
-            button(canvas, i, (buttons & BITS[i]) != 0, alpha);
+            button(canvas, i, (buttons & BITS[i]) != 0, alphaOf(i));
         }
         if (editing && selected >= 0) {
             float s = unit[selected];
@@ -600,6 +625,14 @@ final class OnScreenPad extends View {
                 centreX[selected] + HALF_WIDTH[selected] * s + margin,
                 centreY[selected] + HALF_HEIGHT[selected] * s + margin, line);
         }
+    }
+
+    // How opaque the view draws a control.
+    private float alphaOf(int control) {
+        if (editing) {
+            return off[control] ? OFF_ALPHA : 1f;
+        }
+        return off[control] ? 0f : opacity;
     }
 
     // Whether a pointer holds the stick.
@@ -743,20 +776,26 @@ final class OnScreenPad extends View {
     // and returns their count. A nub moves by whole pixels, which keeps its sprite sharp.
     int showing(int[] out) {
         int count = 0;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 4 && !off[DPAD]; i++) {
             count = show(out, count, i * 2 + ((buttons & DPAD_BITS[i]) != 0 ? 1 : 0), 0f, 0f);
         }
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 4 && !off[FACE]; i++) {
             count = show(out, count, SPRITE_FACE + i * 2 + ((buttons & FACE_BITS[i]) != 0 ? 1 : 0),
                 0f, 0f);
         }
         for (int stick = 0; stick < 2; stick++) {
+            if (off[LEFT_STICK + stick]) {
+                continue;
+            }
             float travel = STICK_TRAVEL * unit[LEFT_STICK + stick];
             count = show(out, count, SPRITE_RING + stick, 0f, 0f);
             count = show(out, count, SPRITE_NUB + stick * 2 + (held(stick) ? 1 : 0),
                 tiltX[stick] * travel, tiltY[stick] * travel);
         }
         for (int i = L1; i < COUNT; i++) {
+            if (off[i]) {
+                continue;
+            }
             count = show(out, count,
                 SPRITE_BUTTON + (i - L1) * 2 + ((buttons & BITS[i]) != 0 ? 1 : 0), 0f, 0f);
         }

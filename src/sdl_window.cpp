@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_hints.h>
@@ -173,9 +174,26 @@ void WindowSDL::SetIcon(std::span<const u8> png_data) {
 #ifdef __ANDROID__
 namespace {
 
-// Main thread: the fingers that hold the touchpad's two touches (0 where none does), and the
-// finger that is ImGui's mouse (0 while none is down).
-std::array<SDL_FingerID, 2> g_touchpad_fingers{};
+// A finger that lifts within TapTime, no further than TapReach of the screen from where it landed,
+// taps. The press of a tap lasts PressTime: longer than a frame at 15 FPS, as the game reads the
+// pad once a frame. The two together stay under the 500 ms up to which a touch is a tap for the
+// game.
+constexpr u64 TapTime = SDL_MS_TO_NS(300);
+constexpr float TapReach = 0.03f;
+constexpr u64 PressTime = SDL_MS_TO_NS(80);
+
+// One of the touchpad's two touches: the finger that holds it, or 0, and where and when the finger
+// landed. While the touch is a tap's press, pressed is when that began.
+struct TouchpadTouch {
+    SDL_FingerID finger = 0;
+    float x = 0.0f;
+    float y = 0.0f;
+    u64 landed = 0;
+    u64 pressed = 0;
+};
+
+// Main thread: the touchpad's touches, and the finger that is ImGui's mouse (0 while none is down).
+std::array<TouchpadTouch, 2> g_touchpad{};
 SDL_FingerID g_mouse_finger = 0;
 
 // ImGui's mouse from the finger that went down while no other was, as SDL would make it: a move
@@ -218,8 +236,8 @@ bool FingerToImGui(const SDL_TouchFingerEvent& finger) {
 }
 
 // The touchscreen's first two fingers each hold one of the touchpad's two touches while they are
-// down, so that the game's own flick, tap and hold detection sees real touches. A finger that
-// lands where ImGui takes the mouse is the menu's alone.
+// down, so that the game's own flick, tap and hold detection sees real touches. A tap also presses
+// the touchpad where it is. A finger that lands where ImGui takes the mouse is the menu's alone.
 void OnTouchscreen(const SDL_TouchFingerEvent& finger, Input::GameController* pad) {
     bool on_menu = false;
     if (finger.type == SDL_EVENT_FINGER_DOWN && g_mouse_finger == 0) {
@@ -233,26 +251,51 @@ void OnTouchscreen(const SDL_TouchFingerEvent& finger, Input::GameController* pa
     if (!down && finger.fingerID == g_mouse_finger) {
         g_mouse_finger = 0;
     }
-    auto slot = std::ranges::find(g_touchpad_fingers, finger.fingerID);
-    if (finger.type == SDL_EVENT_FINGER_DOWN && !on_menu && slot == g_touchpad_fingers.end()) {
-        slot = std::ranges::find(g_touchpad_fingers, SDL_FingerID{0});
-        if (slot != g_touchpad_fingers.end()) {
-            *slot = finger.fingerID;
+    const float x = std::clamp(finger.x, 0.0f, 1.0f);
+    const float y = std::clamp(finger.y, 0.0f, 1.0f);
+    const auto held_by = [](SDL_FingerID id) {
+        return std::ranges::find_if(g_touchpad, [id](const TouchpadTouch& touch) {
+            return touch.finger == id && touch.pressed == 0;
+        });
+    };
+    auto touch = held_by(finger.fingerID);
+    if (finger.type == SDL_EVENT_FINGER_DOWN && !on_menu && touch == g_touchpad.end()) {
+        touch = held_by(0);
+        if (touch != g_touchpad.end()) {
+            *touch = {.finger = finger.fingerID, .x = x, .y = y, .landed = finger.timestamp};
         }
     }
-    if (slot == g_touchpad_fingers.end()) {
+    if (touch == g_touchpad.end()) {
         return;
     }
-    pad->SetTouchpadState(static_cast<int>(slot - g_touchpad_fingers.begin()), down,
-                          std::clamp(finger.x, 0.0f, 1.0f), std::clamp(finger.y, 0.0f, 1.0f));
+    if (finger.type == SDL_EVENT_FINGER_UP && finger.timestamp - touch->landed <= TapTime &&
+        std::hypot(x - touch->x, y - touch->y) <= TapReach) {
+        touch->pressed = SDL_GetTicksNS();
+        pad->Button(Libraries::Pad::OrbisPadButtonDataOffset::TouchPad, true);
+        return;
+    }
+    pad->SetTouchpadState(static_cast<int>(touch - g_touchpad.begin()), down, x, y);
     if (!down) {
-        *slot = 0;
+        *touch = {};
+    }
+}
+
+// Ends the presses of the taps once they lasted PressTime.
+void EndTaps(Input::GameController* pad) {
+    for (TouchpadTouch& touch : g_touchpad) {
+        if (touch.pressed == 0 || SDL_GetTicksNS() - touch.pressed < PressTime) {
+            continue;
+        }
+        pad->Button(Libraries::Pad::OrbisPadButtonDataOffset::TouchPad, false);
+        pad->SetTouchpadState(static_cast<int>(&touch - g_touchpad.data()), false, touch.x,
+                              touch.y);
+        touch = {};
     }
 }
 
 // The on screen controls' pad as the event says it now is (OnScreenControls.java): player 1's
-// buttons that changed, the triggers with theirs, and the sticks that moved. Its Share button takes
-// a screenshot, as a PlayStation's does.
+// buttons that changed, the triggers with theirs, and the sticks that moved. Its touchpad button
+// presses the touchpad's middle, and its Share button takes a screenshot, as a PlayStation's does.
 void OnScreenPad(const SDL_UserEvent& event, Input::GameController* pad) {
     using Libraries::Pad::OrbisPadButtonDataOffset;
     constexpr u32 Share = 0x1000000;
@@ -269,6 +312,8 @@ void OnScreenPad(const SDL_UserEvent& event, Input::GameController* pad) {
             pad->Axis(Input::Axis::TriggerLeft, down ? 255 : 0, false);
         } else if (button == OrbisPadButtonDataOffset::R2) {
             pad->Axis(Input::Axis::TriggerRight, down ? 255 : 0, false);
+        } else if (button == OrbisPadButtonDataOffset::TouchPad) {
+            pad->SetTouchpadState(0, down, 0.5f, 0.5f);
         }
         pad->Button(button, down);
     }
@@ -295,6 +340,7 @@ void WindowSDL::WaitEvent() {
 #ifdef __ANDROID__
     // On Android SDL_WaitEvent never sleeps: pumping the events posts the wake it then takes, which
     // spins a whole core. So poll, and sleep a millisecond when there is nothing.
+    EndTaps(controllers[0]);
     if (!SDL_PollEvent(&event)) {
         SDL_Delay(1);
         return;

@@ -224,6 +224,7 @@ enum Control : int {
     IdPantherCameraLabel,
     IdPantherCamera,
     IdPantherCameraValue,
+    IdSlideMotion,
     IdFootGroup,
     IdFootHorizontalLabel,
     IdFootHorizontal,
@@ -1431,6 +1432,7 @@ void ShowMouse(const Dialog& dialog, const Settings::Mouse& mouse) {
         SendMessageW(Item(dialog, sensitivity.slider.bar), TBM_SETPOS, TRUE, place);
         SetWindowTextW(Item(dialog, sensitivity.slider.value), std::to_wstring(place).c_str());
     }
+    Check(dialog, IdSlideMotion, mouse.slide_motion);
 }
 
 // The Automatic choice names the prompts it starts the game with, from the pads connected now.
@@ -1496,6 +1498,7 @@ Settings::Mouse ReadMouse(const Dialog& dialog) {
             static_cast<u32>(SendMessageW(Item(dialog, sensitivity.slider.bar), TBM_GETPOS, 0, 0)) *
             SensitivityStep;
     }
+    mouse.slide_motion = Checked(dialog, IdSlideMotion);
     mouse.dpi = static_cast<u32>(SendMessageW(Item(dialog, IdMouseDpi), TBM_GETPOS, 0, 0));
     return mouse;
 }
@@ -2443,6 +2446,10 @@ void BuildController(Dialog& dialog, POINT page_origin) {
     for (const Sensitivity& sensitivity : Sensitivities) {
         add_group_slider(sensitivity.slider, SensitivityGroup, 0, SensitivityPlaces);
     }
+    controller_order.push_back(add(
+        WC_BUTTONW, L"Gravity Slide Motion Steering", BS_AUTOCHECKBOX | WS_TABSTOP, IdSlideMotion,
+        {SensitivityGroup.left + GroupInset, SlideMotionTop, SensitivityGroup.right - GroupInset,
+         SlideMotionTop + CheckHeight}));
     controller_order.push_back(
         add(WC_STATICW, L"Button Prompts", SS_LEFT | SS_CENTERIMAGE, IdPadPromptsLabel,
             {LabelLeft, PadPromptsTop, LabelLeft + LabelWidth, PadPromptsTop + ComboHeight}));

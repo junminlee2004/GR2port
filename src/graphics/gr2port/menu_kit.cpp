@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <string>
 #include <string_view>
@@ -34,6 +35,33 @@ constexpr VAddr MeasureTextFunction = 0x150ce90;
 // void FUN_0150c110(0, 0, matrix, style, text): queues a text, in pixels of the 1920x1080 canvas.
 constexpr VAddr DrawTextFunction = 0x150c110;
 
+// void FUN_01716410(vector, count): reserves a vector of u32.
+constexpr VAddr Reserve = 0x1716410;
+// void FUN_01306fd0(row): finishes a button row once its clip loaded.
+constexpr VAddr RowLoaded = 0x1306fd0;
+// The game's names: the button row's clip, its text slots and its button prompts.
+constexpr VAddr RowAsset = 0x18f3e7d;
+constexpr VAddr Text01 = 0x18f7194;
+constexpr VAddr Text02 = 0x18f719b;
+constexpr VAddr Text03 = 0x18f3e76;
+constexpr VAddr CircleSlot = 0x18f72d1;
+constexpr VAddr CrossSlot = 0x18f72df;
+// A button row: its class, its kind and whether it has a caption.
+constexpr VAddr RowClass = 0x1ae7d40;
+constexpr u64 RowKind = 0x08;
+constexpr u64 RowCaptioned = 0x3f;
+constexpr s32 RowButton = 1;
+constexpr s32 RowLoading = 1;
+constexpr u64 RowNodes = 6;
+constexpr float TextWidth = 370.0f;
+constexpr float CaptionWidth = 580.0f;
+// A clip's text bindings.
+constexpr u64 ClipBindings = 0x08;
+// A load request: its references, its callback and the callback's argument.
+constexpr u64 RequestBytes = 0x18;
+constexpr u64 RequestCallback = 0x08;
+constexpr u64 RequestArgument = 0x10;
+
 // A clip's resource: the count of its nodes and their descriptors, each with its name's hash; and
 // the count of node states.
 constexpr u64 ResourceNodeCount = 0xc8;
@@ -47,6 +75,14 @@ constexpr u64 AnimationCount = 0x1c;
 constexpr u64 StateSpeed = 0x10;
 constexpr u64 StateAnimation = 0x2c;
 
+using HandleFunction = void PS4_SYSV_ABI (*)(u64 handle);
+using BindFunction = void PS4_SYSV_ABI (*)(u64 bindings, const char* slot, const char* key);
+using WidthFunction = void PS4_SYSV_ABI (*)(float width, u64 bindings, const char* key);
+using LoadFunction = void PS4_SYSV_ABI (*)(u64 request, u64 clip, const char* asset,
+                                           const char* name);
+using ReserveFunction = void PS4_SYSV_ABI (*)(u64 vector, u64 count);
+using AlignFunction = s32 PS4_SYSV_ABI (*)(u64 heap, u64* block, u64 alignment, u64 size);
+using FreeFunction = void PS4_SYSV_ABI (*)(u64 heap, u64 block);
 using SoundFunction = void PS4_SYSV_ABI (*)(float volume, u32 sound, u64 unused);
 using DialogFunction = void PS4_SYSV_ABI (*)(const char* key, s32 kind, s32 choice);
 using PlayFunction = void PS4_SYSV_ABI (*)(float speed, float start, u64 clip, u32 node,
@@ -85,6 +121,56 @@ void SetBase(VAddr module_base) {
 
 VAddr Game(VAddr address) {
     return g_base + address - Hooks::CodeBase;
+}
+
+bool MakeButtonRow(VAddr row, const std::array<std::string, 3>& keys, float length) {
+    const u64 heap = Load<u64>(Game(Heap));
+    u64 request = 0;
+    if (Call<AlignFunction>(HeapAlign)(heap, &request, 0x20, RequestBytes) != 0 || request == 0) {
+        return false;
+    }
+    Store<s32>(request, 1);
+    Store<u64>(request + RequestCallback, 0);
+    Store<u64>(request + RequestArgument, 0);
+    Store<u64>(row, Game(RowClass));
+    Store<s32>(row + RowKind, RowButton);
+    Call<HandleFunction>(MakeHandle)(row + RowHandle);
+    Store<float>(row + RowLength, length);
+    const u64 handle = Load<u64>(row + RowHandle);
+    const u64 clip = handle != 0 ? Load<u64>(handle + HandleClip) : 0;
+    if (clip == 0) {
+        Call<FreeFunction>(HeapFree)(heap, request);
+        return false;
+    }
+    const auto bind = Call<BindFunction>(BindText);
+    const auto width = Call<WidthFunction>(BindWidth);
+    const u64 bindings = clip + ClipBindings;
+    const float text_width = length * 100.0f + TextWidth;
+    bind(bindings, reinterpret_cast<const char*>(Game(Text01)), keys[0].c_str());
+    width(text_width, bindings, keys[0].c_str());
+    bind(bindings, reinterpret_cast<const char*>(Game(Text02)), keys[1].c_str());
+    width(text_width, bindings, keys[1].c_str());
+    if (!keys[2].empty()) {
+        bind(bindings, reinterpret_cast<const char*>(Game(Text03)), keys[2].c_str());
+        width(CaptionWidth, bindings, keys[2].c_str());
+        Store<u8>(row + RowCaptioned, 1);
+    }
+    if (Load<u32>(Game(DecideButton)) != 1) {
+        bind(bindings, reinterpret_cast<const char*>(Game(CircleSlot)),
+             reinterpret_cast<const char*>(Game(CrossSlot)));
+    }
+    const char* const asset = reinterpret_cast<const char*>(Game(RowAsset));
+    Call<LoadFunction>(LoadClip)(request, clip, asset, asset);
+    Call<ReserveFunction>(Reserve)(row + RowNodeList, RowNodes);
+    Store<s32>(row + RowLoad, RowLoading);
+    Store<u64>(request + RequestCallback, Game(RowLoaded));
+    Store<u64>(request + RequestArgument, row);
+    // The last reference to the request runs its callback and frees it.
+    if (std::atomic_ref<s32>{*reinterpret_cast<s32*>(request)}.fetch_sub(1) == 1) {
+        Call<RowFunction>(RowLoaded)(row);
+        Call<FreeFunction>(HeapFree)(heap, request);
+    }
+    return true;
 }
 
 std::vector<u8> MakeRecord(u64 model, std::string_view text) {

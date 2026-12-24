@@ -8,7 +8,9 @@
 #include <cmath>
 #include <span>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <vector>
 
 #include <xbyak/xbyak.h>
 
@@ -19,6 +21,7 @@
 #include "graphics/gr2port/menu_kit.h"
 #include "graphics/gr2port/page_sliders.h"
 #include "graphics/gr2port/settings.h"
+#include "graphics/gr2port/slide_motion.h"
 #include "graphics/gr2port/special_cameras.h"
 #include "graphics/gr2port/ui_capture.h"
 
@@ -59,24 +62,20 @@ constexpr u32 FastFrames = 2;
 constexpr u32 FastRepeats = 10;
 constexpr s32 FastStep = 2;
 
-// A System Menu row: its class, its kind and its clip handle. The class has the row's frame, its
-// show, its select and its selected test in these slots.
+// A System Menu row: its class and its kind. The class has the row's frame, its show, its select
+// and its selected test in these slots.
 constexpr u64 RowKind = 0x08;
-constexpr u64 RowHandle = 0x10;
 constexpr u64 TickSlot = 0x10;
 constexpr u64 ShowSlot = 0x28;
 constexpr u64 SelectSlot = 0x30;
 constexpr u64 SelectedSlot = 0x38;
 constexpr s32 SliderKind = 2;
-// A slider: its load (1 while its clip loads, 2 once loaded), its value from 0 to 100 with 50 for
-// the game's own, its lowest and its highest value.
+// A slider: its value from 0 to 100 with 50 for the game's own, its lowest and its highest value.
 constexpr size_t SliderBytes = 0x50;
-constexpr u64 SliderLoad = 0x38;
 constexpr u64 SliderValue = 0x3c;
 constexpr u64 SliderLow = 0x44;
 constexpr u64 SliderHigh = 0x48;
 constexpr s32 SliderLoading = 1;
-constexpr s32 SliderReady = 2;
 constexpr s32 SliderTop = 100;
 constexpr s32 SliderDefault = 50;
 constexpr float CaptionWidth = 580.0f;
@@ -88,8 +87,6 @@ constexpr u64 RequestCallback = 0x08;
 constexpr u64 RequestArgument = 0x10;
 // A slider's slides, as FUN_01310660 plays them. Track 0 moves the slider, and its animation 3
 // gives the selected look; track 1 moves the knob.
-constexpr u32 SlideIn = 0;
-constexpr u32 SlideOut = 1;
 constexpr size_t SlideTrack = 0;
 constexpr size_t KnobTrack = 1;
 constexpr size_t InAnimation = 0;
@@ -99,20 +96,26 @@ constexpr size_t SelectedAnimation = 3;
 constexpr u32 DownSound = 0x33f3f50e;
 constexpr u32 UpSound = 0xda16c583;
 
-// An added slider: its caption, its setting, and how much of the setting one step is.
+// An added row: its caption, its setting, and how much of the setting one step of a slider is. A
+// step of 0 makes the row a switch, Off at 0 and On at 1.
 struct Added {
     const char* caption;
-    u32& (*setting)(Settings::Values& values);
+    u32 (*get)(const Settings::Values& values);
+    void (*set)(Settings::Values& values, u32 amount);
     u32 step;
+
+    constexpr bool IsSwitch() const {
+        return step == 0;
+    }
 };
-// The most sliders a page has of its own and takes, and the most rows of a page.
+// The most sliders a page has of its own, the most rows it takes, and the most rows of a page.
 constexpr size_t MostOwn = 3;
-constexpr size_t MostAdded = 2;
+constexpr size_t MostAdded = 3;
 constexpr size_t MostRows = 7;
-// The settings of a page's added sliders.
+// The settings of a page's added rows.
 using Amounts = std::array<u32, MostAdded>;
 
-// A page that takes sliders: it lists them above or below its own, in the places of its own.
+// A page that takes rows: it lists them above or below its own sliders, in the places of those.
 struct Page {
     // void (page): the page's frame.
     Hooks::Entry frame;
@@ -126,10 +129,10 @@ struct Page {
     std::span<const Added> added;
     bool added_above;
     // The rows the cursor comes onto the list from: by Down onto its top, by Up onto its bottom.
-    // Off an added slider at that end of the list, the cursor goes to the first of them.
+    // Off an added row at that end of the list, the cursor goes to the first of them.
     std::span<const size_t> above;
     std::span<const size_t> below;
-    // Puts the settings of the added sliders to use.
+    // Puts the settings of the added rows to use.
     void (*apply)(const Amounts& amounts);
     const char* name;
 };
@@ -140,11 +143,16 @@ struct Page {
 constexpr std::array<size_t, 2> CameraSliders{5, 6};
 constexpr std::array<size_t, 2> CameraAbove{2, 3};
 constexpr std::array<size_t, 1> CameraBelow{4};
-constexpr std::array<Added, 2> CameraAdded{{
+constexpr std::array<Added, 3> CameraAdded{{
+    {"Gravity Slide Motion Steering",
+     [](const Settings::Values& values) { return values.mouse.slide_motion ? 1u : 0u; },
+     [](Settings::Values& values, u32 amount) { values.mouse.slide_motion = amount != 0; }, 0},
     {"Special Attack Camera Sensitivity",
-     [](Settings::Values& values) -> u32& { return values.mouse.special_attack_camera; }, 2},
+     [](const Settings::Values& values) { return values.mouse.special_attack_camera; },
+     [](Settings::Values& values, u32 amount) { values.mouse.special_attack_camera = amount; }, 2},
     {"Panther Mode Camera Sensitivity",
-     [](Settings::Values& values) -> u32& { return values.mouse.panther_camera; }, 2},
+     [](const Settings::Values& values) { return values.mouse.panther_camera; },
+     [](Settings::Values& values, u32 amount) { values.mouse.panther_camera = amount; }, 2},
 }};
 constexpr Page CameraPage{
     .frame = {0x1307eb0, 6, Hooks::FramePrologue},
@@ -156,7 +164,11 @@ constexpr Page CameraPage{
     .added_above = false,
     .above = CameraAbove,
     .below = CameraBelow,
-    .apply = [](const Amounts& amounts) { SpecialCameras::Set(amounts[0], amounts[1]); },
+    .apply =
+        [](const Amounts& amounts) {
+            SlideMotion::Set(amounts[0] != 0);
+            SpecialCameras::Set(amounts[1], amounts[2]);
+        },
     .name = "Camera Configuration",
 };
 
@@ -168,7 +180,8 @@ constexpr std::array<size_t, 1> SoundAbove{2};
 constexpr std::array<size_t, 2> SoundBelow{3, 4};
 constexpr std::array<Added, 1> SoundAdded{{
     {"Low Energy Alert",
-     [](Settings::Values& values) -> u32& { return values.game.low_energy_alert; }, 1},
+     [](const Settings::Values& values) { return values.game.low_energy_alert; },
+     [](Settings::Values& values, u32 amount) { values.game.low_energy_alert = amount; }, 1},
 }};
 constexpr Page SoundPage{
     .frame = {0x1313d60, 6, Hooks::FramePrologue},
@@ -194,12 +207,24 @@ constexpr float BarAbove = 72.0f;
 constexpr float BarBelow = 24.0f;
 constexpr float ThumbTime = 0.06f;
 
-// One more slider: its object, which the game reads and writes as one of its own, and the key of
-// its caption, which the game reads until the slider loaded.
-struct Slider {
+// One more row: its object, which the game reads and writes as one of its own, and the keys of its
+// texts, which the game reads until the row loaded.
+struct Row {
     alignas(32) std::array<u8, SliderBytes> object{};
-    std::string key;
+    std::array<std::string, 3> keys;
     bool made = false;
+};
+static_assert(ButtonRowBytes <= SliderBytes);
+
+// An added row's rows: a slider, or a switch's button rows for Off and On, of which the list has
+// the one that is set.
+struct AddedRow {
+    std::array<Row, 2> rows;
+    bool on = false;
+
+    u64 Listed() const {
+        return reinterpret_cast<u64>(rows[on ? 1 : 0].object.data());
+    }
 };
 
 using HandleFunction = void PS4_SYSV_ABI (*)(u64 handle);
@@ -207,7 +232,6 @@ using BindFunction = void PS4_SYSV_ABI (*)(u64 bindings, const char* slot, const
 using WidthFunction = void PS4_SYSV_ABI (*)(float width, u64 bindings, const char* key);
 using LoadFunction = void PS4_SYSV_ABI (*)(u64 request, u64 clip, const char* asset,
                                            const char* name);
-using RowFunction = void PS4_SYSV_ABI (*)(u64 row);
 using RowFlagFunction = void PS4_SYSV_ABI (*)(u64 row, u8 flag);
 using RowTestFunction = u8 PS4_SYSV_ABI (*)(u64 row);
 using CanvasFunction = void PS4_SYSV_ABI (*)(u64 clip, u64 canvas, u32 zero, u32 width, u32 height);
@@ -215,18 +239,18 @@ using PageFunction = void PS4_SYSV_ABI (*)(u64 page);
 using AlignFunction = s32 PS4_SYSV_ABI (*)(u64 heap, u64* block, u64 alignment, u64 size);
 using FreeFunction = void PS4_SYSV_ABI (*)(u64 heap, u64 block);
 
-// A page and its list of sliders.
+// A page and its list of rows.
 struct Listing {
     const Page* page;
     // The page's own frame, once it is hooked.
     PageFunction frame = nullptr;
-    std::array<Slider, MostAdded> sliders;
-    // Once the sliders hang on the page: the page's rows, the listed sliders and the places of
-    // the page's own sliders.
+    std::array<AddedRow, MostAdded> added;
+    // Once the rows hang on the page: the page's rows, the listed ones and the places of the
+    // page's own sliders.
     std::array<u64, MostRows> rows{};
     std::array<u64, MostOwn + MostAdded> list{};
     std::array<u64, MostOwn> places{};
-    // The first listed slider on screen.
+    // The first listed row on screen.
     int top = 0;
     // Where the scroll bar's thumb is, from 0 at the top to 1 at the bottom, or -1 until the page
     // shows it, and when it last moved.
@@ -249,11 +273,20 @@ struct Listing {
         return page->added_above ? index < static_cast<int>(page->added.size())
                                  : index >= OnScreen();
     }
-    std::span<Slider> Sliders() {
-        return std::span{sliders}.first(page->added.size());
+    // The place in the list of the page's first added row.
+    int FirstAdded() const {
+        return page->added_above ? 0 : OnScreen();
     }
-    std::span<const Slider> Sliders() const {
-        return std::span{sliders}.first(page->added.size());
+    std::vector<Row*> Made() {
+        std::vector<Row*> made;
+        for (AddedRow& row : added) {
+            for (Row& each : row.rows) {
+                if (each.made) {
+                    made.push_back(&each);
+                }
+            }
+        }
+        return made;
     }
 };
 static_assert(CameraPage.own.size() <= MostOwn && CameraPage.added.size() <= MostAdded &&
@@ -262,18 +295,22 @@ static_assert(SoundPage.own.size() <= MostOwn && SoundPage.added.size() <= MostA
               SoundPage.row_count <= MostRows);
 
 std::array<Listing, 2> g_listings{{{&CameraPage}, {&SoundPage}}};
-// The System object the sliders belong to, and whether they hang on its pages.
+// The System object the rows belong to, and whether they hang on its pages.
 u64 g_system = 0;
 bool g_hung = false;
-// A slider never loaded: it keeps its memory, and the pages stay as the game made them.
+// A row never loaded: it keeps its memory, and the pages stay as the game made them.
 bool g_broken = false;
 
-VAddr Object(const Slider& slider) {
-    return reinterpret_cast<VAddr>(slider.object.data());
+VAddr Object(const Row& row) {
+    return reinterpret_cast<VAddr>(row.object.data());
 }
 
-bool Loaded(const Slider& slider) {
-    return slider.made && Load<s32>(Object(slider) + SliderLoad) == SliderReady;
+bool Loaded(const Row* row) {
+    return Load<s32>(Object(*row) + RowLoad) == RowReady;
+}
+
+bool IsSlider(u64 row) {
+    return Load<s32>(row + RowKind) == SliderKind;
 }
 
 u64 ClipOf(u64 row) {
@@ -301,8 +338,11 @@ bool Selected(u64 row) {
 Amounts AmountsOf(const Listing& listing) {
     Amounts amounts{};
     for (size_t i = 0; i < listing.page->added.size(); ++i) {
-        amounts[i] = static_cast<u32>(Load<s32>(Object(listing.sliders[i]) + SliderValue)) *
-                     listing.page->added[i].step;
+        const Added& added = listing.page->added[i];
+        const AddedRow& row = listing.added[i];
+        amounts[i] = added.IsSwitch()
+                         ? u32{row.on}
+                         : static_cast<u32>(Load<s32>(row.Listed() + SliderValue)) * added.step;
     }
     return amounts;
 }
@@ -320,20 +360,20 @@ void Save(Listing& listing, const Amounts& amounts) {
         }
         if (Settings::Update([&](Settings::Values& stored) {
                 for (size_t i = 0; i < listing.page->added.size(); ++i) {
-                    listing.page->added[i].setting(stored) = amounts[i];
+                    listing.page->added[i].set(stored, amounts[i]);
                 }
             })) {
-            LOG_INFO(Render_Vulkan, "GR2port: the settings of the {} page's sliders are saved",
+            LOG_INFO(Render_Vulkan, "GR2port: the settings of the {} page's rows are saved",
                      listing.page->name);
         }
     }).detach();
 }
 
 // Makes a slider as the System Menu makes its own, at value.
-bool Make(Slider& slider, const Added& added, s32 value) {
+bool MakeSlider(Row& slider, const char* caption, s32 value) {
     const VAddr object = Object(slider);
     slider.object = {};
-    slider.key = std::string{KeyPrefix} + added.caption;
+    slider.keys[0] = std::string{KeyPrefix} + caption;
     const u64 heap = Load<u64>(Game(Heap));
     u64 request = 0;
     if (Call<AlignFunction>(HeapAlign)(heap, &request, 0x20, RequestBytes) != 0 || request == 0) {
@@ -354,11 +394,11 @@ bool Make(Slider& slider, const Added& added, s32 value) {
     }
     const u64 bindings = clip + ClipBindings;
     Call<BindFunction>(BindText)(bindings, reinterpret_cast<const char*>(Game(Text01)),
-                                 slider.key.c_str());
-    Call<WidthFunction>(BindWidth)(CaptionWidth, bindings, slider.key.c_str());
+                                 slider.keys[0].c_str());
+    Call<WidthFunction>(BindWidth)(CaptionWidth, bindings, slider.keys[0].c_str());
     const char* const asset = reinterpret_cast<const char*>(Game(SliderAsset));
     Call<LoadFunction>(LoadClip)(request, clip, asset, asset);
-    Store<s32>(object + SliderLoad, SliderLoading);
+    Store<s32>(object + RowLoad, SliderLoading);
     Store<u64>(request + RequestCallback, Game(SliderLoaded));
     Store<u64>(request + RequestArgument, object);
     // The last reference to the request runs its callback and frees it.
@@ -367,6 +407,27 @@ bool Make(Slider& slider, const Added& added, s32 value) {
         Call<FreeFunction>(HeapFree)(heap, request);
     }
     slider.made = true;
+    return true;
+}
+
+// Makes an added row at the setting's amount.
+bool Make(AddedRow& row, const Added& added, u32 amount) {
+    if (!added.IsSwitch()) {
+        return MakeSlider(row.rows[0], added.caption, static_cast<s32>(amount / added.step));
+    }
+    row.on = amount != 0;
+    constexpr std::array<std::string_view, 2> states{"Off", "On"};
+    for (size_t i = 0; i < states.size(); ++i) {
+        Row& state = row.rows[i];
+        state.object = {};
+        state.keys = {std::string{SelectedValuePrefix}.append(states[i]),
+                      std::string{PlainValuePrefix}.append(states[i]),
+                      std::string{LabelPrefix} + added.caption};
+        state.made = MakeButtonRow(Object(state), state.keys, 0.0f);
+        if (!state.made) {
+            return false;
+        }
+    }
     return true;
 }
 
@@ -379,8 +440,7 @@ void HangFrom(u64 row, u64 place) {
     Call<CanvasFunction>(SetCanvas)(clip, Game(Canvas), 0, CanvasWidth, CanvasHeight);
 }
 
-// Hangs the listed sliders from the first one on screen in the page's places, and hides the
-// others.
+// Hangs the listed rows from the first one on screen in the page's places, and hides the others.
 void ShowList(const Listing& listing) {
     for (int i = 0; i < listing.Listed(); ++i) {
         const bool on_screen = i >= listing.top && i < listing.top + listing.OnScreen();
@@ -391,7 +451,7 @@ void ShowList(const Listing& listing) {
     }
 }
 
-// The listed slider the cursor is on, or the number of listed sliders.
+// The listed row the cursor is on, or the number of listed rows.
 int Cursor(const Listing& listing) {
     for (int i = listing.top; i < listing.top + listing.OnScreen(); ++i) {
         if (Selected(listing.list[i])) {
@@ -412,6 +472,22 @@ void Move(Listing& listing, int from, int to) {
     Sound(to > from ? DownSound : UpSound);
 }
 
+// Sets a switch, and with it which of its rows the list has.
+void Turn(Listing& listing, size_t index, bool on) {
+    AddedRow& row = listing.added[index];
+    if (row.on == on) {
+        return;
+    }
+    const u64 from = row.Listed();
+    row.on = on;
+    const u64 to = row.Listed();
+    listing.list[listing.FirstAdded() + index] = to;
+    Select(to, Selected(from));
+    Select(from, false);
+    Show(from, false);
+    ShowList(listing);
+}
+
 // Steps an added slider's value as the page steps its own: by 1, by FastStep once its button was
 // held for FastRepeats frames, and around to the other end on a fresh press at an end.
 void Step(const Listing& listing, u64 slider, s32 sign, u32 held) {
@@ -430,7 +506,7 @@ void Step(const Listing& listing, u64 slider, s32 sign, u32 held) {
     Sound(sign > 0 ? UpSound : DownSound);
 }
 
-// The cursor comes onto an end of the list, the listed slider to, from one of the rows from. The
+// The cursor comes onto an end of the list, the listed row to, from one of the rows from. The
 // page moves it onto a slider of its own; true when it went onto an added one here.
 bool Enter(Listing& listing, int to, std::span<const size_t> from, u32 sound) {
     const int top = to == 0 ? 0 : listing.Listed() - listing.OnScreen();
@@ -451,15 +527,15 @@ bool Enter(Listing& listing, int to, std::span<const size_t> from, u32 sound) {
     return true;
 }
 
-// The cursor goes off the added slider at, an end of the list, to row.
+// The cursor goes off the added row at, an end of the list, to row.
 void Leave(const Listing& listing, int at, size_t row, u32 sound) {
     Select(listing.list[at], false);
     Select(listing.rows[row], true);
     Sound(sound);
 }
 
-// Moves the cursor through the list and steps the added sliders ahead of the page's own input
-// code, in its order of Down, Left, Up and Right. True when the page must not see this input.
+// Moves the cursor through the list and changes the added rows ahead of the page's own input code,
+// in its order of Down, Left, Up and Right. True when the page must not see this input.
 bool Steer(Listing& listing, u64 input) {
     if (Load<u8>(input + InputEnabled) == 0) {
         return false;
@@ -472,9 +548,24 @@ bool Steer(Listing& listing, u64 input) {
         listing.right = (held & RightButtons) != 0 ? std::min(listing.right + 1, FastRepeats) : 0;
         listing.left = (held & LeftButtons) != 0 ? std::min(listing.left + 1, FastRepeats) : 0;
     }
-    const u32 page_buttons = OptionsButton | ButtonBit(CancelButton) | ButtonBit(DecideButton);
-    if ((pressed & page_buttons) != 0) {
+    const int last = listing.Listed() - 1;
+    const int at = Cursor(listing);
+    const bool on_switch = at <= last && listing.IsAdded(at) && !IsSlider(listing.list[at]);
+    const auto flip = [&listing, at] {
+        const size_t index = at - listing.FirstAdded();
+        const bool on = !listing.added[index].on;
+        Turn(listing, index, on);
+        Apply(listing);
+        Sound(on ? UpSound : DownSound);
+    };
+    if ((pressed & (OptionsButton | ButtonBit(CancelButton))) != 0) {
         return false;
+    }
+    if ((pressed & ButtonBit(DecideButton)) != 0) {
+        if (on_switch) {
+            flip();
+        }
+        return on_switch;
     }
     const bool vertical = (held & UpButtons) == 0 || (held & DownButtons) == 0;
     const bool down = vertical && (repeated & DownButtons) != 0;
@@ -483,8 +574,6 @@ bool Steer(Listing& listing, u64 input) {
     const bool right = horizontal && (repeated & RightButtons) != 0;
     const Page& page = *listing.page;
     const auto selected = [&listing](size_t row) { return Selected(listing.rows[row]); };
-    const int last = listing.Listed() - 1;
-    const int at = Cursor(listing);
     if (at > last) {
         if (down && std::ranges::any_of(page.above, selected)) {
             return Enter(listing, 0, page.above, DownSound);
@@ -512,7 +601,12 @@ bool Steer(Listing& listing, u64 input) {
         }
         return false;
     }
-    if (left) {
+    if (on_switch && (left || right)) {
+        // A held button flips the switch once.
+        if (std::max(listing.left, listing.right) < 2) {
+            flip();
+        }
+    } else if (left) {
         Step(listing, listing.list[at], -1, listing.left);
     } else if (up && at > 0) {
         Move(listing, at, at - 1);
@@ -525,9 +619,9 @@ bool Steer(Listing& listing, u64 input) {
 }
 
 void Open(Listing& listing) {
-    for (const Slider& slider : listing.Sliders()) {
-        if (Selected(Object(slider))) {
-            Select(Object(slider), false);
+    for (const Row* const row : listing.Made()) {
+        if (Selected(Object(*row))) {
+            Select(Object(*row), false);
         }
     }
     listing.top = 0;
@@ -538,7 +632,7 @@ void Open(Listing& listing) {
     listing.opened = AmountsOf(listing);
 }
 
-// Shows the scroll bar beside the sliders. It hides on other categories: the System Menu's list
+// Shows the scroll bar beside the list. It hides on other categories: the System Menu's list
 // hangs from the same places and fades them in again as the page goes.
 void ShowBar(Listing& listing) {
     const Node& first = *reinterpret_cast<const Node*>(listing.places.front());
@@ -594,8 +688,12 @@ void OnPage(Listing& listing, u64 page) {
     }
     const s32 next = Load<s32>(page + PageState);
     if (state == PageInput && next == PageReset) {
-        for (const Slider& slider : listing.Sliders()) {
-            Store<s32>(Object(slider) + SliderValue, SliderDefault);
+        for (size_t i = 0; i < listing.page->added.size(); ++i) {
+            if (listing.page->added[i].IsSwitch()) {
+                Turn(listing, i, false);
+            } else {
+                Store<s32>(listing.added[i].Listed() + SliderValue, SliderDefault);
+            }
         }
         Apply(listing);
     } else if (state == PageInput && next == PageClosing) {
@@ -603,8 +701,8 @@ void OnPage(Listing& listing, u64 page) {
             Save(listing, amounts);
         }
     }
-    for (const Slider& slider : listing.Sliders()) {
-        Method<RowFunction>(Object(slider), TickSlot)(Object(slider));
+    for (const Row* const row : listing.Made()) {
+        Method<RowFunction>(Object(*row), TickSlot)(Object(*row));
     }
     ShowBar(listing);
 }
@@ -617,7 +715,7 @@ void PS4_SYSV_ABI OnSoundPage(u64 page) {
     OnPage(g_listings[1], page);
 }
 
-// The listing of the page that system shows, once the sliders hang on it, or null.
+// The listing of the page that system shows, once the rows hang on it, or null.
 Listing* Shown(u64 system) {
     if (system != g_system || !g_hung) {
         return nullptr;
@@ -649,7 +747,7 @@ void MakeRows(u64 system) {
     if (g_broken) {
         return;
     }
-    Settings::Values values = Settings::Get();
+    const Settings::Values values = Settings::Get();
     bool made = false;
     for (Listing& listing : g_listings) {
         if (listing.frame == nullptr) {
@@ -657,9 +755,8 @@ void MakeRows(u64 system) {
         }
         for (size_t i = 0; i < listing.page->added.size(); ++i) {
             const Added& added = listing.page->added[i];
-            const s32 value = static_cast<s32>(added.setting(values) / added.step);
-            if (!Make(listing.sliders[i], added, value)) {
-                LOG_ERROR(Render_Vulkan, "GR2port: the {} page's sliders could not be made",
+            if (!Make(listing.added[i], added, added.get(values))) {
+                LOG_ERROR(Render_Vulkan, "GR2port: the {} page's rows could not be made",
                           listing.page->name);
                 g_broken = true;
                 return;
@@ -673,8 +770,8 @@ void MakeRows(u64 system) {
 }
 
 bool RowsLoaded() {
-    return g_system == 0 || g_broken || std::ranges::all_of(g_listings, [](const Listing& listing) {
-               return listing.frame == nullptr || std::ranges::all_of(listing.Sliders(), &Loaded);
+    return g_system == 0 || g_broken || std::ranges::all_of(g_listings, [](Listing& listing) {
+               return std::ranges::all_of(listing.Made(), &Loaded);
            });
 }
 
@@ -698,10 +795,12 @@ void Hang(u64 system) {
             listing.places[i] = Load<u64>(ClipOf(row) + ClipParent);
         }
         listed = page.added_above ? 0 : listed;
-        for (const Slider& slider : listing.Sliders()) {
-            listing.list[listed++] = Object(slider);
-            HangFrom(Object(slider), listing.places[page.own.size() - 1]);
-            Show(Object(slider), false);
+        for (size_t i = 0; i < page.added.size(); ++i) {
+            listing.list[listed++] = listing.added[i].Listed();
+        }
+        for (const Row* const row : listing.Made()) {
+            HangFrom(Object(*row), listing.places[page.own.size() - 1]);
+            Show(Object(*row), false);
         }
         listing.top = 0;
     }
@@ -727,14 +826,16 @@ void BeforeSlide(u64 system, u32 mode) {
 }
 
 void Slide(u64 system, u32 mode) {
-    const Listing* const listing = Shown(system);
+    Listing* const listing = Shown(system);
     if (listing == nullptr || (mode != SlideIn && mode != SlideOut)) {
         return;
     }
-    for (const Slider& slider : listing->Sliders()) {
-        const u64 row = Object(slider);
+    for (const Row* const made : listing->Made()) {
+        const u64 row = Object(*made);
         const u64 handle = Load<u64>(row + RowHandle);
-        if (mode == SlideIn) {
+        if (!IsSlider(row)) {
+            Call<RowModeFunction>(AnimateRow)(row, mode);
+        } else if (mode == SlideIn) {
             PlayTrack(handle, SlideTrack, Selected(row) ? SelectedAnimation : InAnimation);
             PlayTrack(handle, KnobTrack, InAnimation);
         } else {
@@ -745,12 +846,12 @@ void Slide(u64 system, u32 mode) {
 }
 
 void Draw(u64 system, u64 context, MenuKit::DrawFunction draw) {
-    const Listing* const listing = Shown(system);
+    Listing* const listing = Shown(system);
     if (listing == nullptr) {
         return;
     }
-    for (const Slider& slider : listing->Sliders()) {
-        Core::Recompiled::Call(draw, Load<u64>(Object(slider) + RowHandle), context);
+    for (const Row* const row : listing->Made()) {
+        Core::Recompiled::Call(draw, Load<u64>(Object(*row) + RowHandle), context);
     }
 }
 
@@ -759,16 +860,14 @@ void End(u64 system) {
         return;
     }
     for (Listing& listing : g_listings) {
-        for (Slider& slider : listing.Sliders()) {
-            if (!slider.made) {
-                continue;
-            }
-            if (!Loaded(slider)) {
+        for (Row* const row : listing.Made()) {
+            if (!Loaded(row)) {
                 g_broken = true;
                 continue;
             }
-            Call<RowFunction>(EndSlider)(Object(slider));
-            slider.made = false;
+            const u64 object = Object(*row);
+            Call<RowFunction>(IsSlider(object) ? EndSlider : EndRow)(object);
+            row->made = false;
         }
     }
     g_hung = false;

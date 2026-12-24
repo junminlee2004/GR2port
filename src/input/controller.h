@@ -118,6 +118,8 @@ public:
     bool HasGyro() const {
         return m_gyro.load(std::memory_order_relaxed);
     }
+    /// How far the pad leans to its left, in radians from level.
+    float Lean();
 
     float gyro_buf[3] = {0.0f, 0.0f, 0.0f}, accel_buf[3] = {0.0f, 9.81f, 0.0f};
     s32 user_id = Libraries::UserService::ORBIS_USER_SERVICE_USER_ID_INVALID;
@@ -127,11 +129,14 @@ private:
     // m_state_mutex must be held by the caller.
     void PushStateLocked(u64 timestamp = 0);
     void UpdateOrientationLocked(u64 timestamp);
+    void UpdateUpLocked(float delta_time);
     void ApplySyntheticMotionLocked(u64 timestamp);
 
     u8 m_next_touch_id{1};
     u64 m_touch_down_timestamp{};
     u64 m_last_orientation_update{};
+    // Which way is up for the pad: what the accelerometer reads of a pad at rest.
+    std::array<float, 3> m_up{0.0f, 9.81f, 0.0f};
     bool m_tilt_left{};
     bool m_tilt_right{};
     std::atomic<bool> m_gyro{};

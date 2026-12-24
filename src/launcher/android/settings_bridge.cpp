@@ -411,6 +411,9 @@ Page ControllerPage() {
                      std::clamp(Number(value), 0, SensitivityPlaces) * SensitivityStep);
              }});
     }
+    page.rows.push_back(
+        {Switch("Gravity Slide Motion Steering", m.values.mouse.slide_motion),
+         [](const std::string& value) { g_model.values.mouse.slide_motion = On(value); }});
     page.rows.push_back({Heading("Buttons"), nullptr});
     std::vector<std::string> prompts;
     int prompt = 0;

@@ -150,6 +150,8 @@ struct Mouse {
     /// in percent of the game's default: 0 to 200 in steps of 2, the 101 places of its sliders.
     u32 camera_sensitivity{100};
     u32 motion_sensitivity{100};
+    /// Whether leaning the pad to a side steers a Gravity Slide, as the left stick does.
+    bool slide_motion{false};
     /// The scale of the mouse's movement in percent, MouseDpiLow to MouseDpiHigh, before the camera
     /// sensitivities and before the stick and the gyro that the mouse drives.
     u32 dpi{100};
@@ -170,7 +172,8 @@ struct OnScreen {
     /// them shown. A touch shows them again.
     u32 hide_after{10};
     /// Where the player put the controls: each one's name, its centre in ten thousandths of the
-    /// screen's width and height and its size in percent. Empty for the default layout.
+    /// screen's width and height and its size in percent, then "off" for a control that is off.
+    /// Empty for the default layout.
     std::string layout;
 };
 

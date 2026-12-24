@@ -488,6 +488,7 @@ struct Dialog {
     QPushButton* set_default_pad = nullptr;
     std::array<std::array<QSlider*, 2>, Axes.size()> deadzone_bars{};
     std::array<QSlider*, Sensitivities.size()> sensitivity_bars{};
+    QCheckBox* slide_motion = nullptr;
     std::array<std::array<QSlider*, 2>, Cameras.size()> speed_bars{};
     QSlider* mouse_dpi = nullptr;
     QComboBox* prompts = nullptr;
@@ -695,6 +696,7 @@ void ShowMouse(const Dialog& dialog, const Settings::Mouse& mouse) {
             std::clamp(static_cast<int>(mouse.*Sensitivities[i].setting) / SensitivityStep, 0,
                        SensitivityPlaces));
     }
+    dialog.slide_motion->setChecked(mouse.slide_motion);
     dialog.mouse_dpi->setValue(
         static_cast<int>(std::clamp(mouse.dpi, Settings::MouseDpiLow, Settings::MouseDpiHigh)));
 }
@@ -754,6 +756,7 @@ Settings::Mouse ReadMouse(const Dialog& dialog) {
         mouse.*Sensitivities[i].setting =
             static_cast<u32>(dialog.sensitivity_bars[i]->value() * SensitivityStep);
     }
+    mouse.slide_motion = dialog.slide_motion->isChecked();
     mouse.dpi = static_cast<u32>(dialog.mouse_dpi->value());
     return mouse;
 }
@@ -1710,6 +1713,10 @@ void BuildController(Dialog& dialog, QWidget* page) {
             dialog, page, Sensitivities[i].text, SensitivityGroup.left + GroupInset,
             SensitivityGroup.right - GroupInset, Sensitivities[i].top, 0, SensitivityPlaces, {});
     }
+    dialog.slide_motion = MakeCheck(
+        dialog, page, "Gravity Slide Motion Steering",
+        Place(page, SensitivityGroup.left + GroupInset, SlideMotionTop,
+              SensitivityGroup.right - SensitivityGroup.left - 2 * GroupInset, CheckHeight));
     dialog.pad_prompts = MakeRow(dialog, page, "Button Prompts", PadPromptsTop);
     QPushButton* const pad_bindings =
         MakeButton(dialog, page, "Button Bindings...", PadBindingsButton);
