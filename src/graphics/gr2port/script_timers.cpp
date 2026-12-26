@@ -447,9 +447,12 @@ void PS4_SYSV_ABI OnLoaded(u32, const Hooks::Arguments* arguments, u64) {
 
 void PS4_SYSV_ABI OnFree(u32, const Hooks::Registers* registers, u64) {
     std::scoped_lock lock{g_mutex};
-    const auto loaded = std::ranges::find(g_loaded, registers->rsi, &Loaded::function);
-    if (loaded != g_loaded.end()) {
-        *loaded = {};
+    // A function can hold several timers' steps (ep06_e's four rates): each would be written
+    // after the function's memory is freed.
+    for (Loaded& loaded : g_loaded) {
+        if (loaded.function == registers->rsi) {
+            loaded = {};
+        }
     }
     for (u32 i = 0; i < g_stepped.Size(); i++) {
         Stepped& stepped = g_stepped[i];
