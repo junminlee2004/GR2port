@@ -1218,10 +1218,12 @@ if (ENABLE_RECOMPILED_MODE)
     target_compile_definitions(gr2port PRIVATE ENABLE_RECOMPILED_MODE)
     # The libraries' build on the player's machine, which the app's generator makes.
     target_sources(gr2port PRIVATE src/core/recompiled/build.cpp src/core/recompiled/build.h)
-    if (ANDROID)
+    if (ANDROID OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND ARCHITECTURE STREQUAL "arm64"))
         # The generator's two programs. A device runs only the programs among its app's native
-        # libraries, so the APK carries them under library names. Built as build-library.py builds
-        # them on a desktop, but with a stand-in for Android's slow ftell.
+        # libraries, so the APK carries them under library names; the arm64 AppImage carries them
+        # too, with a compiler, so that a system needs no compiler of its own. Built as
+        # build-library.py builds them on a desktop, but on Android with a stand-in for its slow
+        # ftell.
         set(GENERATOR_TOOLS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/recompiler/tools/recomp")
         set(GENERATOR_ZYDIS "${CMAKE_CURRENT_SOURCE_DIR}/externals/zydis-4.1")
         set(GENERATOR_ZYCORE "${GENERATOR_ZYDIS}/dependencies/zycore")
@@ -1235,7 +1237,10 @@ if (ENABLE_RECOMPILED_MODE)
         target_compile_options(generator_zydis PRIVATE -std=gnu11 -w)
         add_executable(generator_scan "${GENERATOR_TOOLS}/scan.c")
         add_executable(generator_recompile "${GENERATOR_TOOLS}/recompile.c"
-            android/generator/ftell.c ${CPU_RUNTIME_SOURCES} "${CPU_RUNTIME_DIR}/src/cpu/hostcall.S")
+            ${CPU_RUNTIME_SOURCES} "${CPU_RUNTIME_DIR}/src/cpu/hostcall.S")
+        if (ANDROID)
+            target_sources(generator_recompile PRIVATE android/generator/ftell.c)
+        endif()
         target_include_directories(generator_recompile PRIVATE "${CPU_RUNTIME_DIR}/src")
         target_compile_options(generator_scan PRIVATE -std=gnu11 -O2 -UNDEBUG -w)
         target_compile_options(generator_recompile PRIVATE

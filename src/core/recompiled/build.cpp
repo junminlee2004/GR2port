@@ -148,9 +148,9 @@ bool Move(const fs::path& from, const fs::path& to) {
     return true;
 }
 
-// macOS and Linux: the system's compiler and Python, whatever PATH names, without the AppImage's
-// LD_LIBRARY_PATH. Android: the tree's Python, which finds its library from PYTHONHOME.
-// No compiled Python files go into the app.
+// macOS and Linux: the system's compiler (but on arm64 Linux the tree's, Toolchain) and Python,
+// whatever PATH names, without the AppImage's LD_LIBRARY_PATH. Android: the tree's Python, which
+// finds its library from PYTHONHOME. No compiled Python files go into the app.
 std::vector<std::pair<std::string, std::string>> Environment() {
 #ifdef __ANDROID__
     return {{"PYTHONHOME", Shown(Generator() / "toolchain" / "python")},
@@ -173,12 +173,16 @@ fs::path Python() {
 }
 
 // The builder's extra arguments on Android: the compiler, its sysroot and the generator's programs,
-// which a device cannot compile for itself.
+// which a device cannot compile for itself. On arm64 Linux: the compiler and the programs, so that
+// a system needs no compiler, C library headers or archiver of its own.
 std::vector<std::string> Toolchain() {
 #ifdef __ANDROID__
     const fs::path toolchain = Generator() / "toolchain";
     return {"--toolchain", Shown(toolchain),        "--sysroot", Shown(toolchain / "sysroot"),
             "--tools",     Shown(toolchain / "bin")};
+#elif defined(__linux__) && defined(ARCH_ARM64)
+    const fs::path toolchain = Generator() / "toolchain";
+    return {"--toolchain", Shown(toolchain), "--tools", Shown(toolchain / "bin")};
 #else
     return {};
 #endif

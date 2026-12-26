@@ -7,6 +7,9 @@
 typedef int jmp_buf[(14 + 8 + 2) * 2];
 #elif defined(__APPLE__) && defined(__x86_64__)
 typedef int jmp_buf[(9 * 2) + 3 + 16];
+#elif defined(__linux__) && defined(__aarch64__)
+/* glibc's: 22 registers, the mask's flag (padded) and the signal mask. */
+typedef long long jmp_buf[22 + 1 + 16];
 #else
 #error "sdkless/setjmp.h: no jmp_buf for this target (an SDK build uses the C library's header)"
 #endif

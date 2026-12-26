@@ -36,8 +36,10 @@ LLVM's; GR2port maps the executable at 0x1000400000 there, the --image-base it n
 device builds for itself with the clang its app carries (LLVM, with Android's headers and libraries
 in --sysroot) and, since it runs no program that it compiled, with the tools its app carries (DIR:
 scan and recompile). LLVM: an
-LLVM release (bin/clang, bin/ld64.lld), else CLANG or the clang on PATH. The generator is RECOMP
-(default: third_party/recompiler of the GR2port tree this script is in) and the CPU runtime
+LLVM release (bin/clang, bin/ld64.lld), else CLANG or the clang on PATH. A Linux target with
+LLVM and no --sysroot builds as the macOS target does, without the C library's headers and files
+(the arm64 AppImage carries LLVM and the tools, so a system needs no compiler of its own). The
+generator is RECOMP (default: third_party/recompiler of the GR2port tree this script is in) and the CPU runtime
 GUEST_CPU_DIR (default: third_party/cpu-runtime). Zydis, the x86
 decoder, is RECOMP's deps/ when a build script made one, else compiled here from Zydis's sources
 (ZYDIS_SRC, default: externals/zydis-4.1 with Zycore in dependencies/zycore), which needs no cmake.
@@ -191,9 +193,10 @@ def device_march(cpuinfo):
     return march + ('+rcpc' if 'lrcpc' in features - covered else '')
 
 
-def target_flags(target, toolchain, sysroot, headers):
+def target_flags(target, toolchain, sysroot, headers, sdkless):
     """The compile flags and the shared library link's leading and trailing flags for target;
-    headers: Zydis's include directories (the runtime's headers include it)."""
+    headers: Zydis's include directories (the runtime's headers include it). If sdkless is true, a
+    Linux target builds with clang's own headers and the stand-ins instead of the C library's."""
     include = ['-I', GUEST / 'src'] + [x for path in headers for x in ('-I', path)]
     if target == 'arm64-apple-macos':
         triple = ['--target=arm64-apple-macos13']
@@ -220,12 +223,22 @@ def target_flags(target, toolchain, sysroot, headers):
     triple = ([f'--target={target.split("-")[0]}-linux-gnu'] if cross else []) + \
              ([f'--sysroot={sysroot}'] if sysroot else [])
     link = triple + ['-shared'] + (['-fuse-ld=lld'] if cross else [])
+    libs = ['-lm']
+    if sdkless:
+        # No C library either: the libraries take the few functions they call (memcpy, _setjmp,
+        # frexp, 128-bit division...) from GR2port's process, which has libc, libm and libgcc_s.
+        include = ['-nostdinc', '-isystem', toolchain.resource, '-isystem', TOOLS / 'sdkless'] + include
+        link = triple + ['-shared', '-nostdlib', '-fuse-ld=lld']
+        libs = []
     if target == 'aarch64-linux':
         # A cross build, for the ARM64 test bench: apple-m1, Apple Silicon's baseline. An ARM
         # machine builds for its own cores: a Snapdragon 865 lacks what apple-m1 adds.
         cpu = '-mcpu=apple-m1' if cross else f'-march={device_march(pathlib.Path("/proc/cpuinfo").read_text())}'
-        return triple + [cpu, '-fPIC', '-D_GNU_SOURCE'] + include, link, ['-lm']
-    return triple + ['-mcx16', '-fPIC', '-D_GNU_SOURCE'] + include, link, ['-lm']
+        # Without the C library also without libgcc.a, whose functions a clang that finds GCC calls
+        # for the atomics of cores without LSE (a Raspberry Pi 4's): the library would not load.
+        atomics = ['-mno-outline-atomics'] if sdkless else []
+        return triple + [cpu, '-fPIC', '-D_GNU_SOURCE'] + atomics + include, link, libs
+    return triple + ['-mcx16', '-fPIC', '-D_GNU_SOURCE'] + include, link, libs
 
 
 def host_flags():
@@ -580,10 +593,12 @@ def main():
     # an Android device, which names its sysroot, with the one clang it has.
     ndk = target == 'aarch64-linux-android' and not args.sysroot
     code = Toolchain(ndk_llvm(args.ndk)) if ndk else toolchain
-    flags, lead, tail = target_flags(target, code, args.sysroot, headers)
+    # Without an SDK or the C library's headers: macOS, and Linux with an LLVM release and no sysroot.
+    sdkless = target.endswith('apple-macos') or (target.endswith('-linux') and args.toolchain and not args.sysroot)
+    flags, lead, tail = target_flags(target, code, args.sysroot, headers, sdkless)
     flags = CFLAGS + (['-g'] if args.debug else []) + flags
-    # What the generated C can include: the runtime's headers, Zydis's, on macOS the SDK stand-ins.
-    dirs = [GUEST / 'src', *headers] + ([TOOLS / 'sdkless'] if target.endswith('apple-macos') else [])
+    # What the generated C can include: the runtime's headers, Zydis's, without an SDK the stand-ins.
+    dirs = [GUEST / 'src', *headers] + ([TOOLS / 'sdkless'] if sdkless else [])
     included = [p for d in dirs for p in sorted(d.rglob('*')) if p.suffix in ('.h', '.inc') and p.is_file()]
     profile = args.inputs / PROFILE
     if args.profile_generate:

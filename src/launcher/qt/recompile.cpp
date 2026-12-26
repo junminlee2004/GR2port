@@ -130,18 +130,30 @@ bool InstallTools() {
     return installed;
 }
 #else
-// Whether the system's clang and Python are there, which the build runs from /usr/bin.
+// Whether the system's Python and clang are there, which the build runs from /usr/bin. The arm64
+// AppImage carries its own compiler.
 bool HaveTools() {
-    return Runs(QStringLiteral("/usr/bin/clang"), {QStringLiteral("--version")}) &&
-           Runs(QStringLiteral("/usr/bin/python3"), {QStringLiteral("--version")});
+#ifndef __aarch64__
+    if (!Runs(QStringLiteral("/usr/bin/clang"), {QStringLiteral("--version")})) {
+        return false;
+    }
+#endif
+    return Runs(QStringLiteral("/usr/bin/python3"), {QStringLiteral("--version")});
 }
 
 // Linux has no installer to start: says what the build needs. Returns false.
 bool InstallTools() {
+#ifdef __aarch64__
+    Fail(Tr("On this system, Gravity Rush 2 runs from code that GR2port recompiles from your "
+            "copy of the game, once. That needs Python 3 in /usr/bin, which is not installed. "
+            "Install it with your system's package manager (the package is usually named "
+            "python3) and start again."));
+#else
     Fail(Tr("On this system, Gravity Rush 2 runs from code that GR2port recompiles from your "
             "copy of the game, once. That needs clang and Python 3 in /usr/bin, which are not "
             "both installed. Install them with your system's package manager (the packages are "
             "usually named clang and python3) and start again."));
+#endif
     return false;
 }
 #endif

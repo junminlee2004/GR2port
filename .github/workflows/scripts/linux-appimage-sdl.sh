@@ -37,8 +37,20 @@ if [ "$arch" = aarch64 ]; then
 		mkdir -p "AppDir/usr/optional/$(basename "$path")"
 		cp "$path" "AppDir/usr/optional/$(basename "$path")/" || exit 1
 	done
-	# Recompiled mode's generator, which usr/bin/gr2port finds in usr/share/gr2port.
-	"$GITHUB_WORKSPACE/.github/workflows/scripts/recompiler-tree.sh" AppDir/usr/share/gr2port/recompiler || exit 1
+	# Recompiled mode's generator, which usr/bin/gr2port finds in usr/share/gr2port, with its
+	# compiler (LINUX_LLVM: linux-llvm.sh's BUILD), which runs as clang and ld.lld, and its two
+	# programs, so that a system needs no compiler of its own.
+	toolchain=$PWD/recompiler-toolchain
+	mkdir -p "$toolchain/bin" "$toolchain/lib"
+	strip -o "$toolchain/bin/llvm" "$LINUX_LLVM/bin/llvm" || exit 1
+	ln -s llvm "$toolchain/bin/clang"
+	ln -s llvm "$toolchain/bin/ld.lld"
+	cp -R "$LINUX_LLVM/lib/clang" "$toolchain/lib/" || exit 1
+	cp "$LINUX_LLVM/LICENSE-llvm.txt" "$toolchain/" || exit 1
+	for tool in scan recompile; do
+		strip -o "$toolchain/bin/$tool" "$GITHUB_WORKSPACE/build/libgr2port-$tool.so" || exit 1
+	done
+	"$GITHUB_WORKSPACE/.github/workflows/scripts/recompiler-tree.sh" AppDir/usr/share/gr2port/recompiler "$toolchain" || exit 1
 fi
 # The checkrt plugin's AppRun splits a folder path that holds a space, uses an APPDIR that names
 # another folder, and lists its desktop file with ls, whose output exported settings can change.
