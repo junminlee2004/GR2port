@@ -8,6 +8,7 @@
 #include <xbyak/xbyak.h>
 
 #include "common/logging/log.h"
+#include "core/game_check/game_patches.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/scene.h"
 #include "graphics/gr2port/shadow_distance.h"
@@ -45,6 +46,12 @@ constexpr Hooks::Entry Farthest{0x14de151, 8, {0xc5, 0xf8, 0x2e, 0x0d, 0x27, 0x7
 constexpr VAddr FarthestNext = Farthest.address + Farthest.size;
 constexpr float FarthestSquared = 360000.0f;
 
+// An island far from the player is one simple model (casting mode 2), which casts to 130 m in the
+// game: past the 100 m where it takes the detailed models' place. A Far Environment Detail above
+// 100% moves that place out, so there the simple model casts to 600 m as every other: an island's
+// shadow would go out at once on the islands below it.
+constexpr float FarIslandReach = 600.0f / 130.0f;
+
 // FUN_014de070, for a model of casting mode 0: vmulss xmm0, xmm0, [0x18c5684] multiplies its
 // squared radius by 20 squared, the squared distance past which it casts no shadow.
 constexpr Hooks::Entry Radius{0x14de166, 8, {0xc5, 0xfa, 0x59, 0x05, 0x16, 0x75, 0x3e, 0x00}};
@@ -68,6 +75,7 @@ struct Values {
 };
 Values* g_values = nullptr;
 float g_distance = 1.0f;
+float g_far_island_reach = 1.0f;
 std::atomic<u32> g_simpler_from{Scene::Cascades - 1};
 
 // The share of the casting distances a shadow quality keeps. Off draws no shadows, so the game
@@ -102,6 +110,7 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     for (size_t i = 0; i < sizeof(Values) / 4; i++) {
         c.dd(0);
     }
+    g_far_island_reach = GamePatches::AreaMarginScale() > 1.0f ? FarIslandReach : 1.0f;
     // A nearer end would only make the same casters fill more of the far map's texels.
     g_values->end = std::max(g_distance, 1.0f);
     g_values->split_share = SplitShare;
@@ -167,7 +176,8 @@ void SetQuality(Settings::Quality quality) {
     }
     const float share = g_distance * CastingShare(quality);
     const float reach = quality == Settings::Quality::Max ? MaxRadiusReach : 1.0f;
-    std::atomic_ref<float>(g_values->casting).store(share, std::memory_order_relaxed);
+    std::atomic_ref<float>(g_values->casting)
+        .store(share * g_far_island_reach, std::memory_order_relaxed);
     std::atomic_ref<float>(g_values->farthest)
         .store(FarthestSquared * share * share, std::memory_order_relaxed);
     std::atomic_ref<float>(g_values->radius)
