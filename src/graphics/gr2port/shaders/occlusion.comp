@@ -142,8 +142,11 @@ void main() {
             continue;
         }
         const float tap_distance = DistanceToEye(inverse_projection, tap_depth);
-        const vec2 tap_ndc = vec2(2.0 * float(tap.x) * inverse_size.x - 1.0,
-                                  1.0 - 2.0 * float(tap.y) * inverse_size.y);
+        // At its pixel's centre, where its depth is. The game takes the corner: half a pixel up is
+        // more than Bias off a roof 110 m away at 1080 lines, nearer at fewer, and turns it black.
+        const vec2 tap_center = vec2(tap) + 0.5;
+        const vec2 tap_ndc = vec2(2.0 * tap_center.x * inverse_size.x - 1.0,
+                                  1.0 - 2.0 * tap_center.y * inverse_size.y);
         const vec3 v = vec3(inverse_projection.xy * tap_distance * tap_ndc - position.xy,
                             distance_to_eye - tap_distance);
         const float squared = dot(v, v);
