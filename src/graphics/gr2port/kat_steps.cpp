@@ -181,6 +181,27 @@ constexpr Hooks::Entry Fall{0x8ad730, 9, {0xc4, 0xe2, 0x79, 0x18, 0x05, 0xcb, 0x
 constexpr u32 LunarGround = 0xac;
 constexpr u32 InAir = 2;
 
+// FUN_00ce23d0, the push back and up after a partner's gravity kick lands, and nine more pushes of
+// partners. The speed is the push's time by its strength, each frame takes a fixed part off the
+// strength, and after a set time the last speed stays until the move ends.
+struct Push {
+    // cmp edx, [r14 + end]; jae held: edx is the push's time, in 1/75000 s.
+    VAddr window;
+    u8 end;
+    VAddr held;
+    // vsubss xmm0, xmm1, [r14 + part]
+    VAddr loss;
+    u8 part;
+};
+constexpr std::array Pushes{
+    Push{0xc5dba4, 0x34, 0xc5dd6f, 0xc5dd5b, 0x24}, Push{0xc60914, 0x34, 0xc60adf, 0xc60acb, 0x24},
+    Push{0xc61764, 0x34, 0xc6192f, 0xc6191b, 0x24}, Push{0xcc2208, 0x30, 0xcc2316, 0xcc2302, 0x20},
+    Push{0xcca8f4, 0x34, 0xccaabf, 0xccaaab, 0x24}, Push{0xccb844, 0x34, 0xccba0f, 0xccb9fb, 0x24},
+    Push{0xccd094, 0x34, 0xccd25f, 0xccd24b, 0x24}, Push{0xccf354, 0x34, 0xccf51f, 0xccf50b, 0x24},
+    Push{0xcd14a4, 0x34, 0xcd166f, 0xcd165b, 0x24}, Push{0xce23e4, 0x34, 0xce24f3, 0xce24df, 0x24},
+};
+constexpr u8 WindowBytes = 10;
+
 // The stubs.
 constexpr size_t StubBytes = 16384;
 
@@ -327,6 +348,45 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     }
     c.L(wall_rest_step);
     c.dd(std::bit_cast<u32>(WallRest));
+
+    Xbyak::Label half_frame;
+    for (const Push& push : Pushes) {
+        // The speed that stays is the one of the last 30 fps frame before the end, or of the frame
+        // closest to it. The game writes rax, rcx, r8 and xmm0 before it reads them.
+        const VAddr next = push.window + WindowBytes;
+        const u32 jump = static_cast<u32>(push.held - next);
+        const void* window = c.getCurr();
+        c.cmp(edx, dword[r14 + push.end]);
+        c.jae(code(push.held));
+        c.mov(r8d, edx);
+        c.mov(eax, dword[r14 + push.end]);
+        c.dec(eax);
+        c.xor_(edx, edx);
+        c.mov(ecx, WholeFrameTime);
+        c.div(ecx);
+        c.mov(eax, dword[r14 + push.end]);
+        c.sub(eax, edx);
+        c.vmovss(xmm0, dword[rip + half_frame]);
+        c.vmulss(xmm0, xmm0, dword[rip + code(FrameShare)]);
+        c.vcvttss2si(ecx, xmm0);
+        c.add(eax, ecx);
+        c.mov(edx, r8d);
+        c.cmp(edx, eax);
+        c.jae(code(push.held));
+        replace({push.window,
+                 WindowBytes,
+                 {0x41, 0x3b, 0x56, push.end, 0x0f, 0x83, static_cast<u8>(jump),
+                  static_cast<u8>(jump >> 8), 0x00, 0x00}},
+                window);
+
+        const void* loss = c.getCurr();
+        c.vmovss(xmm0, dword[r14 + push.part]);
+        c.vmulss(xmm0, xmm0, dword[rip + code(FrameShare)]);
+        c.vsubss(xmm0, xmm1, xmm0);
+        replace({push.loss, 6, {0xc4, 0xc1, 0x72, 0x5c, 0x46, push.part}}, loss);
+    }
+    c.L(half_frame);
+    c.dd(std::bit_cast<u32>(WholeFrameTime / 2.0f));
 
     const void* hop_fall = c.getCurr();
     Hooks::SaveRegisters(c);
