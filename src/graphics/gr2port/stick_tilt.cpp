@@ -14,6 +14,7 @@
 #include "core/recompiled/recompiled.h"
 #include "input/controller.h"
 
+#include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/stick_tilt.h"
@@ -38,6 +39,9 @@ constexpr Hooks::Entry ComicPage{0x17772a0, 6, Hooks::FramePrologue};
 constexpr u64 ComicReference = 0xb0;
 constexpr float ComicScale = 0.1f;
 constexpr float ComicLimitAngle = 0.0872664675f;
+// The part of its way to the stick that a page has left after a 30 fps frame. Unlike the menus, the
+// game does not ease a page's turn, and the mouse moves the stick only about 30 times a second.
+constexpr float ComicEaseLeft = 0.8f;
 
 // A comic page whose update ran this long ago still shows.
 using Clock = std::chrono::steady_clock;
@@ -122,10 +126,19 @@ u64 PS4_SYSV_ABI OnTilt(u64 input, u64 reset) {
 // The comic page's reference turns by the stick while its update runs, as the menu's does, so
 // full deflection reaches the page's limit. A reference the update sets itself stays.
 u64 PS4_SYSV_ABI OnComicPage(u64 page) {
+    static std::array<float, 2> stick{};
+    if (!ComicPageShown()) {
+        stick = {};
+    }
     g_comic_page_time.store(Clock::now().time_since_epoch().count(), std::memory_order_relaxed);
-    const auto stick = PadRightStick();
-    if ((stick[0] == 0.0f && stick[1] == 0.0f) || PadHasGyro()) {
+    if (PadHasGyro()) {
         return Core::Recompiled::Call(g_comic_page, page);
+    }
+    const auto target = PadRightStick();
+    const float share = Load<float>(g_module_base + FrameShare - Hooks::CodeBase);
+    const float left = std::pow(ComicEaseLeft, share > 0.0f ? share : 1.0f);
+    for (size_t i = 0; i < stick.size(); i++) {
+        stick[i] = target[i] + (stick[i] - target[i]) * left;
     }
     const float amount = std::sin(ComicLimitAngle) / ComicScale;
     const auto reference = Load<Quaternion>(page + ComicReference);
