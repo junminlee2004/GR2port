@@ -12,8 +12,8 @@ class CodeGenerator;
 }
 
 // The game steps its cloth (skirts, aprons, capes, scarves) once a frame, by amounts made for a
-// 30 fps frame. Here each step still runs for a whole 30 fps frame, from where the cloth and its
-// wearer were one such frame ago, and the cloth moves by the frame's share of what it changed.
+// 30 fps frame. Here each step still runs for a whole 30 fps frame, from where the cloth was one
+// such frame ago, so it hangs and swings as at 30 fps.
 namespace Gr2Port::ClothStep {
 
 /// Runs the steps of the game's cloth and scarves for the game step's time.

@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <array>
 #include <atomic>
 #include <bit>
+#include <cmath>
 #include <cstring>
 #include <mutex>
 #include <vector>
@@ -19,17 +21,40 @@ namespace Gr2Port::MotionEnds {
 
 namespace {
 
-// FUN_008f6430, for each motion of a layer: mov edx, [rcx + 0x3c] loads how many more times the
-// motion plays, 0 for once, and add eax, r15d adds the layer's step in ticks to the playhead in
-// eax. esi holds the motion's length in ticks, at least 1. The game writes r13d, xmm5 and xmm7
-// before it reads them again.
+// FUN_008f6430 for Kat and FUN_010fb570 for the other characters, for each motion of a layer:
+// mov edx, [rcx + 0x3c] loads how many more times the motion plays, 0 for once, and add eax, r15d
+// adds the layer's step in ticks to the playhead in eax. esi holds the motion's length in ticks, at
+// least 1. The game writes r13d, xmm5 and xmm7 before it reads them again. For the others these are
+// rbx, r12d and edi, and ecx, xmm4 and xmm6.
 constexpr Hooks::Entry Advance{0x8fb830, 6, {0x8b, 0x51, 0x3c, 0x44, 0x01, 0xf8}};
+constexpr Hooks::Entry OthersAdvance{0x10fb651, 6, {0x8b, 0x53, 0x3c, 0x44, 0x01, 0xe0}};
 
 constexpr float Half = 0.5f;
 constexpr float One = 1.0f;
 
-// The stub and its constants.
-constexpr size_t StubBytes = 128;
+// The three stubs and their constants.
+constexpr size_t StubBytes = 256;
+
+// FUN_013ce840, for each motion in a pose: its call of FUN_014eea30(time, pose, clip, skeleton).
+// rbx holds the motion, and [rbp - 0x178] where the pose's travel goes, 0 for a pose without it.
+constexpr Hooks::Entry PoseCall{0x13cec8f, 5, {0xe8, 0x9c, 0xfd, 0x11, 0x00}};
+constexpr VAddr SamplePose = 0x14eea30;
+constexpr s32 PoseTravel = 0x178;
+
+// void FUN_007a26a0(float time, float* joint, clip, skeleton, u16 track) reads one track of a clip:
+// a rotation, a place and a size, of four floats each.
+constexpr VAddr SampleTrack = 0x7a26a0;
+
+// In a clip: the offset, from its own place, of the extra data, which holds the travel's data. Each
+// starts with its tag, and the travel's track follows the second one.
+constexpr u64 ClipExtra = 0x54;
+constexpr u32 ExtraTag = 0x54413032;
+constexpr u32 TravelTag = 0x4c6f636f;
+
+// The ticks of a 30 fps frame.
+constexpr s32 FrameTicks = 100;
+// The frame rate patches' test for a first key that lies on its side.
+constexpr float LyingTurn = 0.7f;
 
 // bool FUN_013cdf30(float blend, player, u32 layer, u32 motion, s32 repeats, u32 flags): plays a
 // motion on a layer. The motion fades in over blend seconds of motion time while the layer's last
@@ -84,11 +109,16 @@ using PlayFunction = u64 PS4_SYSV_ABI (*)(float blend, u64 player, u64 layer, u6
                                           u64 repeats, u64 flags);
 using EventsEndedFunction = void PS4_SYSV_ABI (*)(u64 character, u64 motion);
 using StopFunction = void PS4_SYSV_ABI (*)(float fade, s32 sound);
+using PoseFunction = void PS4_SYSV_ABI (*)(float time, u64 pose, u64 clip, u64 skeleton);
+using TrackFunction = void PS4_SYSV_ABI (*)(float time, float* joint, u64 clip, u64 skeleton,
+                                            u64 track);
 
 VAddr g_module_base = 0;
 PlayFunction g_play = nullptr;
 EventsEndedFunction g_events_ended = nullptr;
 StopFunction g_stop = nullptr;
+PoseFunction g_sample_pose = nullptr;
+TrackFunction g_sample_track = nullptr;
 
 // The motion that last replaced an ended one at once on the first layer of Kat's motion player.
 std::atomic<u64> g_replacing{0};
@@ -226,48 +256,99 @@ u64 PS4_SYSV_ABI OnPlay(float blend, u64 player, u64 layer, u64 motion, u64 repe
     return played;
 }
 
+// Whether the clip has a travel track whose first key stands upright.
+bool StartsUpright(u64 clip, u64 skeleton) {
+    const u32 extra_offset = Load<u32>(clip + ClipExtra);
+    const u64 extra = clip + ClipExtra + extra_offset;
+    if (extra_offset == 0 || Load<u32>(extra) != ExtraTag) {
+        return false;
+    }
+    const u32 travel_offset = Load<u32>(extra + 4);
+    const u64 travel = extra + 4 + travel_offset;
+    if (travel_offset == 0 || Load<u32>(travel) != TravelTag) {
+        return false;
+    }
+    alignas(32) std::array<float, 12> joint;
+    Core::Recompiled::Call(g_sample_track, 0.0f, joint.data(), clip, skeleton,
+                           u64{Load<u16>(travel + 4)});
+    return std::abs(joint[0]) <= LyingTurn;
+}
+
+// The frame rate patches pose a motion's first 30 fps frame as its end, since some motions' first
+// keys are not poses. A pose that moves its character then moves it a whole such frame at once.
+void PS4_SYSV_ABI OnPose(float time, u64 pose, u64 clip, u64 skeleton, u64 motion, u64 travel) {
+    const s32 playhead = Load<s32>(motion + MotionPlayhead);
+    if (travel != 0 && playhead > 0 && playhead < FrameTicks && StartsUpright(clip, skeleton)) {
+        time = static_cast<float>(playhead) * TickSeconds;
+    }
+    Core::Recompiled::Call(g_sample_pose, time, pose, clip, skeleton);
+}
+
 } // namespace
 
 void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     const auto code = [module_base](VAddr address) { return Hooks::Code(module_base, address); };
     if (capacity - c.getSize() < StubBytes) {
-        LOG_ERROR(Render_Vulkan, "GR2port: no room for the hook of the motions' ends");
+        LOG_ERROR(Render_Vulkan, "GR2port: no room for the hooks of the motions' ends");
         return;
     }
-    Xbyak::Label game_step, half, one;
-    const void* advance = c.getCurr();
-    const u8* next = code(Advance.address + Advance.size);
-    c.mov(edx, dword[rcx + 0x3c]);
-    c.test(edx, edx);
-    c.jne(game_step);
-    c.test(r15d, r15d);
-    c.jle(game_step);
-    c.mov(r13d, esi);
-    c.sub(r13d, eax);
-    c.jle(game_step);
+    Xbyak::Label half, one;
     // The steps left at about the game step, at least 1, and the rest of the motion split into
     // that many.
-    c.vcvtsi2ss(xmm5, xmm5, r13d);
-    c.vcvtsi2ss(xmm7, xmm7, r15d);
-    c.vdivss(xmm7, xmm5, xmm7);
-    c.vaddss(xmm7, xmm7, dword[rip + half]);
-    c.vroundss(xmm7, xmm7, xmm7, 1);
-    c.vmaxss(xmm7, xmm7, dword[rip + one]);
-    c.vdivss(xmm5, xmm5, xmm7);
-    c.vaddss(xmm5, xmm5, dword[rip + half]);
-    c.vcvttss2si(r13d, xmm5);
-    c.add(eax, r13d);
-    c.jmp(next);
-    c.L(game_step);
-    c.add(eax, r15d);
-    c.jmp(next);
+    const auto split_rest = [&](const Hooks::Entry& entry, const Xbyak::Reg64& motion,
+                                const Xbyak::Reg32& length, const Xbyak::Reg32& step,
+                                const Xbyak::Reg32& rest, const Xbyak::Xmm& ticks,
+                                const Xbyak::Xmm& steps) {
+        Xbyak::Label game_step;
+        const void* stub = c.getCurr();
+        const u8* next = code(entry.address + entry.size);
+        c.mov(edx, dword[motion + MotionRepeats]);
+        c.test(edx, edx);
+        c.jne(game_step);
+        c.test(step, step);
+        c.jle(game_step);
+        c.mov(rest, length);
+        c.sub(rest, eax);
+        c.jle(game_step);
+        c.vcvtsi2ss(ticks, ticks, rest);
+        c.vcvtsi2ss(steps, steps, step);
+        c.vdivss(steps, ticks, steps);
+        c.vaddss(steps, steps, dword[rip + half]);
+        c.vroundss(steps, steps, steps, 1);
+        c.vmaxss(steps, steps, dword[rip + one]);
+        c.vdivss(ticks, ticks, steps);
+        c.vaddss(ticks, ticks, dword[rip + half]);
+        c.vcvttss2si(rest, ticks);
+        c.add(eax, rest);
+        c.jmp(next);
+        c.L(game_step);
+        c.add(eax, step);
+        c.jmp(next);
+        return stub;
+    };
+    const void* advance = split_rest(Advance, rcx, esi, r15d, r13d, xmm5, xmm7);
+    const void* others_advance = split_rest(OthersAdvance, rbx, edi, r12d, ecx, xmm4, xmm6);
+    const void* pose = c.getCurr();
+    c.mov(rcx, rbx);
+    c.mov(r8, ptr[rbp - PoseTravel]);
+    c.mov(rax, reinterpret_cast<u64>(&OnPose));
+    c.call(rax);
+    c.jmp(code(PoseCall.address + PoseCall.size));
     c.L(half);
     c.dd(std::bit_cast<u32>(Half));
     c.L(one);
     c.dd(std::bit_cast<u32>(One));
-    if (Hooks::Replace(module_base, Advance, c, capacity, advance) != Hooks::Result::Hooked) {
+    if (Hooks::Replace(module_base, Advance, c, capacity, advance) != Hooks::Result::Hooked ||
+        Hooks::Replace(module_base, OthersAdvance, c, capacity, others_advance) !=
+            Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the motions' advance is not the expected code");
+        return;
+    }
+    g_sample_pose = reinterpret_cast<PoseFunction>(module_base + SamplePose - Hooks::CodeBase);
+    g_sample_track = reinterpret_cast<TrackFunction>(module_base + SampleTrack - Hooks::CodeBase);
+    if (Hooks::Replace(module_base, PoseCall, c, capacity, pose) != Hooks::Result::Hooked) {
+        LOG_ERROR(Render_Vulkan, "GR2port: the motions' poses are not the expected code");
         return;
     }
     g_module_base = module_base;

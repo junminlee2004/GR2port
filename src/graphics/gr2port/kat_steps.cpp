@@ -67,6 +67,20 @@ constexpr std::array Steps{
     // FUN_0088cbd0, the Lunar Style kick: the point she aims at follows the target:
     // vbroadcastss xmm2, [rcx + rax * 4].
     Step{{0x88cd26, 6, {0xc4, 0xe2, 0x79, 0x18, 0x14, 0x81}}, 2, Kind::Taken},
+    // FUN_00d24320, a partner such as Raven coasts after a move, as after her rise before a kick:
+    // the part of the speed that a frame takes, vmovss xmm0, [rdi + 0x20]. Its share in proportion
+    // to the frame's time keeps the way she coasts the same.
+    Step{{0xd24320, 5, {0xc5, 0xfa, 0x10, 0x47, 0x20}}, 0, Kind::Added},
+    // FUN_00cb1310, FUN_00cb2470, FUN_00cbbc00 and FUN_01126190, a partner's kicks: the part of the
+    // way that a frame turns the kick toward its target: vmovss xmm0, [r13 + 0x20],
+    // [r12 + 0x20], [rbx + 0x20] and [r12 + 0x20].
+    Step{{0xcb1aa1, 6, {0xc4, 0xc1, 0x7a, 0x10, 0x45, 0x20}}, 0, Kind::Taken},
+    Step{{0xcb289f, 7, {0xc4, 0xc1, 0x7a, 0x10, 0x44, 0x24, 0x20}}, 0, Kind::Taken},
+    Step{{0xcbbecf, 5, {0xc5, 0xfa, 0x10, 0x43, 0x20}}, 0, Kind::Taken},
+    Step{{0x11265bf, 7, {0xc4, 0xc1, 0x7a, 0x10, 0x44, 0x24, 0x20}}, 0, Kind::Taken},
+    // FUN_00c72e40, a partner's kick beside Kat: the part of a push that moves her in a frame:
+    // vbroadcastss xmm1, [rcx + rax * 4].
+    Step{{0xc73781, 6, {0xc4, 0xe2, 0x79, 0x18, 0x0c, 0x81}}, 1, Kind::Added},
 };
 
 // These load a step of one frame from a constant, into xmm0.
@@ -104,6 +118,17 @@ constexpr std::array ConstantFactors{
     ConstantFactor{
         {{0x901844, 8, {0xc5, 0xf8, 0x59, 0x05, 0xf4, 0x47, 0xf4, 0x00}}, 0x1846040, Kind::Taken},
         3},
+    // FUN_00c6e470, FUN_00c7b5a0 and FUN_00c72e40, a partner's kicks beside Kat: her speed, and in
+    // the last the push, fade: vmulps xmm0, xmm0, [0.95], twice, and [0.9].
+    ConstantFactor{
+        {{0xc6f4dc, 8, {0xc5, 0xf8, 0x59, 0x05, 0xcc, 0x78, 0xbf, 0x00}}, 0x1866db0, Kind::Kept},
+        1},
+    ConstantFactor{
+        {{0xc7c55f, 8, {0xc5, 0xf8, 0x59, 0x05, 0xb9, 0xb4, 0xbe, 0x00}}, 0x1867a20, Kind::Kept},
+        1},
+    ConstantFactor{
+        {{0xc7378b, 8, {0xc5, 0xf8, 0x59, 0x05, 0xed, 0x3a, 0xbf, 0x00}}, 0x1867280, Kind::Kept},
+        1},
 };
 
 // FUN_0159edc0, FUN_015bc640 and FUN_015c8ab0, Kat in the air against a wall too steep to stand on:
@@ -157,7 +182,7 @@ constexpr u32 LunarGround = 0xac;
 constexpr u32 InAir = 2;
 
 // The stubs.
-constexpr size_t StubBytes = 8192;
+constexpr size_t StubBytes = 16384;
 
 VAddr g_module_base = 0;
 
@@ -313,7 +338,8 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     replace(HopFall, hop_fall);
 
     if (!hooked) {
-        LOG_ERROR(Render_Vulkan, "GR2port: the steps of Kat's moves are not the expected code");
+        LOG_ERROR(Render_Vulkan,
+                  "GR2port: the steps of Kat's and her partners' moves are not the expected code");
     }
 }
 

@@ -16,15 +16,16 @@ class CodeGenerator;
 // it. On each game step FUN_011283f0 also gives the crow an impulse toward the point, as large as
 // the distance up to a limit, 0.3 while the crow circles. At 120 fps the point circles 4 times as
 // fast as at 30 fps and the crow's pull is 4 times as strong, so the crow flies in tight circles.
+// FUN_01127350 pulls it the same way to the ground, and FUN_0112ae40 to a joint of its owner.
 // The crow lands once the player has stood still for 6 seconds and flies up again when the player
 // moves: FUN_0112c0d0 counts the time the player stands still and starts the count again when the
 // player moved 0.05 or more since the last game step. At 120 fps that takes 4 times the speed, so
 // the crow lands and stays down while the player floats or walks slowly. The stubs here multiply
-// the angle, the impulse and the distance by the game step's time in 30 fps frames, which is 1 at
+// the angle, the impulses and the distance by the game step's time in 30 fps frames, which is 1 at
 // 30 fps.
 namespace Gr2Port::CrowCircle {
 
-/// Hooks the turn, the pull and the test of the player's move.
+/// Hooks the turn, the pulls and the test of the player's move.
 void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 } // namespace Gr2Port::CrowCircle
