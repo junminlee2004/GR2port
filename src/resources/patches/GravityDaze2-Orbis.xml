@@ -21532,6 +21532,13 @@
             <Line Type="bytes" Address="0x010e87e0" Value="b001c3"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock All Furniture" Category="Cheats and unlocks" Note="All 39 pieces of furniture can be placed in Kat's pipe house while this is on. The save does not count them as owned: missions and treasure chests still give theirs, and turning this off brings back your own list. Pieces already placed stay in the house, so swap them out before turning this off. The Pipe Coordinator trophy, for 9 types placed, is held back while this is on." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x00bbfd3c" Value="909090909090"/>
+            <Line Type="bytes" Address="0x011c352f" Value="909090909090"/>
+            <Line Type="bytes" Address="0x011c4054" Value="90e982000000"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Unlock all Dusty Token rewards" Category="Cheats and unlocks" Note="Gives every Dusty Token reward (Upside-Down Man and Traffic Cone photo items, Salute and You There gestures, Work Clothes, School Uniform 1.0 and Shifter 1.0 costumes, Miner's Technique, Fisherman's Recipe and Unlimited Potential talismans) the next time you are in free roam, without changing the Dusty Token count. Each reward arrives once, with its announcement, and stays after the game saves. The Statistics checklist still ticks rewards by token count." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x011792eb" Value="0f8d342c7300"/>
