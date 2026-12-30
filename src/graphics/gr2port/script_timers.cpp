@@ -12,10 +12,12 @@
 #include <xbyak/xbyak.h>
 
 #include "common/logging/log.h"
+#include "core/game_check/game_patches.h"
 #include "graphics/gr2port/game_clock.h"
 #include "graphics/gr2port/game_memory.h"
 #include "graphics/gr2port/growable_table.h"
 #include "graphics/gr2port/hooks.h"
+#include "graphics/gr2port/menu_kit.h"
 #include "graphics/gr2port/script_timers.h"
 #include "graphics/gr2port/settings.h"
 
@@ -77,6 +79,36 @@ constexpr std::array Timers{
     Timer{{708, 777, 111}, "des_point", 0.002},
     Timer{{708, 777, 111}, "des_point", 0.003},
 };
+
+// Fn_challengeStart of ChallengeCommon.lua, which starts every challenge. The story missions call
+// the same countdown from functions of their own.
+constexpr ScriptFunction ChallengeStart{1596, 1664, 84};
+
+// The seconds these tasks of a challenge wait before they show its counters, as long as the
+// countdown takes to reach "Start".
+constexpr std::array CountdownWaits{
+    // ChallengeCommon.lua, Fn_counterViewDelay's task: the timer and the score.
+    Timer{{1406, 1409, 7}, "Fn_counterView", 3.0},
+    // cm11.lua: the caution meter.
+    Timer{{745, 753, 19}, "RAC_CautionLevel", 3.0},
+};
+
+// int FUN_011c0890(lua_State*): the scripts' countDownStart, which plays the countdown.
+constexpr Hooks::Entry CountDownStart{0x11c0890, 6, Hooks::FramePrologue};
+
+// The countdown, which a pointer's target holds: its clip, the node and the index of its animation,
+// what it plays and the 30 fps frames it has counted. It beeps at 0, 30 and 60 and plays the sound
+// of "Start" at StartSound. The animation covers its "1" just before StartShown, in seconds.
+constexpr VAddr CountdownHolder = 0x1eed5f0;
+constexpr u64 HeldCountdown = 0x8;
+constexpr u64 CountdownClip = 0x10;
+constexpr u64 CountdownNode = 0x1c;
+constexpr u64 CountdownAnimation = 0x20;
+constexpr u64 CountdownPlays = 0x34;
+constexpr u64 CountdownFrames = 0x40;
+constexpr u32 PlaysStart = 0;
+constexpr u32 StartSound = 90;
+constexpr float StartShown = 95.0f / 30.0f;
 
 // The step constant of a loaded timer function.
 struct Loaded {
@@ -253,6 +285,7 @@ std::mutex g_mutex;
 std::vector<Loaded> g_loaded;
 bool g_counts_hooked = false;
 bool g_frame_share = false;
+bool g_skip_countdown = false;
 // Grown under g_mutex; the hooks read them without it.
 std::atomic<u32> g_stepped_count{0};
 GrowableTable<Stepped, 16> g_stepped;
@@ -443,6 +476,14 @@ void PS4_SYSV_ABI OnLoaded(u32, const Hooks::Arguments* arguments, u64) {
             g_loaded.push_back({function, constant, timer.step});
         }
     }
+    if (g_skip_countdown) {
+        for (const Timer& wait : CountdownWaits) {
+            double* const seconds = wait.script == named ? StepConstant(function, wait) : nullptr;
+            if (seconds != nullptr) {
+                *seconds = 0.0;
+            }
+        }
+    }
 }
 
 void PS4_SYSV_ABI OnFree(u32, const Hooks::Registers* registers, u64) {
@@ -485,6 +526,28 @@ u64 CalledFunction(u64 call) {
 
 u64 NextInstruction(u64 call, u64 function) {
     return (Load<u64>(call + CallNextInstruction) - Load<u64>(function + Code)) / sizeof(u32);
+}
+
+// After each start of the countdown: a challenge's goes on from "Start".
+void PS4_SYSV_ABI OnCountDownStart(u32, const Hooks::Arguments* arguments, u64) {
+    const u64 caller = ScriptCall(arguments->rdi);
+    if (caller == 0 || Identify(CalledFunction(caller)) != ChallengeStart) {
+        return;
+    }
+    const VAddr countdown =
+        Load<VAddr>(Load<VAddr>(g_base + CountdownHolder - Hooks::CodeBase) + HeldCountdown);
+    const u64 clip = Load<u64>(countdown + CountdownClip);
+    // The game leaves a countdown that still plays alone.
+    if (clip == 0 || Load<u32>(countdown + CountdownPlays) != PlaysStart ||
+        Load<u32>(countdown + CountdownFrames) != 0) {
+        return;
+    }
+    using PlayFunction =
+        bool PS4_SYSV_ABI (*)(float speed, float start, u64 clip, u32 node, u32 animation);
+    MenuKit::Call<PlayFunction>(MenuKit::Play)(1.0f / 30.0f, StartShown, clip,
+                                               Load<u32>(countdown + CountdownNode),
+                                               Load<u32>(countdown + CountdownAnimation));
+    *reinterpret_cast<u32*>(countdown + CountdownFrames) = StartSound;
 }
 
 void WritePosition(VAddr object, const Position& position) {
@@ -649,6 +712,13 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_base = module_base;
     // At the game's own 30 fps the timers keep their stock steps.
     g_frame_share = Settings::Get().game.frame_rate != 30;
+    if (GamePatches::IsEnabled(GamePatches::SkipCountdownPatch)) {
+        g_skip_countdown = Hooks::Hooked(
+            Hooks::ObserveReturn(module_base, CountDownStart, c, capacity, &OnCountDownStart, 0));
+        if (!g_skip_countdown) {
+            LOG_ERROR(Render_Vulkan, "GR2port: the countdown is not the expected code");
+        }
+    }
     const Hooks::Result loaded =
         Hooks::ObserveReturn(module_base, LoadFunction, c, capacity, &OnLoaded, 0);
     if (!Hooks::Hooked(loaded)) {

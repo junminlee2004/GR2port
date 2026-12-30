@@ -16,7 +16,8 @@ class CodeGenerator;
 // becomes its value times the game step in thirtieths of a second.
 namespace Gr2Port::ScriptTimers {
 
-/// Hooks the game's Lua function loader and its release of a function.
+/// Hooks the game's Lua function loader and its release of a function, and with SkipCountdownPatch
+/// the countdown.
 void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Once a frame, any thread: gives every loaded timer's constant the frame's value.

@@ -123,6 +123,8 @@ inline constexpr std::string_view EpisodeSelectPatch = "Episode Select (All Comp
 /// select, and turns on DebugPrintPatch.
 inline constexpr std::string_view EpisodeSelectGranularPatch = "Episode Select (Granular)";
 inline constexpr std::string_view DebugPrintPatch = "Print+DebugPrint Fixes";
+/// Starts each challenge at "Start", without the 3-2-1 before it (ScriptTimers).
+inline constexpr std::string_view SkipCountdownPatch = "Skip Challenge Countdown";
 
 /// The game's slots: 0 the auto save, 1 to 19 Game Data, 20 its settings, 21 asks for the newest
 /// save. Game Data past the 19th takes FirstExtraSaveSlot to LastSaveSlot, 99 saves in all.
