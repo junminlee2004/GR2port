@@ -17,7 +17,7 @@ class CodeGenerator;
 namespace Gr2Port::ScriptTimers {
 
 /// Hooks the game's Lua function loader and its release of a function, and with SkipCountdownPatch
-/// the countdown.
+/// the countdown. The loader's hook also lets the world close while a photo ghost is being made.
 void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
 /// Once a frame, any thread: gives every loaded timer's constant the frame's value.

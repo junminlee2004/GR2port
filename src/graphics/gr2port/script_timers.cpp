@@ -32,11 +32,14 @@ constexpr Hooks::Entry LoadFunction{0x79b3e0, 6, Hooks::FramePrologue};
 // void luaF_freeproto(lua_State*, Proto*).
 constexpr Hooks::Entry FreeFunction{0x78c4b0, 6, Hooks::FramePrologueR14};
 
-// A Lua function: its constants, their count, its instruction count and its first and last line.
+// A Lua function: its constants, the functions inside it, the count of both, its instruction count
+// and its first and last line.
 constexpr u64 Constants = 0x10;
 constexpr u64 Code = 0x18;
+constexpr u64 Functions = 0x20;
 constexpr u64 ConstantCount = 0x54;
 constexpr u64 CodeSize = 0x58;
+constexpr u64 FunctionCount = 0x60;
 constexpr u64 FirstLine = 0x68;
 constexpr u64 LastLine = 0x6c;
 
@@ -92,6 +95,32 @@ constexpr std::array CountdownWaits{
     // cm11.lua: the caution meter.
     Timer{{745, 753, 19}, "RAC_CautionLevel", 3.0},
 };
+
+// photoghostmanager2.lua, and its function that removes the figure of another player's photo. The
+// function first waits for the task that makes the figure. When the world closes, the script ends
+// that task, then calls the function: the wait would never end, and the world would never close.
+constexpr ScriptFunction GhostScript{0, 0, 108};
+constexpr ScriptFunction GhostRemoval{339, 392, 91};
+constexpr u32 GhostRemovalIndex = 5;
+constexpr std::string_view GhostScriptEnds = "_exit_sandbox";
+
+// An instruction of a script function, as the script has it and as it runs here.
+struct Rewrite {
+    u32 pc;
+    u32 script;
+    u32 rewritten;
+};
+
+// Each pass of the wait first checks GhostScriptEnds and leaves the wait once it is set. The check
+// takes the place of a debug message in an early return, and of the message's constant.
+constexpr std::array GhostWait{
+    Rewrite{3, 0x00408086, 0x0080001f},  // The early return.
+    Rewrite{4, 0x0000c0c1, 0x0040c086},  // Gets the global the constant names.
+    Rewrite{5, 0x0100409d, 0x0000409b},  // Tests it,
+    Rewrite{6, 0x0080001f, 0x80018017},  // and jumps past the wait when it is set.
+    Rewrite{13, 0x7ffe4017, 0x7ffd4017}, // The wait's jump back, now to the check.
+};
+constexpr u32 GhostMessageConstant = 3;
 
 // int FUN_011c0890(lua_State*): the scripts' countDownStart, which plays the countdown.
 constexpr Hooks::Entry CountDownStart{0x11c0890, 6, Hooks::FramePrologue};
@@ -454,9 +483,39 @@ void AddFrameCount(u64 function, const ScriptFunction& named) {
     }
 }
 
+void EndGhostWait(u64 script) {
+    if (Load<u32>(script + FunctionCount) <= GhostRemovalIndex) {
+        return;
+    }
+    const u64 removal = Load<u64>(Load<u64>(script + Functions) + GhostRemovalIndex * sizeof(u64));
+    u32* const code = Load<u32*>(removal + Code);
+    if (Identify(removal) != GhostRemoval ||
+        !std::ranges::all_of(GhostWait, [code](const Rewrite& rewrite) {
+            return code[rewrite.pc] == rewrite.script;
+        })) {
+        return;
+    }
+    const u64 constants = Load<u64>(script + Constants);
+    for (u32 i = 0; i < Load<u32>(script + ConstantCount); i++) {
+        const u64 constant = constants + i * ConstantBytes;
+        if (!IsString(constant, GhostScriptEnds)) {
+            continue;
+        }
+        std::memcpy(Load<u8*>(removal + Constants) + GhostMessageConstant * ConstantBytes,
+                    reinterpret_cast<const void*>(constant), ConstantBytes);
+        for (const Rewrite& rewrite : GhostWait) {
+            code[rewrite.pc] = rewrite.rewritten;
+        }
+        return;
+    }
+}
+
 void PS4_SYSV_ABI OnLoaded(u32, const Hooks::Arguments* arguments, u64) {
     const u64 function = arguments->rsi;
     const ScriptFunction named = Identify(function);
+    if (named == GhostScript) {
+        EndGhostWait(function);
+    }
     if (g_counts_hooked) {
         AddFrameCount(function, named);
     }
