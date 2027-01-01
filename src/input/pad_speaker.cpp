@@ -17,12 +17,14 @@
 #include <thread>
 #include <vector>
 
+#include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_hidapi.h>
 #include <SDL3/SDL_stdinc.h>
 #include <opus.h>
 
 #include "common/logging/log.h"
+#include "common/polyfill_thread.h"
 #include "common/singleton.h"
 #include "common/thread.h"
 #include "core/core_settings.h"
@@ -42,28 +44,44 @@ enum class Model { DualShock4, DualSense };
 /// Input past 100 ms at 48 kHz drops its oldest samples, so the pad keeps time with the picture.
 constexpr size_t MaxBuffered = 4800;
 
+struct Lane;
+/// Plays a wired pad's sound on its headphone jack, the pad's own default, or on its speaker.
+void Route(Lane& lane, bool headphones);
+
 struct Lane {
-    Lane(SDL_Gamepad* pad_, Model model_, SDL_hid_device* hid_)
-        : pad{pad_}, model{model_}, hid{hid_} {}
+    Lane(SDL_Gamepad* pad_, Model model_, bool wired_, SDL_hid_device* hid_)
+        : pad{pad_}, model{model_}, wired{wired_}, hid{hid_} {}
 
     ~Lane() {
         if (thread.joinable()) {
             thread.request_stop();
             thread.join();
         }
+        if (headphones == false && SDL_GamepadConnected(pad)) {
+            Route(*this, true);
+        }
+        SDL_DestroyAudioStream(stream);
         SDL_hid_close(hid);
     }
 
     SDL_Gamepad* const pad;
     const Model model;
-    SDL_hid_device* const hid;
+    /// Whether the sound goes to the pad's audio device. TakeCable changes it and hid.
+    std::atomic<bool> wired;
+    SDL_hid_device* hid;
     /// Guarded by the registry's mutex.
     bool streaming = false;
     std::atomic<bool> failed{false};
     std::jthread thread;
 
+    /// A wired pad's audio device, 0 for none, and its last Route.
+    SDL_AudioDeviceID device = 0;
+    std::optional<bool> headphones;
+
     /// Guards the members below it, which the stream thread reads.
     std::mutex mutex;
+    /// The stream on a wired pad's audio device.
+    SDL_AudioStream* stream = nullptr;
     /// Mono input at 48 kHz, oldest first.
     std::vector<float> samples;
     /// DualShock 4 report bytes: rumble at bytes 6 and 7, and the lightbar once known.
@@ -89,10 +107,9 @@ Registry& GetRegistry() {
     return *registry;
 }
 
-std::optional<Model> WirelessSonyModel(SDL_Gamepad* pad) {
+std::optional<Model> SonyModel(SDL_Gamepad* pad) {
     constexpr u16 SonyVendor = 0x054C;
-    if (SDL_GetGamepadConnectionState(pad) != SDL_JOYSTICK_CONNECTION_WIRELESS ||
-        SDL_GetGamepadVendor(pad) != SonyVendor) {
+    if (SDL_GetGamepadVendor(pad) != SonyVendor) {
         return std::nullopt;
     }
     switch (SDL_GetGamepadProduct(pad)) {
@@ -105,6 +122,37 @@ std::optional<Model> WirelessSonyModel(SDL_Gamepad* pad) {
     default:
         return std::nullopt;
     }
+}
+
+/// The hexadecimal digits of a pad's Bluetooth address, which SDL and the system separate
+/// differently.
+template <typename Char>
+std::string AddressDigits(const Char* address) {
+    std::string digits;
+    for (; address && *address; ++address) {
+        if (const auto c = static_cast<u32>(*address); c < 0x80 && std::isxdigit(c)) {
+            digits += static_cast<char>(std::tolower(c));
+        }
+    }
+    return digits;
+}
+
+/// The HID path of the Bluetooth link that a pad keeps when its cable is plugged in, empty without
+/// one. SDL reads the pad by cable then, but while the link is up a DualShock 4's speaker plays
+/// only what comes over it.
+std::string BluetoothPath(SDL_Gamepad* pad) {
+    std::string path;
+    const std::string address = AddressDigits(SDL_GetGamepadSerial(pad));
+    SDL_hid_device_info* const devices =
+        SDL_hid_enumerate(SDL_GetGamepadVendor(pad), SDL_GetGamepadProduct(pad));
+    for (const SDL_hid_device_info* device = devices; device; device = device->next) {
+        if (device->bus_type == SDL_HID_API_BUS_BLUETOOTH && !address.empty() &&
+            AddressDigits(device->serial_number) == address) {
+            path = device->path;
+        }
+    }
+    SDL_hid_free_enumeration(devices);
+    return path;
 }
 
 #if defined(__linux__) && !defined(__ANDROID__)
@@ -138,16 +186,32 @@ bool IsBluetoothAddress(std::string_view phys) {
 }
 #endif
 
-/// The pad speaker port plays on the pad while its output device is the default one.
-bool PlaysOnPad() {
-    const std::string device = CoreSettings.GetAudioBackend() == AudioBackend::OpenAL
-                                   ? CoreSettings.GetOpenALPadSpkOutputDevice()
-                                   : CoreSettings.GetSDLPadSpkOutputDevice();
-    return device.empty() || device == "Default Device";
+/// The output device chosen for the pad speaker port.
+std::string ChosenDevice() {
+    return CoreSettings.GetAudioBackend() == AudioBackend::OpenAL
+               ? CoreSettings.GetOpenALPadSpkOutputDevice()
+               : CoreSettings.GetSDLPadSpkOutputDevice();
+}
+
+/// Whether an audio device's name is a wired pad's. Windows calls a DualShock 4 "Headset Earphone
+/// (2- Wireless Controller)", with a number that changes with the USB port. In Linux's list of USB
+/// devices it is "DualShock 4".
+bool IsPadDevice(Model model, std::string_view name) {
+    const bool dual_sense = name.contains("DualSense");
+    if (model == Model::DualSense) {
+        return dual_sense;
+    }
+    return !dual_sense && !name.contains("Xbox") &&
+           (name.contains("Wireless Controller") || name.contains("DualShock 4"));
+}
+
+/// The port plays on the pad while its output device is the default one or the pad's own.
+bool PlaysOnPad(const Lane& lane, std::string_view device) {
+    return device.empty() || device == "Default Device" || IsPadDevice(lane.model, device);
 }
 
 bool TakesEffects(const Lane& lane) {
-    return lane.model == Model::DualShock4 && lane.streaming && !lane.failed;
+    return lane.model == Model::DualShock4 && !lane.wired && lane.streaming && !lane.failed;
 }
 
 /// Bluetooth output reports end in a CRC-32 of the HID header byte 0xA2 and the report.
@@ -233,7 +297,6 @@ void DualShock4Audio(std::array<u8, 462>& report, SbcEncoder& encoder,
 }
 
 void RunDualShock4(Lane& lane, const std::stop_token& stop) {
-    Common::SetCurrentThreadName("GR2port:PadSpeaker");
     constexpr auto Period = std::chrono::milliseconds(16);
     SbcEncoder encoder;
     std::array<float, 768> input{};
@@ -282,16 +345,44 @@ void RunDualShock4(Lane& lane, const std::stop_token& stop) {
     }
 }
 
-/// Routes the DualSense's audio to its speaker through SDL's effects report.
-void RouteDualSenseToSpeaker(SDL_Gamepad* pad) {
+/// Routes the DualSense's audio to its speaker or its headphones through SDL's effects report.
+void RouteDualSense(SDL_Gamepad* pad, bool headphones) {
     std::array<u8, 47> effects{};
-    effects[0] = 0xA0;  // speaker volume and audio path are set
-    effects[1] = 0x80;  // speaker preamp is set
-    effects[5] = 0x64;  // speaker volume
-    effects[7] = 0x30;  // audio path: speaker
-    effects[37] = 0x03; // speaker preamp gain
+    effects[0] = 0x80; // audio path is set: headphones
+    if (!headphones) {
+        effects[0] = 0xA0;  // speaker volume and audio path are set
+        effects[1] = 0x80;  // speaker preamp is set
+        effects[5] = 0x64;  // speaker volume
+        effects[7] = 0x30;  // audio path: speaker
+        effects[37] = 0x03; // speaker preamp gain
+    }
     if (!SDL_SendGamepadEffect(pad, effects.data(), static_cast<int>(effects.size()))) {
         LOG_WARNING(Input, "DualSense speaker route failed: {}", SDL_GetError());
+    }
+}
+
+/// Routes a wired DualShock 4's audio to its speaker or its headphones with feature report 0xE0.
+/// Report 0x05 sets its speaker volume.
+void RouteDualShock4(SDL_hid_device* hid, bool headphones) {
+    constexpr u8 Headphones = 0;
+    constexpr u8 Speaker = 3;
+    const std::array<u8, 3> route{0xE0, 0x00, headphones ? Headphones : Speaker};
+    std::array<u8, 32> volume{};
+    volume[0] = 0x05;
+    volume[1] = 0x80;  // speaker volume is set
+    volume[22] = 0x4F; // speaker volume, the pad's top step
+    if (SDL_hid_send_feature_report(hid, route.data(), route.size()) < 0 ||
+        SDL_hid_write(hid, volume.data(), volume.size()) < 0) {
+        LOG_WARNING(Input, "DualShock 4 speaker route failed: {}", SDL_GetError());
+    }
+}
+
+void Route(Lane& lane, bool headphones) {
+    lane.headphones = headphones;
+    if (lane.model == Model::DualShock4) {
+        RouteDualShock4(lane.hid, headphones);
+    } else {
+        RouteDualSense(lane.pad, headphones);
     }
 }
 
@@ -313,7 +404,6 @@ void DualSenseAudio(std::array<u8, 334>& report, const std::array<u8, 200>& opus
 }
 
 void RunDualSense(Lane& lane, const std::stop_token& stop) {
-    Common::SetCurrentThreadName("GR2port:PadSpeaker");
     // One report each 512 samples at 48 kHz, which the pad plays as one 480-sample frame: each
     // tick's input is pressed into 480 samples to keep its pitch.
     constexpr auto Period = std::chrono::nanoseconds(32'000'000) / 3;
@@ -371,25 +461,122 @@ void RunDualSense(Lane& lane, const std::stop_token& stop) {
     }
 }
 
+/// The pad's own audio device, 0 while the system lists none. Of two pads of one model, the one
+/// whose device is chosen goes first.
+SDL_AudioDeviceID FindDevice(Model model, std::string_view chosen) {
+    int count = 0;
+    SDL_AudioDeviceID* const devices = SDL_GetAudioPlaybackDevices(&count);
+    SDL_AudioDeviceID found = 0;
+    for (int i = 0; i < count; ++i) {
+        const char* const name = SDL_GetAudioDeviceName(devices[i]);
+        if (name && IsPadDevice(model, name) && (found == 0 || chosen.ends_with(name))) {
+            found = devices[i];
+        }
+    }
+    SDL_free(devices);
+    return found;
+}
+
+/// Opens a mono 48 kHz stream on a wired pad's audio device. The device is never closed: after the
+/// system's default output changes, SDL would go on mixing from a closed device's freed memory.
+SDL_AudioStream* OpenStream(SDL_AudioDeviceID device) {
+    constexpr SDL_AudioSpec Mono{SDL_AUDIO_F32, 1, 48000};
+    SDL_AudioStream* const stream = SDL_CreateAudioStream(&Mono, &Mono);
+    const SDL_AudioDeviceID opened = SDL_OpenAudioDevice(device, nullptr);
+    if (!stream || opened == 0 || !SDL_BindAudioStream(opened, stream)) {
+        LOG_WARNING(Input, "Pad speaker device failed: {}", SDL_GetError());
+        SDL_DestroyAudioStream(stream);
+        return nullptr;
+    }
+    LOG_INFO(Input, "Pad speaker sound plays on {}", SDL_GetAudioDeviceName(device));
+    return stream;
+}
+
+/// Keeps a wired pad's sound on the pad's audio device, which comes and goes apart from the pad,
+/// and on its speaker while no headphones are plugged into the pad.
+void Follow(Lane& lane, std::string_view chosen) {
+    if (const SDL_AudioDeviceID device = FindDevice(lane.model, chosen); device != lane.device) {
+        SDL_AudioStream* stream = device != 0 ? OpenStream(device) : nullptr;
+        {
+            std::scoped_lock lock{lane.mutex};
+            std::swap(lane.stream, stream);
+        }
+        SDL_DestroyAudioStream(stream);
+        lane.device = device;
+        lane.headphones.reset();
+    }
+    if (lane.device == 0) {
+        return;
+    }
+    // The newest of the pad's input reports tells whether headphones are plugged in.
+    std::array<u8, 64> report{};
+    bool headphones = lane.headphones.value_or(false);
+    while (SDL_hid_read_timeout(lane.hid, report.data(), report.size(), 0) > 0) {
+        headphones =
+            lane.model == Model::DualShock4 ? (report[30] & 0x20) != 0 : (report[54] & 0x01) != 0;
+    }
+    if (headphones != lane.headphones) {
+        Route(lane, headphones);
+    }
+}
+
+/// Moves a lane whose Bluetooth link is gone to the pad's cable. Returns false without one.
+bool TakeCable(Lane& lane) {
+    const char* const path = SDL_GetGamepadPath(lane.pad);
+    if (!lane.failed || !path ||
+        SDL_GetGamepadConnectionState(lane.pad) != SDL_JOYSTICK_CONNECTION_WIRED) {
+        return false;
+    }
+    SDL_hid_device* const hid = SDL_hid_open_path(path);
+    if (!hid) {
+        return false;
+    }
+    std::scoped_lock lock{lane.mutex};
+    // SDL does not know of a rumble that went by Bluetooth: it would never send its stop.
+    SDL_RumbleGamepad(lane.pad, static_cast<u16>(lane.rumble[1] << 8),
+                      static_cast<u16>(lane.rumble[0] << 8), SDL_MAX_UINT32);
+    SDL_hid_close(lane.hid);
+    lane.hid = hid;
+    lane.samples.clear();
+    lane.wired = true;
+    lane.failed = false;
+    return true;
+}
+
+void Run(Lane& lane, const std::stop_token& stop) {
+    Common::SetCurrentThreadName("GR2port:PadSpeaker");
+    if (!lane.wired) {
+        if (lane.model == Model::DualShock4) {
+            RunDualShock4(lane, stop);
+        } else {
+            RunDualSense(lane, stop);
+        }
+        if (!TakeCable(lane)) {
+            return;
+        }
+    }
+    do {
+        Follow(lane, ChosenDevice());
+    } while (Common::StoppableTimedWait(stop, std::chrono::seconds(1)));
+}
+
 /// Starts the stream on the first pad speaker samples. The registry's mutex is held.
 void Start(Lane& lane) {
     lane.streaming = true;
-    if (lane.model == Model::DualSense) {
-        RouteDualSenseToSpeaker(lane.pad);
-        lane.thread = std::jthread{[&lane](std::stop_token stop) { RunDualSense(lane, stop); }};
-        return;
-    }
-    // SDL's rumble stops, so SDL sends no report that turns the speaker off.
-    SDL_RumbleGamepad(lane.pad, 0, 0, 0);
-    {
+    if (lane.model == Model::DualSense && !lane.wired) {
+        RouteDualSense(lane.pad, false);
+    } else if (!lane.wired) {
+        // SDL's rumble stops, so SDL sends no report that turns the speaker off.
+        SDL_RumbleGamepad(lane.pad, 0, 0, 0);
         std::scoped_lock lock{lane.mutex};
         lane.effects_changed = true;
     }
-    lane.thread = std::jthread{[&lane](std::stop_token stop) { RunDualShock4(lane, stop); }};
+    lane.thread = std::jthread{[&lane](std::stop_token stop) { Run(lane, stop); }};
 }
 
-/// Mixes the port's buffer to mono at the port's volume and the volume slider.
-void Push(Lane& lane, const Libraries::AudioOut::PortOut& port) {
+/// Mixes the port's buffer to mono at the port's volume and the volume slider. Returns false when
+/// a wired pad has no audio device to play it.
+bool Push(Lane& lane, const Libraries::AudioOut::PortOut& port) {
     const auto& format = port.format_info;
     const u32 stride = format.num_channels;
     const u32 mixed = std::min(stride, 2u); // front left and right
@@ -401,6 +588,9 @@ void Push(Lane& lane, const Libraries::AudioOut::PortOut& port) {
     gain *= CoreSettings.GetVolumeSlider() * 0.01f / mixed;
 
     std::scoped_lock lock{lane.mutex};
+    if (lane.wired && !lane.stream) {
+        return false;
+    }
     for (u32 frame = 0; frame < port.buffer_frames; ++frame) {
         float sum = 0.0f;
         for (u32 ch = 0; ch < mixed; ++ch) {
@@ -410,22 +600,43 @@ void Push(Lane& lane, const Libraries::AudioOut::PortOut& port) {
         }
         lane.samples.push_back(sum * gain);
     }
-    if (lane.samples.size() > MaxBuffered) {
+    if (lane.wired) {
+        if (SDL_GetAudioStreamQueued(lane.stream) > static_cast<int>(MaxBuffered * sizeof(float))) {
+            SDL_ClearAudioStream(lane.stream);
+        }
+        SDL_PutAudioStreamData(lane.stream, lane.samples.data(),
+                               static_cast<int>(lane.samples.size() * sizeof(float)));
+        lane.samples.clear();
+    } else if (lane.samples.size() > MaxBuffered) {
         lane.samples.erase(lane.samples.begin(),
                            lane.samples.end() - static_cast<std::ptrdiff_t>(MaxBuffered));
     }
+    return true;
 }
 
 } // Anonymous namespace
 
 void Attach(SDL_Gamepad* pad) {
-    const auto model = WirelessSonyModel(pad);
-    if (!model) {
+    const auto model = SonyModel(pad);
+    const SDL_JoystickConnectionState connection = SDL_GetGamepadConnectionState(pad);
+    bool wired = connection == SDL_JOYSTICK_CONNECTION_WIRED;
+    if (!model || (!wired && connection != SDL_JOYSTICK_CONNECTION_WIRELESS)) {
         return;
     }
+#ifdef __ANDROID__
+    // Android's sound does not play through SDL's audio devices.
+    if (wired) {
+        return;
+    }
+#endif
     const char* path = SDL_GetGamepadPath(pad);
+    const std::string bluetooth = wired ? BluetoothPath(pad) : std::string{};
+    if (!bluetooth.empty()) {
+        path = bluetooth.c_str();
+        wired = false;
+    }
 #if defined(__linux__) && !defined(__ANDROID__)
-    if (const auto phys = path ? PhysicalPath(path) : std::nullopt;
+    if (const auto phys = path && !wired ? PhysicalPath(path) : std::nullopt;
         phys && !IsBluetoothAddress(*phys)) {
         LOG_INFO(Input, "No pad speaker stream for {}: it is not on a Bluetooth adapter ({})",
                  SDL_GetGamepadName(pad), *phys);
@@ -438,10 +649,11 @@ void Attach(SDL_Gamepad* pad) {
                     SDL_GetError());
         return;
     }
-    LOG_INFO(Input, "Pad speaker sound can play on {}", SDL_GetGamepadName(pad));
+    LOG_INFO(Input, "Pad speaker sound can play on {} by {}", SDL_GetGamepadName(pad),
+             wired ? "cable" : "Bluetooth");
     auto& registry = GetRegistry();
     std::scoped_lock lock{registry.mutex};
-    registry.lanes.push_back(std::make_unique<Lane>(pad, *model, hid));
+    registry.lanes.push_back(std::make_unique<Lane>(pad, *model, wired, hid));
 }
 
 void Detach(SDL_Gamepad* pad) {
@@ -460,8 +672,16 @@ void Detach(SDL_Gamepad* pad) {
     // The lane's destructor ends its thread and closes its handle, outside the registry's lock.
 }
 
+void DetachAll() {
+    // Destroyed outside the registry's lock, as in Detach.
+    std::vector<std::unique_ptr<Lane>> lanes;
+    auto& registry = GetRegistry();
+    std::scoped_lock lock{registry.mutex};
+    lanes.swap(registry.lanes);
+}
+
 bool Output(const Libraries::AudioOut::PortOut& port) {
-    if (port.type != Libraries::AudioOut::OrbisAudioOutPort::PadSpk || !PlaysOnPad()) {
+    if (port.type != Libraries::AudioOut::OrbisAudioOutPort::PadSpk) {
         return false;
     }
     const auto index = GameControllers::GetControllerIndexFromUserID(port.userId);
@@ -472,27 +692,36 @@ bool Output(const Libraries::AudioOut::PortOut& port) {
     auto& registry = GetRegistry();
     std::scoped_lock lock{registry.mutex};
     Lane* lane = registry.Find(pad);
-    if (!lane || lane->failed) {
+    if (!lane || lane->failed || !PlaysOnPad(*lane, ChosenDevice())) {
         return false;
     }
     if (!lane->streaming) {
         Start(*lane);
     }
-    Push(*lane, port);
-    return true;
+    return Push(*lane, port);
 }
 
-bool Play(SDL_Gamepad* pad, std::span<const float> samples) {
+bool Play(SDL_Gamepad* pad, std::string_view device, std::span<const float> samples) {
     auto& registry = GetRegistry();
     std::scoped_lock lock{registry.mutex};
     Lane* lane = registry.Find(pad);
-    if (!lane || lane->failed) {
+    if (!lane || lane->failed || !PlaysOnPad(*lane, device)) {
         return false;
     }
     if (!lane->streaming) {
-        Start(*lane);
+        if (lane->wired) {
+            Follow(*lane, device);
+        } else {
+            Start(*lane);
+        }
     }
     std::scoped_lock lane_lock{lane->mutex};
+    if (lane->wired) {
+        return lane->stream && SDL_ClearAudioStream(lane->stream) &&
+               SDL_PutAudioStreamData(lane->stream, samples.data(),
+                                      static_cast<int>(samples.size_bytes())) &&
+               SDL_FlushAudioStream(lane->stream);
+    }
     lane->samples.assign(samples.begin(), samples.end());
     return true;
 }

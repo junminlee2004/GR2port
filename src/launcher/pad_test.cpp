@@ -517,23 +517,20 @@ std::string Session::Play(u32 backend, const std::string& device) {
     if (device == "None") {
         return Language::Text("No sound plays: the DS4 Speaker Device is None.");
     }
-    const bool default_device = device.empty() || device == AudioDevices::Default;
     const std::vector<float> test = TestSound();
-    if (default_device && Connected() && Input::PadSpeaker::Play(pad, test)) {
+    audio = audio || SDL_InitSubSystem(SDL_INIT_AUDIO);
+    if (Connected() && Input::PadSpeaker::Play(pad, device, test)) {
         return Language::Text("Playing on the controller's speaker.");
     }
-    const std::string name = default_device ? std::string{AudioDevices::Default} : device;
+    const std::string name = device.empty() ? std::string{AudioDevices::Default} : device;
     bool named = false;
     std::string error;
     if (backend == AudioBackend::OpenAL) {
         sound = PlayOnOpenAl(name, test, named, error);
+    } else if (audio) {
+        sound = PlayOnSdl(name, test, named, error);
     } else {
-        audio = audio || SDL_InitSubSystem(SDL_INIT_AUDIO);
-        if (audio) {
-            sound = PlayOnSdl(name, test, named, error);
-        } else {
-            error = SDL_GetError();
-        }
+        error = SDL_GetError();
     }
     if (!sound) {
         const std::array values{error};

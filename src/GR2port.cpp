@@ -52,6 +52,7 @@
 #include "graphics/gr2port/start_error.h"
 #include "graphics/gr2port/window.h"
 #include "input/light_bar.h"
+#include "input/pad_speaker.h"
 
 #ifdef _WIN32
 #include <WinSock2.h>
@@ -113,6 +114,7 @@ void Emulator::Shutdown() {
     if (controllers) {
         Input::LightBar::Stop();
         controllers->ResetLightbarColors();
+        Input::PadSpeaker::DetachAll();
         // need to give SDL time to do this before the runtime exits
         std::this_thread::sleep_for(std::chrono::milliseconds{10});
     }
