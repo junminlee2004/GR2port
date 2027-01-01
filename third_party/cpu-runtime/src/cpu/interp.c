@@ -342,7 +342,11 @@ static void shift(GuestCpu *cpu, const GuestInsn *in) {
     count &= count_mask;
     const uint64_t m = guest_mask(size);
     uint64_t a = guest_cpu_read(cpu, in, dst) & m, r = a;
-    if (!count) return;
+    if (!count) {
+        /* Even then a 32-bit register's upper half becomes 0. */
+        if (dst->type == OP_REG && size == 4) guest_cpu_write(cpu, in, dst, a);
+        return;
+    }
     uint64_t f = cpu->flags;
     switch (in->mnemonic) {
     case M(SHL): {

@@ -785,6 +785,10 @@ static int translate_string(const GuestInsn *in) {
 static int translate_vector(uint64_t off, const GuestInsn *in);
 static int translate_bits(uint64_t off, const GuestInsn *in);
 static int translate_shift_mul(uint64_t off, const GuestInsn *in);
+/* What a shift or rotation does even by 0: a 32-bit register's upper half becomes 0. */
+static Str shift_by_zero(const GuestOp *d) {
+    return d->type == OP_REG && d->size == 4 ? str("r[%d] = (uint32_t)r[%d];", d->reg, d->reg) : str("");
+}
 static int translate_extra(uint64_t off, const GuestInsn *in);
 static int translate_atomic(uint64_t off, const GuestInsn *in);
 static int translate_x87(uint64_t off, const GuestInsn *in);
@@ -2189,7 +2193,7 @@ static int translate_extra(uint64_t off, const GuestInsn *in) {
         if (in->count < 2 || src->type != OP_REG || src->reg != RCX || src->size != 1) return 0;
         const int size = d->size, bits = size * 8;
         if (!sext[size]) return 0;
-        emit("{ const unsigned n = (unsigned)r[RCX] & %d; if (n) { ", size == 8 ? 63 : 31);
+        emit("{ const unsigned n = (unsigned)r[RCX] & %d; %s if (n) { ", size == 8 ? 63 : 31, shift_by_zero(d).s);
         if (d->type == OP_MEM) {
             if (!address(off, in, d, &ad, &stack)) return 0;
             emit("const uint64_t ea = %s; const uint64_t a = %s(ea, %d); ", ad.s, stack ? "rc_lds" : "rc_ld", size);
@@ -2234,7 +2238,7 @@ static int translate_shift_mul(uint64_t off, const GuestInsn *in) {
             count = (unsigned)in->op[1].disp;
         }
         count &= size == 8 ? 63 : 31;
-        if (!count) { emit("/* shift by 0 */\n"); return 1; }
+        if (!count) { emit("%s /* shift by 0 */\n", shift_by_zero(d).s); return 1; }
         const int bits = size * 8;
         Str da;
         int stack = 0;
@@ -2402,12 +2406,12 @@ static int translate_bits(uint64_t off, const GuestInsn *in) {
         Str n;
         if (in->count < 2) n = str("1u");
         else if (src->type == OP_IMM) {
-            if (!((unsigned)src->disp & cmask)) { emit("/* rotate by 0 */\n"); return 1; }
+            if (!((unsigned)src->disp & cmask)) { emit("%s /* rotate by 0 */\n", shift_by_zero(d).s); return 1; }
             n = str("%uu", (unsigned)src->disp & cmask);
         } else if (gpr(src) && src->reg == RCX && src->size == 1) n = str("((unsigned)r[RCX] & %u)", cmask);
         else return 0;
         const uint64_t mk = mask(size), sign = mk ^ (mk >> 1);
-        emit("{ const unsigned n = %s; if (n) { %s const unsigned k = n %% %d; ", n.s, load.s, bits);
+        emit("{ const unsigned n = %s; %s if (n) { %s const unsigned k = n %% %d; ", n.s, shift_by_zero(d).s, load.s, bits);
         if (m == M(ROL))
             emit("const uint64_t v = k ? ((a << k) | (a >> (%d - k))) & 0x%" PRIx64 "ull : a; const int cf = (int)(v & 1); "
                  "ef = (" FLAGS_NOW " & ~(uint64_t)(F_CF | F_OF)) | (cf ? F_CF : 0) | ((((v & 0x%" PRIx64 "ull) != 0) != cf) ? F_OF : 0); ",

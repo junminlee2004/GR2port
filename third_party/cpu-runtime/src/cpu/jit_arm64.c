@@ -1605,7 +1605,8 @@ static int vector2(Tx *t, const GuestInsn *in) {
     }
 }
 
-/* shl/shr/sar by cl: nothing changes (flags included) when the masked count is 0. */
+/* shl/shr/sar by cl: nothing changes (flags included) when the masked count is 0, but for a 32-bit
+ * register's upper half, which becomes 0. */
 static int shift_cl(Tx *t, const GuestInsn *in, int flags_live) {
     A64 *a = &t->a;
     const int m = in->mnemonic;
@@ -1613,6 +1614,7 @@ static int shift_cl(Tx *t, const GuestInsn *in, int flags_live) {
     const int size = dst->size, bits = size * 8, sf = size == 8;
     if (dst->high8 || size < 4 || in->count < 2 || in->op[1].type != OP_REG || in->op[1].reg != RCX) return 0;
     a64_logic_imm(a, 0, 0, T5, G[RCX], 0, sf ? 6 : 5); /* count */
+    if (dst->type == OP_REG && size == 4) a64_mov(a, 0, G[dst->reg], G[dst->reg]);
     uint32_t *skip = a64_here(a);
     a64_cbz(a, 0, T5, 0);
     const int va = read_op(t, in, dst, size, T0, NULL);
@@ -1937,6 +1939,7 @@ static int rotate(Tx *t, const GuestInsn *in, int flags_live) {
     uint32_t *skip = NULL;
     if (by_cl) {
         a64_logic_imm(a, 0, 0, T5, G[RCX], 0, sf ? 6 : 5);
+        if (dst->type == OP_REG && size == 4) a64_mov(a, 0, G[dst->reg], G[dst->reg]); /* even by 0 */
         skip = a64_here(a);
         a64_cbz(a, 0, T5, 0);
     } else {
