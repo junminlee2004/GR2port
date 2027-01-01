@@ -577,8 +577,10 @@ static Str hook_target(uint64_t t) {
                hook_next - 4);
 }
 
-static void jump(Range f, uint64_t t) {
-    if (inside(f, t)) emit("goto L_%" PRIx64 ";", t);
+/* A jump from the instruction at off to t. A jump back tells the compiler that memory may have
+ * changed (rc_loop): a loop that waits for another thread reads its flag every time. */
+static void jump(Range f, uint64_t off, uint64_t t) {
+    if (inside(f, t)) emit(t <= off ? "{ rc_loop(); goto L_%" PRIx64 "; }" : "goto L_%" PRIx64 ";", t);
     else if (hook_code) /* out of the function: what runs it goes on from there */
         emit("{ " EXIT_SPILL " " FLAGS_OUT " c->rip = %s; return; }", hook_target(t).s);
     else if (register_function && !cave_at(t) && is_recompiled(t)) /* a_t's result is this function's */
@@ -806,7 +808,7 @@ static int translate(Range f, uint64_t off, const GuestInsn *in, uint64_t *stats
     if (cc >= 0 && cc < 16) { /* jcc */
         if (d->type != OP_IMM) return 0;
         emit("if (" COND ") ", cc);
-        jump(f, off + (uint64_t)d->disp);
+        jump(f, off, off + (uint64_t)d->disp);
         emit("\n");
         return 1;
     }
@@ -867,7 +869,7 @@ static int translate(Range f, uint64_t off, const GuestInsn *in, uint64_t *stats
         else if (m == M(JECXZ)) emit("if (!(uint32_t)r[RCX]) ");
         else if (m == M(LOOP)) emit("if (--r[RCX]) ");
         else emit("if (--r[RCX] && %s" COND ") ", m == M(LOOPNE) ? "!" : "", 4);
-        jump(f, off + (uint64_t)d->disp);
+        jump(f, off, off + (uint64_t)d->disp);
         emit("\n");
         return 1;
     case M(MOV): case M(MOVNTI):
@@ -987,14 +989,14 @@ static int translate(Range f, uint64_t off, const GuestInsn *in, uint64_t *stats
         return 1;
     case M(JMP):
         if (d->type == OP_IMM) {
-            jump(f, off + (uint64_t)d->disp);
+            jump(f, off, off + (uint64_t)d->disp);
             emit("\n");
             return 1;
         }
         if (!read_op(off, in, d, 8, &b)) return 0;
         const JumpTable *jt = jump_table_at(off);
         if (jt) { /* its own targets, by the index the table load took */
-            emit("{ dn = %s; switch (jt_%" PRIx64 ") {", b.s, jt->load);
+            emit("{ dn = %s; rc_loop(); switch (jt_%" PRIx64 ") {", b.s, jt->load);
             for (uint64_t e = 0; e < jt->entries; ++e)
                 emit(" case %" PRIu64 ": if (dn == B + 0x%" PRIx64 "ull) goto L_%" PRIx64 "; break;", e, jt->targets[e], jt->targets[e]);
             emit(" default: break; } %s }\n", dispatch());
@@ -4045,7 +4047,7 @@ static void generate(Function fn, uint64_t *stats) {
     }
     emit("    dn = B + 0x%" PRIx64 "ull; /* past the end */\n", f.end);
     if (dispatch_cases) {
-        emit("L_dispatch:\n    switch (dn - B) {\n");
+        emit("L_dispatch:\n    rc_loop();\n    switch (dn - B) {\n");
         for (size_t i = 0; i < target_count; ++i)
             if (!i || targets[i] != targets[i - 1]) emit("    case 0x%" PRIx64 ": goto L_%" PRIx64 ";\n", targets[i], targets[i]);
         emit("    default: break;\n    }\n");

@@ -299,6 +299,15 @@ static inline void rc_st(uint64_t address, int size, uint64_t value) { guest_sto
 static inline uint64_t rc_lds(uint64_t address, int size) { return guest_load(address, size); }
 static inline void rc_sts(uint64_t address, int size, uint64_t value) { guest_store(address, size, value); }
 
+/* At each jump back in a function: memory may have changed. x86-64 accesses guest memory with plain
+ * loads, and without this clang reads the flag of a loop that waits for another thread once and
+ * makes the loop endless. */
+#if defined(__x86_64__)
+#define rc_loop() __asm__ volatile("" : : : "memory")
+#else
+#define rc_loop() ((void)0)
+#endif
+
 /* One atomic compare-and-exchange (lock prefixes; the interpreter's atomic_cas): *seen gets the
  * value the operation found. */
 static inline int rc_cas(uint64_t address, int size, uint64_t expected, uint64_t desired, uint64_t *seen) {
