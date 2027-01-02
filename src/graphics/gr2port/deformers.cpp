@@ -18,7 +18,6 @@
 #include "graphics/gr2port/meshes.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/scene.h"
-#include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/shaders/blend_comp.h"
 #include "graphics/gr2port/shaders/effector_comp.h"
 #include "graphics/gr2port/shaders/skin_comp.h"
@@ -321,15 +320,12 @@ bool Start(const Device& device, Memory& memory) {
     g_device = &device;
     g_memory = &memory;
     g_skin = CreateComputePipeline(device, SKIN_COMP, sizeof(u64));
-    // The experimental speedups blend the outlines' bones once a frame.
-    if (Settings::Speedups()) {
-        g_blend = CreateComputePipeline(device, BLEND_COMP, sizeof(BlendPush));
-        g_blended_room = Scene::StartRoom.blended_vertices;
-        g_blended = memory.CreateBuffer(u64{g_blended_room} * Scene::BlendedVertexBytes,
-                                        vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device);
-        if (g_blend.pipeline && g_blended.buffer) {
-            g_blended_address.store(g_blended.address, std::memory_order_release);
-        }
+    g_blend = CreateComputePipeline(device, BLEND_COMP, sizeof(BlendPush));
+    g_blended_room = Scene::StartRoom.blended_vertices;
+    g_blended = memory.CreateBuffer(u64{g_blended_room} * Scene::BlendedVertexBytes,
+                                    vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device);
+    if (g_blend.pipeline && g_blended.buffer) {
+        g_blended_address.store(g_blended.address, std::memory_order_release);
     }
     g_effector = CreateComputePipeline(device, EFFECTOR_COMP, sizeof(ClothPush));
     g_soft_body = CreateComputePipeline(device, SOFT_BODY_COMP, sizeof(ClothPush));
@@ -362,6 +358,7 @@ void DeviceGone() {
     g_refused.store(0, std::memory_order_relaxed);
     g_grow_retry = 0;
     g_blended_address.store(0, std::memory_order_release);
+    g_blended = {};
     g_old_blended.clear();
     g_blended_named = 0;
     g_live.clear();

@@ -64,7 +64,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, flo
 /// The device address of the effector grid that Record fills for a packet with cloth or vegetation.
 u64 GridAddress();
 
-/// Any thread: the device address of the blended vertices, 0 before Start or without the speedups.
+/// Any thread: the device address of the blended vertices, 0 before Start.
 u64 BlendedAddress();
 
 /// Render thread: gives the blended vertices room for vertices. False when no memory was left.

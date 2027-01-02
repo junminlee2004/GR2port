@@ -92,7 +92,7 @@ inline constexpr Room StartRoom{
     .characters = 1024,
     .skin_jobs = 256,
     .blend_jobs = 512,
-    .blended_vertices = 1u << 19,
+    .blended_vertices = 1u << 18,
     .soft_body_jobs = 1024,
     .contours = 512,
     .contour_triangles = 1u << 20,

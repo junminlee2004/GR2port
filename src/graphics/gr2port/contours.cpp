@@ -11,12 +11,9 @@
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/meshes.h"
 #include "graphics/gr2port/pipeline.h"
-#include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/shaders/contour_carried_frag.h"
 #include "graphics/gr2port/shaders/contour_edges_comp.h"
-#include "graphics/gr2port/shaders/contour_edges_speedups_comp.h"
 #include "graphics/gr2port/shaders/contour_frag.h"
-#include "graphics/gr2port/shaders/contour_speedups_vert.h"
 #include "graphics/gr2port/shaders/contour_vert.h"
 #include "graphics/gr2port/upscaler.h"
 
@@ -24,19 +21,9 @@ namespace Gr2Port::Contours {
 
 namespace {
 
-// The records, the meshes' indices and the edge masks; for contour_edges.comp, the records and the
-// frame's triangles.
+// The records, the meshes' indices and the ribbons; for contour_edges.comp, the records' draws, the
+// records and the frame's triangles.
 struct Push {
-    u64 contours;
-    u64 indices;
-    u64 masks;
-    u32 records;
-    u32 triangles;
-};
-
-// With the experimental speedups: the records, the meshes' indices and the ribbons; for
-// contour_edges.comp, the records' draws, the records and the frame's triangles.
-struct RibbonPush {
     u64 contours;
     u64 indices;
     u64 ribbons;
@@ -46,15 +33,12 @@ struct RibbonPush {
 };
 
 const Device* g_device = nullptr;
-// Whether the programs list the ribbons, with the experimental speedups, rather than mark them.
-bool g_listed = false;
 Pipeline g_edges;
 Pipeline g_pipeline;
 // As g_pipeline, its lines also marking Motion Warp's image; only where pixel shaders may write.
 vk::DescriptorSetLayout g_carried_layout;
 Pipeline g_carried_pipeline;
 Memory* g_memory = nullptr;
-Buffer g_masks;
 Buffer g_ribbons;
 Buffer g_draws;
 // The triangles and outlines the buffers have room for, and the buffers larger ones replaced, with
@@ -62,32 +46,6 @@ Buffer g_draws;
 u32 g_triangle_room = 0;
 u32 g_contour_room = 0;
 std::vector<std::pair<Buffer, u64>> g_old;
-
-// Marks the edges that give a ribbon, in a mask a triangle.
-void MarkEdges(vk::CommandBuffer cmd, const Scene::Header& header, u64 address) {
-    const auto& dl = g_device->dispatch;
-    // The deformers wrote the vertices of deformed meshes, and the last frame drew the masks.
-    GlobalBarrier(
-        *g_device, cmd,
-        vk::PipelineStageFlagBits2::eComputeShader | vk::PipelineStageFlagBits2::eVertexShader,
-        vk::AccessFlagBits2::eShaderStorageWrite, vk::PipelineStageFlagBits2::eComputeShader,
-        vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite);
-    const Push push{
-        .contours = address + Scene::ContoursOffset(header.room),
-        .indices = Meshes::IndexAddress(),
-        .masks = g_masks.address,
-        .records = header.contours,
-        .triangles = header.contour_triangles,
-    };
-    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_edges.pipeline, dl);
-    cmd.pushConstants(g_edges.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
-                      dl);
-    cmd.dispatch((header.contour_triangles + 63) / 64, 1, 1, dl);
-    GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
-                  vk::AccessFlagBits2::eShaderStorageWrite,
-                  vk::PipelineStageFlagBits2::eVertexShader,
-                  vk::AccessFlagBits2::eShaderStorageRead);
-}
 
 // Lists the ribbons and counts them into the draws, which start from the packet's draws in
 // buffer.
@@ -114,7 +72,7 @@ void ListRibbons(vk::CommandBuffer cmd, const Scene::Header& header, u64 address
                   vk::AccessFlagBits2::eTransferWrite, vk::PipelineStageFlagBits2::eComputeShader,
                   vk::AccessFlagBits2::eShaderStorageRead |
                       vk::AccessFlagBits2::eShaderStorageWrite);
-    const RibbonPush push{
+    const Push push{
         .contours = address + Scene::ContoursOffset(header.room),
         .indices = Meshes::IndexAddress(),
         .ribbons = g_ribbons.address,
@@ -138,16 +96,10 @@ void ListRibbons(vk::CommandBuffer cmd, const Scene::Header& header, u64 address
 bool Start(const Device& device, Memory& memory, vk::Format color_format, vk::Format depth_format) {
     g_device = &device;
     g_memory = &memory;
-    g_listed = Settings::Speedups();
     const bool buffers = Hold(Scene::StartRoom, 0);
-    const u32 push_bytes = g_listed ? sizeof(RibbonPush) : sizeof(Push);
-    g_edges = CreateComputePipeline(device,
-                                    g_listed ? std::span<const u32>{CONTOUR_EDGES_SPEEDUPS_COMP}
-                                             : std::span<const u32>{CONTOUR_EDGES_COMP},
-                                    push_bytes);
+    g_edges = CreateComputePipeline(device, CONTOUR_EDGES_COMP, sizeof(Push));
     GraphicsPipelineInfo info{
-        .vertex = g_listed ? std::span<const u32>{CONTOUR_SPEEDUPS_VERT}
-                           : std::span<const u32>{CONTOUR_VERT},
+        .vertex = CONTOUR_VERT,
         .fragment = CONTOUR_FRAG,
         .color = color_format,
         .depth = depth_format,
@@ -156,7 +108,7 @@ bool Start(const Device& device, Memory& memory, vk::Format color_format, vk::Fo
         .depth_compare = vk::CompareOp::eGreaterOrEqual,
         .alpha_blend = true,
         .clear_target_alpha = true,
-        .push_constant_bytes = push_bytes,
+        .push_constant_bytes = sizeof(Push),
     };
     g_pipeline = CreateGraphicsPipeline(device, info);
     g_carried_layout = nullptr;
@@ -178,7 +130,6 @@ bool Start(const Device& device, Memory& memory, vk::Format color_format, vk::Fo
 }
 
 void DeviceGone() {
-    g_masks = {};
     g_ribbons = {};
     g_draws = {};
     g_triangle_room = 0;
@@ -191,11 +142,7 @@ void RecordEdges(vk::CommandBuffer cmd, const Scene::Header& header, u64 address
     if (header.contour_triangles == 0) {
         return;
     }
-    if (g_listed) {
-        ListRibbons(cmd, header, address, buffer);
-    } else {
-        MarkEdges(cmd, header, address);
-    }
+    ListRibbons(cmd, header, address, buffer);
 }
 
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
@@ -221,26 +168,14 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk:
         };
         cmd.pushDescriptorSetKHR(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, write, dl);
     }
-    if (g_listed) {
-        const RibbonPush push{
-            .contours = address + Scene::ContoursOffset(header.room),
-            .indices = Meshes::IndexAddress(),
-            .ribbons = g_ribbons.address,
-        };
-        cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
-                          &push, dl);
-        cmd.drawIndirect(g_draws.buffer, 0, header.contours, sizeof(Scene::VertexCommand), dl);
-        return;
-    }
     const Push push{
         .contours = address + Scene::ContoursOffset(header.room),
         .indices = Meshes::IndexAddress(),
-        .masks = g_masks.address,
+        .ribbons = g_ribbons.address,
     };
     cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                       &push, dl);
-    cmd.drawIndirect(buffer, Scene::ContourCommandsOffset(header.room), header.contours,
-                     sizeof(Scene::VertexCommand), dl);
+    cmd.drawIndirect(g_draws.buffer, 0, header.contours, sizeof(Scene::VertexCommand), dl);
 }
 
 bool Hold(const Scene::Room& room, u64 frame) {
@@ -249,30 +184,26 @@ bool Hold(const Scene::Room& room, u64 frame) {
     if (triangles == g_triangle_room && contours == g_contour_room) {
         return true;
     }
-    // Room for a ribbon on each edge of the frame's triangles, or for a mask a triangle.
-    Buffer edges =
-        g_memory->CreateBuffer(u64{triangles} * (g_listed ? 3 : 1) * sizeof(u32),
+    // Room for a ribbon on each edge of the frame's triangles.
+    Buffer ribbons =
+        g_memory->CreateBuffer(u64{triangles} * 3 * sizeof(u32),
                                vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device);
-    Buffer draws;
-    if (g_listed) {
-        draws = g_memory->CreateBuffer(u64{contours} * sizeof(Scene::VertexCommand),
-                                       vk::BufferUsageFlagBits::eStorageBuffer |
-                                           vk::BufferUsageFlagBits::eIndirectBuffer |
-                                           vk::BufferUsageFlagBits::eTransferDst,
-                                       Placement::Device);
-    }
-    if (!edges.buffer || (g_listed && !draws.buffer)) {
-        g_memory->Destroy(edges);
+    Buffer draws = g_memory->CreateBuffer(u64{contours} * sizeof(Scene::VertexCommand),
+                                          vk::BufferUsageFlagBits::eStorageBuffer |
+                                              vk::BufferUsageFlagBits::eIndirectBuffer |
+                                              vk::BufferUsageFlagBits::eTransferDst,
+                                          Placement::Device);
+    if (!ribbons.buffer || !draws.buffer) {
+        g_memory->Destroy(ribbons);
         g_memory->Destroy(draws);
         return false;
     }
-    Buffer& edges_held = g_listed ? g_ribbons : g_masks;
-    for (Buffer* held : {&edges_held, &g_draws}) {
+    for (Buffer* held : {&g_ribbons, &g_draws}) {
         if (held->buffer) {
             g_old.emplace_back(*held, frame);
         }
     }
-    edges_held = edges;
+    g_ribbons = ribbons;
     g_draws = draws;
     if (g_triangle_room != 0) {
         LOG_INFO(Render_Vulkan, "GR2port: the outlines' buffers grew to {} triangles, {} outlines",

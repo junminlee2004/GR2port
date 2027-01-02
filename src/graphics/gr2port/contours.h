@@ -11,8 +11,8 @@ class Memory;
 }
 
 // The characters' ink lines, the game's G2_CH_Contour pass: each mesh's silhouette edges become
-// ribbons, blended over the scene. A compute pass marks the edges, or with the experimental
-// speedups lists them, and the vertex program draws their ribbons.
+// ribbons, blended over the scene. A compute pass lists the edges, and the vertex program draws
+// their ribbons.
 namespace Gr2Port::Contours {
 
 /// Creates the pipelines and the first buffers.
@@ -21,8 +21,8 @@ bool Start(const Device& device, Memory& memory, vk::Format color_format, vk::Fo
 /// Render thread, after the device is lost: forgets its buffers, for Start and Hold to make anew.
 void DeviceGone();
 
-/// Outside a rendering, after the deformers: marks the outlines' edges that give a ribbon, or with
-/// the experimental speedups lists them. The packet is at address, in buffer.
+/// Outside a rendering, after the deformers: lists the outlines' edges that give a ribbon. The
+/// packet is at address, in buffer.
 void RecordEdges(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
                  vk::Buffer buffer);
 

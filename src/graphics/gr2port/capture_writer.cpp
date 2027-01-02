@@ -1029,13 +1029,12 @@ void Writer::AddContour(VAddr item) {
     contour.first_triangle = first_triangle;
     contour.blended = Blended(skin, *mesh, vertices);
     header.contour_triangles += triangles;
-    // contour.vert draws six vertices for each of a triangle's three ribbons. With the
-    // speedups contour_edges.comp adds them for the ribbons it lists, from the record's first.
-    const bool listed = Settings::Speedups();
+    // contour.vert draws six vertices a ribbon. contour_edges.comp adds them for the ribbons it
+    // lists, from the record's first, with room for a triangle's three.
     g_contour_commands[i] = {
-        .vertex_count = listed ? 0 : triangles * 18,
+        .vertex_count = 0,
         .instance_count = 1,
-        .first_vertex = listed ? first_triangle * 18 : 0,
+        .first_vertex = first_triangle * 18,
         .first_instance = i,
     };
 }
