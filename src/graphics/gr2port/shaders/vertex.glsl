@@ -190,3 +190,22 @@ WholeVertex LoadWholeVertex(Address vertices, uint stride_bits) {
 vec3 SkinDirectionOf(vec3 d, Address skin, Address palette, uint bones, uint vertex) {
     return Turned(BlendBonesOf(skin, palette, bones, vertex), d);
 }
+
+// The vertices blend.comp writes: the skinned position with two halves of the skinned tangent, then
+// the skinned normal with the third and the tangent's w.
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer BlendedVertex {
+    uvec4 values[2];
+};
+
+vec3 BlendedPosition(Address blended, uint vertex) {
+    return uintBitsToFloat(BlendedVertex(AddressAt(blended, vertex * 32u)).values[0].xyz);
+}
+
+vec3 BlendedNormal(Address blended, uint vertex) {
+    return uintBitsToFloat(BlendedVertex(AddressAt(blended, vertex * 32u)).values[1].xyz);
+}
+
+vec4 BlendedTangent(Address blended, uint vertex) {
+    BlendedVertex values = BlendedVertex(AddressAt(blended, vertex * 32u));
+    return vec4(unpackHalf2x16(values.values[0].w), unpackHalf2x16(values.values[1].w));
+}

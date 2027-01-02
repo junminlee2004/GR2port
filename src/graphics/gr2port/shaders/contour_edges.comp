@@ -74,8 +74,7 @@ void main() {
         vec3 models[6];
         if (blended) {
             for (uint k = 0u; k < 6u; k++) {
-                models[k] =
-                    BlendedVertex(AddressAt(blended_vertices, corners[k], 32u)).values[0].xyz;
+                models[k] = BlendedPosition(blended_vertices, corners[k]);
             }
         } else {
             for (uint k = 0u; k < 6u; k++) {

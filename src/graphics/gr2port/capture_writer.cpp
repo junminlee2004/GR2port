@@ -104,6 +104,19 @@ struct KnownBlend {
 constexpr u32 KnownBlendBits = 10;
 alignas(64) std::array<KnownBlend, 1u << KnownBlendBits> g_known_blends{};
 
+KnownBlend& KnownBlendOf(u64 skin, u64 palette) {
+    return g_known_blends[((skin ^ palette) * 0x9e3779b97f4a7c15ull) >> (64 - KnownBlendBits)];
+}
+
+// The frame's skinned characters and opaque casters, by their record's index, for ShareBlends.
+struct SkinnedRecord {
+    u32 index;
+    bool caster;
+    u64 skin;
+    u64 palette;
+};
+std::vector<SkinnedRecord> g_skinned_records;
+
 // The units of the frame g_clip_frame at g_clip_side, and at the other side those of the frame
 // before it, sorted by mesh and part. An enemy draw's unit has NoClipCharacter.
 std::array<std::vector<ClipUnit>, 2> g_clip_units;
@@ -366,6 +379,7 @@ Writer::Writer(u8* packet, u64 address, const Scene::Room& room, u64 frame,
       palettes_address{address + Scene::PalettesOffset(room)},
       skin_jobs{reinterpret_cast<Scene::SkinJob*>(packet + Scene::SkinJobsOffset(room))},
       blend_jobs{reinterpret_cast<Scene::BlendJob*>(packet + Scene::BlendJobsOffset(room))},
+      blend_groups{reinterpret_cast<u32*>(packet + Scene::BlendGroupsOffset(room))},
       soft_body_jobs{
           reinterpret_cast<Scene::SoftBodyJob*>(packet + Scene::SoftBodyJobsOffset(room))},
       decals{reinterpret_cast<Scene::Decal*>(packet + Scene::DecalsOffset(room))},
@@ -386,6 +400,7 @@ Writer::Writer(u8* packet, u64 address, const Scene::Room& room, u64 frame,
     header.blended_base = blended;
     HoldCommands(room);
     g_grass_records.clear();
+    g_skinned_records.clear();
 }
 
 Scene::Room Writer::Used() const {
@@ -796,6 +811,11 @@ void Writer::Add(VAddr item, const Category& category) {
     draw.vertex_color = mesh->vertex_color;
     draw.material = material_index;
     draw.material_flags = world && material_index != 0 ? material_flags : 0;
+    draw.blended = 0;
+    if (skin.bones != 0 &&
+        (category.character || category.interior || category.lambert || category.vision)) {
+        g_skinned_records.push_back({i, false, skin.stream, skin.palette});
+    }
     // With the characters' motion measured, the frame's moving world draws are measured too.
     if (world && Velocity::CharacterMotion()) {
         AddWorldUnit({
@@ -1967,14 +1987,18 @@ void Writer::AddCaster(VAddr item, const CasterCategory& category) {
     caster.vertices = vertices;
     caster.stride = mesh->stride;
     caster.position = mesh->position;
+    caster.skin = skin.stream;
+    caster.palette = skin.palette;
+    caster.bones = skin.bones;
+    // An alpha-tested caster also reads the mesh's texture coordinates.
+    if (skin.bones != 0 && !alpha_tested) {
+        g_skinned_records.push_back({i, true, skin.stream, skin.palette});
+    }
     caster.table = table;
     caster.texture = texture;
     caster.texcoord = mesh->texcoord;
     caster.alpha_reference = alpha_reference;
     caster.fade = fade;
-    caster.skin = skin.stream;
-    caster.palette = skin.palette;
-    caster.bones = skin.bones;
     const u32 simpler_from = ShadowDistance::SimplerFrom();
     for (u32 c = 0; c < Scene::Cascades; c++) {
         if ((held >> c & 1) == 0) {
@@ -2720,16 +2744,19 @@ u64 Writer::Blended(const Skin& skin, const Meshes::Mesh& mesh, u64 vertices) {
     if (skin.bones == 0 || blended == 0 || mesh.stride == 0) {
         return 0;
     }
-    KnownBlend& known = g_known_blends[((skin.stream ^ skin.palette) * 0x9e3779b97f4a7c15ull) >>
-                                       (64 - KnownBlendBits)];
+    KnownBlend& known = KnownBlendOf(skin.stream, skin.palette);
     if (known.skin == skin.stream && known.palette == skin.palette &&
         known.frame == g_known_frame) {
         return known.address;
     }
     const u32 count = std::min(mesh.vertex_bytes / mesh.stride, mesh.skin_bytes / 16);
+    const u32 groups = (count + Scene::BlendGroupVertices - 1) / Scene::BlendGroupVertices;
+    const u32 held = groups * Scene::BlendGroupVertices;
     u64 address = 0;
     if (header.blend_jobs < room.blend_jobs &&
-        count <= room.blended_vertices - header.blended_vertices) {
+        held <= room.blended_vertices - header.blended_vertices) {
+        std::fill_n(blend_groups + header.blended_vertices / Scene::BlendGroupVertices, groups,
+                    header.blend_jobs);
         blend_jobs[header.blend_jobs++] = {
             .vertices = vertices,
             .skin = skin.stream,
@@ -2738,19 +2765,39 @@ u64 Writer::Blended(const Skin& skin, const Meshes::Mesh& mesh, u64 vertices) {
             .stride = mesh.stride,
             .position = mesh.position,
             .normal = mesh.normal,
+            .tangent = mesh.tangent,
             .count = count,
             .first = header.blended_vertices,
         };
         address = blended + u64{header.blended_vertices} * Scene::BlendedVertexBytes;
-        header.blended_vertices += count;
+        header.blended_vertices += held;
     } else {
         header.dropped_blends++;
         past_room.blend_jobs += header.blend_jobs == room.blend_jobs ? 1 : 0;
         past_room.blended_vertices +=
-            count > room.blended_vertices - header.blended_vertices ? count : 0;
+            held > room.blended_vertices - header.blended_vertices ? held : 0;
     }
     known = {skin.stream, skin.palette, g_known_frame, address};
     return address;
+}
+
+void Writer::ShareBlends() {
+    for (const SkinnedRecord& record : g_skinned_records) {
+        const KnownBlend& known = KnownBlendOf(record.skin, record.palette);
+        if (known.skin != record.skin || known.palette != record.palette ||
+            known.frame != g_known_frame || known.address == 0) {
+            continue;
+        }
+        if (record.caster) {
+            Scene::Caster& caster = casters[record.index];
+            caster.vertices = known.address;
+            caster.stride = Scene::BlendedVertexBytes;
+            caster.position = PositionFloat << 8;
+            caster.bones = 0;
+        } else {
+            draws[record.index].blended = known.address;
+        }
+    }
 }
 
 bool Writer::ReadSkin(VAddr item, VAddr shape, const Meshes::Mesh& mesh, Skin& skin) {

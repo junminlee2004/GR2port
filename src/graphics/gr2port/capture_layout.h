@@ -726,6 +726,7 @@ constexpr u64 BranchSteadyPhase = 0x1c1b134 - Hooks::CodeBase;
 constexpr u64 BranchShakenPhase = 0x1c1b15c - Hooks::CodeBase;
 constexpr u64 BranchStartPhase = 0x1c1b1a0 - Hooks::CodeBase;
 constexpr u64 BranchShakeFrames = 0x1c1b1a8 - Hooks::CodeBase;
+constexpr u32 PositionFloat = 3;
 constexpr u32 PositionHalfFloat = 7;
 // A branch ribbon item: texture, hull and domain constants as a leaf item's. Hull: segments first.
 // Domain, from BranchEye: eye, texture range, tip and root colours, tip and root widths. Pixel:

@@ -130,12 +130,12 @@ struct ClothPush {
     u32 last_pass;
     float shown;
 };
-// blend.comp, and the blended vertices it writes, whose address the capture gives the outlines.
+// blend.comp, and the blended vertices it writes, whose address the capture gives the characters'
+// draws, shadows and outlines.
 struct BlendPush {
     u64 jobs;
+    u64 groups;
     u64 blended;
-    u32 count;
-    u32 vertices;
 };
 Pipeline g_blend;
 Buffer g_blended;
@@ -486,14 +486,13 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, flo
     if (blends) {
         const BlendPush blend_push{
             .jobs = address + Scene::BlendJobsOffset(header.room),
+            .groups = address + Scene::BlendGroupsOffset(header.room),
             .blended = header.blended_base,
-            .count = header.blend_jobs,
-            .vertices = header.blended_vertices,
         };
         cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_blend.pipeline, dl);
         cmd.pushConstants(g_blend.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(blend_push),
                           &blend_push, dl);
-        cmd.dispatch((header.blended_vertices + 63) / 64, 1, 1, dl);
+        cmd.dispatch(header.blended_vertices / Scene::BlendGroupVertices, 1, 1, dl);
     }
     if (cloth) {
         const double last_time = header.game_time - game_step;

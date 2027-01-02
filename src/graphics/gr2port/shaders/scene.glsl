@@ -26,6 +26,7 @@ struct Draw {
     uint normal;
     uint tangent;
     uint vertex_color;
+    Address blended;
 };
 const uint DrawBytes = 240u;
 

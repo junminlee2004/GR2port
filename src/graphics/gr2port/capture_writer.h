@@ -164,6 +164,10 @@ public:
     // A G2_CH_Contour item: the mesh's adjacency indices with the item's constants.
     void AddContour(VAddr item);
 
+    // After the outlines: the characters' draws and opaque casters whose instance has blended
+    // vertices read them instead of blending its bones again.
+    void ShareBlends();
+
     // The items of the game's sorted lists, in the order it draws them: by id, group and falling
     // depth, the entries of an id keeping to the least depth so far, then by falling depth.
     void AddEffects(VAddr view);
@@ -362,6 +366,7 @@ private:
     u64 palettes_address;
     Scene::SkinJob* skin_jobs;
     Scene::BlendJob* blend_jobs;
+    u32* blend_groups;
     Scene::SoftBodyJob* soft_body_jobs;
     Scene::Decal* decals;
     Scene::Material* materials;

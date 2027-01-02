@@ -28,20 +28,9 @@ struct ContourPoint {
     float strength;
 };
 
-// A vertex of blend.comp's blended vertices: its skinned position and normal.
-layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer BlendedVertex {
-    vec4 values[2];
-};
-
 // Whether the record's skinned vertices come from blend.comp, which skinned them in the same steps.
 bool ContourBlended(Contours table, uint record) {
     return table.contours[record].bones != 0u && !IsNull(table.contours[record].blended);
-}
-
-// Value k of vertex `vertex` of the record's blended vertices: 0 for the skinned position, 1 for
-// the skinned normal.
-vec3 ContourBlendedValue(Contours table, uint record, uint vertex, uint k) {
-    return BlendedVertex(AddressAt(table.contours[record].blended, vertex, 32u)).values[k].xyz;
 }
 
 // The model position of vertex `vertex`, skinned when the record has bones.
@@ -50,7 +39,7 @@ vec3 ContourModel(Contours table, uint record, uint vertex, out vec3 unskinned) 
     unskinned = LoadPositionOf(table.contours[record].vertices, table.contours[record].stride,
                                table.contours[record].position, vertex);
     if (ContourBlended(table, record)) {
-        return ContourBlendedValue(table, record, vertex, 0u);
+        return BlendedPosition(table.contours[record].blended, vertex);
     }
     return bones != 0u ? SkinPositionOf(unskinned, table.contours[record].skin,
                                         table.contours[record].palette, bones, vertex)
@@ -60,7 +49,7 @@ vec3 ContourModel(Contours table, uint record, uint vertex, out vec3 unskinned) 
 vec4 ContourClip(Contours table, uint record, uint vertex) {
     vec3 model;
     if (ContourBlended(table, record)) {
-        model = ContourBlendedValue(table, record, vertex, 0u);
+        model = BlendedPosition(table.contours[record].blended, vertex);
     } else {
         vec3 unskinned;
         model = ContourModel(table, record, vertex, unskinned);
@@ -99,7 +88,7 @@ ContourPoint ContourVertex(Contours table, uint record, uint vertex) {
     const vec3 model = ContourModel(table, record, vertex, unskinned);
     vec3 n;
     if (ContourBlended(table, record)) {
-        n = ContourBlendedValue(table, record, vertex, 1u);
+        n = BlendedNormal(table.contours[record].blended, vertex);
     } else {
         n = LoadNormalOf(table.contours[record].vertices, table.contours[record].stride,
                          table.contours[record].normal, vertex);

@@ -51,18 +51,19 @@ void main() {
     vec3 po;
     vec3 pn;
     if (ContourBlended(table, record)) {
+        const Address blended = table.contours[record].blended;
         const vec3 unskinned_a =
             LoadPositionOf(table.contours[record].vertices, table.contours[record].stride,
                            table.contours[record].position, index_a);
         const vec3 unskinned_b =
             LoadPositionOf(table.contours[record].vertices, table.contours[record].stride,
                            table.contours[record].position, index_b);
-        const vec3 model_a = ContourBlendedValue(table, record, index_a, 0u);
-        const vec3 normal_a = ContourBlendedValue(table, record, index_a, 1u);
-        const vec3 model_b = ContourBlendedValue(table, record, index_b, 0u);
-        const vec3 normal_b = ContourBlendedValue(table, record, index_b, 1u);
-        const vec3 model_o = ContourBlendedValue(table, record, index_o, 0u);
-        const vec3 model_n = ContourBlendedValue(table, record, index_n, 0u);
+        const vec3 model_a = BlendedPosition(blended, index_a);
+        const vec3 normal_a = BlendedNormal(blended, index_a);
+        const vec3 model_b = BlendedPosition(blended, index_b);
+        const vec3 normal_b = BlendedNormal(blended, index_b);
+        const vec3 model_o = BlendedPosition(blended, index_o);
+        const vec3 model_n = BlendedPosition(blended, index_n);
         a = ContourPointOf(table, record, model_a, unskinned_a, normal_a);
         b = ContourPointOf(table, record, model_b, unskinned_b, normal_b);
         const mat4 projection = table.contours[record].world_view_projection;

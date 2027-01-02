@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Blends the bones of the frame's outlined skinned instances once for all their outlines: a thread
-// writes a blended vertex's position and normal, skinned in the steps the outlines' programs take.
+// Blends the bones of the frame's outlined skinned instances once for their outlines, draws and
+// shadows: a thread writes a vertex's position, normal and tangent, skinned in the steps those
+// programs take.
 
 #version 460
 
@@ -13,9 +14,10 @@
 #include "scene.glsl"
 #include "vertex.glsl"
 
+// Scene::BlendGroupVertices.
 layout(local_size_x = 64) in;
 
-// Laid out as Scene::BlendJob: 48 bytes.
+// Laid out as Scene::BlendJob: 56 bytes.
 struct BlendJob {
     Address vertices;
     Address skin;
@@ -24,48 +26,43 @@ struct BlendJob {
     uint stride;
     uint position;
     uint normal;
+    uint tangent;
     uint count;
     uint first;
 };
 
-layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer BlendJobs {
+layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer BlendJobs {
     BlendJob jobs[];
 };
 
 layout(buffer_reference, std430, buffer_reference_align = 16) writeonly buffer BlendedValues {
-    vec4 values[2];
+    uvec4 values[2];
 };
 
-// The jobs, the blended vertices, and the counts of each.
+// The jobs, the job of each workgroup, and the blended vertices.
 layout(push_constant) uniform Push {
     Address jobs;
+    Address groups;
     Address blended;
-    uint count;
-    uint vertices;
 };
 
 void main() {
-    const uint vertex = gl_GlobalInvocationID.x;
-    if (vertex >= vertices) {
+    const BlendJob job = BlendJobs(jobs).jobs[Words(groups).words[gl_WorkGroupID.x]];
+    const uint v = gl_GlobalInvocationID.x - job.first;
+    if (v >= job.count) {
         return;
     }
-    // The job of the vertex, among the jobs' first vertices, which rise.
-    uint low = 0u;
-    uint high = count - 1u;
-    while (low < high) {
-        const uint middle = (low + high + 1u) / 2u;
-        if (BlendJobs(jobs).jobs[middle].first <= vertex) {
-            low = middle;
-        } else {
-            high = middle - 1u;
-        }
-    }
-    const BlendJob job = BlendJobs(jobs).jobs[low];
-    const uint v = vertex - job.first;
-    const BlendedBones rows = BlendBonesOf(job.skin, job.palette, job.bones, v);
-    BlendedValues values = BlendedValues(AddressAt(blended, vertex, 32u));
-    values.values[0] =
-        vec4(Skinned(rows, LoadPositionOf(job.vertices, job.stride, job.position, v)), 0.0);
-    values.values[1] =
-        vec4(Turned(rows, LoadNormalOf(job.vertices, job.stride, job.normal, v)), 0.0);
+    const vec3 position = LoadPositionOf(job.vertices, job.stride, job.position, v);
+    const vec3 normal = (job.normal >> 8) != 0u
+                            ? LoadNormalOf(job.vertices, job.stride, job.normal, v)
+                            : vec3(0.0, 0.0, 1.0);
+    const vec4 tangent = (job.tangent >> 8) != 0u
+                             ? LoadTangentOf(job.vertices, job.stride, job.tangent, v)
+                             : vec4(0.0);
+    const BlendedBones bones = BlendBonesOf(job.skin, job.palette, job.bones, v);
+    const vec3 turned = Turned(bones, tangent.xyz);
+    BlendedValues values = BlendedValues(AddressAt(blended, gl_GlobalInvocationID.x * 32u));
+    values.values[0] = uvec4(floatBitsToUint(Skinned(bones, position)), packHalf2x16(turned.xy));
+    values.values[1] = uvec4(floatBitsToUint(Turned(bones, normal)),
+                             packHalf2x16(vec2(turned.z, tangent.w)));
 }

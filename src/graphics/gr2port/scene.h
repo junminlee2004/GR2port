@@ -492,9 +492,9 @@ struct Header {
     u32 skin_jobs;
     u32 skin_groups;
     u32 dropped_skins;
-    /// Blend jobs written and their vertices; outlined instances past the room, whose outlines
-    /// blend their bones themselves; the device address of the renderer's blended vertices that
-    /// the outlines read.
+    /// Blend jobs written and their vertices, in whole groups; skinned instances past the room,
+    /// whose vertex programs blend their bones themselves; the device address of the renderer's
+    /// blended vertices.
     u32 blend_jobs;
     u32 blended_vertices;
     u32 dropped_blends;
@@ -667,7 +667,9 @@ struct Draw {
     u32 normal;
     u32 tangent;
     u32 vertex_color;
-    u32 padding[3];
+    u32 padding;
+    /// A skinned character's blended vertices (BlendJob), 0 when the draw blends its bones itself.
+    u64 blended;
 };
 static_assert(sizeof(Draw) == 240);
 /// The bits of a world Draw's stride that have world.vert read each vertex's first WholeVertexBytes
@@ -720,9 +722,9 @@ struct SkinJob {
 };
 static_assert(sizeof(SkinJob) == 64);
 
-/// An outlined skinned instance, whose bones the renderer blends once a frame for all its outlines:
-/// count vertices, from first on in the renderer's blended vertices, each a position and normal of
-/// four floats, skinned in the outline programs' own steps. The shape's values are as Draw's.
+/// An outlined skinned instance, whose bones the renderer blends once a frame for its outlines, its
+/// draws and its opaque shadows: count vertices, from first on in the renderer's blended vertices,
+/// skinned in the vertex programs' own steps. The shape's values are as Draw's.
 struct BlendJob {
     u64 vertices;
     u64 skin;
@@ -731,12 +733,17 @@ struct BlendJob {
     u32 stride;
     u32 position;
     u32 normal;
+    u32 tangent;
     u32 count;
     u32 first;
+    u32 padding;
 };
-static_assert(sizeof(BlendJob) == 48);
-/// The bytes of a blended vertex.
+static_assert(sizeof(BlendJob) == 56);
+/// The bytes of a blended vertex (vertex.glsl's BlendedVertex).
 inline constexpr u32 BlendedVertexBytes = 32;
+/// A job's vertices start at a multiple of these, a workgroup of blend.comp, whose job the packet
+/// gives for each.
+inline constexpr u32 BlendGroupVertices = 64;
 
 /// The effector constants as the game's effector program reads them, then the spheres: 32 bytes
 /// each, {center xyz, radii (outer and inner half floats), ..., mask and strength half float}.
@@ -1682,8 +1689,12 @@ inline u64 SkinJobsOffset(const Room& room) {
 inline u64 BlendJobsOffset(const Room& room) {
     return Aligned(SkinJobsOffset(room) + u64{room.skin_jobs} * sizeof(SkinJob));
 }
-inline u64 SoftBodyJobsOffset(const Room& room) {
+inline u64 BlendGroupsOffset(const Room& room) {
     return Aligned(BlendJobsOffset(room) + u64{room.blend_jobs} * sizeof(BlendJob));
+}
+inline u64 SoftBodyJobsOffset(const Room& room) {
+    return Aligned(BlendGroupsOffset(room) +
+                   u64{room.blended_vertices / BlendGroupVertices} * sizeof(u32));
 }
 inline u64 ContoursOffset(const Room& room) {
     return Aligned(SoftBodyJobsOffset(room) + u64{room.soft_body_jobs} * sizeof(SoftBodyJob));

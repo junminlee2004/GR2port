@@ -38,15 +38,23 @@ void main() {
         gl_Position = vec4(0.0);
         return;
     }
-    const uint normal_element = draw.draws[0].normal;
-    vec4 model = vec4(LoadPosition(vertices, stride, draw.draws[0].position), 1.0);
-    model_normal = (normal_element >> 8) != 0u ? LoadNormal(vertices, stride, normal_element)
-                                               : vec3(0.0, 0.0, 1.0);
-    if (bones != 0u) {
-        // The position and the normal take one blend of the bones.
-        const BlendedBones rows = BlendBones(skin, palette, bones);
-        model.xyz = Skinned(rows, model.xyz);
-        model_normal = Turned(rows, model_normal);
+    const Address blended = draw.draws[0].blended;
+    vec4 model;
+    if (bones != 0u && !IsNull(blended)) {
+        // blend.comp skinned the vertex for all the instance's draws.
+        model = vec4(BlendedPosition(blended, VERTEX_INDEX), 1.0);
+        model_normal = BlendedNormal(blended, VERTEX_INDEX);
+    } else {
+        const uint normal_element = draw.draws[0].normal;
+        model = vec4(LoadPosition(vertices, stride, draw.draws[0].position), 1.0);
+        model_normal = (normal_element >> 8) != 0u ? LoadNormal(vertices, stride, normal_element)
+                                                   : vec3(0.0, 0.0, 1.0);
+        if (bones != 0u) {
+            // The position and the normal take one blend of the bones.
+            const BlendedBones rows = BlendBones(skin, palette, bones);
+            model.xyz = Skinned(rows, model.xyz);
+            model_normal = Turned(rows, model_normal);
+        }
     }
     // The record's matrix puts the reversed depth, 1 near to 0 far, in z.
     gl_Position = draw.draws[0].world_view_projection * model;

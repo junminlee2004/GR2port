@@ -516,6 +516,7 @@ void OnFrame(VAddr frame_graph, VAddr view) {
                 keyed(CharacterGlassCategory), [&](VAddr item) { writer.AddCharacterGlass(item); });
     ForEachItem(Load<s32>(view + ViewCategoryCount + ContourCategory * 4), ContourVertexConstants,
                 None, keyed(ContourCategory), [&](VAddr item) { writer.AddContour(item); });
+    writer.ShareBlends();
     writer.AddEffects(view);
     ForEachItem(std::min(Load<s32>(view + ViewCategoryCount + WaterCategory * 4), list_bound),
                 WaterVertexConstants, WaterPixelConstants, keyed(WaterCategory),

@@ -240,6 +240,8 @@ void main() {
         return;
     }
 #endif
+    const Address blended_vertices = draw.draws[0].blended;
+    const bool blended = bones != 0u && !IsNull(blended_vertices);
     const vec3 unskinned = LoadPosition(vertices, stride, draw.draws[0].position);
     vec3 model = unskinned;
 #ifndef DEPTH_ONLY
@@ -248,22 +250,31 @@ void main() {
     vec3 n = vec3(0.0, 0.0, 1.0);
     vec4 t = vec4(0.0);
 #endif
+    if (blended) {
+        // blend.comp skinned the vertex for all the instance's draws.
+        model = BlendedPosition(blended_vertices, VERTEX_INDEX);
 #ifndef DEPTH_ONLY
-    if ((normal_element >> 8) != 0u) {
-        n = LoadNormal(vertices, stride, normal_element);
-    }
-    if ((tangent_element >> 8) != 0u) {
-        t = LoadTangent(vertices, stride, tangent_element);
-    }
+        n = BlendedNormal(blended_vertices, VERTEX_INDEX);
+        t = BlendedTangent(blended_vertices, VERTEX_INDEX);
 #endif
-    if (bones != 0u) {
-        // The position, the normal and the tangent take one blend of the bones.
-        const BlendedBones rows = BlendBones(skin, palette, bones);
-        model = Skinned(rows, unskinned);
+    } else {
 #ifndef DEPTH_ONLY
-        n = Turned(rows, n);
-        t.xyz = Turned(rows, t.xyz);
+        if ((normal_element >> 8) != 0u) {
+            n = LoadNormal(vertices, stride, normal_element);
+        }
+        if ((tangent_element >> 8) != 0u) {
+            t = LoadTangent(vertices, stride, tangent_element);
+        }
 #endif
+        if (bones != 0u) {
+            // The position, the normal and the tangent take one blend of the bones.
+            const BlendedBones rows = BlendBones(skin, palette, bones);
+            model = Skinned(rows, unskinned);
+#ifndef DEPTH_ONLY
+            n = Turned(rows, n);
+            t.xyz = Turned(rows, t.xyz);
+#endif
+        }
     }
     vec4 clip = draw.draws[0].world_view_projection * vec4(model, 1.0);
 #ifndef DEPTH_ONLY
