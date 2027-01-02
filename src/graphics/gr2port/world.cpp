@@ -79,8 +79,8 @@ struct FramePush {
     /// Resolution uses only the images' top left.
     std::array<float, 2> history_scale;
     std::array<float, 2> history_size;
-    /// The occlusion: the texels of the first depth level this frame writes.
-    std::array<s32, 2> level_size;
+    /// The occlusion: twice the texels of the first depth level this frame writes, plus 1.
+    std::array<s32, 2> level_limit;
 };
 
 // The depth levels' push constants: the frame's size, and one over the depths' size.
@@ -145,7 +145,8 @@ Pipeline g_light;
 // With Speedups, the light's program for a frame that asks for nothing UsualLight looks at.
 Pipeline g_usual_light;
 Pipeline g_lines_pipeline;
-Pipeline g_occlusion_pipeline;
+// By whether the samples skip pixels where the world does not show (occlusion.comp).
+std::array<Pipeline, 2> g_occlusion_pipelines;
 Pipeline g_depth_level_pipeline;
 
 template <size_t N>
@@ -461,15 +462,21 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
     const std::array occlusion_sets{g_occlusion_layout};
     // The scene's pixels per occlusion texel along each axis.
     const s32 occlusion_scale = g_half_occlusion ? 2 : 1;
-    const vk::SpecializationMapEntry scale_entry{.constantID = 0, .offset = 0, .size = sizeof(s32)};
-    const vk::SpecializationInfo scale_info{
-        .mapEntryCount = 1,
-        .pMapEntries = &scale_entry,
-        .dataSize = sizeof(occlusion_scale),
-        .pData = &occlusion_scale,
-    };
-    g_occlusion_pipeline = CreateComputePipeline(device, OCCLUSION_COMP, sizeof(FramePush),
-                                                 occlusion_sets, &scale_info);
+    const std::array<vk::SpecializationMapEntry, 2> occlusion_entries{{
+        {.constantID = 0, .offset = 0, .size = sizeof(s32)},
+        {.constantID = 1, .offset = sizeof(s32), .size = sizeof(vk::Bool32)},
+    }};
+    for (u32 world_samples = 0; world_samples < g_occlusion_pipelines.size(); world_samples++) {
+        const std::array<s32, 2> constants{occlusion_scale, static_cast<s32>(world_samples)};
+        const vk::SpecializationInfo info{
+            .mapEntryCount = static_cast<u32>(occlusion_entries.size()),
+            .pMapEntries = occlusion_entries.data(),
+            .dataSize = sizeof(constants),
+            .pData = constants.data(),
+        };
+        g_occlusion_pipelines[world_samples] =
+            CreateComputePipeline(device, OCCLUSION_COMP, sizeof(FramePush), occlusion_sets, &info);
+    }
     const std::array depth_level_sets{g_depth_level_layout};
     g_depth_level_pipeline =
         CreateComputePipeline(device, OCCLUSION_DEPTH_COMP, sizeof(LevelPush), depth_level_sets);
@@ -477,8 +484,8 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
                                [](const Pipeline& pipeline) { return !!pipeline.pipeline; }) &&
            g_decals.pipeline && g_front_decals.pipeline && g_light.pipeline &&
            (g_usual_light.pipeline || !Settings::Speedups()) && g_lines_pipeline.pipeline &&
-           g_occlusion_pipeline.pipeline && g_depth_level_pipeline.pipeline &&
-           Metaballs::Start(device, memory, depth_format);
+           g_occlusion_pipelines[0].pipeline && g_occlusion_pipelines[1].pipeline &&
+           g_depth_level_pipeline.pipeline && Metaballs::Start(device, memory, depth_format);
 }
 
 void DeviceGone() {
@@ -785,8 +792,8 @@ vk::DescriptorSet BeginDepthLevels(vk::CommandBuffer cmd) {
     return g_depth_level_set[0];
 }
 
-void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bool behind,
-                     bool levels) {
+void RecordOcclusion(vk::CommandBuffer cmd, u64 address, const Scene::Light& light,
+                     vk::Extent2D extent, bool behind, bool levels) {
     const vk::Extent2D level = LevelExtent(extent);
     if (!levels) {
         const LevelPush push{
@@ -812,11 +819,12 @@ void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bo
                           static_cast<float>(history.height) / static_cast<float>(extent.height)},
         .history_size = {static_cast<float>(history_texels.width),
                          static_cast<float>(history_texels.height)},
-        .level_size = {static_cast<s32>(level.width), static_cast<s32>(level.height)},
+        .level_limit = {static_cast<s32>(2 * level.width + 1),
+                        static_cast<s32>(2 * level.height + 1)},
     };
     g_occlusion_drawn[g_lines_image] = extent;
-    Dispatch(cmd, g_occlusion_pipeline, g_occlusion_sets[g_lines_image], push,
-             OcclusionExtent(extent));
+    const Pipeline& pipeline = g_occlusion_pipelines[light.occlusion_select > 0.9f ? 1 : 0];
+    Dispatch(cmd, pipeline, g_occlusion_sets[g_lines_image], push, OcclusionExtent(extent));
     WrittenBarrier(cmd);
 }
 

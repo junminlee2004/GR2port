@@ -12,6 +12,9 @@ layout(local_size_x = 16, local_size_y = 16) in;
 // The scene's pixels per occlusion texel along each axis: 1 at the scene's size, 2 at half size,
 // where a texel holds the occlusion of the first pixel of its block.
 layout(constant_id = 0) const int Scale = 1;
+// Whether the samples skip pixels where the world does not show: the game's occlusion_select above
+// 0.9, for which it has a program of its own.
+layout(constant_id = 1) const bool WorldSamples = false;
 
 layout(set = 0, binding = 0) uniform sampler2D scene_depth;
 layout(set = 0, binding = 1) uniform sampler2D depth_levels;
@@ -26,11 +29,11 @@ layout(push_constant) uniform Constants {
     // Whether a texel behind a character holds the world's occlusion too: Motion Warp shows the
     // world there (frame_generation_behind.comp).
     uint behind;
-    // The last frame's size over this frame's, the texels of the history it wrote, and the texels
-    // of this frame's first depth level.
+    // The last frame's size over this frame's, the texels of the history it wrote, and twice the
+    // texels of this frame's first depth level, plus 1: shifted by a level, that level's texels.
     vec2 history_scale;
     vec2 history_size;
-    ivec2 level_size;
+    ivec2 level_limit;
 };
 
 #include "frame_texel.glsl"
@@ -51,10 +54,13 @@ const float DiskPixels = 500.0;
 const float GameLines = 1080.0;
 const float TurnsPerRadian = 0.15915494;
 const float TwoPi = 6.2831853;
-// The pyramid holds the levels from 1 to this one.
+// The pyramid holds the levels from 1, of half the frame's size, to this one.
 const int TopLevel = 5;
+// The samples' shares of the disk's radius and the turns they add to the seed's.
 const float Shares[4] = float[4](0.125, 0.375, 0.625, 0.875);
 const float Turns[4] = float[4](0.8745564, 2.6236691, 4.3727822, 6.1218953);
+// The base 2 logarithms of the shares.
+const float ShareLevels[4] = float[4](-3, -1.4150375, -0.678071905, -0.192645078);
 
 // Whether the world shows at a pixel: neither the sky nor a character in front of it.
 bool WorldAt(ivec2 pixel, float depth) {
@@ -63,7 +69,10 @@ bool WorldAt(ivec2 pixel, float depth) {
 
 // The history's coordinate of a place in this frame's pixels. At half size a texel's value belongs
 // to its first pixel's centre, a quarter texel before the texel's own centre.
-vec2 HistoryCoord(vec2 place) {
+vec2 HistoryCoord(vec2 place, vec2 inverse_size) {
+    if (Scale == 1 && DynamicFrame == 0u) {
+        return place * inverse_size;
+    }
     const vec2 last = place * history_scale;
     const vec2 texels = vec2(textureSize(history, 0));
     if (Scale == 1) {
@@ -81,7 +90,6 @@ void main() {
     const vec4 inverse_projection = light.inverse_projection;
     const mat4 view_to_previous = light.view_to_previous;
     const float depth_range = light.depth_range;
-    const float occlusion_select = light.occlusion_select;
     const float occlusion_intensity = light.occlusion_intensity;
     const ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
     const ivec2 pixel = texel * Scale;
@@ -106,52 +114,49 @@ void main() {
     const vec3 normal = vec3(2.0 * packed_normal * sqrt(max(1.0 - packed_squared, 0.0)),
                              1.0 - 2.0 * packed_squared);
 
-    const bool world_samples = occlusion_select > 0.9;
     // Repeats every 1920x1080 pixels: a larger seed loses the fraction that sets the turn.
-    const ivec2 tile = pixel % ivec2(1920, 1080);
+    ivec2 tile = pixel;
+    if (size.x > 1920 || size.y > 1080) {
+        tile = ivec2(uvec2(pixel) % uvec2(1920u, 1080u));
+    }
     const float seed = float(uint((tile.x * 3) ^ (frame + tile.y + tile.x * tile.y)) * 3u);
     const float disk = DiskPixels * (float(size.y) / GameLines) * Radius / distance_to_eye;
+    // The samples' levels are the disk's by their shares'.
+    const float disk_level = log2(disk) - 3.0;
+    const vec2 to_clip = 2.0 * inverse_size;
     float sum = 0.0;
     for (int i = 0; i < 4; i++) {
+        // The seeds are large enough for each sample's sum to round to a sixteenth of a turn in its
+        // own way: turning the first sample's direction by fixed angles gives other directions.
         const float turn = TwoPi * fract(fma(seed, TurnsPerRadian, Turns[i]));
-        const float reach = Shares[i] * disk;
-        const ivec2 tap = pixel + ivec2(vec2(sin(turn), cos(turn)) * reach);
-        if (any(lessThan(tap, ivec2(0))) || any(greaterThanEqual(tap, size))) {
-            continue;
-        }
-        const int level = clamp(int(floor(log2(reach))) - 3, 0, TopLevel);
-        // The tap's own depths are read only where the world test or level 0 uses them.
-        float world_depth = 0.0;
-        float character = 0.0;
-        if (world_samples || level == 0) {
-            world_depth = texelFetch(scene_depth, tap, 0).r;
-            if (level == 0 || world_depth > 0.0) {
-                character = texelFetch(character_depth, tap, 0).r;
-            }
-            if (world_samples && !(world_depth > 0.0 && character <= world_depth)) {
-                continue;
-            }
-        }
-        const ivec2 texel = tap >> level;
+        const ivec2 tap = pixel + ivec2(vec2(sin(turn), cos(turn)) * (Shares[i] * disk));
+        const int level = clamp(int(floor(disk_level + ShareLevels[i])), 0, TopLevel);
+        // A tap off the frame or off its level gives nothing: it reads the first texel instead.
+        const ivec2 at = tap >> level;
+        const bool given = all(lessThan(uvec2(tap), uvec2(size))) &&
+                           all(lessThan(at, max(level_limit >> level, ivec2(1))));
+        const ivec2 inside = given ? tap : ivec2(0);
+        float weight = given ? 1.0 : 0.0;
         float tap_depth;
         if (level == 0) {
-            tap_depth = max(world_depth, character);
-        } else if (all(lessThan(texel, max(level_size >> (level - 1), ivec2(1))))) {
-            tap_depth = texelFetch(depth_levels, texel, level - 1).r;
+            tap_depth = max(texelFetch(scene_depth, inside, 0).r,
+                            texelFetch(character_depth, inside, 0).r);
         } else {
-            continue;
+            tap_depth = texelFetch(depth_levels, given ? at : ivec2(0), level - 1).r;
+        }
+        if (WorldSamples) {
+            weight = WorldAt(inside, texelFetch(scene_depth, inside, 0).r) ? weight : 0.0;
         }
         const float tap_distance = DistanceToEye(inverse_projection, tap_depth);
         // At its pixel's centre, where its depth is. The game takes the corner: half a pixel up is
         // more than Bias off a roof 110 m away at 1080 lines, nearer at fewer, and turns it black.
-        const vec2 tap_center = vec2(tap) + 0.5;
-        const vec2 tap_ndc = vec2(2.0 * tap_center.x * inverse_size.x - 1.0,
-                                  1.0 - 2.0 * tap_center.y * inverse_size.y);
+        const vec2 tap_ndc = vec2(tap) * vec2(to_clip.x, -to_clip.y) +
+                             vec2(inverse_size.x - 1.0, 1.0 - inverse_size.y);
         const vec3 v = vec3(inverse_projection.xy * tap_distance * tap_ndc - position.xy,
                             distance_to_eye - tap_distance);
         const float squared = dot(v, v);
         const float falloff = max(RadiusSquared - squared, 0.0);
-        sum += falloff * falloff * falloff *
+        sum += weight * (falloff * falloff * falloff) *
                max((dot(v, normal) - Bias) / (squared + Softening), 0.0);
     }
     const float occluded = 1.0 - max(1.0 - SumWeight * occlusion_intensity * sum, 0.0);
@@ -165,7 +170,7 @@ void main() {
         imageStore(occlusion, texel, restart);
         return;
     }
-    const vec3 past = textureLod(history, HistoryCoord(history_pixel), 0.0).rgb;
+    const vec3 past = textureLod(history, HistoryCoord(history_pixel, inverse_size), 0.0).rgb;
     if (abs(1.0 - scaled_distance / max(past.g, 1e-6)) >= DepthThreshold) {
         imageStore(occlusion, texel, restart);
         return;

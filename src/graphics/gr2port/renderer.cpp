@@ -1734,7 +1734,8 @@ void Thread::RecordMotionAndOcclusion(const WorldFrame& world) {
     PassTimes::Mark(cmd, PassTimes::Pass::Velocity);
     if (occludes) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Occlusion);
-        World::RecordOcclusion(cmd, packet.address, extent, FrameGeneration::CopiesBehind(), moves);
+        World::RecordOcclusion(cmd, packet.address, *light, extent, FrameGeneration::CopiesBehind(),
+                               moves);
     }
     PassTimes::Mark(cmd, PassTimes::Pass::Occlusion);
     Stamp(cmd, slot_index, OcclusionTimestamp);

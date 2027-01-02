@@ -71,8 +71,8 @@ vk::DescriptorSet BeginDepthLevels(vk::CommandBuffer cmd);
 /// After RecordSurfaces when drawn, with the characters' depth readable: draws the world's ambient
 /// occlusion. If behind is true, the world behind a character takes it too, for Motion Warp's copy
 /// (FrameGeneration::CopyBehind). If levels is true, Velocity::Record wrote the depth levels.
-void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bool behind,
-                     bool levels);
+void RecordOcclusion(vk::CommandBuffer cmd, u64 address, const Scene::Light& light,
+                     vk::Extent2D extent, bool behind, bool levels);
 
 /// Inside a rendering into the scene's colour, after RecordOcclusion: lights the surfaces. With
 /// Speedups it also writes background where no surface lies, so the rendering need not clear. light
