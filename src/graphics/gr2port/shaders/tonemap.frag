@@ -4,6 +4,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
+#include "dynamic_frame.glsl"
 #include "scene.glsl"
 
 layout(set = 0, binding = 0) uniform sampler2D scene;
@@ -69,7 +70,7 @@ void main() {
 #ifndef COMPOSITE
     // The composite's frame fills the scene's images.
     const vec2 image = vec2(textureSize(scene, 0));
-    if (any(lessThan(grade.scene_size, image))) {
+    if (DynamicFrame != 0u && any(lessThan(grade.scene_size, image))) {
         // A frame smaller than the scene's images (DynamicResolution) lies in their top left. The
         // pass draws a border past it that repeats its last texels, as the images' edge reads.
         const vec2 place = min(gl_FragCoord.xy, grade.scene_size - 0.5);

@@ -8,6 +8,7 @@
 #extension GL_EXT_buffer_reference : require
 #extension GL_GOOGLE_include_directive : require
 
+#include "dynamic_frame.glsl"
 #include "motion_blur.glsl"
 
 layout(set = 0, binding = 0) uniform texture2D color_texture;
@@ -86,19 +87,14 @@ vec2 Compressed(vec2 position) {
 }
 
 void main() {
-    // The game's stencil keeps the characters out of the blur (reference and mask 0x21, not
-    // equal): a pixel where the characters' depth is the scene's keeps its colour.
     const ivec2 pixel = ivec2(gl_FragCoord.xy);
-    const vec2 frame = vec2(constants.frame_width, constants.frame_height);
-    const vec2 image = vec2(textureSize(sampler2D(color_texture, point_sampler), 0));
-    g_shrunk = any(lessThan(frame, image));
-    g_scale = frame / image;
-    g_last = (frame - 0.5) / image;
-    const float character = texelFetch(sampler2D(character_depth, point_sampler), pixel, 0).r;
-    if (character > 0.0 &&
-        character >= texelFetch(sampler2D(scene_depth, point_sampler), pixel, 0).r) {
-        color0 = texelFetch(sampler2D(color_texture, point_sampler), pixel, 0);
-        return;
+    g_shrunk = false;
+    if (DynamicFrame != 0u) {
+        const vec2 frame = vec2(constants.frame_width, constants.frame_height);
+        const vec2 image = vec2(textureSize(sampler2D(color_texture, point_sampler), 0));
+        g_shrunk = any(lessThan(frame, image));
+        g_scale = frame / image;
+        g_last = (frame - 0.5) / image;
     }
 
     const vec2 position = attr0.xy;
@@ -108,7 +104,15 @@ void main() {
     const float length2 = max(uintBitsToFloat(0x358637bdu),
                               neighbor.y * neighbor.y + neighbor.x * neighbor.x);
     const float neighbor_length = sqrt(length2);
-    if (!(neighbor_length < 1.0)) {
+    bool blurred = !(neighbor_length < 1.0);
+    if (blurred) {
+        // The game's stencil keeps the characters out of the blur (reference and mask 0x21, not
+        // equal): a pixel where the characters' depth is the scene's keeps its colour.
+        const float character = texelFetch(sampler2D(character_depth, point_sampler), pixel, 0).r;
+        blurred = !(character > 0.0 &&
+                    character >= texelFetch(sampler2D(scene_depth, point_sampler), pixel, 0).r);
+    }
+    if (blurred) {
         vec2 step_scale = constants.target_size.zw;
         if (Low) {
             step_scale = 2.0 * step_scale;

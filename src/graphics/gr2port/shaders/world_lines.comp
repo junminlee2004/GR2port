@@ -90,7 +90,6 @@ void main() {
     const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     // The frame's size, in the top left of the images.
     const ivec2 size = ivec2(frame_size);
-    const vec2 image = vec2(textureSize(scene_depth, 0));
     if (any(greaterThanEqual(pixel, size))) {
         return;
     }
@@ -100,7 +99,8 @@ void main() {
         return;
     }
     const vec2 inverse_size = 1.0 / vec2(size);
-    const vec2 inverse_image = 1.0 / image;
+    const vec2 image = DynamicFrame == 0u ? frame_size : vec2(textureSize(scene_depth, 0));
+    const vec2 inverse_image = DynamicFrame == 0u ? inverse_size : 1.0 / image;
     const vec2 center = vec2(pixel) + 0.5;
     const vec2 uv = center * inverse_size;
     const float distance_to_eye = DistanceToEye(inverse_projection, depth);
@@ -124,9 +124,11 @@ void main() {
         }
     }
     // The angles repeat every 1920x1080 pixels: a larger seed loses the fraction that sets the
-    // angle. The remainder is in floats, which hold these numbers exactly: in integers it is slow.
-    const vec2 whole = vec2(pixel);
-    const ivec2 tile = ivec2(whole - floor(whole / vec2(1920.0, 1080.0)) * vec2(1920.0, 1080.0));
+    // angle.
+    ivec2 tile = pixel;
+    if (size.x > 1920 || size.y > 1080) {
+        tile = ivec2(uvec2(pixel) % uvec2(1920u, 1080u));
+    }
     const float seed = float(int(uint((tile.x * 3) ^ (frame + tile.y + tile.x * tile.y)) * 3u));
     const float angle = TwoPi * fract(abs(seed / TwoPi));
     const float facing = Facing(texelFetch(surface_normal, pixel, 0).rg);

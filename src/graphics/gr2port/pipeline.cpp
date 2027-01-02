@@ -25,6 +25,7 @@
 #include "common/io_file.h"
 #include "common/logging/log.h"
 #include "common/path_util.h"
+#include "graphics/gr2port/dynamic_resolution.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/textures.h"
@@ -65,12 +66,19 @@ constexpr std::chrono::seconds LongBuild{10};
 // "the game starts after ... pipelines".
 constexpr u32 ExpectedPipelines = 338;
 
-// The specialization constant id of shaders/texture_slots.glsl's slot mask, the slots less one.
+// The specialization constants that any program can hold: shaders/texture_slots.glsl's slot mask,
+// the slots less one, and shaders/dynamic_frame.glsl's DynamicFrame.
 constexpr u32 TextureSlotsId = 100;
+constexpr u32 DynamicFrameId = 101;
 
 vk::ShaderModule CreateModule(const Device& d, std::span<const u32> code) {
     const std::vector<u32> masked = WithConstant(code, TextureSlotsId, Textures::Slots() - 1);
-    const std::span<const u32> used = masked.empty() ? code : std::span<const u32>(masked);
+    std::span<const u32> used = masked.empty() ? code : std::span<const u32>(masked);
+    const std::vector<u32> sized =
+        WithConstant(used, DynamicFrameId, DynamicResolution::On() ? 1u : 0u);
+    if (!sized.empty()) {
+        used = sized;
+    }
     const vk::ShaderModuleCreateInfo info{
         .codeSize = used.size_bytes(),
         .pCode = used.data(),

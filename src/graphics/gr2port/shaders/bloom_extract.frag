@@ -4,6 +4,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
+#include "dynamic_frame.glsl"
 #include "scene.glsl"
 
 layout(set = 0, binding = 0) uniform sampler2D scene;
@@ -87,7 +88,7 @@ void main() {
     // A frame smaller than the scene's images (DynamicResolution) lies in their top left; the bloom
     // keeps its own size and reads at most the frame's last texel centre.
     const vec2 image = vec2(textureSize(scene, 0));
-    g_shrunk = any(lessThan(grade.scene_size, image));
+    g_shrunk = DynamicFrame != 0u && any(lessThan(grade.scene_size, image));
     g_last = (grade.scene_size - 0.5) / image;
     if (g_shrunk) {
         uv *= grade.scene_size / image;
