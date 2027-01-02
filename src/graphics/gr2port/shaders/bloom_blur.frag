@@ -52,21 +52,33 @@ const float FeedbackFade = 1.0 / 255.0;
 const float ListLeast = 1.0 / 16384.0;
 #endif
 
-// The sum of the 32 taps of the table's row before its scaling.
-float RowSum(uint row) {
-    const float variance = VariancePerRow * float(row + 1u);
-    float sum = 0.0;
-    for (uint i = 0u; i < Weights; i++) {
-        sum += 2.0 * exp(-float(i * i) / (2.0 * variance));
-    }
-    return sum;
+// Weight 0 of each row.
+const float FirstWeights[Weights] = float[Weights](
+    0.225614353, 0.170821478, 0.143988669, 0.127150688, 0.115274473, 0.106298649, 0.0991968742,
+    0.0933920637, 0.0885313981, 0.0843853707, 0.0807972481, 0.0776556538, 0.0748787622,
+    0.0724047379, 0.0701857164, 0.068183883);
+
+// The weights between two of the table's rows, tap by tap: each row's weight of the tap, its ratio
+// to the next tap's, and the ratio of that ratio to the one after.
+struct TapWeights {
+    vec2 rows;
+    vec2 ratios;
+    vec2 falls;
+};
+
+TapWeights WeightsAt(float row) {
+    const uint first = uint(row);
+    const uint second = min(first + 1u, Weights - 1u);
+    const float between = row - float(first);
+    const vec2 ratios = exp(-0.5 / (VariancePerRow * vec2(float(first + 1u), float(second + 1u))));
+    return TapWeights(vec2(1.0 - between, between) *
+                          vec2(FirstWeights[first], FirstWeights[second]),
+                      ratios, ratios * ratios);
 }
 
-// Weight i of the table's row, whose RowSum is sum. Computed at each tap: the rows held whole take
-// 16 registers more.
-float RowWeight(uint row, uint i, float sum) {
-    const float variance = VariancePerRow * float(row + 1u);
-    return exp(-float(i * i) / (2.0 * variance)) / sum;
+void NextTap(inout TapWeights weights) {
+    weights.rows *= weights.ratios;
+    weights.ratios *= weights.falls;
 }
 
 // The table's row for depth_term as the game's bilinear sample picks it, between texel centres.
@@ -99,11 +111,7 @@ void main() {
     const float depth_term = center.a;
 #endif
     const float row = RowOf(depth_term);
-    const uint row0 = uint(row);
-    const uint row1 = min(row0 + 1u, Weights - 1u);
-    const float sum0 = RowSum(row0);
-    const float sum1 = RowSum(row1);
-    const float between = row - float(row0);
+    TapWeights weights = WeightsAt(row);
     vec3 sum = vec3(0.0);
 #ifdef LIST
     // The world's depth term at the texel. Where its row is another, the change is the sum less the
@@ -111,15 +119,7 @@ void main() {
     const float world_term = center.a < 0.0 ? texture(list_source, uv).a : depth_term;
     const float world_row = RowOf(world_term);
     const bool rows = world_row != row;
-    const uint world_row0 = uint(world_row);
-    const uint world_row1 = min(world_row0 + 1u, Weights - 1u);
-    float world_sum0 = 0.0;
-    float world_sum1 = 0.0;
-    if (rows) {
-        world_sum0 = RowSum(world_row0);
-        world_sum1 = RowSum(world_row1);
-    }
-    const float world_between = world_row - floor(world_row);
+    TapWeights world_weights = WeightsAt(world_row);
     vec3 list_sum = vec3(0.0);
     bool changed = rows;
     for (uint i = 0u; i < Weights; i++) {
@@ -128,12 +128,12 @@ void main() {
         const vec4 before = i == 0u ? center : texture(source, before_uv);
         const vec4 after = texture(source, after_uv);
         const vec3 pair = before.rgb + after.rgb;
-        const float weight =
-            mix(RowWeight(row0, i, sum0), RowWeight(row1, i, sum1), between);
+        const float weight = weights.rows.x + weights.rows.y;
+        NextTap(weights);
         float world_weight = weight;
         if (rows) {
-            world_weight = mix(RowWeight(world_row0, i, world_sum0),
-                               RowWeight(world_row1, i, world_sum1), world_between);
+            world_weight = world_weights.rows.x + world_weights.rows.y;
+            NextTap(world_weights);
             list_sum += (weight - world_weight) * pair;
         }
         if (before.a < 0.0) {
@@ -150,7 +150,8 @@ void main() {
     for (uint i = 0u; i < Weights; i++) {
         const vec3 pair = (i == 0u ? center.rgb : texture(source, uv - float(i) * step_size).rgb) +
                           texture(source, uv + float(i + 1u) * step_size).rgb;
-        sum += mix(RowWeight(row0, i, sum0), RowWeight(row1, i, sum1), between) * pair;
+        sum += (weights.rows.x + weights.rows.y) * pair;
+        NextTap(weights);
     }
 #endif
     if (feedback != 0u) {
