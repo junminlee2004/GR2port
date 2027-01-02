@@ -80,8 +80,7 @@ vk::DescriptorSet g_scene_set;
 bool g_refraction = true;
 Pipeline g_refracting;
 std::array<Pipeline, 2> g_blending;
-// The fog's program on the panes' triangles, for RecordPaneFog. Only under Turnip, whose blend the
-// program matches bit for bit.
+// The fog's program on the panes' triangles, for RecordPaneFog.
 Pipeline g_pane_fog;
 
 } // namespace
@@ -120,18 +119,15 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
     };
     g_refraction = Settings::Get().graphics.glass_refraction;
     g_refracting = CreateGraphicsPipeline(device, info);
-    if (device.driver_id == vk::DriverId::eMesaTurnip) {
-        const std::array fog_layouts{Textures::SetLayout(), Shadows::SetLayout(),
-                                     Fog::ApplyLayout()};
-        g_pane_fog = CreateGraphicsPipeline(device, {
-                                                        .vertex = info.vertex,
-                                                        .fragment = FOG_PANES_FRAG,
-                                                        .color = scene_format,
-                                                        .cull = vk::CullModeFlagBits::eBack,
-                                                        .push_constant_bytes = sizeof(PaneFogPush),
-                                                        .set_layouts = fog_layouts,
-                                                    });
-    }
+    const std::array fog_layouts{Textures::SetLayout(), Shadows::SetLayout(), Fog::ApplyLayout()};
+    g_pane_fog = CreateGraphicsPipeline(device, {
+                                                    .vertex = info.vertex,
+                                                    .fragment = FOG_PANES_FRAG,
+                                                    .color = scene_format,
+                                                    .cull = vk::CullModeFlagBits::eBack,
+                                                    .push_constant_bytes = sizeof(PaneFogPush),
+                                                    .set_layouts = fog_layouts,
+                                                });
     // Without refraction the scene in the target is what shows through: the first pass multiplies
     // it by the panes' share and writes their depth, the second adds their light on that depth.
     const std::vector<u32> through = WithConstant(GLASS_FRAG, 0, ThroughOutput);
@@ -161,7 +157,8 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
     info.depth_write = false;
     info.depth_compare = vk::CompareOp::eGreaterOrEqual;
     g_blending[1] = CreateGraphicsPipeline(device, info);
-    return g_refracting.pipeline && g_blending[0].pipeline && g_blending[1].pipeline;
+    return g_refracting.pipeline && g_pane_fog.pipeline && g_blending[0].pipeline &&
+           g_blending[1].pipeline;
 }
 
 void DeviceGone() {
@@ -208,7 +205,7 @@ vk::Image BehindImage() {
 }
 
 bool FogsOnce(const Scene::Header& header, const u8* data) {
-    return g_refraction && g_pane_fog.pipeline && Fog::BehindReady() &&
+    return g_refraction && Fog::BehindReady() &&
            header.draw_commands[static_cast<u32>(Scene::DrawList::Glass)] != 0 &&
            header.effects.background == 0 && header.effects.water_draws == 0 &&
            !Effects::HasTransparentFg(header) &&

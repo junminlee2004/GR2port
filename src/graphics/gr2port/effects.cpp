@@ -101,6 +101,9 @@ vk::Sampler g_background_sampler;
 vk::DescriptorSetLayout g_set_layout;
 vk::DescriptorPool g_pool;
 vk::DescriptorSet g_set;
+// As g_set with the depth in the background's place, for a frame whose effects do not read the
+// background: some draw into it then (Glass::FogsOnce).
+vk::DescriptorSet g_unread_set;
 
 // Builds the pipelines, whose programs run to thousands of instructions.
 void Build() {
@@ -180,7 +183,7 @@ void DrawRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* pack
             continue;
         }
         const Pipeline& pipeline = pipelines[run.plain][run.skinned][run.blend];
-        const std::array sets{Textures::Set(), g_set};
+        const std::array sets{Textures::Set(), frame.background != 0 ? g_set : g_unread_set};
         cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
         cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, sets, {}, dl);
         cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
@@ -279,18 +282,20 @@ bool Start(const Device& device, vk::Format scene_format, vk::Format depth_forma
     }};
     g_set_layout = CreateSetLayout(device, bindings);
     const std::array<vk::DescriptorPoolSize, 2> sizes{{
-        {Sampled, 2},
-        {Sampler, 2},
+        {Sampled, 4},
+        {Sampler, 4},
     }};
-    g_pool = CreateSetPool(device, 1, sizes);
+    g_pool = CreateSetPool(device, 2, sizes);
     if (!g_depth_sampler || !g_background_sampler || !g_set_layout || !g_pool) {
         return false;
     }
-    const auto sets = AllocateSets(device, g_pool, std::span{&g_set_layout, 1});
+    const std::array layouts{g_set_layout, g_set_layout};
+    const auto sets = AllocateSets(device, g_pool, layouts);
     if (sets.empty()) {
         return false;
     }
     g_set = sets[0];
+    g_unread_set = sets[1];
     StartPipelineBuild(Build);
     return true;
 }
@@ -311,6 +316,8 @@ void Resize(vk::ImageView depth, vk::ImageView background) {
     const std::array writes{
         ImageWrite(g_set, 0, vk::DescriptorType::eSampledImage, depth_info),
         ImageWrite(g_set, 2, vk::DescriptorType::eSampledImage, background_info),
+        ImageWrite(g_unread_set, 0, vk::DescriptorType::eSampledImage, depth_info),
+        ImageWrite(g_unread_set, 2, vk::DescriptorType::eSampledImage, depth_info),
     };
     g_device->device.updateDescriptorSets(writes, {}, g_device->dispatch);
 }
