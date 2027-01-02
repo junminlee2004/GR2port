@@ -32,11 +32,17 @@ namespace {
 // The screen motion: x and y, all that its readers take.
 constexpr vk::Format Format = vk::Format::eR16G16Sfloat;
 constexpr vk::Format MotionFormat = vk::Format::eR16G16Sfloat;
-// The pixels each way a group takes: 16 threads of velocity.comp's ThreadPixels.
+// The pixels each way a group of velocity.comp takes: two for each of its 16 threads.
 constexpr u32 GroupPixels = 32;
-// The least groups each way that reach every texel of the occlusion's depth levels, whose first
-// has at least 32 (depth_level.glsl's WriteLevels).
-constexpr u32 LeastLevelGroups = 2;
+
+// velocity.comp's push constants.
+struct Push {
+    std::array<float, 2> clip_scale;
+    std::array<float, 2> clip_first;
+    std::array<std::array<float, 4>, 3> previous_clip;
+    std::array<s32, 2> size;
+    std::array<float, 2> texel_size;
+};
 
 const Device* g_device = nullptr;
 Memory* g_memory = nullptr;
@@ -55,6 +61,8 @@ vk::DescriptorSetLayout g_moving_layout;
 vk::DescriptorSet g_moving_set;
 Pipeline g_moving;
 Image g_image;
+// The size of the scene's images.
+vk::Extent2D g_extent;
 // The upscaler's and frame generation's motion, at the scene's size with either and one pixel
 // without.
 Image g_motion;
@@ -92,6 +100,39 @@ void ClearImage(vk::CommandBuffer cmd, vk::Image image, vk::PipelineStageFlags2 
         vk::ImageSubresourceRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1}, g_device->dispatch);
     ImageBarrier(*g_device, cmd, image, vk::ImageLayout::eGeneral, vk::ImageLayout::eGeneral, Clear,
                  Write, stages, access);
+}
+
+// A pixel (x, y) at depth d of a frame of extent lies at clip x and y, at the distance
+// 1 / (z (1 - 2d) + w) from the eye, and in the view at the distance times (X x, Y y, -1), for the
+// inverse projection (X, Y, z, w). Over that distance, all it is in the last frame's clip space is
+// linear in x, y and d.
+Push PushOf(const Scene::Light& light, vk::Extent2D extent) {
+    const double width = extent.width;
+    const double height = extent.height;
+    const std::array<double, 2> scale{2.0 / width, -2.0 / height};
+    const std::array<double, 2> first{1.0 / width - 1.0, 1.0 - 1.0 / height};
+    const auto& inverse = light.inverse_projection;
+    Push push{
+        .clip_scale = {static_cast<float>(scale[0]), static_cast<float>(scale[1])},
+        .clip_first = {static_cast<float>(first[0]), static_cast<float>(first[1])},
+        .size = {static_cast<s32>(extent.width), static_cast<s32>(extent.height)},
+        .texel_size = {1.0f / static_cast<float>(g_extent.width),
+                       1.0f / static_cast<float>(g_extent.height)},
+    };
+    constexpr std::array<u32, 3> Rows{0, 1, 3};
+    for (u32 i = 0; i < Rows.size(); i++) {
+        const auto column = [&](u32 c) { return double{light.view_to_previous[4 * c + Rows[i]]}; };
+        const double x = column(0) * inverse[0];
+        const double y = column(1) * inverse[1];
+        push.previous_clip[i] = {
+            static_cast<float>(x * scale[0]),
+            static_cast<float>(y * scale[1]),
+            static_cast<float>(-2.0 * inverse[2] * column(3)),
+            static_cast<float>(x * first[0] + y * first[1] - column(2) +
+                               (double{inverse[2]} + inverse[3]) * column(3)),
+        };
+    }
+    return push;
 }
 
 } // namespace
@@ -168,13 +209,13 @@ bool Start(const Device& device, Memory& memory) {
         .pData = constants.data(),
     };
     g_pipeline =
-        CreateComputePipeline(device, VELOCITY_COMP, sizeof(u64), set_layouts, &specialization);
+        CreateComputePipeline(device, VELOCITY_COMP, sizeof(Push), set_layouts, &specialization);
     const std::array levels_layouts{g_layout, World::DepthLevelLayout()};
-    g_levels_pipeline = CreateComputePipeline(device, VELOCITY_LEVELS_COMP, sizeof(u64),
+    g_levels_pipeline = CreateComputePipeline(device, VELOCITY_LEVELS_COMP, sizeof(Push),
                                               levels_layouts, &specialization);
     if (g_character_blocks && g_motion_marks && !motion_filled) {
         g_marks_pipeline =
-            CreateComputePipeline(device, VELOCITY_MARKS_COMP, sizeof(u64), levels_layouts);
+            CreateComputePipeline(device, VELOCITY_MARKS_COMP, sizeof(Push), levels_layouts);
         if (!g_marks_pipeline.pipeline) {
             return false;
         }
@@ -214,6 +255,7 @@ void DeviceGone() {
 }
 
 bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_depth) {
+    g_extent = extent;
     g_memory->Destroy(g_image);
     g_image =
         g_memory->CreateImage(Format, extent,
@@ -292,7 +334,7 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
     return true;
 }
 
-void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address, vk::Extent2D extent,
+void Record(vk::CommandBuffer cmd, bool drawn, const Scene::Light& light, vk::Extent2D extent,
             vk::DescriptorSet levels, bool viewed) {
     const auto& dl = g_device->dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
@@ -324,7 +366,6 @@ void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address, vk::Extent2D 
                      vk::ImageLayout::eShaderReadOnlyOptimal, Compute, vk::AccessFlagBits2::eNone,
                      Compute, Read);
     }
-    const u64 light = packet_address + Scene::LightOffset;
     const bool marks_alone = levels && !viewed && g_marks_pipeline.pipeline;
     const Pipeline& pipeline = marks_alone ? g_marks_pipeline
                                : levels    ? g_levels_pipeline
@@ -334,12 +375,11 @@ void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address, vk::Extent2D 
     if (levels) {
         cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, pipeline.layout, 1, levels, {}, dl);
     }
-    cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(light), &light,
+    const Push push = PushOf(light, extent);
+    cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
                       dl);
-    const auto groups = [&](u32 pixels) {
-        return std::max((pixels + GroupPixels - 1) / GroupPixels, levels ? LeastLevelGroups : 1u);
-    };
-    cmd.dispatch(groups(extent.width), groups(extent.height), 1, dl);
+    cmd.dispatch((extent.width + GroupPixels - 1) / GroupPixels,
+                 (extent.height + GroupPixels - 1) / GroupPixels, 1, dl);
     for (const vk::Image image : {g_image.image, g_motion.image}) {
         ImageBarrier(*g_device, cmd, image, vk::ImageLayout::eGeneral, vk::ImageLayout::eGeneral,
                      Compute, vk::AccessFlagBits2::eShaderStorageWrite, Compute, Read);

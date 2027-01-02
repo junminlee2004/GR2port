@@ -12,14 +12,16 @@ layout(set = 0, binding = 2) uniform sampler2D character_depth;
 #define LEVELS_SET 0
 #include "depth_level.glsl"
 
-// The frame's size and the texels of its first level.
 layout(push_constant) uniform Constants {
     ivec2 frame_size;
-    ivec2 level_size;
+    // One over the depths' size.
+    vec2 texel_size;
 };
 
 // The occlusion's depth levels in a frame without the velocity's program, which otherwise writes
-// them (velocity.comp's DEPTH_LEVELS and velocity_marks.comp).
+// them (velocity.comp's DEPTH_LEVELS).
 void main() {
-    WriteLevels(frame_size, level_size);
+    const vec2 between = (vec2(2u * gl_GlobalInvocationID.xy) + 1.0) * texel_size;
+    WriteLevels(max(textureGather(scene_depth, between), textureGather(character_depth, between)),
+                frame_size);
 }

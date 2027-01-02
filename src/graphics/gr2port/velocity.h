@@ -26,11 +26,11 @@ void DeviceGone();
 bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_depth);
 
 /// Outside rendering: a drawn frame, with both depths readable, gets its motion at its extent in
-/// the image's top left (DynamicResolution), any other frame holds still. Compute shaders can then
-/// read the image in the general layout. If levels is not null, a drawn frame's program also
-/// writes the occlusion's depth levels into it (World::BeginDepthLevels). If viewed is false,
-/// nothing reads View this frame, and Record may leave the image be.
-void Record(vk::CommandBuffer cmd, bool drawn, u64 packet_address, vk::Extent2D extent,
+/// the image's top left (DynamicResolution), from its packet's light; any other frame holds still.
+/// Compute shaders can then read the image in the general layout. If levels is not null, a drawn
+/// frame's program also writes the occlusion's depth levels into it (World::BeginDepthLevels). If
+/// viewed is false, nothing reads View this frame, and Record may leave the image be.
+void Record(vk::CommandBuffer cmd, bool drawn, const Scene::Light& light, vk::Extent2D extent,
             vk::DescriptorSet levels, bool viewed);
 /// With CharacterMotion, after Record for a drawn frame whose last frame was drawn just before it:
 /// writes the motion of the packet's Moving list (Scene::DrawList::Moving), that of scene ring

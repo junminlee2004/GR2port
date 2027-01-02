@@ -83,10 +83,10 @@ struct FramePush {
     std::array<s32, 2> level_size;
 };
 
-// The depth levels' push constants: the frame's size and the texels of its first level.
+// The depth levels' push constants: the frame's size, and one over the depths' size.
 struct LevelPush {
     std::array<s32, 2> frame_size;
-    std::array<s32, 2> level_size;
+    std::array<float, 2> texel_size;
 };
 
 // The world's lines and its ambient occlusion: their value, the scaled distance, the samples
@@ -788,14 +788,15 @@ vk::DescriptorSet BeginDepthLevels(vk::CommandBuffer cmd) {
 void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bool behind,
                      bool levels) {
     const vk::Extent2D level = LevelExtent(extent);
-    const LevelPush level_push{
-        .frame_size = {static_cast<s32>(extent.width), static_cast<s32>(extent.height)},
-        .level_size = {static_cast<s32>(level.width), static_cast<s32>(level.height)},
-    };
     if (!levels) {
+        const LevelPush push{
+            .frame_size = {static_cast<s32>(extent.width), static_cast<s32>(extent.height)},
+            .texel_size = {1.0f / static_cast<float>(g_extent.width),
+                           1.0f / static_cast<float>(g_extent.height)},
+        };
         const vk::DescriptorSet set = BeginDepthLevels(cmd);
         // A group of the first level's dispatch also writes its texels of the levels above.
-        Dispatch(cmd, g_depth_level_pipeline, set, level_push, level);
+        Dispatch(cmd, g_depth_level_pipeline, set, push, level);
     }
     GlobalBarrier(*g_device, cmd, vk::PipelineStageFlagBits2::eComputeShader,
                   vk::AccessFlagBits2::eShaderStorageWrite,
@@ -811,7 +812,7 @@ void RecordOcclusion(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bo
                           static_cast<float>(history.height) / static_cast<float>(extent.height)},
         .history_size = {static_cast<float>(history_texels.width),
                          static_cast<float>(history_texels.height)},
-        .level_size = level_push.level_size,
+        .level_size = {static_cast<s32>(level.width), static_cast<s32>(level.height)},
     };
     g_occlusion_drawn[g_lines_image] = extent;
     Dispatch(cmd, g_occlusion_pipeline, g_occlusion_sets[g_lines_image], push,

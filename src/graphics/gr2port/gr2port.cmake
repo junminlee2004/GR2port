@@ -468,7 +468,7 @@ gr2port_add_shader(occlusion.comp occlusion_comp)
 gr2port_add_shader(velocity.comp velocity_comp)
 # Also writes the occlusion's depth levels, which read the same depths.
 gr2port_add_shader(velocity.comp velocity_levels_comp -DDEPTH_LEVELS)
-gr2port_add_shader(velocity_marks.comp velocity_marks_comp)
+gr2port_add_shader(velocity.comp velocity_marks_comp -DDEPTH_LEVELS -DMARKS_ALONE)
 gr2port_add_shader(world_motion.frag world_motion_frag)
 gr2port_add_shader(world_motion.frag world_motion_marks_frag -DMARKS)
 gr2port_add_shader(world_motion.vert world_motion_vert)

@@ -1714,6 +1714,7 @@ void Thread::RecordCharacterDepth(const WorldFrame& world) {
 void Thread::RecordMotionAndOcclusion(const WorldFrame& world) {
     const auto& [cmd, slot_index, header, packet, extent, drawn] = world;
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Velocity);
+    const auto* light = reinterpret_cast<const Scene::Light*>(packet.data + Scene::LightOffset);
     // Without ambient occlusion its images keep their clear: nothing is occluded.
     const bool occludes = drawn && graphics.ambient_occlusion != Settings::Quality::Off;
     // For the antialiasing, the motion blur, the upscalers and frame generation. Its program also
@@ -1721,7 +1722,7 @@ void Thread::RecordMotionAndOcclusion(const WorldFrame& world) {
     const bool viewed = graphics.antialiasing || graphics.motion_blur != Settings::Quality::Off;
     const bool moves = viewed || Upscaler::Active() || FrameGeneration::Made();
     if (moves) {
-        Velocity::Record(cmd, drawn, packet.address, extent,
+        Velocity::Record(cmd, drawn, *light, extent,
                          occludes ? World::BeginDepthLevels(cmd) : vk::DescriptorSet{}, viewed);
     }
     // World draws that moved on their own, measured against the frame drawn just before this one.
@@ -1729,7 +1730,6 @@ void Thread::RecordMotionAndOcclusion(const WorldFrame& world) {
         kept_clip_mode == LastClipKept) {
         Velocity::RecordMovingDraws(cmd, header, packet.address, packet.slot, extent);
     }
-    const auto* light = reinterpret_cast<const Scene::Light*>(packet.data + Scene::LightOffset);
     ShadowTrace::Record(cmd, packet.address, drawn && light->shadow_trace != 0, extent);
     PassTimes::Mark(cmd, PassTimes::Pass::Velocity);
     if (occludes) {
