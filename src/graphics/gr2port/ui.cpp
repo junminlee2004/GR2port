@@ -126,9 +126,9 @@ std::array<Pipeline, VertexPrograms> g_adding_sprites;
 // With the experimental speedups, the pipelines that draw a run of several draws as one
 // (Scene::MergesUiDraws), as g_pairs holds the others.
 std::array<Pipeline, VertexPrograms * PixelPrograms> g_merged;
-// With the experimental speedups, the most a channel of each target's image holds, in 255ths, as
-// far as the runs tell (Follow), else Unknown. Record leaves out a run that adds zeros or writes
-// zeros over zeros: the game draws the HUD's glow every frame, also while it is black.
+// The most a channel of each target's image holds, in 255ths, as far as the runs tell (Follow),
+// else Unknown. Record leaves out a run that adds zeros or writes zeros over zeros: the game draws
+// the HUD's glow every frame, also while it is black.
 constexpr u8 Unknown = 255;
 std::vector<u8> g_most;
 Pipeline g_present;
@@ -854,7 +854,7 @@ const Pipeline* DrawnBy(const Scene::Header& header, const Scene::UiRun& run, bo
 // leaves it out.
 bool LeavesOut(const PacketView& view, const Scene::Header& header, const Scene::UiRun& run, u32 i,
                bool over_world) {
-    return Settings::Speedups() && Follow(view, header, run, over_world) && i + 1 != header.ui.copy;
+    return Follow(view, header, run, over_world) && i + 1 != header.ui.copy;
 }
 
 // Whether one of run's draws in packet, with room, copies a movie's frame over the picture.
@@ -1106,6 +1106,8 @@ bool Start(const Device& device, Memory& memory) {
 }
 
 void DeviceGone() {
+    g_merged = {};
+    g_adding_sprites = {};
     g_images = {};
     g_most.clear();
     g_gains = {};
