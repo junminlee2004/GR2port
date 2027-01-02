@@ -35,10 +35,9 @@ layout(location = 1) in vec4 tangent;
 layout(location = 2) in vec4 texcoord;
 layout(location = 3) in vec4 vertex_color;
 layout(location = 4) in vec3 gradation;
-layout(location = 5) flat in uint draw_index;
-// world.vert's: the draw's material, its flags and its texture, and its colour scale.
-layout(location = 6) flat in uvec4 draw_words;
-layout(location = 7) flat in vec4 draw_color_scale;
+// world.vert's: the draw's material, its flags, its texture and its record, and its colour scale.
+layout(location = 5) flat in uvec4 draw_words;
+layout(location = 6) flat in vec4 draw_color_scale;
 
 layout(location = 0) out vec4 g_albedo;
 layout(location = 1) out vec2 g_normal;
@@ -361,10 +360,9 @@ void main() {
     const vec2 uv_dx = dFdx(texcoord.xy);
     const vec2 uv_dy = dFdy(texcoord.xy);
     for (uint turn = 0u; turn < MostLanes; turn++) {
-        const uint draw = subgroupBroadcastFirst(draw_index);
         const uvec4 words = subgroupBroadcastFirst(draw_words);
         const vec4 color_scale = subgroupBroadcastFirst(draw_color_scale);
-        if (draw == draw_index) {
+        if (words.w == draw_words.w) {
             Shade(words, color_scale, uv_dx, uv_dy);
             EndDropped();
             return;

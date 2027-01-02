@@ -16,7 +16,6 @@
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/shaders/fog_panes_frag.h"
 #include "graphics/gr2port/shaders/glass_frag.h"
-#include "graphics/gr2port/shaders/glass_speedups_vert.h"
 #include "graphics/gr2port/shaders/glass_vert.h"
 #include "graphics/gr2port/shadows.h"
 #include "graphics/gr2port/textures.h"
@@ -107,7 +106,7 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
     g_scene_set = sets[1];
     const std::array set_layouts{Textures::SetLayout(), Shadows::SetLayout(), g_layout};
     GraphicsPipelineInfo info{
-        .vertex = PickCode(GLASS_VERT, GLASS_SPEEDUPS_VERT),
+        .vertex = GLASS_VERT,
         .fragment = GLASS_FRAG,
         .color = scene_format,
         .depth = depth_format,

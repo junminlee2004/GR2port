@@ -376,6 +376,9 @@ private:
     Scene::GlassMaterial* glass_materials;
     // The device address of the renderer's blended vertices, which holds room.blended_vertices.
     u64 blended;
+    // The flags of the material that AddMainMaterial, AddLayers, AddGem or AddRooms added last: the
+    // packet's memory is slow to read back.
+    u32 material_flags{};
     float grass_advance = 0.0f;
     u32 hatching = 0;
     // The view's reversed depth, depth_scale w + depth_offset, where depth_from_w.

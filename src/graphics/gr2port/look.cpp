@@ -26,7 +26,6 @@
 #include "graphics/gr2port/shaders/bloom_extract_list_frag.h"
 #include "graphics/gr2port/shaders/bloom_extract_list_meter_frag.h"
 #include "graphics/gr2port/shaders/bloom_extract_meter_frag.h"
-#include "graphics/gr2port/shaders/character_speedups_vert.h"
 #include "graphics/gr2port/shaders/character_vert.h"
 #include "graphics/gr2port/shaders/composite_frag.h"
 #include "graphics/gr2port/shaders/composite_hdr_frag.h"
@@ -754,20 +753,19 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
     if (vision_fragment.empty()) {
         return false;
     }
-    g_glow = CreateGraphicsPipeline(device,
-                                    {
-                                        .vertex = PickCode(CHARACTER_VERT, CHARACTER_SPEEDUPS_VERT),
-                                        .fragment = vision_fragment,
-                                        .color = SceneFormat,
-                                        .depth = depth_format,
-                                        .cull = vk::CullModeFlagBits::eBack,
-                                        .depth_test = true,
-                                        .depth_write = false,
-                                        .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                                        .blend = &GlowBlend,
-                                        .push_constant_bytes = sizeof(GlowPush),
-                                        .set_layouts = texture_set,
-                                    });
+    g_glow = CreateGraphicsPipeline(device, {
+                                                .vertex = CHARACTER_VERT,
+                                                .fragment = vision_fragment,
+                                                .color = SceneFormat,
+                                                .depth = depth_format,
+                                                .cull = vk::CullModeFlagBits::eBack,
+                                                .depth_test = true,
+                                                .depth_write = false,
+                                                .depth_compare = vk::CompareOp::eGreaterOrEqual,
+                                                .blend = &GlowBlend,
+                                                .push_constant_bytes = sizeof(GlowPush),
+                                                .set_layouts = texture_set,
+                                            });
     const std::array antialias_set{g_antialias_layout};
     g_antialias = CreateComputePipeline(device, ANTIALIAS_COMP, sizeof(u64), antialias_set);
     g_antialias_off =

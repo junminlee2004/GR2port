@@ -35,7 +35,6 @@
 #include "graphics/gr2port/shaders/world_frag.h"
 #include "graphics/gr2port/shaders/world_lines_comp.h"
 #include "graphics/gr2port/shaders/world_speedups_frag.h"
-#include "graphics/gr2port/shaders/world_speedups_vert.h"
 #include "graphics/gr2port/shaders/world_vert.h"
 #include "graphics/gr2port/shadow_trace.h"
 #include "graphics/gr2port/shadows.h"
@@ -255,7 +254,7 @@ Pipeline CreateSurfacePipeline(const Device& d, vk::Format depth_format,
     const std::array texture_set{Textures::SetLayout()};
     const Pipeline pipeline = CreateGraphicsPipeline(
         d, {
-               .vertex = PickCode(WORLD_VERT, WORLD_SPEEDUPS_VERT),
+               .vertex = WORLD_VERT,
                .fragment = fragment,
                .colors = SurfaceFormats,
                .depth = depth_format,

@@ -74,20 +74,17 @@
 #include "graphics/gr2port/shaders/character_depth_frag.h"
 #include "graphics/gr2port/shaders/character_depth_motion_catcher_frag.h"
 #include "graphics/gr2port/shaders/character_depth_motion_frag.h"
+#include "graphics/gr2port/shaders/character_depth_vert.h"
 #include "graphics/gr2port/shaders/character_depth_warp_frag.h"
 #include "graphics/gr2port/shaders/character_frag.h"
-#include "graphics/gr2port/shaders/character_motion_speedups_vert.h"
 #include "graphics/gr2port/shaders/character_motion_vert.h"
 #include "graphics/gr2port/shaders/character_speedups_frag.h"
-#include "graphics/gr2port/shaders/character_speedups_vert.h"
 #include "graphics/gr2port/shaders/character_vert.h"
-#include "graphics/gr2port/shaders/character_warp_speedups_vert.h"
 #include "graphics/gr2port/shaders/character_warp_vert.h"
 #include "graphics/gr2port/shaders/interior_frag.h"
 #include "graphics/gr2port/shaders/interior_motion_frag.h"
 #include "graphics/gr2port/shaders/interior_warp_frag.h"
 #include "graphics/gr2port/shaders/lambert_frag.h"
-#include "graphics/gr2port/shaders/lambert_speedups_vert.h"
 #include "graphics/gr2port/shaders/lambert_vert.h"
 #include "graphics/gr2port/shaders/vision_frag.h"
 #include "graphics/gr2port/shadow_distance.h"
@@ -480,16 +477,8 @@ bool Thread::MakeCharacterPipelines() {
         return false;
     }
     character_fragment = ending;
-    std::span<const u32> character_vertex{CHARACTER_VERT};
-    std::span<const u32> character_motion_vertex{CHARACTER_MOTION_VERT};
-    std::span<const u32> lambert_vertex{LAMBERT_VERT};
-    if (Settings::Speedups()) {
-        character_vertex = CHARACTER_SPEEDUPS_VERT;
-        character_motion_vertex = CHARACTER_MOTION_SPEEDUPS_VERT;
-        lambert_vertex = LAMBERT_SPEEDUPS_VERT;
-    }
     character_pipeline = CreateGraphicsPipeline(d, {
-                                                       .vertex = character_vertex,
+                                                       .vertex = CHARACTER_VERT,
                                                        .fragment = character_fragment,
                                                        .color = Look::SceneFormat,
                                                        .depth = DepthFormat,
@@ -500,7 +489,7 @@ bool Thread::MakeCharacterPipelines() {
                                                    });
     const std::array depth_set_layouts{Textures::SetLayout()};
     character_depth_pipeline = CreateGraphicsPipeline(d, {
-                                                             .vertex = character_vertex,
+                                                             .vertex = CHARACTER_DEPTH_VERT,
                                                              .fragment = character_depth_fragment,
                                                              .depth = DepthFormat,
                                                              .cull = vk::CullModeFlagBits::eBack,
@@ -511,7 +500,7 @@ bool Thread::MakeCharacterPipelines() {
     if (Velocity::CharacterMotion()) {
         character_motion_pipeline =
             CreateGraphicsPipeline(d, {
-                                          .vertex = character_motion_vertex,
+                                          .vertex = CHARACTER_MOTION_VERT,
                                           .fragment = character_motion_fragment,
                                           .color = Velocity::CharacterMotionFormat,
                                           .depth = DepthFormat,
@@ -522,7 +511,7 @@ bool Thread::MakeCharacterPipelines() {
                                       });
         interior_motion_pipeline =
             CreateGraphicsPipeline(d, {
-                                          .vertex = character_motion_vertex,
+                                          .vertex = CHARACTER_MOTION_VERT,
                                           .fragment = INTERIOR_MOTION_FRAG,
                                           .color = Velocity::CharacterMotionFormat,
                                           .depth = DepthFormat,
@@ -536,32 +525,32 @@ bool Thread::MakeCharacterPipelines() {
     if (Velocity::CharacterMotion() && FrameGeneration::CharacterSetLayout()) {
         const std::array warp_set_layouts{Textures::SetLayout(),
                                           FrameGeneration::CharacterSetLayout()};
-        interior_warp_pipeline = CreateGraphicsPipeline(
-            d, {
-                   .vertex = PickCode(CHARACTER_WARP_VERT, CHARACTER_WARP_SPEEDUPS_VERT),
-                   .fragment = INTERIOR_WARP_FRAG,
-                   .color = Ui::TargetFormat,
-                   .depth = FrameGeneration::CharacterDepthFormat,
-                   .cull = vk::CullModeFlagBits::eBack,
-                   .depth_test = true,
-                   .push_constant_bytes = character_push,
-                   .set_layouts = warp_set_layouts,
-               });
-        character_warp_pipeline = CreateGraphicsPipeline(
-            d, {
-                   .vertex = PickCode(CHARACTER_WARP_VERT, CHARACTER_WARP_SPEEDUPS_VERT),
-                   .fragment = CHARACTER_DEPTH_WARP_FRAG,
-                   .color = Ui::TargetFormat,
-                   .depth = FrameGeneration::CharacterDepthFormat,
-                   .cull = vk::CullModeFlagBits::eBack,
-                   .depth_test = true,
-                   .push_constant_bytes = character_push,
-                   .set_layouts = warp_set_layouts,
-               });
+        interior_warp_pipeline =
+            CreateGraphicsPipeline(d, {
+                                          .vertex = CHARACTER_WARP_VERT,
+                                          .fragment = INTERIOR_WARP_FRAG,
+                                          .color = Ui::TargetFormat,
+                                          .depth = FrameGeneration::CharacterDepthFormat,
+                                          .cull = vk::CullModeFlagBits::eBack,
+                                          .depth_test = true,
+                                          .push_constant_bytes = character_push,
+                                          .set_layouts = warp_set_layouts,
+                                      });
+        character_warp_pipeline =
+            CreateGraphicsPipeline(d, {
+                                          .vertex = CHARACTER_WARP_VERT,
+                                          .fragment = CHARACTER_DEPTH_WARP_FRAG,
+                                          .color = Ui::TargetFormat,
+                                          .depth = FrameGeneration::CharacterDepthFormat,
+                                          .cull = vk::CullModeFlagBits::eBack,
+                                          .depth_test = true,
+                                          .push_constant_bytes = character_push,
+                                          .set_layouts = warp_set_layouts,
+                                      });
     }
     interior_pipeline =
         CreateGraphicsPipeline(d, {
-                                      .vertex = character_vertex,
+                                      .vertex = CHARACTER_VERT,
                                       .fragment = INTERIOR_FRAG,
                                       .color = Look::SceneFormat,
                                       .depth = DepthFormat,
@@ -573,7 +562,7 @@ bool Thread::MakeCharacterPipelines() {
                                   });
     interior_depth_pipeline =
         CreateGraphicsPipeline(d, {
-                                      .vertex = character_vertex,
+                                      .vertex = CHARACTER_DEPTH_VERT,
                                       .depth = DepthFormat,
                                       .cull = vk::CullModeFlagBits::eBack,
                                       .depth_test = true,
@@ -583,7 +572,7 @@ bool Thread::MakeCharacterPipelines() {
                                   });
     lambert_pipeline =
         CreateGraphicsPipeline(d, {
-                                      .vertex = lambert_vertex,
+                                      .vertex = LAMBERT_VERT,
                                       .fragment = LAMBERT_FRAG,
                                       .color = Look::SceneFormat,
                                       .depth = DepthFormat,
@@ -595,7 +584,7 @@ bool Thread::MakeCharacterPipelines() {
                                   });
     lambert_depth_pipeline =
         CreateGraphicsPipeline(d, {
-                                      .vertex = lambert_vertex,
+                                      .vertex = LAMBERT_VERT,
                                       .depth = DepthFormat,
                                       .cull = vk::CullModeFlagBits::eBack,
                                       .depth_test = true,
@@ -608,7 +597,7 @@ bool Thread::MakeCharacterPipelines() {
         return false;
     }
     vision_pipeline = CreateGraphicsPipeline(d, {
-                                                    .vertex = character_vertex,
+                                                    .vertex = CHARACTER_VERT,
                                                     .fragment = vision_fragment,
                                                     .color = Look::SceneFormat,
                                                     .depth = DepthFormat,
@@ -621,7 +610,7 @@ bool Thread::MakeCharacterPipelines() {
     // The characters' glow, category 9, added into the bloom where the scene's depth shows it.
     character_glow_pipeline =
         CreateGraphicsPipeline(d, {
-                                      .vertex = character_vertex,
+                                      .vertex = CHARACTER_VERT,
                                       .fragment = character_fragment,
                                       .color = Look::SceneFormat,
                                       .depth = DepthFormat,

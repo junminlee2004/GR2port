@@ -14,22 +14,30 @@ struct Draw {
     vec4 texcoord_transform;
     Address vertices;
     uint stride;
-    uint position;
-    uint texcoord;
     uint texture;
-    Address skin;
-    Address palette;
+    uint material;
+    uint material_flags;
     uint bones;
     uint decal;
+    Address skin;
+    Address palette;
+    uint position;
+    uint texcoord;
     uint normal;
     uint tangent;
     uint vertex_color;
-    uint material;
 };
+const uint DrawBytes = 240u;
 
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Draws {
     Draw draws[];
 };
+
+// The record at index alone, as draws[0]. Below 2^24 a 24-bit product places it, where an index
+// that each vertex brings would take a 64-bit one.
+Draws DrawAt(Draws table, uint index) {
+    return Draws(AddressAt(Address(table), (index & 0xffffffu) * DrawBytes));
+}
 
 struct Decal {
     vec4 positions[3];
@@ -240,6 +248,11 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Ch
 };
 
 const uint CharacterBytes = 656u;
+
+// As DrawAt: the record at index alone, as characters[0].
+Characters CharacterAt(Characters table, uint index) {
+    return Characters(AddressAt(Address(table), (index & 0xffffffu) * CharacterBytes));
+}
 // Scene::ClipSwap: a last clip history that counts the palette rows from the draw's palette to the
 // last frame's world-view-projection matrix and palette of the shape it took over from.
 const uint ClipSwap = 0x80000000u;
@@ -487,6 +500,7 @@ const uint MaterialLayers = 4u;
 const uint MaterialGem = 8u;
 const uint MaterialRooms = 16u;
 const uint MaterialTwoSided = 32u;
+const uint MaterialParallax = 64u;
 
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Materials {
     Material materials[];
@@ -523,13 +537,11 @@ vec3 UnpackNormal(uint word) {
     return halves * 2.0 - 1.0;
 }
 
-// A bone past the palette reads zeros, as the game's buffer loads do. It loads the first bone's row
-// instead of taking a branch; the 32-bit offset keeps the palette's address in scalar registers.
+// A bone past the palette reads zeros, as the game's buffer loads do: the bone of zeros that the
+// capture puts after each palette. The 32-bit offset keeps the palette's address in scalar
+// registers.
 vec4 BoneRow(Rows palette, uint bones, int bone, uint r) {
-    const bool inside = uint(bone) < bones;
-    const vec4 row =
-        Rows(AddressAt(Address(palette), (inside ? uint(bone) : 0u) * 48u + r * 16u)).rows[0];
-    return inside ? row : vec4(0.0);
+    return Rows(AddressAt(Address(palette), min(uint(bone), bones) * 48u + r * 16u)).rows[0];
 }
 
 // Whether a record's vertices can be pulled: a blanked record has no vertex address, and a skinned
@@ -556,6 +568,11 @@ struct Caster {
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Casters {
     Caster casters[];
 };
+
+// As DrawAt: the record at index alone, as casters[0].
+Casters CasterAt(Casters table, uint index) {
+    return Casters(AddressAt(Address(table), (index & 0xffffffu) << 7));
+}
 
 const uint Cascades = 3u;
 const uint CasterTables = 3u;

@@ -17,21 +17,17 @@
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/shaders/shadow_alpha_budget_own_pushed_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_budget_pushed_vert.h"
-#include "graphics/gr2port/shaders/shadow_alpha_budget_speedups_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_budget_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_frag.h"
 #include "graphics/gr2port/shaders/shadow_alpha_own_pushed_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_pushed_vert.h"
-#include "graphics/gr2port/shaders/shadow_alpha_speedups_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_vert.h"
 #include "graphics/gr2port/shaders/shadow_budget_comp.h"
 #include "graphics/gr2port/shaders/shadow_budget_own_pushed_vert.h"
 #include "graphics/gr2port/shaders/shadow_budget_pushed_vert.h"
-#include "graphics/gr2port/shaders/shadow_budget_speedups_vert.h"
 #include "graphics/gr2port/shaders/shadow_budget_vert.h"
 #include "graphics/gr2port/shaders/shadow_own_pushed_vert.h"
 #include "graphics/gr2port/shaders/shadow_pushed_vert.h"
-#include "graphics/gr2port/shaders/shadow_speedups_vert.h"
 #include "graphics/gr2port/shaders/shadow_vert.h"
 #include "graphics/gr2port/shadows.h"
 #include "graphics/gr2port/textures.h"
@@ -64,7 +60,7 @@ struct PushConstants {
     u64 shadows;
     u32 cascade;
     u32 padding[3];
-    // With g_pushed: the cascade's view-projection of each table.
+    // The cascade's view-projection of the first table, or with g_pushed of each.
     float projections[Scene::CasterTables][16];
 };
 static_assert(sizeof(PushConstants) == 224 && offsetof(PushConstants, projections) == 32);
@@ -84,13 +80,14 @@ vk::DescriptorSet g_set;
 std::array<Pipeline, Scene::CasterLists> g_pipelines;
 // With g_pushed, those for the casters drawn on their own (MergedDraws).
 std::array<Pipeline, Scene::CasterLists> g_own_pipelines;
-// Whether the casters' vertex programs take their cascade's view-projections from the push
+// Whether the casters' vertex programs take all their cascade's view-projections from the push
 // constants: the experimental speedups', where the device's push constants have the room.
 bool g_pushed = false;
 
-// The casters' push constants: without g_pushed, up to the view-projections.
+// The casters' push constants: without g_pushed, up to the first view-projection.
 u32 PushBytes() {
-    return g_pushed ? sizeof(PushConstants) : offsetof(PushConstants, projections);
+    return g_pushed ? sizeof(PushConstants)
+                    : offsetof(PushConstants, projections) + sizeof(PushConstants::projections[0]);
 }
 
 // The pass's time budget, an eighth of Windows' 2 s timeout. A pass past it draws the rest of its
@@ -316,27 +313,24 @@ bool Start(const Device& device, Memory& memory, u32 frames_in_flight) {
         return false;
     }
     const std::array texture_set{Textures::SetLayout()};
-    const bool speedups = Settings::Speedups();
-    g_pushed = speedups && device.gpu.getProperties(device.dispatch).limits.maxPushConstantsSize >=
-                               sizeof(PushConstants);
-    // A caster's vertex programs: plain, with the experimental speedups, with g_pushed, and with
-    // g_pushed for a caster drawn on its own.
+    g_pushed = Settings::Speedups() &&
+               device.gpu.getProperties(device.dispatch).limits.maxPushConstantsSize >=
+                   sizeof(PushConstants);
+    // A caster's vertex programs: plain, with g_pushed, and with it for a caster drawn on its own.
     struct Programs {
         std::span<const u32> plain;
-        std::span<const u32> sped_up;
         std::span<const u32> pushed;
         std::span<const u32> own;
     };
-    const Programs opaque = g_budgeted
-                                ? Programs{SHADOW_BUDGET_VERT, SHADOW_BUDGET_SPEEDUPS_VERT,
-                                           SHADOW_BUDGET_PUSHED_VERT, SHADOW_BUDGET_OWN_PUSHED_VERT}
-                                : Programs{SHADOW_VERT, SHADOW_SPEEDUPS_VERT, SHADOW_PUSHED_VERT,
-                                           SHADOW_OWN_PUSHED_VERT};
+    const Programs opaque =
+        g_budgeted
+            ? Programs{SHADOW_BUDGET_VERT, SHADOW_BUDGET_PUSHED_VERT, SHADOW_BUDGET_OWN_PUSHED_VERT}
+            : Programs{SHADOW_VERT, SHADOW_PUSHED_VERT, SHADOW_OWN_PUSHED_VERT};
     const Programs alpha =
-        g_budgeted ? Programs{SHADOW_ALPHA_BUDGET_VERT, SHADOW_ALPHA_BUDGET_SPEEDUPS_VERT,
-                              SHADOW_ALPHA_BUDGET_PUSHED_VERT, SHADOW_ALPHA_BUDGET_OWN_PUSHED_VERT}
-                   : Programs{SHADOW_ALPHA_VERT, SHADOW_ALPHA_SPEEDUPS_VERT,
-                              SHADOW_ALPHA_PUSHED_VERT, SHADOW_ALPHA_OWN_PUSHED_VERT};
+        g_budgeted
+            ? Programs{SHADOW_ALPHA_BUDGET_VERT, SHADOW_ALPHA_BUDGET_PUSHED_VERT,
+                       SHADOW_ALPHA_BUDGET_OWN_PUSHED_VERT}
+            : Programs{SHADOW_ALPHA_VERT, SHADOW_ALPHA_PUSHED_VERT, SHADOW_ALPHA_OWN_PUSHED_VERT};
     for (u32 list = 0; list < Scene::CasterLists; list++) {
         const bool alpha_tested = AlphaTested(list);
         const auto create = [&](std::span<const u32> program) {
@@ -358,9 +352,7 @@ bool Start(const Device& device, Memory& memory, u32 frames_in_flight) {
                         });
         };
         const Programs& programs = alpha_tested ? alpha : opaque;
-        g_pipelines[list] = create(g_pushed   ? programs.pushed
-                                   : speedups ? programs.sped_up
-                                              : programs.plain);
+        g_pipelines[list] = create(g_pushed ? programs.pushed : programs.plain);
         if (!g_pipelines[list].pipeline) {
             return false;
         }
@@ -438,12 +430,10 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
         cmd.setDepthBias(header.depth_bias[c][0], 0.0f,
                          header.depth_bias[c][1] * SlopeScale * Finer(c), dl);
         push.cascade = c;
-        if (g_pushed) {
-            std::memcpy(push.projections,
-                        packet + Scene::ShadowsOffset + offsetof(Scene::Shadows, view_projection) +
-                            c * sizeof(push.projections),
-                        sizeof(push.projections));
-        }
+        std::memcpy(push.projections,
+                    packet + Scene::ShadowsOffset + offsetof(Scene::Shadows, view_projection) +
+                        c * sizeof(push.projections),
+                    sizeof(push.projections));
         for (u32 list = 0; list < Scene::CasterLists; list++) {
             if (list == 2) {
                 MarkPart(cmd, c, 0);

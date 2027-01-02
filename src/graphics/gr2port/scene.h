@@ -642,35 +642,40 @@ struct Draw {
     /// Texture coordinates are xy + zw * the vertex's.
     float texcoord_transform[4];
     u64 vertices;
+    /// The bytes of a vertex, below a world draw's WholeVertexStride bits.
     u32 stride;
-    /// The position element: byte offset in the low 8 bits, format index above.
-    u32 position;
-    /// The texture coordinate element, encoded as position; format 0 when there is none.
-    u32 texcoord;
     /// The colour texture's handle; 0 is white.
     u32 texture;
-    /// Skinned meshes: the device addresses of the skin stream (four RGBA16 FLOAT weights, then
-    /// four RGBA16 SINT bone indices, 16 bytes a vertex) and of the palette, and the palette's
-    /// bone count. bones is 0 for meshes that are not skinned.
-    u64 skin;
-    u64 palette;
-    u32 bones;
-    /// The index of the draw's decals in the packet, plus 1; 0 for none.
-    u32 decal;
-    /// The elements of the packed normal, the tangent and the vertex colour, encoded as position;
-    /// format 0 for none.
-    u32 normal;
-    u32 tangent;
-    u32 vertex_color;
     /// The index of the draw's material or, for a character's draw, its Character in the packet,
     /// plus 1; 0 for none.
     u32 material;
+    /// A world draw's: its material's flags.
+    u32 material_flags;
+    /// Skinned meshes: the palette's bone count, and the device addresses of the skin stream (four
+    /// RGBA16 FLOAT weights, then four RGBA16 SINT bone indices, 16 bytes a vertex) and of the
+    /// palette. bones is 0 for meshes that are not skinned.
+    u32 bones;
+    /// The index of the draw's decals in the packet, plus 1; 0 for none.
+    u32 decal;
+    u64 skin;
+    u64 palette;
+    /// The position element: byte offset in the low 8 bits, format index above.
+    u32 position;
+    /// The elements of the texture coordinates, the packed normal, the tangent and the vertex
+    /// colour, encoded as position; format 0 for none.
+    u32 texcoord;
+    u32 normal;
+    u32 tangent;
+    u32 vertex_color;
+    u32 padding[3];
 };
-static_assert(sizeof(Draw) == 224);
-/// With the experimental speedups, the bit of a world Draw's stride that has world.vert read each
-/// vertex's first WholeVertexBytes at once: a draw of its mesh's own vertex data, whose buffer
-/// ends in a zeroed tail, in the layout of vertex.glsl's WholeVertex.
+static_assert(sizeof(Draw) == 240);
+/// The bits of a world Draw's stride that have world.vert read each vertex's first WholeVertexBytes
+/// at once: a draw of its mesh's own vertex data, whose buffer ends in a zeroed tail, in the layout
+/// of vertex.glsl's WholeVertex. The other two say whether it holds a colour and a tangent.
 inline constexpr u32 WholeVertexStride = 1u << 31;
+inline constexpr u32 WholeVertexColor = 1u << 30;
+inline constexpr u32 WholeVertexTangent = 1u << 29;
 inline constexpr u32 WholeVertexBytes = 32;
 
 /// A static shadow caster, read by the vertex shader at gl_InstanceIndex.
@@ -836,6 +841,8 @@ inline constexpr u32 MaterialGem = 8;
 inline constexpr u32 MaterialRooms = 16;
 /// The game draws the material's back faces too.
 inline constexpr u32 MaterialTwoSided = 32;
+/// The material or its first layer has a normal map to walk through.
+inline constexpr u32 MaterialParallax = 64;
 
 /// A surface of four mixed layers: the game's G2_BG_Layer pixel constants, which shaders/scene.glsl
 /// names, then the layers' texture handles; 0 is white. A normal map of 0 means the layer has none.

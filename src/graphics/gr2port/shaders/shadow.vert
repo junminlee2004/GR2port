@@ -24,9 +24,12 @@ layout(push_constant) uniform Constants {
     Casters scene_casters;
     Shadows shadows;
     uint cascade;
+    // The cascade's view-projection of the first table, which most casters take, or with PUSHED of
+    // each: a vertex would load them from memory.
 #ifdef PUSHED
-    // The cascade's view-projection of each table, which each vertex would load from memory.
-    mat4 table_projection[CasterTables];
+    layout(offset = 32) mat4 table_projection[CasterTables];
+#else
+    layout(offset = 32) mat4 first_projection;
 #endif
 };
 
@@ -40,61 +43,38 @@ layout(location = 3) flat out float fade;
 // A caster in one cascade, as the game's vertex program draws it: the skinned position, the world
 // matrix, then the cascade's view-projection, with depth clamped to the near plane (pancaking).
 void main() {
-    Casters casters = scene_casters;
-    const uint i = DRAW_RECORD;
-#ifdef SPEEDUPS
-    // Everything loads before the first branch, so that a draw waits for memory once.
-    const Address vertices = casters.casters[i].vertices;
-    const uint stride = casters.casters[i].stride;
-    const uint position_element = casters.casters[i].position;
-    const uint table = casters.casters[i].table;
-    const uint bones = casters.casters[i].bones;
-    const Address skin = casters.casters[i].skin;
-    const Address palette = casters.casters[i].palette;
-    const mat4 world_matrix = casters.casters[i].world;
-#ifdef PUSHED
-    const mat4 projection0 = table_projection[0];
-    const mat4 projection1 = table_projection[1];
-    const mat4 projection2 = table_projection[2];
-#else
-    const uint first_table = cascade * CasterTables;
-    const mat4 projection0 = shadows.view_projection[first_table];
-    const mat4 projection1 = shadows.view_projection[first_table + 1u];
-    const mat4 projection2 = shadows.view_projection[first_table + 2u];
-#endif
-#endif
+    Casters caster = CasterAt(scene_casters, DRAW_RECORD);
+    // The record loads before the first test, so that a draw waits for it once.
+    const Address vertices = caster.casters[0].vertices;
+    const uint stride = caster.casters[0].stride;
+    const uint table = caster.casters[0].table;
+    const uint bones = caster.casters[0].bones;
+    const Address skin = caster.casters[0].skin;
+    const Address palette = caster.casters[0].palette;
+    const uint position_element = caster.casters[0].position;
+    const mat4 world_matrix = caster.casters[0].world;
     // A blanked record, or a caster of a table past the cascade's, draws nothing.
-#ifdef SPEEDUPS
     if (!Loadable(vertices, bones, skin, palette) || table >= CasterTables) {
-#else
-    if (!Loadable(casters.casters[i].vertices, casters.casters[i].bones, casters.casters[i].skin,
-                  casters.casters[i].palette) ||
-        casters.casters[i].table >= CasterTables) {
-#endif
         gl_Position = vec4(0.0);
         return;
     }
-#ifdef SPEEDUPS
     vec3 model = LoadPosition(vertices, stride, position_element);
-#else
-    vec3 model = LoadPosition(casters.casters[i].vertices, casters.casters[i].stride,
-                              casters.casters[i].position);
-    const uint bones = casters.casters[i].bones;
-#endif
     if (bones != 0u) {
-#ifdef SPEEDUPS
         model = SkinPosition(model, skin, palette, bones);
-#else
-        model = SkinPosition(model, casters.casters[i].skin, casters.casters[i].palette, bones);
-#endif
     }
-    const vec4 position = vec4(model, 1.0);
-#ifdef SPEEDUPS
-    const vec4 world = world_matrix * position;
-    vec4 clip = (table == 0u ? projection0 : table == 1u ? projection1 : projection2) * world;
+    const vec4 world = world_matrix * vec4(model, 1.0);
+#ifdef PUSHED
+    vec4 clip = (table == 0u   ? table_projection[0]
+                 : table == 1u ? table_projection[1]
+                               : table_projection[2]) *
+                world;
 #else
-    const vec4 world = casters.casters[i].world * position;
-    vec4 clip = shadows.view_projection[cascade * CasterTables + casters.casters[i].table] * world;
+    vec4 clip;
+    if (table == 0u) {
+        clip = first_projection * world;
+    } else {
+        clip = shadows.view_projection[cascade * CasterTables + table] * world;
+    }
 #endif
     if (clip.w > 0.5) {
         clip.z = max(-clip.w, clip.z);
@@ -103,10 +83,9 @@ void main() {
     clip.z = 0.5 * (clip.z + clip.w);
     gl_Position = ShadowBudgeted(clip, AddressAt(Address(shadows), ShadowBudgetOffset));
 #ifdef ALPHA_TEST
-    texcoord = LoadTexcoord(casters.casters[i].vertices, casters.casters[i].stride,
-                            casters.casters[i].texcoord);
-    texture_index = casters.casters[i].texture;
-    alpha_reference = casters.casters[i].alpha_reference;
-    fade = casters.casters[i].fade;
+    texcoord = LoadTexcoord(vertices, stride, caster.casters[0].texcoord);
+    texture_index = caster.casters[0].texture;
+    alpha_reference = caster.casters[0].alpha_reference;
+    fade = caster.casters[0].fade;
 #endif
 }

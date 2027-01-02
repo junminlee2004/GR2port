@@ -36,19 +36,23 @@ layout(push_constant) uniform Constants {
 #endif
 };
 
+#ifndef DEPTH_ONLY
 layout(location = 0) out vec3 view_position;
 // The normal, and in w the rim's share of the bend.
 layout(location = 1) out vec4 normal;
 // The tangent, and in w the sign of the bitangent.
 layout(location = 2) out vec4 tangent;
+#endif
 layout(location = 3) out vec2 texcoord;
+layout(location = 7) flat out uint draw_index;
+#ifndef DEPTH_ONLY
 layout(location = 4) out vec2 decal_texcoord;
 layout(location = 5) out vec2 model_xy;
 layout(location = 6) out vec4 vertex_color;
-layout(location = 7) flat out uint draw_index;
 // The draw's material, texture, decal and vertex colour element, which the pixel program would
 // otherwise wait for its record to load.
 layout(location = 10) flat out uvec4 draw_words;
+#endif
 #ifdef CHARACTER_MOTION
 // The clip position's x, y and w, and the last frame's.
 layout(location = 8) out vec3 current_clip;
@@ -59,6 +63,7 @@ layout(location = 11) out float steadiness;
 #endif
 #endif
 
+#ifndef DEPTH_ONLY
 // Where a model position falls on a decal, and in z its squared distance from the decal's position.
 // The decal faces its target direction with its right side horizontal.
 vec3 OnDecal(vec3 model, vec3 position, vec3 target, vec2 scale) {
@@ -85,6 +90,7 @@ vec2 DecalTexcoord(vec3 model, uint index) {
     }
     return nearest.xy;
 }
+#endif
 
 #ifdef CHARACTER_MOTION
 // The motion the last frame's history keeps with the vertex's place, UnknownMotion for none, and
@@ -213,18 +219,19 @@ bool WarpFromHistory() {
 
 // The game's G2_CH_Main vertex programs: the view-space frame, with the normal bent toward a point
 // past the material's distance from it, the decal's coordinates and the model's height for the
-// reflection map.
+// reflection map. DEPTH_ONLY: the position and the texture coordinates alone.
 void main() {
-    Draws draws = scene_draws;
-    draw_index = DRAW_RECORD;
-    const Address vertices = draws.draws[DRAW_RECORD].vertices;
-    const uint stride = draws.draws[DRAW_RECORD].stride;
-    const uint bones = draws.draws[DRAW_RECORD].bones;
-    const Address skin = draws.draws[DRAW_RECORD].skin;
-    const Address palette = draws.draws[DRAW_RECORD].palette;
+    const uint record = DRAW_RECORD;
+    Draws draw = DrawAt(scene_draws, record);
+    draw_index = record;
+    const Address vertices = draw.draws[0].vertices;
+    const uint stride = draw.draws[0].stride;
+    const uint bones = draw.draws[0].bones;
+    const Address skin = draw.draws[0].skin;
+    const Address palette = draw.draws[0].palette;
+    const uint index = draw.draws[0].material - 1u;
     // A blanked record, or a character past the table, draws nothing.
-    if (!Loadable(vertices, bones, skin, palette) ||
-        draws.draws[DRAW_RECORD].material - 1u >= character_room) {
+    if (!Loadable(vertices, bones, skin, palette) || index >= character_room) {
         gl_Position = vec4(0.0);
         return;
     }
@@ -233,23 +240,38 @@ void main() {
         return;
     }
 #endif
-    const vec3 unskinned = LoadPosition(vertices, stride, draws.draws[DRAW_RECORD].position);
-#ifdef SPEEDUPS
-    // The position, the normal and the tangent take one blend of the bones.
-    BlendedBones blended;
-    if (bones != 0u) {
-        blended = BlendBones(skin, palette, bones);
-    }
-    const vec3 model = bones != 0u ? Skinned(blended, unskinned) : unskinned;
-#else
-    const vec3 model = bones != 0u ? SkinPosition(unskinned, skin, palette, bones) : unskinned;
+    const vec3 unskinned = LoadPosition(vertices, stride, draw.draws[0].position);
+    vec3 model = unskinned;
+#ifndef DEPTH_ONLY
+    const uint normal_element = draw.draws[0].normal;
+    const uint tangent_element = draw.draws[0].tangent;
+    vec3 n = vec3(0.0, 0.0, 1.0);
+    vec4 t = vec4(0.0);
 #endif
-    const mat4 world_view = draws.draws[DRAW_RECORD].world_view;
+#ifndef DEPTH_ONLY
+    if ((normal_element >> 8) != 0u) {
+        n = LoadNormal(vertices, stride, normal_element);
+    }
+    if ((tangent_element >> 8) != 0u) {
+        t = LoadTangent(vertices, stride, tangent_element);
+    }
+#endif
+    if (bones != 0u) {
+        // The position, the normal and the tangent take one blend of the bones.
+        const BlendedBones rows = BlendBones(skin, palette, bones);
+        model = Skinned(rows, unskinned);
+#ifndef DEPTH_ONLY
+        n = Turned(rows, n);
+        t.xyz = Turned(rows, t.xyz);
+#endif
+    }
+    vec4 clip = draw.draws[0].world_view_projection * vec4(model, 1.0);
+#ifndef DEPTH_ONLY
+    const mat4 world_view = draw.draws[0].world_view;
     view_position = (world_view * vec4(model, 1.0)).xyz;
-    vec4 clip = draws.draws[DRAW_RECORD].world_view_projection * vec4(model, 1.0);
+#endif
 #ifdef CHARACTER_MOTION
-    KeepClip(clip, view_position, draws.draws[DRAW_RECORD].material - 1u, unskinned, skin,
-             palette, bones);
+    KeepClip(clip, view_position, index, unskinned, skin, palette, bones);
 #ifndef CHARACTER_WARP
     steadiness = Steadiness();
 #endif
@@ -264,50 +286,34 @@ void main() {
     }
 #endif
 
-    const vec4 transform = draws.draws[DRAW_RECORD].texcoord_transform;
-    texcoord = transform.xy + transform.zw * LoadTexcoord(vertices, stride,
-                                                          draws.draws[DRAW_RECORD].texcoord);
-    const uint decal_index = draws.draws[DRAW_RECORD].decal;
+    const vec4 transform = draw.draws[0].texcoord_transform;
+    texcoord =
+        transform.xy + transform.zw * LoadTexcoord(vertices, stride, draw.draws[0].texcoord);
+#ifndef DEPTH_ONLY
+    const uint decal_index = draw.draws[0].decal;
     decal_texcoord = decal_index != 0u ? DecalTexcoord(unskinned, decal_index - 1u) : vec2(0.0);
     model_xy = unskinned.xy;
 
-    const uint normal_element = draws.draws[DRAW_RECORD].normal;
-    vec3 n = (normal_element >> 8) != 0u ? LoadNormal(vertices, stride, normal_element)
-                                         : vec3(0.0, 0.0, 1.0);
-#ifdef SPEEDUPS
-    n = bones != 0u ? Turned(blended, n) : n;
-#else
-    n = bones != 0u ? SkinDirection(n, skin, palette, bones) : n;
-#endif
     n = mat3(world_view) * n;
     float rim = 1.0;
-    const uint index = draws.draws[DRAW_RECORD].material - 1u;
-    const float bias = scene_characters.characters[index].bend_bias;
+    Characters character = CharacterAt(scene_characters, index);
+    const float bias = character.characters[0].bend_bias;
     if (bias > 0.0) {
-        const vec3 offset = view_position - scene_characters.characters[index].bend_position.xyz;
+        const vec3 offset = view_position - character.characters[0].bend_position.xyz;
         const float offset_length = length(offset);
-        const float range = scene_characters.characters[index].bend_range;
+        const float range = character.characters[0].bend_range;
         const float past = max(min(range * offset_length, 1.0) - bias, 0.0);
         const float share = past / (1.0 - bias);
         rim = min(share + 0.3, 1.0);
         n = mix(offset / offset_length, n, share);
     }
     normal = vec4(normalize(n), rim);
-
-    const uint tangent_element = draws.draws[DRAW_RECORD].tangent;
-    tangent = vec4(1.0, 0.0, 0.0, 1.0);
-    if ((tangent_element >> 8) != 0u) {
-        const vec4 t = LoadTangent(vertices, stride, tangent_element);
-#ifdef SPEEDUPS
-        const vec3 turned = bones != 0u ? Turned(blended, t.xyz) : t.xyz;
-#else
-        const vec3 turned = bones != 0u ? SkinDirection(t.xyz, skin, palette, bones) : t.xyz;
-#endif
-        tangent = vec4(normalize(mat3(world_view) * turned), -t.w);
-    }
-    const uint color_element = draws.draws[DRAW_RECORD].vertex_color;
+    tangent = (tangent_element >> 8) != 0u
+                  ? vec4(normalize(mat3(world_view) * t.xyz), -t.w)
+                  : vec4(1.0, 0.0, 0.0, 1.0);
+    const uint color_element = draw.draws[0].vertex_color;
     vertex_color = (color_element >> 8) != 0u ? LoadVertexColor(vertices, stride, color_element)
                                               : vec4(1.0);
-    draw_words = uvec4(draws.draws[DRAW_RECORD].material, draws.draws[DRAW_RECORD].texture,
-                       decal_index, color_element);
+    draw_words = uvec4(index + 1u, draw.draws[0].texture, decal_index, color_element);
+#endif
 }

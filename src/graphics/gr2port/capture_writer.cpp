@@ -28,7 +28,6 @@
 #include "graphics/gr2port/meshes.h"
 #include "graphics/gr2port/scene.h"
 #include "graphics/gr2port/scene_ring.h"
-#include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/shadow_distance.h"
 #include "graphics/gr2port/shape_layout.h"
 #include "graphics/gr2port/textures.h"
@@ -487,7 +486,7 @@ void Writer::TakeSwappedClips() {
         if (nearest != nullptr && nearest_distance > AlikeFarthest * AlikeFarthest) {
             nearest = nullptr;
         }
-        const u32 rows = static_cast<u32>(MatrixBytes / 16) + unit.bones * 3;
+        const u32 rows = static_cast<u32>(MatrixBytes / 16) + (unit.bones + 1) * 3;
         if (nearest == nullptr) {
             continue;
         }
@@ -499,6 +498,7 @@ void Writer::TakeSwappedClips() {
         u8* const at = palettes + u64{header.palette_rows} * 16;
         std::memcpy(at, nearest->world_view_projection.data(), MatrixBytes);
         LoadBytes(at + MatrixBytes, nearest->palette, unit.bones * BoneBytes);
+        std::memset(at + MatrixBytes + unit.bones * BoneBytes, 0, BoneBytes);
         const u64 address = palettes_address + u64{header.palette_rows} * 16;
         header.palette_rows += rows;
         characters[unit.character].last_clip_history =
@@ -777,11 +777,13 @@ void Writer::Add(VAddr item, const Category& category) {
     std::memcpy(draw.color_scale, color_scale, sizeof(draw.color_scale));
     std::memcpy(draw.texcoord_transform, texcoord_transform, sizeof(draw.texcoord_transform));
     draw.vertices = vertices;
-    // With the experimental speedups, world.vert reads the vertices of a world draw of its
-    // mesh's own vertex data whole (Scene::WholeVertexStride).
-    const bool whole =
-        Settings::Speedups() && world && vertices == mesh->vertices && WholeLayout(*mesh);
-    draw.stride = mesh->stride | (whole ? Scene::WholeVertexStride : 0u);
+    // world.vert reads the vertices of a world draw of its mesh's own vertex data whole.
+    draw.stride = mesh->stride;
+    if (world && vertices == mesh->vertices && WholeLayout(*mesh)) {
+        draw.stride |= Scene::WholeVertexStride |
+                       ((mesh->vertex_color >> 8) != 0 ? Scene::WholeVertexColor : 0) |
+                       ((mesh->tangent >> 8) != 0 ? Scene::WholeVertexTangent : 0);
+    }
     draw.position = mesh->position;
     draw.texcoord = mesh->texcoord;
     draw.texture = texture;
@@ -793,6 +795,7 @@ void Writer::Add(VAddr item, const Category& category) {
     draw.tangent = mesh->tangent;
     draw.vertex_color = mesh->vertex_color;
     draw.material = material_index;
+    draw.material_flags = world && material_index != 0 ? material_flags : 0;
     // With the characters' motion measured, the frame's moving world draws are measured too.
     if (world && Velocity::CharacterMotion()) {
         AddWorldUnit({
@@ -2418,14 +2421,24 @@ u32 Writer::AddMainMaterial(VAddr item, u32 flags, VAddr vertex_constants, VAddr
     LoadBytes(&out, pixel_constants, MainPixelConstantBytes);
     LoadBytes(out.gradation_low, vertex_constants + MainGradation,
               sizeof(out.gradation_low) + sizeof(out.gradation_high));
-    out.normal_map = mesh.tangent != 0 ? handle(MainNormalMap) : 0;
+    const u32 normal_map = mesh.tangent != 0 ? handle(MainNormalMap) : 0;
+    out.normal_map = normal_map;
     out.layered_color = layered ? handle(MainLayeredColor) : 0;
     out.layered_normal = layered && mesh.tangent != 0 ? handle(MainLayeredNormal) : 0;
     out.mask = handle(MainMask);
     out.hatching = (flags & MainFlagNoHatching) == 0 ? hatching : 0;
-    out.flags = (layered ? Scene::MaterialLayered : 0) |
-                ((flags & MainFlagGradation) != 0 ? Scene::MaterialGradation : 0) |
-                ((flags & MainFlagCull) == 0 ? Scene::MaterialTwoSided : 0);
+    const auto constant = [pixel_constants](u64 field) {
+        return Load<float>(pixel_constants + field);
+    };
+    const bool parallax =
+        normal_map != 0 &&
+        (constant(offsetof(Scene::Material, parallax)) != 0.0f ||
+         (layered && constant(offsetof(Scene::Material, layered_parallax)) != 0.0f));
+    material_flags = (layered ? Scene::MaterialLayered : 0) |
+                     ((flags & MainFlagGradation) != 0 ? Scene::MaterialGradation : 0) |
+                     ((flags & MainFlagCull) == 0 ? Scene::MaterialTwoSided : 0) |
+                     (parallax ? Scene::MaterialParallax : 0);
+    out.flags = material_flags;
     return ++header.materials;
 }
 
@@ -2445,11 +2458,13 @@ u32 Writer::AddLayers(VAddr item, VAddr vertex_constants, VAddr pixel_constants)
     LoadBytes(layers.pixel_constants, pixel_constants, sizeof(layers.pixel_constants));
     handles(LayerColorMaps, layers.color_maps);
     handles(LayerNormalMaps, layers.normal_maps);
+    const bool parallax = Textures::Get(Load<VAddr>(item + LayerNormalMaps)) != 0;
     Scene::Material& out = materials[header.materials];
     LoadBytes(out.gradation_low, vertex_constants + MainGradation,
               sizeof(out.gradation_low) + sizeof(out.gradation_high));
     out.hatching = (Load<u32>(item + MainFlags) & MainFlagNoHatching) == 0 ? hatching : 0;
-    out.flags = Scene::MaterialLayers;
+    material_flags = Scene::MaterialLayers | (parallax ? Scene::MaterialParallax : 0);
+    out.flags = material_flags;
     out.layer_material = header.layer_materials++;
     return ++header.materials;
 }
@@ -2467,7 +2482,8 @@ u32 Writer::AddGem(VAddr item, VAddr pixel_constants) {
     gem.color_maps[0] = handle(GemColorMap);
     gem.normal_maps[0] = handle(GemNormalMap);
     Scene::Material& out = materials[header.materials];
-    out.flags = Scene::MaterialGem;
+    material_flags = Scene::MaterialGem;
+    out.flags = material_flags;
     out.layer_material = header.layer_materials++;
     return ++header.materials;
 }
@@ -2488,7 +2504,8 @@ u32 Writer::AddRooms(VAddr item, VAddr vertex_constants, VAddr pixel_constants) 
     rooms.normal_maps[0] = handle(RoomsNormalMap);
     rooms.normal_maps[1] = Textures::GetCube(Load<VAddr>(item + RoomsCubeMap));
     Scene::Material& out = materials[header.materials];
-    out.flags = Scene::MaterialRooms;
+    material_flags = Scene::MaterialRooms;
+    out.flags = material_flags;
     out.layer_material = header.layer_materials++;
     return ++header.materials;
 }
@@ -2681,7 +2698,8 @@ u64 Writer::CopyPalette(VAddr palette, u32 bones) {
     KnownPalette& known =
         g_known_palettes[((palette ^ bones) * 0x9e3779b97f4a7c15ull) >> (64 - KnownPaletteBits)];
     if (known.palette != palette || known.bones != bones || known.frame != g_known_frame) {
-        const u32 rows = bones * 3;
+        // A bone of zeros follows, for the programs' bones past the palette (scene.glsl's BoneRow).
+        const u32 rows = (bones + 1) * 3;
         if (header.palette_rows + rows > room.palette_rows) {
             // Address 0 marks the frame's palettes that found no room: their users after the
             // first add nothing to the room the frame wants.
@@ -2689,7 +2707,9 @@ u64 Writer::CopyPalette(VAddr palette, u32 bones) {
             known = {palette, bones, g_known_frame, 0};
             return 0;
         }
-        LoadBytes(palettes + u64{header.palette_rows} * 16, palette, bones * BoneBytes);
+        u8* const copy = palettes + u64{header.palette_rows} * 16;
+        LoadBytes(copy, palette, bones * BoneBytes);
+        std::memset(copy + bones * BoneBytes, 0, BoneBytes);
         known = {palette, bones, g_known_frame, palettes_address + u64{header.palette_rows} * 16};
         header.palette_rows += rows;
     }

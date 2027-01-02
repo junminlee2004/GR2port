@@ -24,48 +24,36 @@ layout(location = 5) flat out uint draw_index;
 // The game's opaque/Lambert vertex programs: WorldViewProj, the three ShadowProj and the normal,
 // all from the model's space.
 void main() {
-    Draws draws = scene_draws;
-    draw_index = DRAW_RECORD;
-    const Address vertices = draws.draws[DRAW_RECORD].vertices;
-    const uint stride = draws.draws[DRAW_RECORD].stride;
-    const uint bones = draws.draws[DRAW_RECORD].bones;
-    const Address skin = draws.draws[DRAW_RECORD].skin;
-    const Address palette = draws.draws[DRAW_RECORD].palette;
+    const uint record = DRAW_RECORD;
+    Draws draw = DrawAt(scene_draws, record);
+    draw_index = record;
+    const Address vertices = draw.draws[0].vertices;
+    const uint stride = draw.draws[0].stride;
+    const uint bones = draw.draws[0].bones;
+    const Address skin = draw.draws[0].skin;
+    const Address palette = draw.draws[0].palette;
+    const uint index = draw.draws[0].material - 1u;
     // A blanked record, or constants past the character table, draws nothing.
-    if (!Loadable(vertices, bones, skin, palette) ||
-        draws.draws[DRAW_RECORD].material - 1u >= character_room) {
+    if (!Loadable(vertices, bones, skin, palette) || index >= character_room) {
         gl_Position = vec4(0.0);
         return;
     }
-    const vec3 unskinned = LoadPosition(vertices, stride, draws.draws[DRAW_RECORD].position);
-#ifdef SPEEDUPS
-    // The position and the normal take one blend of the bones.
-    BlendedBones blended;
+    const uint normal_element = draw.draws[0].normal;
+    vec4 model = vec4(LoadPosition(vertices, stride, draw.draws[0].position), 1.0);
+    model_normal = (normal_element >> 8) != 0u ? LoadNormal(vertices, stride, normal_element)
+                                               : vec3(0.0, 0.0, 1.0);
     if (bones != 0u) {
-        blended = BlendBones(skin, palette, bones);
+        // The position and the normal take one blend of the bones.
+        const BlendedBones rows = BlendBones(skin, palette, bones);
+        model.xyz = Skinned(rows, model.xyz);
+        model_normal = Turned(rows, model_normal);
     }
-    const vec4 model = vec4(bones != 0u ? Skinned(blended, unskinned) : unskinned, 1.0);
-#else
-    const vec4 model =
-        vec4(bones != 0u ? SkinPosition(unskinned, skin, palette, bones) : unskinned, 1.0);
-#endif
-    vec4 clip = draws.draws[DRAW_RECORD].world_view_projection * model;
     // The record's matrix puts the reversed depth, 1 near to 0 far, in z.
-    gl_Position = clip;
+    gl_Position = draw.draws[0].world_view_projection * model;
 
-    const uint index = draws.draws[DRAW_RECORD].material - 1u;
-    LambertConstants m =
-        LambertConstants(AddressAt(Address(scene_characters), index, CharacterBytes));
+    LambertConstants m = LambertConstants(Address(CharacterAt(scene_characters, index)));
     for (uint cascade = 0u; cascade < 3u; cascade++) {
         shadow_clip[cascade] = m.shadow_projection[cascade] * model;
     }
-    const uint normal_element = draws.draws[DRAW_RECORD].normal;
-    const vec3 normal = (normal_element >> 8) != 0u ? LoadNormal(vertices, stride, normal_element)
-                                                    : vec3(0.0, 0.0, 1.0);
-#ifdef SPEEDUPS
-    model_normal = bones != 0u ? Turned(blended, normal) : normal;
-#else
-    model_normal = bones != 0u ? SkinDirection(normal, skin, palette, bones) : normal;
-#endif
-    texcoord = LoadTexcoord(vertices, stride, draws.draws[DRAW_RECORD].texcoord);
+    texcoord = LoadTexcoord(vertices, stride, draw.draws[0].texcoord);
 }
